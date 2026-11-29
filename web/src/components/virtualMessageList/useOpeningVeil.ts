@@ -1,4 +1,5 @@
 import { useLayoutEffect, useState, type RefObject } from "react";
+import { isChatViewTransitionUpdating } from "../../pages/chat/chatViewTransition";
 
 /** Frames in a row with nothing moving before a newly opened view is shown. */
 export const OPENING_STILL_FRAMES = 4;
@@ -36,7 +37,8 @@ export function useOpeningVeil(
   scrollerRef: RefObject<HTMLElement | null>,
   waiting: boolean,
 ): boolean {
-  const [opening, setOpening] = useState(true);
+  // A view mounted by a view transition is shown by that transition (chatViewTransition.ts).
+  const [opening, setOpening] = useState(() => !isChatViewTransitionUpdating());
   useLayoutEffect(() => {
     if (!opening) return;
     const samples: OpeningSample[] = [];

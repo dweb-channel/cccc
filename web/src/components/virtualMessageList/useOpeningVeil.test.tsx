@@ -108,3 +108,28 @@ it("waits for a view that is still reading its messages, but never past the limi
   await frame(OPENING_LIMIT_MS);
   expect(opening()).toBe("no");
 });
+
+it("does not veil a view that a view transition is mounting, which shows it itself", async () => {
+  const { runChatViewTransition } = await import("../../pages/chat/chatViewTransition");
+  const view = document.createElement("div");
+  view.className = "chat-message-view";
+  view.getClientRects = () => [{}] as unknown as DOMRectList;
+  document.body.append(view);
+  let updating: Promise<void> = Promise.resolve();
+  Object.assign(document, {
+    startViewTransition: (update: () => void | Promise<void>) => {
+      updating = Promise.resolve(update());
+      return { finished: new Promise<void>(() => undefined) };
+    },
+  });
+  try {
+    runChatViewTransition(() => root.render(<Probe waiting={false} />));
+    await act(async () => undefined);
+    // No frames run while the browser applies the update; the list is shown at once.
+    expect(opening()).toBe("no");
+    void updating;
+  } finally {
+    Reflect.deleteProperty(document, "startViewTransition");
+    view.remove();
+  }
+});

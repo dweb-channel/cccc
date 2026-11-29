@@ -11,6 +11,41 @@ const TRANSITION_NAME = "chat-messages";
 export const CHAT_VIEW_SETTLE_LIMIT_MS = 350;
 const SETTLE_POLL_MS = 30;
 
+/**
+ * How many running transitions have named each list. Quick clicks start a new transition
+ * before the last one finishes; the earlier one letting go must not strip the name the newer
+ * one still needs, so the name goes only when the last transition holding it finishes.
+ */
+const nameHolds = new Map<HTMLElement, number>();
+
+function holdName(target: HTMLElement) {
+  nameHolds.set(target, (nameHolds.get(target) ?? 0) + 1);
+  target.style.setProperty("view-transition-name", TRANSITION_NAME);
+}
+
+function dropName(target: HTMLElement) {
+  const holds = (nameHolds.get(target) ?? 1) - 1;
+  if (holds > 0) {
+    nameHolds.set(target, holds);
+    return;
+  }
+  nameHolds.delete(target);
+  target.style.removeProperty("view-transition-name");
+}
+
+/** Transitions whose update is being applied right now. */
+let updatesInFlight = 0;
+
+/**
+ * Whether a view change is being applied inside a transition. A list mounted then is shown by
+ * the transition itself, which already waits for its messages; it must not veil itself too,
+ * as the browser runs no animation frames until the update finishes, so a veil waiting for
+ * frames would still be up when the new picture is taken, and the list would arrive blank.
+ */
+export function isChatViewTransitionUpdating(): boolean {
+  return updatesInFlight > 0;
+}
+
 type ViewTransitionDocument = Document & {
   startViewTransition?: (update: () => void | Promise<void>) => { finished: Promise<void> };
 };
@@ -66,23 +101,36 @@ export function runChatViewTransition(update: () => void): void {
   // transition on the page and must be unique among everything mounted.
   const named = new Set<HTMLElement>();
   const name = (target: HTMLElement) => {
-    target.style.setProperty("view-transition-name", TRANSITION_NAME);
+    if (named.has(target)) return;
     named.add(target);
+    holdName(target);
   };
+  const unname = (target: HTMLElement) => {
+    if (!named.delete(target)) return;
+    dropName(target);
+  };
+  let released = false;
   const release = () => {
-    for (const target of named) target.style.removeProperty("view-transition-name");
+    if (released) return;
+    released = true;
+    for (const target of [...named]) unname(target);
   };
   name(view);
   let applied = false;
   try {
     const transition = doc.startViewTransition(async () => {
       applied = true;
-      flushSync(update);
+      updatesInFlight += 1;
+      try {
+        flushSync(update);
+      } finally {
+        updatesInFlight -= 1;
+      }
       // A different view is usually a different list element; the arriving one takes the
       // name over, or it would appear without its half of the animation.
       const next = visibleMessageView();
       if (next && next !== view) {
-        view.style.removeProperty("view-transition-name");
+        unname(view);
         name(next);
       }
       await settled(next ?? view);

@@ -121,6 +121,34 @@ describe("runChatViewTransition", () => {
     expect(shown).toBe(true);
   });
 
+  it("keeps a newer transition's name when an earlier one finishes during it", async () => {
+    const view = messageView(true);
+    const starts: Array<{ finish: () => void }> = [];
+    Object.assign(document, {
+      startViewTransition: (update: Update) => {
+        let finish = () => {};
+        const finished = new Promise<void>((resolve) => (finish = resolve));
+        void Promise.resolve(update());
+        starts.push({ finish });
+        return { finished };
+      },
+    });
+
+    // Two quick filter clicks: the second starts before the first has finished.
+    runChatViewTransition(() => undefined);
+    runChatViewTransition(() => undefined);
+    await vi.advanceTimersByTimeAsync(100);
+
+    starts[0]!.finish();
+    await vi.advanceTimersByTimeAsync(0);
+    // The second transition still depends on the name; the first must not strip it.
+    expect(nameOf(view)).toBe("chat-messages");
+
+    starts[1]!.finish();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(nameOf(view)).toBe("");
+  });
+
   it("still makes the change when the browser refuses the transition", () => {
     const view = messageView(true);
     Object.assign(document, {
