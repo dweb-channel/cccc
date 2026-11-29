@@ -1,9 +1,9 @@
+import { GroupActorStatusBars } from "./GroupActorStatusBars";
 import { useTranslation } from "react-i18next";
 import {
   formatSidebarGroupTooltip,
   groupSidebarButtonClass,
   groupSidebarRowClass,
-  sidebarGroupSubline,
 } from "./groupSidebarModel";
 import { GroupArchiveIcon, GroupArchiveRestoreIcon } from "../Icons";
 import { useGroupConnectionMenuItem } from "../../features/connect/groupConnectionMenuItem";
@@ -101,7 +101,6 @@ export function SortableGroupItem({
   const status = getGroupStatusFromSource(group);
   const groupTitle = group.title || gid;
   const rowTitle = formatSidebarGroupTooltip(groupTitle, t(GROUP_STATUS_LABEL_KEYS[status.key]));
-  const subline = sidebarGroupSubline(group, t);
   const setItemActivatorRef = useCallback(
     (node: HTMLElement | null) => {
       setActivatorNodeRef(node);
@@ -235,14 +234,8 @@ export function SortableGroupItem({
             >
               {groupTitle}
             </span>
-            {subline && (
-              <span
-                data-sidebar-group-subline=""
-                className="max-w-full truncate text-[0.6875rem] leading-[1.3]"
-              >
-                {subline}
-              </span>
-            )}
+            {/* One bar per member, as before the status line replaced them. */}
+            <GroupActorStatusBars groupId={gid} className="mt-1" />
           </div>
         </button>
         {/* Render the pending slot only when a badge is present so rows keep full width for

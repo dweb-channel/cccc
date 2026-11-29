@@ -3,7 +3,8 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import type { GroupMeta } from "../../types";
+import type { Actor, GroupMeta } from "../../types";
+import { useGroupStore } from "../../stores/useGroupStore";
 import { GroupSidebar } from "./GroupSidebar";
 import { GroupSidebarSectionHeader } from "./GroupSidebarSectionHeader";
 import { GroupSidebarItem } from "./GroupSidebarItem";
@@ -65,12 +66,11 @@ describe("GroupSidebarItem mobile actions", () => {
     expect(onSelect).not.toHaveBeenCalled();
   });
 
-  it("renders quiet sub-lines for started, paused and unknown rows and keeps stopped/offline single-line", async () => {
+  it("keeps the Group status in the row's title, with member bars in place of a status line", async () => {
     const cases: Array<{
       group: GroupMeta;
       expectedStatus: string;
       expectedTitle: string;
-      expectedSubline: string | null;
       isActive: boolean;
     }> = [
       {
@@ -87,7 +87,6 @@ describe("GroupSidebarItem mobile actions", () => {
         } as GroupMeta,
         expectedStatus: "run",
         expectedTitle: "RunGroup · statusRunning",
-        expectedSubline: "sidebarStatusRunning",
         isActive: true,
       },
       {
@@ -99,7 +98,6 @@ describe("GroupSidebarItem mobile actions", () => {
         } as GroupMeta,
         expectedStatus: "run",
         expectedTitle: "RunNoCount · statusRunning",
-        expectedSubline: "statusRunning",
         isActive: false,
       },
       {
@@ -116,7 +114,6 @@ describe("GroupSidebarItem mobile actions", () => {
         } as GroupMeta,
         expectedStatus: "idle",
         expectedTitle: "IdleGroup · statusIdle",
-        expectedSubline: "sidebarStatusIdle",
         isActive: false,
       },
       {
@@ -128,7 +125,6 @@ describe("GroupSidebarItem mobile actions", () => {
         } as GroupMeta,
         expectedStatus: "idle",
         expectedTitle: "IdleNoCount · statusIdle",
-        expectedSubline: "statusIdle",
         isActive: false,
       },
       {
@@ -140,7 +136,6 @@ describe("GroupSidebarItem mobile actions", () => {
         } as GroupMeta,
         expectedStatus: "paused",
         expectedTitle: "PausedGroup · statusPaused",
-        expectedSubline: "statusPaused",
         isActive: true,
       },
       {
@@ -152,7 +147,6 @@ describe("GroupSidebarItem mobile actions", () => {
         } as GroupMeta,
         expectedStatus: "stop",
         expectedTitle: "StoppedGroup · statusStopped",
-        expectedSubline: null,
         isActive: false,
       },
       {
@@ -164,7 +158,6 @@ describe("GroupSidebarItem mobile actions", () => {
         } as GroupMeta,
         expectedStatus: "offline",
         expectedTitle: "OfflineGroup · statusOffline",
-        expectedSubline: null,
         isActive: false,
       },
       {
@@ -175,7 +168,6 @@ describe("GroupSidebarItem mobile actions", () => {
         } as GroupMeta,
         expectedStatus: "unknown",
         expectedTitle: "UnknownGroup · statusUnknown",
-        expectedSubline: "statusUnknown",
         isActive: false,
       },
     ];
@@ -207,13 +199,9 @@ describe("GroupSidebarItem mobile actions", () => {
       expect(row.querySelector(".lcd-group-symbol")).toBeNull();
       expect(button.getAttribute("title")).toBe(item.expectedTitle);
       expect(name.getAttribute("title")).toBe(item.expectedTitle);
-      if (item.expectedSubline === null) {
-        expect(subline).toBeNull();
-      } else {
-        expect(subline?.textContent).toBe(item.expectedSubline);
-        expect(subline?.className).toContain("text-[0.6875rem]");
-        expect(subline?.className).toContain("leading-[1.3]");
-      }
+      // The Preview branch draws one bar per member under the name instead of a status line;
+      // the Group's own status stays readable in the row's title.
+      expect(subline).toBeNull();
 
       await act(async () =>
         root.render(
@@ -236,6 +224,39 @@ describe("GroupSidebarItem mobile actions", () => {
       );
     }
   });
+  it("draws a bar per member under the name of the open Group", async () => {
+    const group = {
+      group_id: "g_bars",
+      title: "Bars",
+      running: true,
+      state: "active",
+    } as GroupMeta;
+    const member = (id: string, running: boolean): Actor =>
+      ({ id, title: id, running, enabled: true, effective_working_state: "idle" }) as Actor;
+    useGroupStore.setState({
+      selectedGroupId: "g_bars",
+      actors: [member("lead", true), member("peer", false)],
+    });
+    try {
+      await act(async () =>
+        root.render(
+          <GroupSidebarItem group={group} isActive isCollapsed={false} onSelect={vi.fn()} />,
+        ),
+      );
+      const name = host.querySelector("[data-sidebar-group-name]")!;
+      const bars = host.querySelector("[data-group-actor-bars]");
+      // The bars follow the name inside the Group's own button.
+      expect(bars?.previousElementSibling).toBe(name);
+      expect(
+        [...host.querySelectorAll("[data-actor-bar-tone]")].map((bar) =>
+          bar.getAttribute("data-actor-bar-tone"),
+        ),
+      ).toEqual(["idle", "stopped"]);
+    } finally {
+      useGroupStore.setState({ selectedGroupId: undefined, actors: [] });
+    }
+  });
+
   it("names the Group list for screen readers only and draws no empty row", async () => {
     await act(async () => root.render(<GroupSidebarSectionHeader />));
     // Only the hidden name: no row of padding above the list.

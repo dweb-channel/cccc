@@ -120,7 +120,8 @@ it("keeps no sidebar entry and manages paired computers only in settings mode", 
   // The former sidebar entry is gone; adding sessions now starts from a Group's Add Agent.
   expect(button("Connect sessions")).toBeUndefined();
   await refresh();
-  expect(calls).toEqual([]);
+  // The sidebar reads no paired computers; its member bars may read the Group's members.
+  expect(calls.filter((call) => call.includes(apiRoot))).toEqual([]);
 
   const rows = () => [...host.querySelectorAll(`ul[aria-label="${labels.devices}"] > li`)];
   const directoryReads = () => calls.filter((call) => call === "GET " + apiRoot).length;

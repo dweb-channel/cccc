@@ -1,9 +1,9 @@
+import { GroupActorStatusBars } from "./GroupActorStatusBars";
 import { useTranslation } from "react-i18next";
 import {
   formatSidebarGroupTooltip,
   groupSidebarButtonClass,
   groupSidebarRowClass,
-  sidebarGroupSubline,
 } from "./groupSidebarModel";
 import { GroupArchiveIcon, GroupArchiveRestoreIcon } from "../Icons";
 import { useGroupConnectionMenuItem } from "../../features/connect/groupConnectionMenuItem";
@@ -80,7 +80,6 @@ export function GroupSidebarItem({
   const status = getGroupStatusFromSource(group);
   const groupTitle = group.title || gid;
   const rowTitle = formatSidebarGroupTooltip(groupTitle, t(GROUP_STATUS_LABEL_KEYS[status.key]));
-  const subline = sidebarGroupSubline(group, t);
 
   if (isCollapsed) {
     const initial = groupTitle.charAt(0).toUpperCase();
@@ -144,23 +143,19 @@ export function GroupSidebarItem({
             <span
               data-sidebar-group-name=""
               className={classNames(
-                "max-w-full truncate text-[0.9375rem] leading-[1.3333]",
+                // One weight for every row, as in the sortable list, so choosing a Group does
+                // not shift its name.
+                "max-w-full truncate text-[0.9375rem] leading-[1.3333] font-medium",
                 isActive
-                  ? "font-semibold text-[rgb(35,36,37)] dark:text-white"
-                  : "font-normal text-[var(--color-text-primary)] group-hover/item:text-[var(--color-text-primary)]",
+                  ? "text-[rgb(35,36,37)] dark:text-white"
+                  : "text-[var(--color-text-secondary)] group-hover/item:text-[var(--color-text-primary)]",
               )}
               title={rowTitle}
             >
               {groupTitle}
             </span>
-            {subline && (
-              <span
-                data-sidebar-group-subline=""
-                className="max-w-full truncate text-[0.6875rem] leading-[1.3]"
-              >
-                {subline}
-              </span>
-            )}
+            {/* One bar per member, as before the status line replaced them. */}
+            <GroupActorStatusBars groupId={gid} className="mt-1" />
           </div>
         </button>
 

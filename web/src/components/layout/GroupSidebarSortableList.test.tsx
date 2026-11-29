@@ -50,17 +50,16 @@ describe("GroupSidebarSortableList mobile controls", () => {
 
     // Each row has an accessible Group button and a separate menu trigger.
     expect(host.querySelectorAll("button")).toHaveLength(groups.length * 2);
-    // Each row shows its name without a trailing status symbol; running rows carry a sub-line.
+    // Each row shows its name without a trailing status symbol or a status line; member bars
+    // take the line under the name.
     const groupRows = host.querySelectorAll('[role="button"]');
     expect(groupRows).toHaveLength(groups.length);
     groupRows.forEach((row, index) => {
       expect(row.querySelector("[data-sidebar-group-name]")?.textContent).toBe(groups[index].title);
       expect(row.querySelector(".lcd-group-symbol")).toBeNull();
     });
-    expect(groupRows[0].querySelector("[data-sidebar-group-subline]")?.textContent).toBe(
-      "statusRunning",
-    );
-    expect(groupRows[1].querySelector("[data-sidebar-group-subline]")).toBeNull();
+    for (const row of groupRows)
+      expect(row.querySelector("[data-sidebar-group-subline]")).toBeNull();
     const rowContainers = host.querySelectorAll<HTMLElement>("[data-sidebar-group-row]");
     expect(Array.from(rowContainers, (el) => el.getAttribute("data-sidebar-group-status"))).toEqual(
       ["run", "offline"],

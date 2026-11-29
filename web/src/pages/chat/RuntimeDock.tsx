@@ -29,6 +29,7 @@ import { RuntimeDockAvatar } from "./RuntimeDockAvatar";
 import { buildRuntimeDockTickerEntries } from "./runtimeDockTickerEntries";
 import { buildRuntimeDockItems, type RuntimeDockItem } from "./runtimeDockItems";
 import { getRuntimeRingTone, type RuntimeRingTone } from "../../utils/runtimeRingTone";
+import { usePublishLiveWorkPhases } from "../../stores/useLiveWorkPhaseStore";
 import { useStartupInputWaiting } from "../../hooks/useStartupInputWaiting";
 
 function lcdRingDelay(): number {
@@ -550,6 +551,8 @@ export function RuntimeDock({
     () => buildRuntimeDockTickerEntries(items, effectiveRuntimeEvents),
     [items, effectiveRuntimeEvents],
   );
+  // The sidebar's bars colour members by the same live reply phases these rings use.
+  usePublishLiveWorkPhases(groupId, items);
 
   if (items.length <= 0) return null;
 
