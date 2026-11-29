@@ -7,6 +7,8 @@ import { getActorBarTone, getBarActors, type LiveActorState } from "./groupActor
 import { resolveActorRunningState } from "../../hooks/useActorDisplayState";
 import { useGroupStore } from "../../stores/useGroupStore";
 import { useLiveWorkPhaseStore } from "../../stores/useLiveWorkPhaseStore";
+import { GROUP_BARS_REFRESH_MS } from "./groupActorStatusModel";
+import { resetGroupBarsRefreshForTests } from "./groupBarsRefresh";
 import type { Actor, GroupMeta } from "../../types";
 import { getRuntimeRingTone } from "../../utils/runtimeRingTone";
 import { getActorDisplayWorkingState } from "../../utils/terminalWorkingState";
@@ -71,10 +73,11 @@ describe("getActorBarTone", () => {
     expect(getActorBarTone(idle, liveState(idle, "", true))).toBe("attention");
   });
 
-  it("only says running or not for a Group whose live state is not known", () => {
-    expect(getActorBarTone(makeActor("a", "working"), null)).toBe("running");
-    expect(getActorBarTone(makeActor("b", "idle"), null)).toBe("running");
-    expect(getActorBarTone(makeActor("c", "stopped", false), null)).toBe("stopped");
+  it("shows a Group that is not open as working or idle from the state the daemon reports", () => {
+    expect(getActorBarTone(makeActor("a", "working"), null)).toBe("active");
+    expect(getActorBarTone(makeActor("b", "idle"), null)).toBe("idle");
+    expect(getActorBarTone(makeActor("c", "error"), null)).toBe("attention");
+    expect(getActorBarTone(makeActor("d", "stopped", false), null)).toBe("stopped");
   });
 
   it("draws no bar for a disabled member", () => {
@@ -90,8 +93,13 @@ describe("GroupActorStatusBars", () => {
     [...host.querySelectorAll("[data-actor-bar-tone]")].map((bar) =>
       bar.getAttribute("data-actor-bar-tone"),
     );
-  const group = (running_actor_count: number): GroupMeta =>
-    ({ group_id: "group-2", title: "Other", runtime_status: { running_actor_count } }) as GroupMeta;
+  const group = (running_actor_count: number, group_id = "group-2"): GroupMeta =>
+    ({
+      group_id,
+      title: "Other",
+      running: running_actor_count > 0,
+      runtime_status: { running_actor_count, runtime_running: running_actor_count > 0 },
+    }) as GroupMeta;
 
   beforeEach(() => {
     Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -102,6 +110,8 @@ describe("GroupActorStatusBars", () => {
   });
 
   afterEach(async () => {
+    vi.useRealTimers();
+    resetGroupBarsRefreshForTests();
     await act(async () => root.unmount());
     host.remove();
     useGroupStore.setState({ selectedGroupId: undefined, actors: [], groups: [] });
@@ -157,7 +167,7 @@ describe("GroupActorStatusBars", () => {
     await act(async () => root.render(<GroupActorStatusBars groupId="group-2" />));
 
     expect(fetchActors).toHaveBeenCalledTimes(1);
-    expect(tones()).toEqual(["running", "stopped"]);
+    expect(tones()).toEqual(["active", "stopped"]);
 
     fetchActors.mockResolvedValueOnce({
       ok: true,
@@ -166,7 +176,7 @@ describe("GroupActorStatusBars", () => {
     await act(async () => useGroupStore.setState({ groups: [group(2)] }));
 
     expect(fetchActors).toHaveBeenCalledTimes(2);
-    expect(tones()).toEqual(["running", "running"]);
+    expect(tones()).toEqual(["active", "idle"]);
   });
 
   it("draws nothing for a Group with no enabled members", async () => {
@@ -176,5 +186,37 @@ describe("GroupActorStatusBars", () => {
     });
     await act(async () => root.render(<GroupActorStatusBars groupId="group-1" />));
     expect(host.querySelector("[data-group-actor-bars]")).toBeNull();
+  });
+
+  it("keeps another Group's working state current on the shared beat while anything runs", async () => {
+    vi.useFakeTimers();
+    const reply = (state: string) => ({ ok: true, result: { actors: [makeActor("peer", state)] } });
+    fetchActors.mockResolvedValueOnce(reply("idle"));
+    useGroupStore.setState({
+      selectedGroupId: "group-1",
+      actors: [],
+      groups: [group(1, "group-3")],
+    });
+    await act(async () => root.render(<GroupActorStatusBars groupId="group-3" />));
+    expect(tones()).toEqual(["idle"]);
+
+    // The member starts working without starting or stopping anything: the next beat shows it.
+    fetchActors.mockResolvedValueOnce(reply("working"));
+    await act(async () => vi.advanceTimersByTime(GROUP_BARS_REFRESH_MS));
+    expect(fetchActors).toHaveBeenCalledTimes(2);
+    expect(tones()).toEqual(["active"]);
+
+    // A hidden page skips beats.
+    Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
+    await act(async () => vi.advanceTimersByTime(GROUP_BARS_REFRESH_MS * 3));
+    expect(fetchActors).toHaveBeenCalledTimes(2);
+    Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
+
+    // A Group with nothing running is not read on the beat; it waits for a member to start.
+    fetchActors.mockResolvedValueOnce(reply("stopped"));
+    await act(async () => useGroupStore.setState({ groups: [group(0, "group-3")] }));
+    const afterStop = fetchActors.mock.calls.length;
+    await act(async () => vi.advanceTimersByTime(GROUP_BARS_REFRESH_MS * 3));
+    expect(fetchActors).toHaveBeenCalledTimes(afterStop);
   });
 });

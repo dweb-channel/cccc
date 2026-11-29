@@ -4,13 +4,14 @@ import { getRuntimeRingTone, type RuntimeRingTone } from "../../utils/runtimeRin
 import { getActorDisplayWorkingState } from "../../utils/terminalWorkingState";
 
 /**
- * A bar speaks the member dock's vocabulary. "running" is the coarse tone of a Group that is
- * not selected: its member list is refetched only when a member starts or stops, so whether a
- * running member is working or idle right now is not known and must not be shown as either.
- * For the same reason "attention" in such a Group can lag: a member that fails without
- * stopping keeps its earlier tone until the Group is opened or a member starts or stops.
+ * A bar speaks the member dock's vocabulary. A Group that is not open is read from its member
+ * list, which the sidebar refetches every few seconds (GROUP_BARS_REFRESH_MS), so its
+ * working and idle states can lag by that much.
  */
-export type ActorBarTone = RuntimeRingTone | "running";
+export type ActorBarTone = RuntimeRingTone;
+
+/** How often the bars of Groups that are not open read their members again. */
+export const GROUP_BARS_REFRESH_MS = 15_000;
 
 /** What the selected Group knows live about a member, from the same hooks the dock uses. */
 export interface LiveActorState {
@@ -24,8 +25,8 @@ export interface LiveActorState {
 
 /**
  * The dock's own ring rule decides the tone, so a member never reads differently in the
- * sidebar and in the dock. Without live state the rule runs on the fetched member alone and
- * its two running tones fold into "running".
+ * sidebar and in the dock. Without live state the rule runs on the fetched member alone,
+ * whose working state the daemon reports.
  */
 export function getActorBarTone(actor: Actor, live: LiveActorState | null): ActorBarTone {
   const state = live ?? {
@@ -40,8 +41,7 @@ export function getActorBarTone(actor: Actor, live: LiveActorState | null): Acto
     state.workingState,
     state.startupWaiting,
   );
-  if (live) return tone;
-  return tone === "active" || tone === "idle" ? "running" : tone;
+  return tone;
 }
 
 /** Disabled members cannot run, so they get no bar. */
@@ -51,7 +51,8 @@ export function getBarActors(actors: readonly Actor[]): Actor[] {
 
 /**
  * The group's live runtime summary, which the daemon pushes for every Group. A change
- * means a member started or stopped, so a non-selected Group's bars refetch then.
+ * means a member started or stopped, so a non-selected Group's bars refetch at once rather
+ * than at the next refresh.
  */
 export function getGroupRuntimeKey(group: GroupMeta | undefined): string {
   if (!group) return "";
