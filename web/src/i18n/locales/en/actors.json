@@ -8,7 +8,7 @@
   "stuck": "Stuck",
   "stopped": "Stopped",
   "needsAttention": "Needs attention",
-  "memberBarsLabel_one": "1 member: status",
+  "memberBarsLabel_one": "{{count}} member: status",
   "memberBarsLabel_other": "{{count}} members: status",
   "statusUnknown": "Unknown",
   "custom": "Custom",

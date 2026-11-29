@@ -74,11 +74,13 @@ def test_pr_jobs_keep_quality_web_package_and_native_boundaries() -> None:
         "quality",
         "web",
         "package",
-        "windows-smoke",
         "tui-macos-smoke",
-        "rust-linux",
         "ci-required",
     }
+    # This repository runs no Linux Rust suite or Windows smoke on push; the
+    # pre-commit checks and the nightly workflow cover them.
+    assert "rust-linux" not in jobs
+    assert "windows-smoke" not in jobs
     assert set(jobs["ci-required"]["needs"]) == set(jobs) - {"ci-required"}
     assert jobs["ci-required"]["if"] == "always()"
     assert jobs["package"]["needs"] == "quality"
@@ -111,26 +113,6 @@ def test_web_ci_uses_managed_node_and_composite_vite_plus_check() -> None:
     assert "npm -C web run lint" not in runs
 
 
-def test_native_empty_session_smoke_is_enabled_without_provider_secrets() -> None:
-    steps = _workflow()["jobs"]["rust-linux"]["steps"]
-    install = next(step for step in steps if step.get("name") == "Install verified native CLI versions")
-    assert "@openai/codex@0.172.0" in install["run"]
-    assert "@anthropic-ai/claude-code@2.1.332" in install["run"]
-    assert "@kilocode/cli@7.8.32" in install["run"]
-    smoke = next(step for step in steps if step.get("name") == "Verify native sessions without external model access")
-    assert smoke["timeout-minutes"] == "5"
-    assert smoke["env"]["CCCC_CODEX_EMPTY_LIVE"] == "1"
-    assert smoke["env"]["CCCC_CLAUDE_EMPTY_LIVE"] == "1"
-    assert smoke["env"]["CCCC_KILO_MANAGED_LIVE"] == "1"
-    assert smoke["env"]["CCCC_KILO_MODEL_SYNC_LIVE"] == "1"
-    assert smoke["env"]["CCCC_LAUNCHER_PATH"].endswith("/target/debug/cccc")
-    assert "cargo build --package cccc --bin cccc --locked" in smoke["run"]
-    assert "live_codex_empty_actor_and_analyst_resume_with_native_terminal" in smoke["run"]
-    assert "live_claude_empty_session_resumes_without_a_prompt" in smoke["run"]
-    assert "live_kilo -- --test-threads=1" in smoke["run"]
-    assert "secrets." not in json.dumps(smoke)
-
-
 def test_windows_installer_job_is_a_nightly_native_fixture() -> None:
     installer = _nightly_workflow()["jobs"]["windows-installer"]
     runs = _runs(installer)
@@ -141,53 +123,6 @@ def test_windows_installer_job_is_a_nightly_native_fixture() -> None:
     assert "scripts/tests/install_windows.ps1" in runs
     assert any(item.startswith("actions/download-artifact") for item in uses)
     assert any(item.startswith("dtolnay/rust-toolchain") for item in uses)
-
-
-def test_rust_linux_job_is_python_free_and_reuses_one_workspace() -> None:
-    jobs = _workflow()["jobs"]
-    job = jobs["rust-linux"]
-    test_runs = _runs(job)
-    uses = {step.get("uses", "") for step in job["steps"]}
-
-    assert "env" not in job
-    assert not any(item.startswith("actions/setup-python") for item in uses)
-    assert "python -m" not in test_runs.lower()
-    assert "pip install" not in test_runs.lower()
-    # One workspace build serves every test step: a single-package selection
-    # resolves dependency features differently and recompiles the workspace.
-    assert "cargo nextest run --workspace --locked --profile ci\n" in test_runs
-    assert "--package cccc-pair-daemon" not in test_runs
-    assert "cargo test --workspace --lib --locked -- --list" in test_runs
-    nextest = next(step for step in job["steps"] if step.get("name") == "Install cargo-nextest")
-    assert nextest["uses"].startswith("taiki-e/install-action@")
-    assert nextest["with"]["tool"].startswith("cargo-nextest@0.9.")
-    profile = tomllib.loads((ROOT / ".config/nextest.toml").read_text(encoding="utf-8"))
-    assert profile["profile"]["ci"]["fail-fast"] is False
-    ci_filter = " ".join(profile["profile"]["ci"]["default-filter"].split())
-    chrome_filter = " ".join(profile["profile"]["chrome"]["default-filter"].split())
-    # Nightly runs exactly the real-Chrome fixtures that CI leaves out, and the
-    # serial lifecycle step owns its tests.
-    assert ci_filter == f"not ({chrome_filter}) & not test(/^daemon_self_launch::/)"
-    # Fixtures are listed one by one so a fast test added beside them stays in PR CI.
-    assert chrome_filter.startswith("package(cccc-pair-web) & ( test(=")
-    assert "test(/" not in chrome_filter
-    # Real Chrome must never reach PR CI unnoticed, and nightly launches one at a time.
-    test_step = next(step for step in job["steps"] if step.get("name") == "Test Rust workspace")
-    assert test_step["env"]["CCCC_TEST_FORBID_REAL_CHROME"] == "1"
-    assert profile["profile"]["chrome"]["test-threads"] == 1
-
-    assert "python_interop_" not in test_runs
-    assert "--test integration" in test_runs
-    assert "daemon_self_launch::" in test_runs
-    assert "--test-threads=1" in test_runs
-    assert "cargo fmt --all --check" in test_runs
-    assert "cargo clippy --workspace --all-targets --locked -- -D warnings" in test_runs
-    windows_runs = _runs(jobs["windows-smoke"])
-    assert "cargo test --package cccc --test integration --locked" in windows_runs
-    assert (
-        "daemon_self_launch::combined_web_bind_failure_stops_its_owned_daemon"
-        in windows_runs
-    )
 
 
 def test_nightly_runs_the_real_chrome_fixtures_ci_leaves_out() -> None:
@@ -299,7 +234,7 @@ def test_ci_keeps_python_only_for_release_and_repository_tooling() -> None:
     assert "python-compat" not in jobs
     assert not any(
         step.get("uses", "").startswith("actions/setup-python")
-        for name in ("web", "windows-smoke", "tui-macos-smoke", "rust-linux")
+        for name in ("web", "tui-macos-smoke")
         for step in jobs[name]["steps"]
     )
 
