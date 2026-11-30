@@ -166,7 +166,7 @@ function ActorBar({ actor, tone }: { actor: Actor; tone: ActorBarTone }) {
     <span
       data-actor-bar-tone={tone}
       className={classNames(
-        "h-[2px] min-w-[8px] max-w-[40px] flex-1 rounded-full transition-colors duration-300",
+        "h-px min-w-[8px] max-w-[28px] flex-1 rounded-full transition-colors duration-300",
         // Muted hues without glow, so state reads without shouting.
         tone === "active" && "bg-emerald-600/80 dark:bg-emerald-400/60",
         tone === "attention" && "bg-amber-500/80 dark:bg-amber-300/60",

@@ -69,11 +69,11 @@ describe("GroupSidebarSortableList mobile controls", () => {
     expect(listContainer?.classList.contains("md:space-y-1")).toBe(true);
     expect(rowContainers[0].classList.contains("md:py-0")).toBe(true);
     expect(rowContainers[0].classList.contains("md:py-0.5")).toBe(false);
-    expect(groupRows[0].classList.contains("md:py-1.5")).toBe(true);
+    expect(groupRows[0].classList.contains("md:py-1")).toBe(true);
     expect(
       groupRows[0]
         .querySelector("[data-sidebar-group-name]")
-        ?.classList.contains("text-[0.9375rem]"),
+        ?.classList.contains("text-[0.875rem]"),
     ).toBe(true);
     expect(groupRows[0].getAttribute("title")).toBe("Alpha · statusRunning");
     expect(groupRows[1].getAttribute("title")).toBe("Beta · statusOffline");

@@ -51,10 +51,17 @@ export function groupSidebarListClass(isCollapsed: boolean): string {
 // selection button so the 32px menu trigger does not inflate single-line rows while touch targets
 // stay at least 44px.
 export const groupSidebarRowClass =
-  "w-full px-2 py-1.5 md:py-0 !rounded-lg transition-colors min-h-[44px] md:min-h-9 pointer-coarse:min-h-[44px] pointer-coarse:py-1.5 flex items-center gap-1.5 relative";
+  "w-full px-2 py-1.5 md:py-0 !rounded-lg transition-colors min-h-[44px] md:min-h-8 pointer-coarse:min-h-[44px] pointer-coarse:py-1.5 flex items-center gap-1.5 relative";
 
 export const groupSidebarButtonClass =
-  "flex-1 min-w-0 min-h-[44px] md:min-h-[2.125rem] md:py-1.5 pointer-coarse:min-h-[44px] pointer-coarse:py-0 flex items-center text-left";
+  "flex-1 min-w-0 min-h-[44px] md:min-h-[1.875rem] md:py-1 pointer-coarse:min-h-[44px] pointer-coarse:py-0 flex items-center text-left";
+
+/**
+ * A Group's name in the list. One size and one weight for every row, in both the plain and the
+ * sortable list, so choosing or dragging a Group does not shift its name.
+ */
+export const groupSidebarNameClass =
+  "max-w-full truncate text-[0.875rem] leading-[1.4286] font-medium";
 
 export function formatSidebarGroupTooltip(groupTitle: string, statusLabel: string): string {
   const title = groupTitle.trim();

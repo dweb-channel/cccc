@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import {
   formatSidebarGroupTooltip,
   groupSidebarButtonClass,
+  groupSidebarNameClass,
   groupSidebarRowClass,
 } from "./groupSidebarModel";
 import { GroupArchiveIcon, GroupArchiveRestoreIcon } from "../Icons";
@@ -218,14 +219,14 @@ export function SortableGroupItem({
           onMouseEnter={onWarm}
           onFocus={onWarm}
         >
-          <div className="flex min-w-0 flex-1 flex-col items-start justify-center gap-0.5">
+          <div className="flex min-w-0 flex-1 flex-col items-start justify-center">
             <span
               data-sidebar-group-name=""
               className={classNames(
                 // One weight for every row: a name that turned bold when chosen changed width,
                 // so the row's text shifted on every switch. The chosen row is told apart by
                 // its colour and its background.
-                "max-w-full truncate text-[0.9375rem] leading-[1.3333] font-medium",
+                groupSidebarNameClass,
                 isActive
                   ? "text-[rgb(35,36,37)] dark:text-white"
                   : "text-[var(--color-text-secondary)] group-hover/item:text-[var(--color-text-primary)]",
@@ -235,7 +236,7 @@ export function SortableGroupItem({
               {groupTitle}
             </span>
             {/* One bar per member, as before the status line replaced them. */}
-            <GroupActorStatusBars groupId={gid} className="mt-1" />
+            <GroupActorStatusBars groupId={gid} className="mt-0.5" />
           </div>
         </button>
         {/* Render the pending slot only when a badge is present so rows keep full width for
