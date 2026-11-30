@@ -3,6 +3,13 @@
     "saved": "設定を保存しました。",
     "failed": "設定を保存できませんでした。変更内容は保持されています。もう一度お試しください。"
   },
+  "privacy": {
+    "title": "プライバシー",
+    "description": "このインスタンスが書き込める任意のランタイム連携を管理します。",
+    "antigravityHooks": "Antigravity の作業状態 hook",
+    "antigravityHooksHelp": "初期設定はオフです。有効にすると、CCCC は ~/.gemini/config/hooks.json に専用のライフサイクル handler を追加し、Antigravity の標準ターミナルモードで作業中か待機中かを表示します。無効にすると CCCC の handler のみを削除し、他の hook は保持します。",
+    "restartHint": "実行中の Antigravity メンバーは再起動後に変更が反映されます。ACP モードには影響しません。"
+  },
   "title": "設定",
   "closeAriaLabel": "設定を閉じる",
   "quickReplies": {
@@ -31,6 +38,7 @@
     }
   },
   "tabs": {
+    "privacy": "プライバシー",
     "guidance": "ガイダンス",
     "assistants": "音声",
     "automation": "自動化",

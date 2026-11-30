@@ -78,6 +78,7 @@ mod messaging_query_status;
 mod messaging_recipients;
 mod messaging_status;
 mod presentation;
+mod privacy;
 mod profile_access;
 mod profiles;
 mod quick_reply_templates;
@@ -143,6 +144,7 @@ pub(crate) fn resolve_operation(request: &DaemonRequest) -> Option<Operation> {
         context::resolve_operation,
         backlog::resolve_operation,
         settings::resolve_operation,
+        privacy::resolve_operation,
         web_model_connectors::resolve_operation,
         voice_notifications::resolve_operation,
         voice_secretary::resolve_operation,

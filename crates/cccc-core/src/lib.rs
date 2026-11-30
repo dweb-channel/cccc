@@ -5,6 +5,7 @@ pub mod actors;
 #[cfg(test)]
 mod actors_tests;
 pub mod antigravity_hook;
+pub mod antigravity_hooks;
 pub mod assistant_state;
 pub mod attended_update;
 pub mod automation;
@@ -61,6 +62,7 @@ pub mod path_input;
 pub mod peer_insight;
 pub mod permissions;
 pub mod presentation;
+pub mod privacy;
 pub mod profiles;
 pub mod registry;
 pub mod runtime_mcp;

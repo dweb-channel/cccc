@@ -13,6 +13,7 @@ import {
   writeSettingsLastLocation,
 } from "./modals/settings/settingsLastLocation";
 import { ModalFrame } from "./modals/ModalFrame";
+import { instanceSettingsTabs } from "./modals/settings/instanceSettingsTabs";
 import { SettingsNavigation } from "./modals/settings/SettingsNavigation";
 import { useSettingsDiagnostics } from "./modals/settings/useSettingsDiagnostics";
 import { useSettingsIMBridge } from "./modals/settings/useSettingsIMBridge";
@@ -57,6 +58,9 @@ const ActorProfilesTab = lazy(() =>
 );
 const BrandingTab = lazy(() =>
   import("./modals/settings/BrandingTab").then((module) => ({ default: module.BrandingTab })),
+);
+const PrivacyTab = lazy(() =>
+  import("./modals/settings/PrivacyTab").then((module) => ({ default: module.PrivacyTab })),
 );
 const AccountTab = lazy(() =>
   import("./modals/settings/AccountTab").then((module) => ({ default: module.AccountTab })),
@@ -450,40 +454,8 @@ export function SettingsModal({
   const globalScopeEnabled = globalSettingsEnabled || currentBrowserSignedIn;
 
   const globalTabs = useMemo<{ id: GlobalTabId; label: string }[]>(
-    () => [
-      ...(globalSettingsEnabled
-        ? [
-            { id: "account" as const, label: t("tabs.account") },
-            { id: "capabilities" as const, label: t("tabs.capabilities") },
-            { id: "actorProfiles" as const, label: t("tabs.actorProfiles") },
-            { id: "voice" as const, label: t("tabs.voice") },
-          ]
-        : []),
-      // Non-admin signed-in users see My Profiles; admin already has Actor Profiles covering all
-      ...(currentBrowserSignedIn && !globalSettingsEnabled
-        ? [{ id: "myProfiles" as const, label: t("tabs.myProfiles") }]
-        : []),
-      ...(notificationsAllowed && (globalSettingsEnabled || currentBrowserSignedIn)
-        ? [{ id: "notifications" as const, label: t("tabs.notifications") }]
-        : []),
-      // Each signed-in identity keeps its own reply templates, administrator or not.
-      ...(globalSettingsEnabled || currentBrowserSignedIn
-        ? [{ id: "quickReplies" as const, label: t("tabs.quickReplies") }]
-        : []),
-      ...(globalSettingsEnabled
-        ? [
-            { id: "branding" as const, label: t("tabs.branding") },
-            { id: "webAccess" as const, label: t("tabs.webAccess") },
-            { id: "sessionAccess" as const, label: t("tabs.sessionAccess") },
-            {
-              id: "webModels" as const,
-              label: t("tabs.webModels", { defaultValue: "ChatGPT Web Model" }),
-            },
-            { id: "update" as const, label: t("tabs.update") },
-            { id: "developer" as const, label: t("tabs.developer") },
-          ]
-        : []),
-    ],
+    () =>
+      instanceSettingsTabs(globalSettingsEnabled, currentBrowserSignedIn, notificationsAllowed, t),
     [globalSettingsEnabled, currentBrowserSignedIn, notificationsAllowed, t],
   );
 
@@ -871,6 +843,8 @@ export function SettingsModal({
                     isActive={scope === "global" && activeTab === "branding"}
                   />
                 )}
+
+                {activeTab === "privacy" && <PrivacyTab />}
 
                 {activeTab === "account" && (
                   <AccountTab

@@ -10,6 +10,8 @@ use cccc_contracts::CodexVoiceSettings;
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct GlobalSettings {
     #[serde(default)]
+    pub privacy: crate::privacy::PrivacySettings,
+    #[serde(default)]
     pub observability: Map<String, Value>,
     #[serde(default)]
     #[serde(rename = "web_branding", alias = "branding")]
@@ -46,6 +48,17 @@ fn load_canonical(home: &HomeLayout) -> io::Result<GlobalSettings> {
     }?;
     migrate_flat_observability(&mut settings.observability);
     Ok(settings)
+}
+
+/// Coordinate opt-in preparation with settings changes without rewriting preferences.
+pub fn read_locked<T>(
+    home: &HomeLayout,
+    read: impl FnOnce(&GlobalSettings) -> io::Result<T>,
+) -> io::Result<T> {
+    migrate_legacy_json(home)?;
+    with_exclusive_lock(&home.root().join("settings.yaml.lock"), || {
+        read(&load_canonical(home)?)
+    })
 }
 
 pub fn update<T>(

@@ -282,6 +282,7 @@ fn requires_admin(method: &Method, path: &str) -> bool {
         || path.starts_with("/api/v1/web-model/")
         || is_codex_voice_path(path)
         || path == "/api/v1/mcp"
+        || path == "/api/v1/privacy"
         || path.starts_with("/api/v1/observability")
         || path.starts_with("/api/v1/branding")
         || path.starts_with("/api/v1/fs/")

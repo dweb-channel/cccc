@@ -1,5 +1,12 @@
 {
   "saveFeedback": { "saved": "设置已保存。", "failed": "未能保存设置。你的修改仍然保留，请重试。" },
+  "privacy": {
+    "title": "隐私",
+    "description": "管理此实例可以写入的可选运行时集成。",
+    "antigravityHooks": "Antigravity 工作状态 hook",
+    "antigravityHooksHelp": "默认关闭。开启后，CCCC 会在 ~/.gemini/config/hooks.json 中添加自己的生命周期 handler，用于显示 Antigravity 默认终端模式的工作或空闲状态。关闭时只移除 CCCC 添加的 handler，保留你的其他 hook。",
+    "restartHint": "已运行的 Antigravity 需要重新启动后才应用更改。ACP 模式不受影响。"
+  },
   "title": "设置",
   "closeAriaLabel": "关闭设置",
   "quickReplies": {
@@ -28,6 +35,7 @@
     }
   },
   "tabs": {
+    "privacy": "隐私",
     "guidance": "引导",
     "assistants": "语音",
     "automation": "自动化",

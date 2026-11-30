@@ -555,7 +555,7 @@ CCCC registers its MCP tools with a session-only extension and rejects a conflic
 
 ## Antigravity: TUI or official ACP
 
-The existing native TUI remains the default. Choose **ACP** in agent or Runtime Profile settings for a structured workspace without a terminal. `runtime_mode=acp` is available for Antigravity, Auggie, GitHub Copilot, Devin CLI, Cursor, Kimi Code, Kiro, Hermes and Droid; the execution surface is derived rather than a second arbitrary runner setting. Saving a mode/model change applies on the next start; use **Save and restart** to apply it immediately. A running session keeps its actual mode until restarted. Updating a command or repeating the same Runtime without specifying a mode preserves its ACP selection.
+The existing native TUI remains the default. Its optional working-state hooks are disabled by default; enable them in **Settings → This instance → Privacy**. ACP does not use this setting. Choose **ACP** in agent or Runtime Profile settings for a structured workspace without a terminal. `runtime_mode=acp` is available for Antigravity, Auggie, GitHub Copilot, Devin CLI, Cursor, Kimi Code, Kiro, Hermes and Droid; the execution surface is derived rather than a second arbitrary runner setting. Saving a mode/model change applies on the next start; use **Save and restart** to apply it immediately. A running session keeps its actual mode until restarted. Updating a command or repeating the same Runtime without specifying a mode preserves its ACP selection.
 
 Install and log in to the official adapter once:
 
@@ -902,10 +902,25 @@ fails explicitly; CCCC does not overwrite it or ask the model to repair it.
 The global entry uses `cccc mcp` on the agent's PATH and inherits instance and
 agent identity, so different installations do not pin each other to one launcher.
 
-New Antigravity native PTY launches do not install lifecycle hooks into the
-user's global Antigravity hooks configuration and use the ordinary Mail notice
-delay. A retained PTY that already carries a matching hook binding continues
-reporting its hook state until its process restarts.
+**Settings → This instance → Privacy → Antigravity working-state hooks** is
+**off by default**. While off, new default PTYs do not read or modify
+`~/.gemini/config/hooks.json`, receive no hook identity, and use ordinary Mail
+notice timing. Enabling saves consent; on the next launch CCCC installs its
+`SessionStart`, `PreInvocation` and `Stop` handlers under `cccc-runtime-state`
+in that file, preserving other hooks. These handlers report working/idle state
+for the actual CCCC PTY; standalone AGY sessions without CCCC launch identity
+do not report to CCCC. ACP is unchanged.
+
+Turning the switch off removes only CCCC's command handlers in its group,
+retains user-added handlers, and removes an empty group. Invalid configuration
+or cleanup failures are reported and the setting remains enabled. Restart
+already-running Antigravity members to apply either change: retained PTYs with
+a matching binding can continue reporting until restarted. The setting is
+instance-wide; hooks are installed in the Actor's effective `HOME`. CCCC records
+the locations it writes under `CCCC_HOME`. Opt-out cleans those known locations,
+including custom Actor homes, without scanning your directories. If one location
+cannot be cleaned, the others are still cleaned; failed locations remain recorded
+for the next opt-out attempt, and consent stays enabled until cleanup succeeds.
 
 The complete CCCC bootstrap accompanies the first native task in one submission,
 including after a process restart. Antigravity allows a brief, cancellable
