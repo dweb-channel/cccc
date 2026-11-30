@@ -39,7 +39,7 @@ categories = [
     "multimedia::audio",
 ]
 license = "Apache-2.0"
-repository = "https://github.com/ChesterRa/cccc"
+repository = "https://github.com/dweb-channel/4c"
 publish = ["crates-io"]
 
 [package.metadata.docs.rs]

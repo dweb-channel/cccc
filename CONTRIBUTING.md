@@ -7,7 +7,7 @@ README, [SUPPORT.md](SUPPORT.md), [SECURITY.md](SECURITY.md), and
 
 ## Ways to Contribute
 
-- **Bug reports**: search [existing issues](https://github.com/ChesterRa/cccc/issues)
+- **Bug reports**: search [existing issues](https://github.com/dweb-channel/4c/issues)
   first, then open a new one. Include `cccc --version`, your OS, the exact
   commands, and minimal reproduction steps. See [SUPPORT.md](SUPPORT.md) for the
   full checklist and daemon-log guidance.

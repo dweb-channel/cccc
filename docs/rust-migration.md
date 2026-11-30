@@ -16,10 +16,10 @@ Install with the website script (recommended):
 
 ```bash
 # macOS / Linux
-curl -fsSL https://chesterra.github.io/cccc/install.sh | sh
+curl -fsSL https://dweb-channel.github.io/4c/install.sh | sh
 
 # Windows CMD or PowerShell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12; Invoke-RestMethod 'https://chesterra.github.io/cccc/install.ps1' | Invoke-Expression"
+powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12; Invoke-RestMethod 'https://dweb-channel.github.io/4c/install.ps1' | Invoke-Expression"
 ```
 
 CCCC is distributed for Linux x86-64, Apple Silicon macOS, and Windows x86-64.

@@ -8,10 +8,10 @@ delivery tracking, runtime state, a Web UI, and MCP access.
 Use the website installer for the normal end-user path:
 
 ```bash
-curl -fsSL https://chesterra.github.io/cccc/install.sh | sh
+curl -fsSL https://dweb-channel.github.io/4c/install.sh | sh
 ```
 
-Windows CMD or PowerShell uses `powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12; Invoke-RestMethod 'https://chesterra.github.io/cccc/install.ps1' | Invoke-Expression"`.
+Windows CMD or PowerShell uses `powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12; Invoke-RestMethod 'https://dweb-channel.github.io/4c/install.ps1' | Invoke-Expression"`.
 The website installers download a checksum-verified GitHub Release binary and
 require neither Rust nor Python. CCCC is not published to PyPI.
 Do not install this crate with Cargo for normal product use. Upgrade a
@@ -52,6 +52,6 @@ intended to be installed directly. Manual standalone workflow runs verify releas
 candidates. A matching release tag publishes the verified native artifacts to
 GitHub Releases.
 
-Project documentation and source: <https://github.com/chesterra/cccc>
+Project documentation and source: <https://github.com/dweb-channel/4c>
 
 License: Apache-2.0

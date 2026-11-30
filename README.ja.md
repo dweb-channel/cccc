@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="https://raw.githubusercontent.com/ChesterRa/cccc/main/assets/readme/hero.svg" width="100%" alt="CCCC は各グループのローカル台帳と明確な配信状態を使い、エージェントと接続先グループの協調を支えます" />
+<img src="https://raw.githubusercontent.com/dweb-channel/4c/main/assets/readme/hero.svg" width="100%" alt="CCCC は各グループのローカル台帳と明確な配信状態を使い、エージェントと接続先グループの協調を支えます" />
 
 # CCCC
 
@@ -15,7 +15,7 @@
 
 [![Rust 1.91+](https://img.shields.io/badge/Rust-1.91%2B-232425?logo=rust&logoColor=white)](Cargo.toml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-232425)](LICENSE)
-[![Docs](https://img.shields.io/badge/docs-online-232425)](https://chesterra.github.io/cccc/)
+[![Docs](https://img.shields.io/badge/docs-online-232425)](https://dweb-channel.github.io/4c/)
 [![Discord](https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/m8wuB7VSJ)
 
 [English](README.md) | [中文](README.zh-CN.md) | **日本語**
@@ -46,16 +46,16 @@
 - **CCCC Connect**：マシンやチームをまたいでグループをつなぎます。状態はそれぞれのインスタンスが持ちます。
 - **ローカルファースト**：ランタイムの状態は、リポジトリの外の `CCCC_HOME`（既定は `~/.cccc/`）に置かれます。
 
-## 0.4.62 の主な変更
+## 0.4.63 の主な変更
 
-- **メッセージ内のタスク番号。** メッセージに書かれた、グループ内に存在するタスク番号（`T98` など）は該当タスクにリンクします。ホバーでタイトルと状態を表示し、クリックでタスクを開きます。入力欄で `#` を入力するとタスクを選べます。タスクの詳細で「関連する会話を表示」を選ぶと、そのタスクに関するメッセージと返信の流れだけを表示します。
-- **メンバーのアバター。** エージェントに、色付きの頭文字アバターやアップロードした画像を、ランタイムのアイコンの代わりに設定できます。エージェントは自分のアバターを変更できます。
-- **メンバーを削除すると未回答のリクエストを閉じます。** そのグループ内に送ったリクエストのうち未回答の部分は自動で閉じられ、未完了タスクの担当はこれまでどおり解除されます。無人モードがオンのときは、管理者のサイドバーで対応が必要なリクエストと Chet が対応中のリクエストを分けて表示します。
-- **すっきりしたサイドバーと設定。** グループの状態は、該当する場合に名前の下の小さな行に表示します。「エージェントを追加」は 3 つの追加方法を上部のタブに並べ、ターミナル表示では最大 2 つのターミナルが高さいっぱいに表示されます。
+- **新しいインターフェース。** インターフェースのスタイルは 1 つになりました。落ち着いた背景、角の丸いメッセージカード、システムフォントで、ライトとダークのテーマに対応します。ピクセルスタイルとスタイルの切り替えは削除されました。
+- **サイドバーのメンバーバー。** 各グループ名の下に、メンバーごとに細いバーを 1 本表示し、作業中・待機中・対応が必要・停止中を示します。開いていないグループでも確認できます。
+- **Chet で「あなたの判断待ち」をまとめて処理。** すべてのグループであなたの回答を待つ質問を 1 か所に集め、カード上で回答できます。不要になった質問は「廃棄」で取り下げられます。
+- **よりシンプルに。** Group Space とその NotebookLM 連携、PyPI パッケージを削除しました。このリポジトリからインストール・更新します。
 
-**アップグレード時の注意。** グループ、メンバー、設定、メッセージ、タスク、グループ接続は保持されます。更新後は daemon と Web を一緒に再起動してください。すでに実行中のエージェントは、CCCC MCP を再読み込みするまで新しいツールが見えません。`cccc actor avatar` はすぐに使えます。
+**アップグレード時の注意。** グループ、メンバー、設定、メッセージ、タスク、グループ接続は保持されます。下のコマンドでインストールしてください。以後、`cccc update` はこのリポジトリから更新します。pip で入れたものには更新が届きません。`cccc-pair` をアンインストールしてから、インストールスクリプトを使ってください。更新後は daemon と Web を一緒に再起動してください。
 
-詳しくは [0.4.62 のリリースノート](https://chesterra.github.io/cccc/release/v0.4.62_release_notes)。
+詳しくは [0.4.63 のリリースノート](https://dweb-channel.github.io/4c/release/v0.4.63_release_notes)。
 
 ## クイックスタート
 
@@ -63,10 +63,10 @@
 
 ```bash
 # macOS / Linux
-curl -fsSL https://chesterra.github.io/cccc/install.sh | sh
+curl -fsSL https://dweb-channel.github.io/4c/install.sh | sh
 
 # Windows の CMD または PowerShell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12; Invoke-RestMethod 'https://chesterra.github.io/cccc/install.ps1' | Invoke-Expression"
+powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12; Invoke-RestMethod 'https://dweb-channel.github.io/4c/install.ps1' | Invoke-Expression"
 
 ```
 
@@ -119,7 +119,7 @@ daemon_auto_start = true
 
 ツールの承認はアプリ側に残るため、CCCC のツール呼び出しが、アプリのターミナルであなたの承認を待つことがあります。グループに届くのは、セッションが CCCC を通じて送った内容だけで、通常のターミナル出力は届きません。**CCCC アクセスを一時停止** と **CCCC のアクセスを再開** は、アプリには触れずに、1 つのグループへの参加だけを切り替えます。`cccc sessions disable --runtime codex`（または `claude`、`pi`、`opencode`）は、この CCCC のインストールが登録したものだけを削除します。
 
-CCCC をアップグレードしたら、[各アプリで連携を読み込み直してください](https://chesterra.github.io/cccc/guide/local-sessions#upgrade-an-existing-integration)。[ネイティブセッションのガイド](https://chesterra.github.io/cccc/guide/local-sessions)では、CLI コマンド、会話の再開、復旧、制限についても説明しています。
+CCCC をアップグレードしたら、[各アプリで連携を読み込み直してください](https://dweb-channel.github.io/4c/guide/local-sessions#upgrade-an-existing-integration)。[ネイティブセッションのガイド](https://dweb-channel.github.io/4c/guide/local-sessions)では、CLI コマンド、会話の再開、復旧、制限についても説明しています。
 
 ## <a name="let-cccc-run-agents"></a>CCCC でエージェントを動かす
 
@@ -149,9 +149,9 @@ Claude Code と Codex は、CCCC が起動するときに CCCC の MCP ツール
 
 **初回起動時**：Claude がワークスペースの信頼や、`--dangerously-skip-permissions` の免責事項への同意を求めることがあります。このとき、エージェントには **ターミナルでの確認を待っています** と表示されます。Web UI でそのエージェントのターミナルを開いて答えてください（**確認用ターミナルを開く** でそこへ移動できます）。CCCC が代わりに答えることはありません。拒否した場合は、**起動** または **再起動** でやり直せます。
 
-**承認**：多くのランタイムは、`claude --dangerously-skip-permissions` のように承認プロンプトを省略して起動します。各エージェントの設定でコマンドを確認し、[自律実行の既定値](https://chesterra.github.io/cccc/guide/runtimes#autonomy-defaults)にも目を通してください。
+**承認**：多くのランタイムは、`claude --dangerously-skip-permissions` のように承認プロンプトを省略して起動します。各エージェントの設定でコマンドを確認し、[自律実行の既定値](https://dweb-channel.github.io/4c/guide/runtimes#autonomy-defaults)にも目を通してください。
 
-**うまくいけば**、メンバー行に両方のエージェントが表示され、**メッセージ** にフォアマンの返信が届き、追跡付きの依頼にタスクが紐付いて表示されます。エージェントが起動しない場合は、そのエージェントを開いてエラーを読み、CLI がインストール済みでログインしているかを確かめて、`cccc doctor` を実行してください。[FAQ](https://chesterra.github.io/cccc/guide/faq) も参照してください。
+**うまくいけば**、メンバー行に両方のエージェントが表示され、**メッセージ** にフォアマンの返信が届き、追跡付きの依頼にタスクが紐付いて表示されます。エージェントが起動しない場合は、そのエージェントを開いてエラーを読み、CLI がインストール済みでログインしているかを確かめて、`cccc doctor` を実行してください。[FAQ](https://dweb-channel.github.io/4c/guide/faq) も参照してください。
 
 ## グローバルアシスタント Chet
 
@@ -160,10 +160,10 @@ Chet は CCCC インスタンス全体で 1 つのアシスタントで、どの
 - **ランタイム**：**設定 → このインスタンス → 音声 → Chet → ランタイム** で設定します。Chet の入力、文字起こし、結果の履歴は、CCCC を動かしているマシンに保存されます。ただし、送った内容自体は、設定したモデルや音声のプロバイダーに渡ります。
 - **音声（実験的）**：**Codex Voice** は `codex login` を使います。**Grok Voice** は `grok login` を使い、CCCC の PATH に `grok` が必要です。どちらも追加の API キーは不要です。報告されている Grok Voice の音の高さや声質が変わる問題は、修正を確認できていません。
 - **グループ内**：メンバーは、宛先を `@chet` だけにして、Send または Send + Reply で Chet に連絡します。Mail は使えません。
-- **無人対応（実験的）**：Chet のタイトルバーのスイッチがオンの間、メンバーが Send または Send + Reply であなたに送ったメッセージは Chet にも渡り、Chet があなたの代わりに返信や選択カードへの回答をします。[Unattended mode](https://chesterra.github.io/cccc/guide/web-ui#unattended-mode) を参照してください。
+- **無人対応（実験的）**：Chet のタイトルバーのスイッチがオンの間、メンバーが Send または Send + Reply であなたに送ったメッセージは Chet にも渡り、Chet があなたの代わりに返信や選択カードへの回答をします。[Unattended mode](https://dweb-channel.github.io/4c/guide/web-ui#unattended-mode) を参照してください。
 - **制限**：すべてのグループのメッセージが、Chet の 1 つのセッションに入ります。グループごとに分けて扱うのはモデルへの指示であり、分離ではありません。Chet はグループ間で転送せず、CCCC Connect でも送信しません。
 
-**音声秘書**（**設定 → このインスタンス → 音声 → 音声秘書**）は、録音を各グループ向けの文書、プロンプトの下書き、回答にまとめる、別のグローバルサービスです。会話はすべてのグループで共有されます。[Chet](https://chesterra.github.io/cccc/guide/web-ui#chet-global-assistant-experimental) と[音声秘書（Voice Secretary）のガイド](https://chesterra.github.io/cccc/guide/voice-secretary)を参照してください。
+**音声秘書**（**設定 → このインスタンス → 音声 → 音声秘書**）は、録音を各グループ向けの文書、プロンプトの下書き、回答にまとめる、別のグローバルサービスです。会話はすべてのグループで共有されます。[Chet](https://dweb-channel.github.io/4c/guide/web-ui#chet-global-assistant-experimental) と[音声秘書（Voice Secretary）のガイド](https://dweb-channel.github.io/4c/guide/voice-secretary)を参照してください。
 
 ## 主な概念
 
@@ -206,7 +206,7 @@ Chet は CCCC インスタンス全体で 1 つのアシスタントで、どの
 
 これらのランタイムの MCP は CCCC が自動で設定します。例外は 2 つです。Web モデルはリモート MCP コネクターを使い、`custom` は手動で設定します。Antigravity の ACP モードでは、別に一度だけログインが必要です：`cccc setup --runtime antigravity --runtime-mode acp --login`。`cccc runtime list` で、この環境で使えるランタイムを確認できます（`--all` で `custom` も表示）。
 
-Web モデルには、それぞれ専用の設定が必要です。ChatGPT Web は、ブラウザー経由の配信と、公開 HTTPS URL 上のリモート MCP コネクターを使います。実験的な **GPT Pro** モードでは、ごく小さな空白の PNG を添付します。ChatGPT Dots は、ChatGPT のイベントで起動するタスクを使います。Grok Bot Web Model は、既存の `https://grok.com/bot/<UUID>` の Webhook Routine を使います。[対応ランタイムのガイド](https://chesterra.github.io/cccc/guide/runtimes)、[ChatGPT Web](https://chesterra.github.io/cccc/guide/web-model-runtime)、[Dots](https://chesterra.github.io/cccc/guide/runtimes#chatgpt-dots)、[Grok Bot](https://chesterra.github.io/cccc/guide/grok-web-model-runtime) を参照してください。
+Web モデルには、それぞれ専用の設定が必要です。ChatGPT Web は、ブラウザー経由の配信と、公開 HTTPS URL 上のリモート MCP コネクターを使います。実験的な **GPT Pro** モードでは、ごく小さな空白の PNG を添付します。ChatGPT Dots は、ChatGPT のイベントで起動するタスクを使います。Grok Bot Web Model は、既存の `https://grok.com/bot/<UUID>` の Webhook Routine を使います。[対応ランタイムのガイド](https://dweb-channel.github.io/4c/guide/runtimes)、[ChatGPT Web](https://dweb-channel.github.io/4c/guide/web-model-runtime)、[Dots](https://dweb-channel.github.io/4c/guide/runtimes#chatgpt-dots)、[Grok Bot](https://dweb-channel.github.io/4c/guide/grok-web-model-runtime) を参照してください。
 
 ## どこからでも CCCC を使う
 
@@ -215,7 +215,7 @@ Web モデルには、それぞれ専用の設定が必要です。ChatGPT Web �
 ローカルで直接使う場合、アクセストークンは不要です。Web UI をほかのマシンに公開する前に、**設定 → このインスタンス → Web アクセス** で **管理者アクセストークン** を作成してください。
 
 - **LAN**：`cccc --host 0.0.0.0 --port 8848` を使うか、**Web アクセス** に保存したバインド設定を使います。WSL2 の既定の NAT 環境では、ミラーモードのネットワークを有効にするか、Windows 側に転送ルールを追加する必要もあります。
-- **自分のトンネルやリバースプロキシ**：たとえば `cloudflared tunnel --url http://127.0.0.1:8848` を使って HTTPS で公開し、[Web UI ガイド](https://chesterra.github.io/cccc/guide/web-ui#security)の説明どおりに転送ヘッダーを保護してください。
+- **自分のトンネルやリバースプロキシ**：たとえば `cloudflared tunnel --url http://127.0.0.1:8848` を使って HTTPS で公開し、[Web UI ガイド](https://dweb-channel.github.io/4c/guide/web-ui#security)の説明どおりに転送ヘッダーを保護してください。
 - **管理されたリモートアクセス**（Linux と macOS）：**設定 → このインスタンス → アカウント** でインスタンスを連携し、**Web アクセス** で **リモートアクセス** をオンにします。または `cccc login` と `cccc reach on` を実行します。バージョンを固定した `cloudflared` を `CCCC_HOME` にインストールし、リポジトリも台帳もアップロードしません。
 
 変更したバインド設定は、**今すぐ適用** を選ぶか、自分で使っているプロセス管理ツールを再起動すると反映されます。`--host` と `--port` は保存したバインド設定より優先され、保存した設定は `CCCC_WEB_HOST` と `CCCC_WEB_PORT` より優先されます。
@@ -227,7 +227,7 @@ cccc im set telegram --token-env TELEGRAM_BOT_TOKEN
 cccc im start
 ```
 
-Telegram、Slack、Discord、Mattermost、Feishu/Lark、DingTalk、WeCom、Weixin（ボットとの 1 対 1 のチャットのみ）に対応しています。チャットでは、通常のテキストか `/send @foreman <message>` を送ります。`/status` でグループの状態を確認でき、`/pause` と `/resume` でそのチャットの購読を一時停止・再開できます。[IM ブリッジのガイド](https://chesterra.github.io/cccc/guide/im-bridge/)を参照してください。
+Telegram、Slack、Discord、Mattermost、Feishu/Lark、DingTalk、WeCom、Weixin（ボットとの 1 対 1 のチャットのみ）に対応しています。チャットでは、通常のテキストか `/send @foreman <message>` を送ります。`/status` でグループの状態を確認でき、`/pause` と `/resume` でそのチャットの購読を一時停止・再開できます。[IM ブリッジのガイド](https://dweb-channel.github.io/4c/guide/im-bridge/)を参照してください。
 
 ### CCCC Connect
 
@@ -239,7 +239,7 @@ CCCC Connect は CCCC インスタンス間でグループをつなぐ機能で�
 | **別のメンバー** | サイドバーにあるグループの **⋮** メニューか、グループ設定から **グループ接続** を開き、メンバー ID を招待します。双方のメンバーがアカウントサイトで確認します。 |
 | **直接接続（アカウント不要）** | **グループ接続 → 直接接続** を開き、信頼できる経路で招待をやり取りして、グループの組を承認します。どちらか一方のインスタンスに、LAN、VPN などの経路で到達できる必要があります。 |
 
-接続でやり取りできるのは、選んだグループ間のメッセージ、返信、小さなファイルです。ターミナルやワークスペースへのアクセスは含まれず、状態はそれぞれのインスタンスが持ちます。エージェントは `cccc_connect` で相手を見つけ、`dst_instance_id` と `dst_group_id` で宛先を指定します。[CCCC Connect のガイド](https://chesterra.github.io/cccc/guide/connect)を参照してください。
+接続でやり取りできるのは、選んだグループ間のメッセージ、返信、小さなファイルです。ターミナルやワークスペースへのアクセスは含まれず、状態はそれぞれのインスタンスが持ちます。エージェントは `cccc_connect` で相手を見つけ、`dst_instance_id` と `dst_group_id` で宛先を指定します。[CCCC Connect のガイド](https://dweb-channel.github.io/4c/guide/connect)を参照してください。
 
 ## セキュリティ
 
@@ -283,7 +283,7 @@ cccc setup --runtime <id>    # ランタイムの MCP 設定を明示的に準�
 cccc im start                # ほかに stop、status
 ```
 
-すべてのコマンドの説明は `cccc --help` で確認できます。[CLI リファレンス](https://chesterra.github.io/cccc/reference/cli)も参照してください。
+すべてのコマンドの説明は `cccc --help` で確認できます。[CLI リファレンス](https://dweb-channel.github.io/4c/reference/cli)も参照してください。
 
 ## 連携する開発者向け
 
@@ -319,22 +319,22 @@ graph TB
     Daemon <-->|CCCC Connect / Direct<br/>承認済みの接続| Remote
 ```
 
-daemon は、エージェントのライフサイクル、配信、協調に関わる変更を受け持ちます。台帳は追記専用です。Web UI、ターミナル画面、CLI、MCP、IM ブリッジは、すべて daemon を経由します。Web のプロセスは、ブラウザー、音声、Chet、IM の連携も動かします。[アーキテクチャ](https://chesterra.github.io/cccc/reference/architecture)を参照してください。
+daemon は、エージェントのライフサイクル、配信、協調に関わる変更を受け持ちます。台帳は追記専用です。Web UI、ターミナル画面、CLI、MCP、IM ブリッジは、すべて daemon を経由します。Web のプロセスは、ブラウザー、音声、Chet、IM の連携も動かします。[アーキテクチャ](https://dweb-channel.github.io/4c/reference/architecture)を参照してください。
 
 ## CCCC が向いている場面
 
-CCCC が向いているのは、複数のエージェントが 1 つのコードベースを共有する場合、Claude + Codex + Kimi のようにランタイムを混在させる場合、スマートフォンや IM から見守る長時間稼働のグループ、マシンやチームをまたぐグループです。補助のエージェント 1 つだけでも使えますが、価値の大半は参加者が複数いるときに生まれます。また、DAG ワークフローのオーケストレーターではありません。ネイティブのエージェントチーム、並列タスクランナー、IM アシスタントゲートウェイを置き換えるのではなく、補完します。[FAQ の比較](https://chesterra.github.io/cccc/guide/faq#how-does-cccc-compare-to-native-agent-teams-and-other-tools)と[位置づけ](https://chesterra.github.io/cccc/reference/positioning)を参照してください。
+CCCC が向いているのは、複数のエージェントが 1 つのコードベースを共有する場合、Claude + Codex + Kimi のようにランタイムを混在させる場合、スマートフォンや IM から見守る長時間稼働のグループ、マシンやチームをまたぐグループです。補助のエージェント 1 つだけでも使えますが、価値の大半は参加者が複数いるときに生まれます。また、DAG ワークフローのオーケストレーターではありません。ネイティブのエージェントチーム、並列タスクランナー、IM アシスタントゲートウェイを置き換えるのではなく、補完します。[FAQ の比較](https://dweb-channel.github.io/4c/guide/faq#how-does-cccc-compare-to-native-agent-teams-and-other-tools)と[位置づけ](https://dweb-channel.github.io/4c/reference/positioning)を参照してください。
 
 ## <a name="installation-and-upgrades"></a>インストールとアップグレード
 
 **Web サイトのインストーラー**：GitHub Releases から、チェックサムを検証した実行ファイルをダウンロードします。対象は最新の安定版か、`CCCC_VERSION` で指定したリリースです。このインストーラーが管理していない `cccc` コマンドは上書きしません（そのコマンドをアンインストールするか、`CCCC_INSTALL_DIR` を設定してください）。既定のディレクトリに入れる場合は、新しいコマンドをユーザーの PATH の先頭に置きます。新しいターミナルで `cccc doctor` を実行すると、PATH で選ばれる `cccc` と、競合があればそれも表示されます。
 
-**アップグレード**：`cccc update` を実行します。`cccc update --check` は、何も変更せずに最新のリリースとインストールの管理元を表示します。CCCC は PyPI では配布されなくなりました。pip で入れたものには新しいリリースが届かないため、入れたときのツールで削除してから Web サイトのインストーラーを使ってください。古い `cccc update` が 0.4.35 のままの場合は[アップグレードの FAQ](https://chesterra.github.io/cccc/guide/faq#why-does-an-older-cccc-update-stay-on-0-4-35) を、完全なチェックリストは[運用ランブック](https://chesterra.github.io/cccc/guide/operations)をご覧ください。
+**アップグレード**：`cccc update` を実行します。`cccc update --check` は、何も変更せずに最新のリリースとインストールの管理元を表示します。CCCC は PyPI では配布されなくなりました。pip で入れたものには新しいリリースが届かないため、入れたときのツールで削除してから Web サイトのインストーラーを使ってください。古い `cccc update` が 0.4.35 のままの場合は[アップグレードの FAQ](https://dweb-channel.github.io/4c/guide/faq#why-does-an-older-cccc-update-stay-on-0-4-35) を、完全なチェックリストは[運用ランブック](https://dweb-channel.github.io/4c/guide/operations)をご覧ください。
 
 **ソースから**：Rust 1.91 以降、npm 付きの Node.js 24、Python 3.11 以降（アーカイブ作成の補助にのみ使用）が必要です：
 
 ```bash
-git clone https://github.com/ChesterRa/cccc
+git clone https://github.com/dweb-channel/4c
 cd cccc
 ./scripts/build_package.sh
 ./target/release/cccc --version
@@ -350,19 +350,19 @@ Windows では `x86_64-pc-windows-msvc` ツールチェーンを使い、`powers
 
 | セクション | 内容 |
 |---|---|
-| [はじめに](https://chesterra.github.io/cccc/guide/getting-started/) | インストール、起動、最初のグループの作成 |
-| [ネイティブセッション](https://chesterra.github.io/cccc/guide/local-sessions) | 自分の Codex、Claude Code、Pi、OpenCode V2 のセッションをつなぐ |
-| [Web UI ガイド](https://chesterra.github.io/cccc/guide/web-ui) | Web UI、Chet、通知、リモートアクセス |
-| [対応ランタイム](https://chesterra.github.io/cccc/guide/runtimes) | 各ランタイムの設定、既定値、動作 |
-| [ユースケース](https://chesterra.github.io/cccc/guide/use-cases)と[ベストプラクティス](https://chesterra.github.io/cccc/guide/best-practices) | 実践的なシナリオとパターン |
-| [CCCC Connect](https://chesterra.github.io/cccc/guide/connect) | アカウント経由の接続と直接接続、配信、権限 |
-| [音声秘書（Voice Secretary）](https://chesterra.github.io/cccc/guide/voice-secretary) | 音声入力、文書、ライブ音声 |
-| [IM ブリッジの設定](https://chesterra.github.io/cccc/guide/im-bridge/) | Telegram、Slack、Discord、Mattermost、Feishu、DingTalk、WeCom、Weixin |
-| [Capability Allowlist](https://chesterra.github.io/cccc/guide/capability-allowlist) | MCP 機能の管理 |
-| [FAQ](https://chesterra.github.io/cccc/guide/faq) と[運用ランブック](https://chesterra.github.io/cccc/guide/operations) | よくある質問、復旧、トラブルシューティング、アップグレード |
-| [CLI リファレンス](https://chesterra.github.io/cccc/reference/cli) | すべてのコマンドのリファレンス |
-| [リリースノート](https://chesterra.github.io/cccc/release/) | 各リリースの変更点 |
-| [アーキテクチャ](https://chesterra.github.io/cccc/reference/architecture)と[機能](https://chesterra.github.io/cccc/reference/features) | 設計上の判断と機能の詳細 |
+| [はじめに](https://dweb-channel.github.io/4c/guide/getting-started/) | インストール、起動、最初のグループの作成 |
+| [ネイティブセッション](https://dweb-channel.github.io/4c/guide/local-sessions) | 自分の Codex、Claude Code、Pi、OpenCode V2 のセッションをつなぐ |
+| [Web UI ガイド](https://dweb-channel.github.io/4c/guide/web-ui) | Web UI、Chet、通知、リモートアクセス |
+| [対応ランタイム](https://dweb-channel.github.io/4c/guide/runtimes) | 各ランタイムの設定、既定値、動作 |
+| [ユースケース](https://dweb-channel.github.io/4c/guide/use-cases)と[ベストプラクティス](https://dweb-channel.github.io/4c/guide/best-practices) | 実践的なシナリオとパターン |
+| [CCCC Connect](https://dweb-channel.github.io/4c/guide/connect) | アカウント経由の接続と直接接続、配信、権限 |
+| [音声秘書（Voice Secretary）](https://dweb-channel.github.io/4c/guide/voice-secretary) | 音声入力、文書、ライブ音声 |
+| [IM ブリッジの設定](https://dweb-channel.github.io/4c/guide/im-bridge/) | Telegram、Slack、Discord、Mattermost、Feishu、DingTalk、WeCom、Weixin |
+| [Capability Allowlist](https://dweb-channel.github.io/4c/guide/capability-allowlist) | MCP 機能の管理 |
+| [FAQ](https://dweb-channel.github.io/4c/guide/faq) と[運用ランブック](https://dweb-channel.github.io/4c/guide/operations) | よくある質問、復旧、トラブルシューティング、アップグレード |
+| [CLI リファレンス](https://dweb-channel.github.io/4c/reference/cli) | すべてのコマンドのリファレンス |
+| [リリースノート](https://dweb-channel.github.io/4c/release/) | 各リリースの変更点 |
+| [アーキテクチャ](https://dweb-channel.github.io/4c/reference/architecture)と[機能](https://dweb-channel.github.io/4c/reference/features) | 設計上の判断と機能の詳細 |
 | [CCCS 標準](docs/standards/CCCS_V1.md)と [Daemon IPC 標準](docs/standards/CCCC_DAEMON_IPC_V1.md) | プロトコル仕様 |
 
 ## コミュニティ
@@ -371,13 +371,13 @@ Windows では `x86_64-pc-windows-msvc` ツールチェーンを使い、`powers
 
 - **Discord**：[CCCC の Discord に参加](https://discord.gg/m8wuB7VSJ)
 - **Telegram**：[t.me/ccccpair](https://t.me/ccccpair)
-- **バグ報告・機能提案**：[GitHub Issues](https://github.com/ChesterRa/cccc/issues)
+- **バグ報告・機能提案**：[GitHub Issues](https://github.com/dweb-channel/4c/issues)
 
 ## コントリビューション
 
 コントリビューションを歓迎します。次の点をお願いします：
 
-1. 新しい Issue を作る前に、既存の [Issues](https://github.com/ChesterRa/cccc/issues) を確認してください
+1. 新しい Issue を作る前に、既存の [Issues](https://github.com/dweb-channel/4c/issues) を確認してください
 2. バグ報告には、`cccc --version`、OS、実行したコマンドそのもの、再現手順を含めてください
 3. 機能の提案では、課題、提案する動作、運用への影響を説明してください
 4. ランタイムの状態は `CCCC_HOME` に置き、リポジトリには決してコミットしないでください

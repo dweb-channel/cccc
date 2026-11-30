@@ -5,7 +5,7 @@ const metadataFlag = process.argv.indexOf("--metadata");
 const metadataPath = metadataFlag >= 0 ? process.argv[metadataFlag + 1] : "";
 const outputFlag = process.argv.indexOf("--output");
 const outputPath = outputFlag >= 0 ? process.argv[outputFlag + 1] : "";
-const repository = process.env.GITHUB_REPOSITORY || "ChesterRa/cccc";
+const repository = process.env.GITHUB_REPOSITORY || "dweb-channel/4c";
 
 if (metadataFlag >= 0 && !metadataPath) {
   throw new Error("--metadata requires a JSON file path");

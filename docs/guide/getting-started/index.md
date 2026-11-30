@@ -114,13 +114,13 @@ Version 0.4.x has a completely different command structure from 0.3.x. The old `
 macOS or Linux:
 
 ```bash
-curl -fsSL https://chesterra.github.io/cccc/install.sh | sh
+curl -fsSL https://dweb-channel.github.io/4c/install.sh | sh
 ```
 
 Windows CMD or PowerShell:
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12; Invoke-RestMethod 'https://chesterra.github.io/cccc/install.ps1' | Invoke-Expression"
+powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12; Invoke-RestMethod 'https://dweb-channel.github.io/4c/install.ps1' | Invoke-Expression"
 ```
 
 The installer downloads a checksum-verified native executable and refuses to
@@ -132,7 +132,7 @@ select prereleases. To install a specific version, set `CCCC_VERSION` on the
 installer process, for example:
 
 ```bash
-curl -fsSL https://chesterra.github.io/cccc/install.sh | CCCC_VERSION=0.4.44 sh
+curl -fsSL https://dweb-channel.github.io/4c/install.sh | CCCC_VERSION=0.4.44 sh
 ```
 
 On Windows, set `$env:CCCC_VERSION` before running the installer. If latest-release
@@ -144,7 +144,7 @@ Source packaging requires Rust 1.91+, Node.js 24 with npm, and Python 3.11+
 only for the archive helper. Python is not included in the built product.
 
 ```bash
-git clone https://github.com/ChesterRa/cccc
+git clone https://github.com/dweb-channel/4c
 cd cccc
 ./scripts/build_package.sh
 ./target/release/cccc --version

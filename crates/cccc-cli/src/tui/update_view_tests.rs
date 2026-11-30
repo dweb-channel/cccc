@@ -52,7 +52,7 @@ fn newer() -> UpdateCheck {
         latest: Some("0.4.46".into()),
         status: Some("newer".into()),
         failure: None,
-        release_notes_url: Some("https://github.com/ChesterRa/cccc/releases/tag/v0.4.46".into()),
+        release_notes_url: Some("https://github.com/dweb-channel/4c/releases/tag/v0.4.46".into()),
         command: Some("cccc update --channel stable".into()),
         local: None,
     }
@@ -176,7 +176,7 @@ fn a_newer_release_is_confirmed_once_and_cancel_is_the_default() {
     assert!(shows(&app, "Latest       0.4.46"));
     assert!(shows(
         &app,
-        "https://github.com/ChesterRa/cccc/releases/tag/v0.4.46"
+        "https://github.com/dweb-channel/4c/releases/tag/v0.4.46"
     ));
     assert!(shows(&app, "running agents restart"));
     assert!(shows(&app, "> Cancel"));

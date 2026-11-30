@@ -604,7 +604,7 @@ def test_windows_install_command_supports_cmd_and_legacy_powershell_tls() -> Non
         "powershell.exe -NoProfile -ExecutionPolicy Bypass -Command \""
         "[Net.ServicePointManager]::SecurityProtocol = "
         "[Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12; "
-        "Invoke-RestMethod 'https://chesterra.github.io/cccc/install.ps1' | Invoke-Expression\""
+        "Invoke-RestMethod 'https://dweb-channel.github.io/4c/install.ps1' | Invoke-Expression\""
     )
     documentation = [
         "README.md",
@@ -619,7 +619,7 @@ def test_windows_install_command_supports_cmd_and_legacy_powershell_tls() -> Non
     for relative_path in documentation:
         contents = (ROOT / relative_path).read_text(encoding="utf-8")
         assert command in contents, relative_path
-        assert "irm https://chesterra.github.io/cccc/install.ps1 | iex" not in contents, relative_path
+        assert "irm https://dweb-channel.github.io/4c/install.ps1 | iex" not in contents, relative_path
 
 
 def test_rust_workspace_cannot_create_a_second_registry_distribution() -> None:

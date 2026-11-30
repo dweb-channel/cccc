@@ -22,10 +22,10 @@ exclude = [
 ]
 
 [workspace.package]
-version = "0.4.62"
+version = "0.4.63"
 edition = "2024"
 license = "Apache-2.0"
-repository = "https://github.com/ChesterRa/cccc"
+repository = "https://github.com/dweb-channel/4c"
 rust-version = "1.91"
 
 [workspace.dependencies]

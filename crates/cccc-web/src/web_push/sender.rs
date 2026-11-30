@@ -22,7 +22,7 @@ const TOKEN_LIFETIME: u64 = 12 * 60 * 60;
 const TOKEN_RENEW_BEFORE: u64 = 60 * 60;
 /// The contact RFC 8292 asks for, and Apple requires; it names the software
 /// that sends, not the person who uses it.
-const SUBJECT: &str = "https://github.com/ChesterRa/cccc";
+const SUBJECT: &str = "https://github.com/dweb-channel/4c";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Outcome {

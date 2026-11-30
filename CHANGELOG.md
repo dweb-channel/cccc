@@ -6,8 +6,33 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), and versions
 
 ## [Unreleased]
 
+## [0.4.63]
+
+The first release published from dweb-channel/4c. Install and update from that repository.
+
+### Changed
+
+- The Web UI has one interface style: neutral surfaces, rounded message cards and the system
+  font, in light and dark themes. The pixel style, the choice between styles and the body-font,
+  message-width and Motion settings are removed; animations follow the system's reduced-motion
+  setting.
+- The sidebar shows one thin bar per enabled member under each Group's name: working, idle,
+  needing attention or stopped. Groups that are not open are read again every 15 seconds while
+  they are on screen and something runs in them.
+- A newly opened conversation appears once it has reached its place, message filters fade
+  between views, and waiting files float on the composer's top edge on wider screens.
+- The installers, `cccc update` and the documentation point to dweb-channel/4c.
+
+### Added
+
+- **Waiting for you** in Chet gathers every question waiting for you across Groups; questions
+  older than seven days are marked as possibly expired.
+- **Mark obsolete** withdraws a waiting question in one click.
+
 ### Removed
 
+- Group Space and its NotebookLM provider: the settings tab, `cccc space`, the `cccc_space`
+  agent tool and the daemon's `group_space_*` operations. Stored data is left on disk unread.
 - CCCC is no longer published to PyPI. Releases consist of the three standalone archives, their
   checksums and the installers; the release workflow builds no Python wheel and holds no package
   registry credentials. Install with the website installer or build from source.

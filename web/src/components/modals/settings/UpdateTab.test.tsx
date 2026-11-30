@@ -34,7 +34,7 @@ const newer: UpdateCheck = {
   latest: "0.4.59",
   status: "newer",
   failure: null,
-  release_notes_url: "https://github.com/ChesterRa/cccc/releases/tag/v0.4.59",
+  release_notes_url: "https://github.com/dweb-channel/4c/releases/tag/v0.4.59",
   command: "cccc update --channel stable",
   local: null,
 };

@@ -1360,7 +1360,7 @@ async fn undo(context: &UpdateContext, transaction: &Transaction) -> Result<()> 
 /// The target release's own installer, so its phases match what it stages.
 async fn download_installer(version: &str) -> Result<Vec<u8>> {
     let repository =
-        std::env::var("CCCC_GITHUB_REPOSITORY").unwrap_or_else(|_| "ChesterRa/cccc".into());
+        std::env::var("CCCC_GITHUB_REPOSITORY").unwrap_or_else(|_| "dweb-channel/4c".into());
     if repository.split('/').count() != 2
         || repository.split('/').any(str::is_empty)
         || repository.bytes().any(|byte| {

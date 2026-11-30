@@ -143,7 +143,7 @@ stable release at execution time. Website installers must not pin the build-time
 version; release-asset installers remain version-bound for reproducibility. It must
 fail before deployment if resolution fails or VitePress does not preserve that
 index. For the first rollout, deploy Pages and verify
-`https://chesterra.github.io/cccc/releases.json` before distributing the CLI that
+`https://dweb-channel.github.io/4c/releases.json` before distributing the CLI that
 uses it. Subsequent successful release workflows refresh Pages automatically;
 `Deploy Docs` can also be rerun manually. Older clients blocked by API rate
 limits can upgrade through the original installation command after the fixed

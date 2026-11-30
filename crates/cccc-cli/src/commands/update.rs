@@ -16,7 +16,7 @@ mod check;
 pub(crate) use check::Installation;
 pub(crate) use check::{CheckOutcome, Latest, Status};
 
-const RELEASE_INDEX_URL: &str = "https://chesterra.github.io/cccc/releases.json";
+const RELEASE_INDEX_URL: &str = "https://dweb-channel.github.io/4c/releases.json";
 const RELEASE_INDEX_MAX_BYTES: usize = 16 * 1024;
 
 #[cfg(test)]
@@ -24,9 +24,9 @@ const RELEASE_INDEX_MAX_BYTES: usize = 16 * 1024;
 mod release_tests;
 
 #[cfg(not(windows))]
-const UNIX_INSTALLER_URL: &str = "https://chesterra.github.io/cccc/install.sh";
+const UNIX_INSTALLER_URL: &str = "https://dweb-channel.github.io/4c/install.sh";
 #[cfg(windows)]
-const WINDOWS_INSTALLER_URL: &str = "https://chesterra.github.io/cccc/install.ps1";
+const WINDOWS_INSTALLER_URL: &str = "https://dweb-channel.github.io/4c/install.ps1";
 const INSTALL_MARKER: &str = ".cccc-standalone";
 const INSTALL_MARKER_VERSION: &str = "standalone-v1";
 #[cfg(any(windows, test))]
@@ -104,7 +104,7 @@ pub(crate) const fn channel_name(channel: ReleaseChannelArg) -> &'static str {
 
 async fn latest_channel_version(channel: ReleaseChannelArg) -> Result<String> {
     let repository =
-        std::env::var("CCCC_GITHUB_REPOSITORY").unwrap_or_else(|_| "ChesterRa/cccc".into());
+        std::env::var("CCCC_GITHUB_REPOSITORY").unwrap_or_else(|_| "dweb-channel/4c".into());
     if repository.split('/').count() != 2
         || repository.split('/').any(str::is_empty)
         || repository.bytes().any(|byte| {
@@ -125,7 +125,7 @@ async fn latest_channel_version(channel: ReleaseChannelArg) -> Result<String> {
 fn release_index_url(repository: &str, configured: Option<&str>) -> Result<reqwest::Url> {
     let url = match configured {
         Some(value) => value,
-        None if repository.eq_ignore_ascii_case("ChesterRa/cccc") => RELEASE_INDEX_URL,
+        None if repository.eq_ignore_ascii_case("dweb-channel/4c") => RELEASE_INDEX_URL,
         None => bail!(
             "set CCCC_RELEASE_INDEX_URL to the fork's HTTPS release index when using CCCC_GITHUB_REPOSITORY"
         ),
@@ -427,16 +427,16 @@ mod tests {
     #[test]
     fn release_selection_keeps_stable_and_prerelease_channels_separate() {
         let index = serde_json::json!({
-            "schema_version":1,"repository":"ChesterRa/cccc",
+            "schema_version":1,"repository":"dweb-channel/4c",
             "channels":{"stable":"1.2.3","rc":"1.3.0-rc2"}
         });
         assert_eq!(
-            index_channel_version(&index, "ChesterRa/cccc", ReleaseChannelArg::Stable)
+            index_channel_version(&index, "dweb-channel/4c", ReleaseChannelArg::Stable)
                 .expect("stable"),
             "1.2.3"
         );
         assert_eq!(
-            index_channel_version(&index, "ChesterRa/cccc", ReleaseChannelArg::Rc).expect("rc"),
+            index_channel_version(&index, "dweb-channel/4c", ReleaseChannelArg::Rc).expect("rc"),
             "1.3.0-rc2"
         );
     }

@@ -3,7 +3,7 @@ use serde_json::json;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 fn index() -> serde_json::Value {
-    json!({"schema_version":1,"repository":"ChesterRa/cccc",
+    json!({"schema_version":1,"repository":"dweb-channel/4c",
         "channels":{"stable":"1.2.3","rc":"1.3.0-rc10"}})
 }
 
@@ -77,7 +77,7 @@ async fn both_update_channels_work_when_the_releases_api_is_rate_limited() {
         (ReleaseChannelArg::Rc, "1.3.0-rc10"),
     ] {
         assert_eq!(
-            fetch_channel_version(&client, &url, "ChesterRa/cccc", channel)
+            fetch_channel_version(&client, &url, "dweb-channel/4c", channel)
                 .await
                 .expect("static discovery"),
             expected
@@ -91,7 +91,7 @@ async fn both_update_channels_work_when_the_releases_api_is_rate_limited() {
         assert!(request.to_lowercase().contains("cache-control: no-cache"));
     }
     assert_eq!(
-        release_index_url("ChesterRa/cccc", None)
+        release_index_url("dweb-channel/4c", None)
             .expect("default")
             .as_str(),
         RELEASE_INDEX_URL
@@ -117,9 +117,14 @@ async fn bad_index_responses_fail_without_a_fallback_request() {
     ] {
         let (url, task) = server(vec![reply]).await;
         assert!(
-            fetch_channel_version(&client(), &url, "ChesterRa/cccc", ReleaseChannelArg::Stable)
-                .await
-                .is_err()
+            fetch_channel_version(
+                &client(),
+                &url,
+                "dweb-channel/4c",
+                ReleaseChannelArg::Stable
+            )
+            .await
+            .is_err()
         );
         assert_eq!(task.await.expect("server").len(), 1);
     }
@@ -141,14 +146,16 @@ fn wrong_repository_schema_channel_and_version_are_rejected() {
             .expect("index")
             .extend(patch.as_object().expect("patch").clone());
         assert!(
-            index_channel_version(&value, "ChesterRa/cccc", ReleaseChannelArg::Stable).is_err()
+            index_channel_version(&value, "dweb-channel/4c", ReleaseChannelArg::Stable).is_err()
         );
     }
     for rc in [serde_json::Value::Null, json!("1.3.0"), json!("1.3.0-01")] {
         let mut value = index();
         value["channels"]["rc"] = rc;
-        assert!(index_channel_version(&value, "ChesterRa/cccc", ReleaseChannelArg::Rc).is_err());
-        assert!(index_channel_version(&value, "ChesterRa/cccc", ReleaseChannelArg::Stable).is_ok());
+        assert!(index_channel_version(&value, "dweb-channel/4c", ReleaseChannelArg::Rc).is_err());
+        assert!(
+            index_channel_version(&value, "dweb-channel/4c", ReleaseChannelArg::Stable).is_ok()
+        );
     }
 }
 
@@ -168,7 +175,7 @@ fn forks_must_use_an_explicit_https_index_without_url_credentials() {
         "https://user:secret@example.com/index",
         "https://example.com/index#fragment",
     ] {
-        assert!(release_index_url("ChesterRa/cccc", Some(url)).is_err());
+        assert!(release_index_url("dweb-channel/4c", Some(url)).is_err());
     }
 }
 

@@ -43,7 +43,7 @@ export function LocalSessionsHelp({
       </details>
       <a
         className="inline-block py-1 text-sm underline underline-offset-2"
-        href="https://chesterra.github.io/cccc/guide/local-sessions"
+        href="https://dweb-channel.github.io/4c/guide/local-sessions"
         target="_blank"
         rel="noopener noreferrer"
       >

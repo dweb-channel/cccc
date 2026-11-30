@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="https://raw.githubusercontent.com/ChesterRa/cccc/main/assets/readme/hero.svg" width="100%" alt="CCCC 通过各组本地账本与明确的投递状态，协调编码智能体和已连接的工作组" />
+<img src="https://raw.githubusercontent.com/dweb-channel/4c/main/assets/readme/hero.svg" width="100%" alt="CCCC 通过各组本地账本与明确的投递状态，协调编码智能体和已连接的工作组" />
 
 # CCCC
 
@@ -14,7 +14,7 @@
 
 [![Rust 1.91+](https://img.shields.io/badge/Rust-1.91%2B-232425?logo=rust&logoColor=white)](Cargo.toml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-232425)](LICENSE)
-[![Docs](https://img.shields.io/badge/docs-online-232425)](https://chesterra.github.io/cccc/)
+[![Docs](https://img.shields.io/badge/docs-online-232425)](https://dweb-channel.github.io/4c/)
 [![Discord](https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/m8wuB7VSJ)
 
 [English](README.md) | **中文** | [日本語](README.ja.md)
@@ -45,16 +45,16 @@
 - **CCCC Connect** 跨机器、跨团队连接工作组，各实例保留自己的状态。
 - **本地优先**：运行时状态保存在 `CCCC_HOME`（默认 `~/.cccc/`）中，不在你的代码仓库里。
 
-## 0.4.62 更新内容
+## 0.4.63 更新内容
 
-- **消息里的任务编号。** 消息里写的、本组已有的任务编号（如 `T98`）会链接到对应任务：悬停可看标题和状态，点击打开任务。在输入框输入 `#` 可以选任务。在任务详情里点「查看相关对话」，聊天只显示这个任务的相关消息和回复上下文。
-- **成员头像。** 可以给智能体设置彩色缩写头像或上传图片，替代 runtime 图标。智能体也能修改自己的头像。
-- **移除成员时关掉它的未答请求。** 它发给本组用户或成员的请求中还未回答的部分会自动关闭，未完成任务照旧解除指派。开启无人值守时，管理员的侧栏会把需要你处理的请求和 Chet 正在处理的请求分开显示。
-- **更清爽的侧栏和设置。** 工作组状态移到组名下方的一行小字（适用的状态才显示）。「添加智能体」把三种添加方式放成顶层标签页，终端视图最多两个终端占满整个高度。
+- **全新界面。** 只保留一种界面风格：中性的底色、圆角消息卡片和系统字体，支持浅色和深色主题。像素风格和风格切换已移除。
+- **侧栏成员状态横线。** 每个工作组名下，每个成员一条细横线，显示它在工作、空闲、需要处理还是已停止；没打开的工作组也能看到。
+- **在 Chet 里集中处理待你回答的问题。** 所有工作组里等你回答的问题集中在一处，直接在卡片上回答；不再需要回答的点「废弃」即可撤回。
+- **更精简。** 移除了组共享空间（Group Space）及其 NotebookLM 支持，不再发布 PyPI 包。从本仓库安装和更新。
 
-**升级须知。** 工作组、成员、设置、消息、任务和工作组连接都会保留。更新后请同时重启 daemon 和 Web。已经在运行的智能体要重新加载 CCCC MCP 才能看到新工具；`cccc actor avatar` 立即可用。
+**升级须知。** 工作组、成员、设置、消息、任务和工作组连接都会保留。请用下面的安装命令安装；之后 `cccc update` 会从本仓库更新。用 pip 装的版本不会再收到更新：请先卸载 `cccc-pair`，再使用安装脚本。更新后请同时重启 daemon 和 Web。
 
-详见 [0.4.62 发布说明](https://chesterra.github.io/cccc/release/v0.4.62_release_notes)。
+详见 [0.4.63 发布说明](https://dweb-channel.github.io/4c/release/v0.4.63_release_notes)。
 
 ## 快速上手
 
@@ -62,10 +62,10 @@
 
 ```bash
 # macOS / Linux
-curl -fsSL https://chesterra.github.io/cccc/install.sh | sh
+curl -fsSL https://dweb-channel.github.io/4c/install.sh | sh
 
 # Windows CMD 或 PowerShell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12; Invoke-RestMethod 'https://chesterra.github.io/cccc/install.ps1' | Invoke-Expression"
+powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12; Invoke-RestMethod 'https://dweb-channel.github.io/4c/install.ps1' | Invoke-Expression"
 
 ```
 
@@ -118,7 +118,7 @@ daemon_auto_start = true
 
 应用会保留自己的工具审批，所以 CCCC 的工具调用可能会在应用的终端里等你确认。只有会话通过 CCCC 发出的内容才会进入工作组，它的普通终端输出不会。**暂停 CCCC 访问**和**恢复 CCCC 访问**只改变会话在某一个工作组中的成员状态，不影响应用本身。`cccc sessions disable --runtime codex`（或 `claude`、`pi`、`opencode`）只移除本 CCCC 安装登记的内容。
 
-升级 CCCC 后，请[在每个应用中重新加载接入](https://chesterra.github.io/cccc/guide/local-sessions#upgrade-an-existing-integration)。[原生会话指南](https://chesterra.github.io/cccc/guide/local-sessions)还介绍了 CLI 命令、继续之前的对话、故障恢复和使用限制。
+升级 CCCC 后，请[在每个应用中重新加载接入](https://dweb-channel.github.io/4c/guide/local-sessions#upgrade-an-existing-integration)。[原生会话指南](https://dweb-channel.github.io/4c/guide/local-sessions)还介绍了 CLI 命令、继续之前的对话、故障恢复和使用限制。
 
 ## <a id="let-cccc-run-agents"></a>让 CCCC 运行智能体
 
@@ -148,9 +148,9 @@ Claude Code 和 Codex 由 CCCC 启动时会获得 CCCC 的 MCP 工具，因此�
 
 **首次启动时**，Claude 可能会请你信任工作区，或接受它的 `--dangerously-skip-permissions` 免责声明，这时智能体会显示**等待你在终端确认**。请在 Web UI 中该智能体的终端里作答（**打开确认终端**会带你过去）；CCCC 从不替你回答。如果你拒绝了，可以点**启动**或**重启**再试一次。
 
-**审批**：许多运行时启动时会跳过审批提示，例如 `claude --dangerously-skip-permissions`。请在每个智能体的设置中查看它的启动命令，并查阅[默认自主执行设置](https://chesterra.github.io/cccc/guide/runtimes#autonomy-defaults)。
+**审批**：许多运行时启动时会跳过审批提示，例如 `claude --dangerously-skip-permissions`。请在每个智能体的设置中查看它的启动命令，并查阅[默认自主执行设置](https://dweb-channel.github.io/4c/guide/runtimes#autonomy-defaults)。
 
-**你应该看到**：成员栏中有两个智能体，**消息**中有领班的回复，还有那条带关联任务的追踪请求。如果某个智能体没有启动，打开它查看错误，确认它的 CLI 已安装并登录，然后运行 `cccc doctor`；另见 [FAQ](https://chesterra.github.io/cccc/guide/faq)。
+**你应该看到**：成员栏中有两个智能体，**消息**中有领班的回复，还有那条带关联任务的追踪请求。如果某个智能体没有启动，打开它查看错误，确认它的 CLI 已安装并登录，然后运行 `cccc doctor`；另见 [FAQ](https://dweb-channel.github.io/4c/guide/faq)。
 
 ## 全局助手 Chet
 
@@ -159,10 +159,10 @@ Chet 是整个 CCCC 实例共用的一个助手，不在任何工作组的成员
 - **运行环境**：在**设置 → 整个实例 → 语音 → Chet → 运行环境**中设置。CCCC 会把 Chet 的输入、转写和结果历史保存在运行 CCCC 的机器上；你发送的内容仍会发给你配置的模型和语音供应商。
 - **语音（实验性）**：**Codex 语音**使用 `codex login`；**Grok 语音**使用 `grok login`，并要求 CCCC 的 PATH 中能找到 `grok`。两者都不需要额外的 API key。已报告的 Grok 语音音调和音色漂移问题尚未确认修复。
 - **在工作组中**：成员要联系 Chet，须把 `@chet` 作为唯一收件人，并使用发送或发送 + 回复，不能用邮件。
-- **无人值守（实验性）**：Chet 标题栏的开关打开时，成员用发送或发送 + 回复发给你的消息也会交给 Chet，它可以替你回复、回答选择卡。见 [Unattended mode](https://chesterra.github.io/cccc/guide/web-ui#unattended-mode)。
+- **无人值守（实验性）**：Chet 标题栏的开关打开时，成员用发送或发送 + 回复发给你的消息也会交给 Chet，它可以替你回复、回答选择卡。见 [Unattended mode](https://dweb-channel.github.io/4c/guide/web-ui#unattended-mode)。
 - **限制**：所有工作组的消息都进入 Chet 的同一个会话；让它区分各工作组只是给模型的指令，并不是隔离。Chet 不会在工作组之间转发，也不会通过 CCCC Connect 发送。
 
-**语音秘书**位于**设置 → 整个实例 → 语音 → 语音秘书**，是一项独立的全局服务，为各工作组把录音整理成文档、提示词草稿或回答；所有工作组共用它的对话。详见 [Chet](https://chesterra.github.io/cccc/guide/web-ui#chet-global-assistant-experimental) 和[语音秘书指南](https://chesterra.github.io/cccc/guide/voice-secretary)。
+**语音秘书**位于**设置 → 整个实例 → 语音 → 语音秘书**，是一项独立的全局服务，为各工作组把录音整理成文档、提示词草稿或回答；所有工作组共用它的对话。详见 [Chet](https://dweb-channel.github.io/4c/guide/web-ui#chet-global-assistant-experimental) 和[语音秘书指南](https://dweb-channel.github.io/4c/guide/voice-secretary)。
 
 ## 核心概念
 
@@ -205,7 +205,7 @@ Chet 是整个 CCCC 实例共用的一个助手，不在任何工作组的成员
 
 这些运行时的 MCP 由 CCCC 自动配置，只有两个例外：Web 模型使用远程 MCP 连接器，`custom` 需要手动配置。Antigravity 的 ACP 模式需要单独登录一次：`cccc setup --runtime antigravity --runtime-mode acp --login`。`cccc runtime list` 列出本机可用的运行时（加 `--all` 会包括 `custom`）。
 
-Web 模型需要单独设置。ChatGPT Web 使用浏览器投递，以及一个位于公网 HTTPS URL 的远程 MCP 连接器；它的实验性 **GPT Pro** 模式会附带一张极小的空白 PNG。ChatGPT Dots 使用 ChatGPT 的事件触发任务。Grok Bot Web Model 在一个已有的 `https://grok.com/bot/<UUID>` 上使用 Webhook Routine。详见[支持的运行时指南](https://chesterra.github.io/cccc/guide/runtimes)、[ChatGPT Web](https://chesterra.github.io/cccc/guide/web-model-runtime)、[Dots](https://chesterra.github.io/cccc/guide/runtimes#chatgpt-dots) 和 [Grok Bot](https://chesterra.github.io/cccc/guide/grok-web-model-runtime)。
+Web 模型需要单独设置。ChatGPT Web 使用浏览器投递，以及一个位于公网 HTTPS URL 的远程 MCP 连接器；它的实验性 **GPT Pro** 模式会附带一张极小的空白 PNG。ChatGPT Dots 使用 ChatGPT 的事件触发任务。Grok Bot Web Model 在一个已有的 `https://grok.com/bot/<UUID>` 上使用 Webhook Routine。详见[支持的运行时指南](https://dweb-channel.github.io/4c/guide/runtimes)、[ChatGPT Web](https://dweb-channel.github.io/4c/guide/web-model-runtime)、[Dots](https://dweb-channel.github.io/4c/guide/runtimes#chatgpt-dots) 和 [Grok Bot](https://dweb-channel.github.io/4c/guide/grok-web-model-runtime)。
 
 ## 从任何地方访问 CCCC
 
@@ -214,7 +214,7 @@ Web 模型需要单独设置。ChatGPT Web 使用浏览器投递，以及一个�
 直接在本机使用时不需要访问令牌。把 Web UI 开放给其他机器之前，请先在**设置 → 整个实例 → Web 访问**中创建**管理员访问令牌**。
 
 - **局域网**：使用 `cccc --host 0.0.0.0 --port 8848`，或使用在 **Web 访问**中保存的绑定。在 WSL2 默认的 NAT 网络下，还需要启用镜像网络，或添加一条 Windows 转发规则。
-- **自己的隧道或反向代理**：通过 HTTPS 提供访问，例如 `cloudflared tunnel --url http://127.0.0.1:8848`，并按 [Web UI 指南](https://chesterra.github.io/cccc/guide/web-ui#security)所述保护转发头。
+- **自己的隧道或反向代理**：通过 HTTPS 提供访问，例如 `cloudflared tunnel --url http://127.0.0.1:8848`，并按 [Web UI 指南](https://dweb-channel.github.io/4c/guide/web-ui#security)所述保护转发头。
 - **托管远程访问**（Linux 和 macOS）：在**设置 → 整个实例 → 账户**中关联实例，然后在 **Web 访问**中开启**远程访问**；也可以运行 `cccc login` 和 `cccc reach on`。它会在 `CCCC_HOME` 下安装一个固定版本的 `cloudflared`，不会上传你的代码仓库或账本。
 
 修改绑定后，点**立即应用**即可生效，或者重启你自己的进程管理器（supervisor）。`--host` 和 `--port` 优先于已保存的绑定，已保存的绑定又优先于 `CCCC_WEB_HOST` 和 `CCCC_WEB_PORT`。
@@ -226,7 +226,7 @@ cccc im set telegram --token-env TELEGRAM_BOT_TOKEN
 cccc im start
 ```
 
-支持 Telegram、Slack、Discord、Mattermost、飞书/Lark、钉钉、企业微信和微信（仅限与机器人私聊）。在聊天中直接发文字，或使用 `/send @foreman <message>`；`/status` 显示工作组的运行状况，`/pause` 和 `/resume` 控制当前聊天的订阅。详见 [IM 桥接指南](https://chesterra.github.io/cccc/guide/im-bridge/)。
+支持 Telegram、Slack、Discord、Mattermost、飞书/Lark、钉钉、企业微信和微信（仅限与机器人私聊）。在聊天中直接发文字，或使用 `/send @foreman <message>`；`/status` 显示工作组的运行状况，`/pause` 和 `/resume` 控制当前聊天的订阅。详见 [IM 桥接指南](https://dweb-channel.github.io/4c/guide/im-bridge/)。
 
 ### CCCC Connect
 
@@ -238,7 +238,7 @@ CCCC Connect 在不同的 CCCC 实例之间连接工作组，与**接入已有�
 | **不同会员** | 从侧边栏中该工作组的 **⋮** 菜单或工作组设置中打开**工作组连接**，邀请对方的 Member ID；双方会员都要在账户网站上确认。 |
 | **直接连接，无需账户** | 打开**工作组连接 → 直接连接**，通过可信渠道交换邀请，再批准这一对工作组。其中一个实例必须能通过局域网、VPN 或其他路由访问到。 |
 
-连接只在选定的工作组之间传递消息、回复和小文件，不开放终端或工作区访问；各实例保留自己的状态。智能体用 `cccc_connect` 查找目标，再用 `dst_instance_id` 和 `dst_group_id` 指定目标。详见 [CCCC Connect 指南](https://chesterra.github.io/cccc/guide/connect)。
+连接只在选定的工作组之间传递消息、回复和小文件，不开放终端或工作区访问；各实例保留自己的状态。智能体用 `cccc_connect` 查找目标，再用 `dst_instance_id` 和 `dst_group_id` 指定目标。详见 [CCCC Connect 指南](https://dweb-channel.github.io/4c/guide/connect)。
 
 ## 安全
 
@@ -282,7 +282,7 @@ cccc setup --runtime <id>    # 显式准备某个运行时的 MCP 配置
 cccc im start                # 另有：stop、status
 ```
 
-`cccc --help` 说明了所有命令；另见 [CLI 参考](https://chesterra.github.io/cccc/reference/cli)。
+`cccc --help` 说明了所有命令；另见 [CLI 参考](https://dweb-channel.github.io/4c/reference/cli)。
 
 ## 面向集成开发者
 
@@ -318,22 +318,22 @@ graph TB
     Daemon <-->|CCCC Connect / Direct<br/>已批准的连接| Remote
 ```
 
-daemon 负责智能体生命周期、消息投递和协作变更，账本只允许追加。Web UI、终端界面、CLI、MCP 和 IM 桥接都经由 daemon 工作；Web 进程还承载浏览器、语音、Chet 和 IM 集成。详见[架构](https://chesterra.github.io/cccc/reference/architecture)。
+daemon 负责智能体生命周期、消息投递和协作变更，账本只允许追加。Web UI、终端界面、CLI、MCP 和 IM 桥接都经由 daemon 工作；Web 进程还承载浏览器、语音、Chet 和 IM 集成。详见[架构](https://dweb-channel.github.io/4c/reference/architecture)。
 
 ## CCCC 适合你吗？
 
-CCCC 适合这些场景：多个智能体共用一个代码库；混用多种运行时，例如 Claude + Codex + Kimi；长时间运行、需要用手机或 IM 照看的工作组；以及跨机器或跨团队的工作组。只用一个助手也可以，但 CCCC 的价值主要体现在多个参与者协作时；它也不是 DAG 工作流编排器。它是原生智能体团队、并行任务执行器和 IM 助手网关的补充，而不是替代品；参见 [FAQ 中的对比](https://chesterra.github.io/cccc/guide/faq#how-does-cccc-compare-to-native-agent-teams-and-other-tools)和[定位](https://chesterra.github.io/cccc/reference/positioning)。
+CCCC 适合这些场景：多个智能体共用一个代码库；混用多种运行时，例如 Claude + Codex + Kimi；长时间运行、需要用手机或 IM 照看的工作组；以及跨机器或跨团队的工作组。只用一个助手也可以，但 CCCC 的价值主要体现在多个参与者协作时；它也不是 DAG 工作流编排器。它是原生智能体团队、并行任务执行器和 IM 助手网关的补充，而不是替代品；参见 [FAQ 中的对比](https://dweb-channel.github.io/4c/guide/faq#how-does-cccc-compare-to-native-agent-teams-and-other-tools)和[定位](https://dweb-channel.github.io/4c/reference/positioning)。
 
 ## <a id="installation-and-upgrades"></a>安装与升级
 
 **官网安装脚本**：它从 GitHub Releases 下载经过校验和验证的可执行文件，默认是最新的稳定版，也可以用 `CCCC_VERSION` 指定版本。它不会覆盖不属于它的 `cccc` 命令（请先卸载那个命令，或设置 `CCCC_INSTALL_DIR`）；安装到默认目录时，它会把新命令放在用户 PATH 的最前面。打开新终端后，`cccc doctor` 会显示 PATH 实际选中的是哪个 `cccc`，以及所有冲突。
 
-**升级**：运行 `cccc update`。`cccc update --check` 会显示最新版本和安装所有者，不做任何更改。CCCC 不再发布到 PyPI：用 pip 装的那一份不会再收到新版本，请用原来的工具把它卸载，再改用官网安装脚本。如果旧版 `cccc update` 一直停在 0.4.35，请看[升级 FAQ](https://chesterra.github.io/cccc/guide/faq#why-does-an-older-cccc-update-stay-on-0-4-35)；完整的检查清单见[运维手册](https://chesterra.github.io/cccc/guide/operations)。
+**升级**：运行 `cccc update`。`cccc update --check` 会显示最新版本和安装所有者，不做任何更改。CCCC 不再发布到 PyPI：用 pip 装的那一份不会再收到新版本，请用原来的工具把它卸载，再改用官网安装脚本。如果旧版 `cccc update` 一直停在 0.4.35，请看[升级 FAQ](https://dweb-channel.github.io/4c/guide/faq#why-does-an-older-cccc-update-stay-on-0-4-35)；完整的检查清单见[运维手册](https://dweb-channel.github.io/4c/guide/operations)。
 
 **从源码构建**需要 Rust 1.91+、带 npm 的 Node.js 24，以及仅供归档脚本使用的 Python 3.11+：
 
 ```bash
-git clone https://github.com/ChesterRa/cccc
+git clone https://github.com/dweb-channel/4c
 cd cccc
 ./scripts/build_package.sh
 ./target/release/cccc --version
@@ -349,19 +349,19 @@ cd cccc
 
 | 章节 | 说明 |
 |---|---|
-| [快速上手](https://chesterra.github.io/cccc/guide/getting-started/) | 安装、启动、创建第一个工作组 |
-| [原生会话](https://chesterra.github.io/cccc/guide/local-sessions) | 接入你自己的 Codex、Claude Code、Pi 和 OpenCode V2 会话 |
-| [Web UI 指南](https://chesterra.github.io/cccc/guide/web-ui) | Web UI、Chet、通知和远程访问 |
-| [支持的运行时](https://chesterra.github.io/cccc/guide/runtimes) | 各运行时的设置、默认值和行为 |
-| [场景示例](https://chesterra.github.io/cccc/guide/use-cases)和[最佳实践](https://chesterra.github.io/cccc/guide/best-practices) | 实际场景与常用模式 |
-| [CCCC Connect](https://chesterra.github.io/cccc/guide/connect) | 账户连接与直接连接、投递和权限 |
-| [语音秘书](https://chesterra.github.io/cccc/guide/voice-secretary) | 听写、文档和实时语音 |
-| [IM 桥接配置](https://chesterra.github.io/cccc/guide/im-bridge/) | Telegram、Slack、Discord、Mattermost、飞书、钉钉、企业微信、微信 |
-| [能力白名单](https://chesterra.github.io/cccc/guide/capability-allowlist) | MCP 能力治理 |
-| [常见问题](https://chesterra.github.io/cccc/guide/faq)和[运维手册](https://chesterra.github.io/cccc/guide/operations) | 问题解答、恢复、排障、升级 |
-| [CLI 参考](https://chesterra.github.io/cccc/reference/cli) | 完整命令参考 |
-| [发布说明](https://chesterra.github.io/cccc/release/) | 各版本的变更 |
-| [架构](https://chesterra.github.io/cccc/reference/architecture)和[功能详解](https://chesterra.github.io/cccc/reference/features) | 设计决策与功能细节 |
+| [快速上手](https://dweb-channel.github.io/4c/guide/getting-started/) | 安装、启动、创建第一个工作组 |
+| [原生会话](https://dweb-channel.github.io/4c/guide/local-sessions) | 接入你自己的 Codex、Claude Code、Pi 和 OpenCode V2 会话 |
+| [Web UI 指南](https://dweb-channel.github.io/4c/guide/web-ui) | Web UI、Chet、通知和远程访问 |
+| [支持的运行时](https://dweb-channel.github.io/4c/guide/runtimes) | 各运行时的设置、默认值和行为 |
+| [场景示例](https://dweb-channel.github.io/4c/guide/use-cases)和[最佳实践](https://dweb-channel.github.io/4c/guide/best-practices) | 实际场景与常用模式 |
+| [CCCC Connect](https://dweb-channel.github.io/4c/guide/connect) | 账户连接与直接连接、投递和权限 |
+| [语音秘书](https://dweb-channel.github.io/4c/guide/voice-secretary) | 听写、文档和实时语音 |
+| [IM 桥接配置](https://dweb-channel.github.io/4c/guide/im-bridge/) | Telegram、Slack、Discord、Mattermost、飞书、钉钉、企业微信、微信 |
+| [能力白名单](https://dweb-channel.github.io/4c/guide/capability-allowlist) | MCP 能力治理 |
+| [常见问题](https://dweb-channel.github.io/4c/guide/faq)和[运维手册](https://dweb-channel.github.io/4c/guide/operations) | 问题解答、恢复、排障、升级 |
+| [CLI 参考](https://dweb-channel.github.io/4c/reference/cli) | 完整命令参考 |
+| [发布说明](https://dweb-channel.github.io/4c/release/) | 各版本的变更 |
+| [架构](https://dweb-channel.github.io/4c/reference/architecture)和[功能详解](https://dweb-channel.github.io/4c/reference/features) | 设计决策与功能细节 |
 | [CCCS 标准](docs/standards/CCCS_V1.md)和 [Daemon IPC 标准](docs/standards/CCCC_DAEMON_IPC_V1.md) | 协议规范 |
 
 ## 社区
@@ -371,13 +371,13 @@ cd cccc
 - **Discord**：[加入 CCCC 社区](https://discord.gg/m8wuB7VSJ)
 - **Telegram**：[t.me/ccccpair](https://t.me/ccccpair)
 - **微信**：`dodd85`（添加时请备注“CCCC”，人多后会建群）
-- **问题反馈与功能建议**：[GitHub Issues](https://github.com/ChesterRa/cccc/issues)
+- **问题反馈与功能建议**：[GitHub Issues](https://github.com/dweb-channel/4c/issues)
 
 ## 参与贡献
 
 欢迎贡献。请注意：
 
-1. 新建 Issue 前，先查看已有的 [Issues](https://github.com/ChesterRa/cccc/issues)
+1. 新建 Issue 前，先查看已有的 [Issues](https://github.com/dweb-channel/4c/issues)
 2. 报告 Bug：附上 `cccc --version`、操作系统、具体命令和复现步骤
 3. 功能建议：说明要解决的问题、期望的行为和对运维的影响
 4. 运行时状态放在 `CCCC_HOME` 中，切勿提交到仓库

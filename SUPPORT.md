@@ -8,12 +8,12 @@ Most questions are answered by these resources:
 |----------|---------------|
 | `cccc doctor` | Environment check — verifies the installation, runtimes, and daemon status |
 | `cccc --help` | Complete CLI command reference |
-| [Online docs](https://chesterra.github.io/cccc/) | Getting started, use cases, operations runbook, architecture |
-| [FAQ](https://chesterra.github.io/cccc/guide/faq) | Common questions and troubleshooting |
+| [Online docs](https://dweb-channel.github.io/4c/) | Getting started, use cases, operations runbook, architecture |
+| [FAQ](https://dweb-channel.github.io/4c/guide/faq) | Common questions and troubleshooting |
 
 ## Bug Reports
 
-Open a [GitHub Issue](https://github.com/ChesterRa/cccc/issues) and include:
+Open a [GitHub Issue](https://github.com/dweb-channel/4c/issues) and include:
 
 - **Version**: output of `cccc version`
 - **OS and CCCC version**: e.g., macOS 14.2 and the output of `cccc version`
@@ -58,7 +58,7 @@ available; check the Analyst status separately.
 
 ## Feature Requests
 
-Open a [GitHub Issue](https://github.com/ChesterRa/cccc/issues) with:
+Open a [GitHub Issue](https://github.com/dweb-channel/4c/issues) with:
 
 - **Problem statement**: what workflow is difficult or impossible today
 - **Proposed behavior**: how you'd like it to work
@@ -72,4 +72,4 @@ Please report security vulnerabilities privately. See [SECURITY.md](SECURITY.md)
 
 - CCCC is **local-first**. All runtime state lives under `CCCC_HOME` (default `~/.cccc/`), not in your repository.
 - The daemon is the single source of truth. If something looks wrong, check `cccc daemon status` first.
-- For recovery procedures, see the [Operations Runbook](https://chesterra.github.io/cccc/guide/operations).
+- For recovery procedures, see the [Operations Runbook](https://dweb-channel.github.io/4c/guide/operations).

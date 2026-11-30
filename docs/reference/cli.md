@@ -539,13 +539,13 @@ Notes:
   imply that the installed version is current.
 - Website-installer installations reuse the GitHub Pages installer and preserve
   their current install directory.
-- Update discovery reads `https://chesterra.github.io/cccc/releases.json`, a small
+- Update discovery reads `https://dweb-channel.github.io/4c/releases.json`, a small
   static file published with the installers, rather than querying the GitHub
   Releases API on each user's machine. No GitHub token is required. Archives
   still come from GitHub Releases and retain the installer's checksum checks.
 - The Pages workflow selects only published releases with the complete installer
   asset set. Its versioned document has the shape
-  `{"schema_version":1,"repository":"ChesterRa/cccc","channels":{"stable":"0.4.37","rc":null}}`.
+  `{"schema_version":1,"repository":"dweb-channel/4c","channels":{"stable":"0.4.37","rc":null}}`.
   `rc` contains the latest complete prerelease, or `null` when none exists. The
   installer default and `stable` are generated from the same release snapshot;
   a discovery/build failure must not replace the live Pages deployment.

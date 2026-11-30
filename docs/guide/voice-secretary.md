@@ -257,7 +257,7 @@ announcement queue without replaying Chet work. Codex Voice retains its native d
 This is distinct from the [public OpenAI Realtime API](https://developers.openai.com/api/docs/guides/realtime).
 An API key or API credits alone do not configure the current call path. Call
 availability and compatibility depend on the configured ChatGPT account and
-provider backend. See the [provider implementation](https://github.com/ChesterRa/cccc/blob/main/crates/cccc-daemon/src/ops/codex_voice_controller/provider.rs)
+provider backend. See the [provider implementation](https://github.com/dweb-channel/4c/blob/main/crates/cccc-daemon/src/ops/codex_voice_controller/provider.rs)
 for the current connection, rather than treating this feature as a public
 Realtime API integration.
 

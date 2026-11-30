@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="https://raw.githubusercontent.com/ChesterRa/cccc/main/assets/readme/hero.svg" width="100%" alt="CCCC coordinates coding agents and connected Groups with local ledgers and explicit delivery status" />
+<img src="https://raw.githubusercontent.com/dweb-channel/4c/main/assets/readme/hero.svg" width="100%" alt="CCCC coordinates coding agents and connected Groups with local ledgers and explicit delivery status" />
 
 # CCCC
 
@@ -15,7 +15,7 @@ One install command. No Rust toolchain, database server, message broker or Docke
 
 [![Rust 1.91+](https://img.shields.io/badge/Rust-1.91%2B-232425?logo=rust&logoColor=white)](Cargo.toml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-232425)](LICENSE)
-[![Docs](https://img.shields.io/badge/docs-online-232425)](https://chesterra.github.io/cccc/)
+[![Docs](https://img.shields.io/badge/docs-online-232425)](https://dweb-channel.github.io/4c/)
 [![Discord](https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/m8wuB7VSJ)
 
 **English** | [中文](README.zh-CN.md) | [日本語](README.ja.md)
@@ -46,16 +46,16 @@ When several coding agents share work, you need to know who owns a task, whether
 - **CCCC Connect** links Groups across machines and teams; each instance keeps its own state.
 - **Local-first.** Runtime state stays in `CCCC_HOME` (default `~/.cccc/`), outside your repository.
 
-## What's new in 0.4.62
+## What's new in 0.4.63
 
-- **Tasks in messages.** A task ID written in a message, such as `T98`, links to that task when it exists in the Group: hover for its title and status, click to open it. Type `#` in the composer to pick a task. In a task's details, **View conversation** shows the task's messages and their reply context.
-- **Member avatars.** Give an agent an initials badge on a palette colour or an uploaded image instead of the runtime icon. Agents can change their own avatar.
-- **Removing a member closes its open requests.** The unanswered parts of the local requests it sent in that Group close automatically; its unfinished tasks are unassigned, as before. With unattended mode on, an administrator's sidebar separates requests that need you from requests Chet is handling.
-- **A calmer sidebar and roomier settings.** Group status moves to a small line under the Group name where it applies. **Add Agent** puts its three ways to add an agent in top-level tabs, and the terminal view gives up to two terminals the full height.
+- **A new interface.** One interface style with neutral surfaces, rounded message cards and the system font, in light and dark themes. The pixel style and the choice between styles are gone.
+- **Member bars in the sidebar.** One thin bar per member under each Group's name shows who is working, idle, needs attention or is stopped, in every Group, not only the open one.
+- **Waiting for you, in Chet.** Every question waiting for you across your Groups in one place, answered on its card; **Mark obsolete** withdraws one you no longer need to answer.
+- **A smaller product.** Group Space with its NotebookLM provider and the PyPI package are removed. Install and update from this repository.
 
-**Upgrade notes.** Your Groups, members, settings, messages, tasks and Group connections are kept. Restart the daemon and Web together after updating. Agents that were already running keep their CCCC tool list until their CCCC MCP integration is reloaded; `cccc actor avatar` works at once.
+**Upgrade notes.** Your Groups, members, settings, messages, tasks and Group connections are kept. Install with the commands below; after that, `cccc update` follows this repository. A copy installed with pip does not update any more: uninstall `cccc-pair`, then use the installer. Restart the daemon and Web together after updating.
 
-Details: [0.4.62 release notes](https://chesterra.github.io/cccc/release/v0.4.62_release_notes).
+Details: [0.4.63 release notes](https://dweb-channel.github.io/4c/release/v0.4.63_release_notes).
 
 ## Quick start
 
@@ -63,10 +63,10 @@ Details: [0.4.62 release notes](https://chesterra.github.io/cccc/release/v0.4.62
 
 ```bash
 # macOS / Linux
-curl -fsSL https://chesterra.github.io/cccc/install.sh | sh
+curl -fsSL https://dweb-channel.github.io/4c/install.sh | sh
 
 # Windows CMD or PowerShell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12; Invoke-RestMethod 'https://chesterra.github.io/cccc/install.ps1' | Invoke-Expression"
+powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12; Invoke-RestMethod 'https://dweb-channel.github.io/4c/install.ps1' | Invoke-Expression"
 
 ```
 
@@ -119,7 +119,7 @@ You can also ask from inside a session; CCCC creates or reuses a Group for both:
 
 The app keeps its tool approvals, so a CCCC tool call can wait for you in its terminal. Only what a session sends through CCCC reaches the Group, not its ordinary terminal output. **Pause CCCC access** and **Resume CCCC access** change one Group membership without touching the app. `cccc sessions disable --runtime codex` (or `claude`, `pi`, `opencode`) removes only what this CCCC installation registered.
 
-After upgrading CCCC, [reload the integration in each app](https://chesterra.github.io/cccc/guide/local-sessions#upgrade-an-existing-integration). The [native sessions guide](https://chesterra.github.io/cccc/guide/local-sessions) also covers the CLI commands, resuming conversations, recovery and limits.
+After upgrading CCCC, [reload the integration in each app](https://dweb-channel.github.io/4c/guide/local-sessions#upgrade-an-existing-integration). The [native sessions guide](https://dweb-channel.github.io/4c/guide/local-sessions) also covers the CLI commands, resuming conversations, recovery and limits.
 
 ## Let CCCC run agents
 
@@ -149,9 +149,9 @@ Claude Code and Codex receive CCCC's MCP tools when CCCC starts them, so no `ccc
 
 **On first launch**, Claude may ask you to trust the workspace or accept its `--dangerously-skip-permissions` disclaimer, and the agent shows **Awaiting your confirmation in the terminal**. Answer in its terminal in the Web UI (**Open confirmation terminal** takes you there); CCCC never answers for you. If you decline, choose **Launch** or **Relaunch** to try again.
 
-**Approvals.** Many runtimes start with approval prompts bypassed, for example `claude --dangerously-skip-permissions`. Review each agent's command in its settings and the [autonomy defaults](https://chesterra.github.io/cccc/guide/runtimes#autonomy-defaults).
+**Approvals.** Many runtimes start with approval prompts bypassed, for example `claude --dangerously-skip-permissions`. Review each agent's command in its settings and the [autonomy defaults](https://dweb-channel.github.io/4c/guide/runtimes#autonomy-defaults).
 
-**You should see** both agents in the members' row, the foreman's reply in **Messages** and the tracked request with a linked task. If an agent does not start, open it to read the error, check that its CLI is installed and signed in, and run `cccc doctor`; see also the [FAQ](https://chesterra.github.io/cccc/guide/faq).
+**You should see** both agents in the members' row, the foreman's reply in **Messages** and the tracked request with a linked task. If an agent does not start, open it to read the error, check that its CLI is installed and signed in, and run `cccc doctor`; see also the [FAQ](https://dweb-channel.github.io/4c/guide/faq).
 
 ## Chet, the global assistant
 
@@ -160,10 +160,10 @@ Chet is one assistant for the whole CCCC instance, outside every Group's member 
 - **Runtime:** set it under **Settings → This instance → Voice → Chet → Runtime**. CCCC keeps Chet's history of inputs, transcripts and results on the machine running CCCC; what you send still goes to the model and voice providers you configure.
 - **Voice (experimental):** **Codex Voice** uses `codex login`; **Grok Voice** uses `grok login` and needs `grok` on CCCC's PATH. Neither needs an extra API key. Reported Grok Voice pitch and timbre drift is not confirmed fixed.
 - **In Groups:** members reach Chet by choosing `@chet` as the only recipient, with Send or Send + Reply but not Mail.
-- **Unattended (experimental):** while the switch in Chet's title bar is on, messages members send you with Send or Send + Reply also go to Chet, which can reply and answer question cards for you. See [Unattended mode](https://chesterra.github.io/cccc/guide/web-ui#unattended-mode).
+- **Unattended (experimental):** while the switch in Chet's title bar is on, messages members send you with Send or Send + Reply also go to Chet, which can reply and answer question cards for you. See [Unattended mode](https://dweb-channel.github.io/4c/guide/web-ui#unattended-mode).
 - **Limits:** messages from every Group enter Chet's one session, and keeping them apart is an instruction to the model, not isolation. Chet does not forward between Groups or send through CCCC Connect.
 
-**Voice Secretary**, under **Settings → This instance → Voice → Voice Secretary**, is a separate global service that turns recordings into documents, prompt drafts or answers for each Group; all Groups share its conversation. See [Chet](https://chesterra.github.io/cccc/guide/web-ui#chet-global-assistant-experimental) and the [Voice Secretary guide](https://chesterra.github.io/cccc/guide/voice-secretary).
+**Voice Secretary**, under **Settings → This instance → Voice → Voice Secretary**, is a separate global service that turns recordings into documents, prompt drafts or answers for each Group; all Groups share its conversation. See [Chet](https://dweb-channel.github.io/4c/guide/web-ui#chet-global-assistant-experimental) and the [Voice Secretary guide](https://dweb-channel.github.io/4c/guide/voice-secretary).
 
 ## Key ideas
 
@@ -206,7 +206,7 @@ Each agent can use a different runtime:
 
 CCCC sets up MCP for these runtimes itself, with two exceptions: the Web models use a remote MCP connector, and `custom` is configured by hand. Antigravity's ACP mode needs a separate login once: `cccc setup --runtime antigravity --runtime-mode acp --login`. `cccc runtime list` shows which runtimes are available here (`--all` adds `custom`).
 
-The Web models need their own setup. ChatGPT Web uses browser delivery and a remote MCP connector at a public HTTPS URL; its experimental **GPT Pro** mode attaches a tiny blank PNG. ChatGPT Dots uses ChatGPT's event-triggered tasks. Grok Bot Web Model uses a Webhook Routine on an existing `https://grok.com/bot/<UUID>`. See the [Supported Runtimes guide](https://chesterra.github.io/cccc/guide/runtimes), [ChatGPT Web](https://chesterra.github.io/cccc/guide/web-model-runtime), [Dots](https://chesterra.github.io/cccc/guide/runtimes#chatgpt-dots) and [Grok Bot](https://chesterra.github.io/cccc/guide/grok-web-model-runtime).
+The Web models need their own setup. ChatGPT Web uses browser delivery and a remote MCP connector at a public HTTPS URL; its experimental **GPT Pro** mode attaches a tiny blank PNG. ChatGPT Dots uses ChatGPT's event-triggered tasks. Grok Bot Web Model uses a Webhook Routine on an existing `https://grok.com/bot/<UUID>`. See the [Supported Runtimes guide](https://dweb-channel.github.io/4c/guide/runtimes), [ChatGPT Web](https://dweb-channel.github.io/4c/guide/web-model-runtime), [Dots](https://dweb-channel.github.io/4c/guide/runtimes#chatgpt-dots) and [Grok Bot](https://dweb-channel.github.io/4c/guide/grok-web-model-runtime).
 
 ## Reach CCCC from anywhere
 
@@ -215,7 +215,7 @@ The Web models need their own setup. ChatGPT Web uses browser delivery and a rem
 Direct local use needs no Access Token. Before you open the Web UI to other machines, create an **Admin Access Token** in **Settings → This instance → Web Access**.
 
 - **LAN:** `cccc --host 0.0.0.0 --port 8848`, or the binding saved in **Web Access**. Under WSL2's default NAT, also enable mirrored networking or add a Windows forwarding rule.
-- **Your tunnel or reverse proxy:** serve it over HTTPS, for example with `cloudflared tunnel --url http://127.0.0.1:8848`, and protect forwarding headers as the [Web UI guide](https://chesterra.github.io/cccc/guide/web-ui#security) describes.
+- **Your tunnel or reverse proxy:** serve it over HTTPS, for example with `cloudflared tunnel --url http://127.0.0.1:8848`, and protect forwarding headers as the [Web UI guide](https://dweb-channel.github.io/4c/guide/web-ui#security) describes.
 - **Managed Remote Access** (Linux and macOS): link the instance in **Settings → This instance → Account** and turn on **Remote Access** in **Web Access**, or run `cccc login` and `cccc reach on`. It installs a pinned `cloudflared` under `CCCC_HOME` and uploads neither your repository nor your ledger.
 
 A changed binding applies after **Apply now**, or after you restart your own supervisor. `--host` and `--port` override the saved binding, which overrides `CCCC_WEB_HOST` and `CCCC_WEB_PORT`.
@@ -227,7 +227,7 @@ cccc im set telegram --token-env TELEGRAM_BOT_TOKEN
 cccc im start
 ```
 
-Telegram, Slack, Discord, Mattermost, Feishu/Lark, DingTalk, WeCom and Weixin (direct bot chats only) are supported. In the chat, write plain text or `/send @foreman <message>`; `/status` shows Group health, and `/pause` and `/resume` control that chat's subscription. See the [IM bridge guide](https://chesterra.github.io/cccc/guide/im-bridge/).
+Telegram, Slack, Discord, Mattermost, Feishu/Lark, DingTalk, WeCom and Weixin (direct bot chats only) are supported. In the chat, write plain text or `/send @foreman <message>`; `/status` shows Group health, and `/pause` and `/resume` control that chat's subscription. See the [IM bridge guide](https://dweb-channel.github.io/4c/guide/im-bridge/).
 
 ### CCCC Connect
 
@@ -239,7 +239,7 @@ CCCC Connect links Groups across CCCC instances; it is separate from **Add exist
 | **Different members** | Open **Group connections** from the Group's sidebar **⋮** menu or Group settings and invite a Member ID; both members confirm on the account website. |
 | **Direct, no account** | Open **Group connections → Direct connection**, exchange an invitation over a trusted channel and approve the Group pair. One instance must be reachable over a LAN, VPN or other route. |
 
-Connections carry messages, replies and small files between the selected Groups, not terminals or workspace access, and each instance keeps its own state. Agents find targets with `cccc_connect` and address them with `dst_instance_id` and `dst_group_id`. See the [CCCC Connect guide](https://chesterra.github.io/cccc/guide/connect).
+Connections carry messages, replies and small files between the selected Groups, not terminals or workspace access, and each instance keeps its own state. Agents find targets with `cccc_connect` and address them with `dst_instance_id` and `dst_group_id`. See the [CCCC Connect guide](https://dweb-channel.github.io/4c/guide/connect).
 
 ## Security
 
@@ -283,7 +283,7 @@ cccc setup --runtime <id>    # prepare a runtime's MCP setup explicitly
 cccc im start                # also: stop, status
 ```
 
-`cccc --help` describes every command; see also the [CLI reference](https://chesterra.github.io/cccc/reference/cli).
+`cccc --help` describes every command; see also the [CLI reference](https://dweb-channel.github.io/4c/reference/cli).
 
 ## For integrators
 
@@ -319,22 +319,22 @@ graph TB
     Daemon <-->|CCCC Connect / Direct<br/>approved connections| Remote
 ```
 
-The daemon owns agent lifecycle, delivery and collaboration changes, and the ledger is append-only. The Web UI, terminal interface, CLI, MCP and IM bridges all go through the daemon; the Web process also hosts browser, voice, Chet and IM integrations. See [Architecture](https://chesterra.github.io/cccc/reference/architecture).
+The daemon owns agent lifecycle, delivery and collaboration changes, and the ledger is append-only. The Web UI, terminal interface, CLI, MCP and IM bridges all go through the daemon; the Web process also hosts browser, voice, Chet and IM integrations. See [Architecture](https://dweb-channel.github.io/4c/reference/architecture).
 
 ## Is CCCC a fit?
 
-CCCC fits several agents sharing a codebase, mixed runtimes such as Claude + Codex + Kimi, long-running Groups supervised from a phone or IM, and Groups that span machines or teams. It works for a single helper, but most of its value comes with several participants, and it is not a DAG workflow orchestrator. It complements native agent teams, parallel task runners and IM assistant gateways rather than replacing them; see the [FAQ comparison](https://chesterra.github.io/cccc/guide/faq#how-does-cccc-compare-to-native-agent-teams-and-other-tools) and [Positioning](https://chesterra.github.io/cccc/reference/positioning).
+CCCC fits several agents sharing a codebase, mixed runtimes such as Claude + Codex + Kimi, long-running Groups supervised from a phone or IM, and Groups that span machines or teams. It works for a single helper, but most of its value comes with several participants, and it is not a DAG workflow orchestrator. It complements native agent teams, parallel task runners and IM assistant gateways rather than replacing them; see the [FAQ comparison](https://dweb-channel.github.io/4c/guide/faq#how-does-cccc-compare-to-native-agent-teams-and-other-tools) and [Positioning](https://dweb-channel.github.io/4c/reference/positioning).
 
 ## Installation and upgrades
 
 **Website installer.** It downloads a checksum-verified executable from GitHub Releases: the latest stable release, or the one named in `CCCC_VERSION`. It refuses to overwrite a `cccc` command it does not own (uninstall that command or set `CCCC_INSTALL_DIR`), and for the default directory it puts the new command first in your user PATH. In a new terminal, `cccc doctor` shows which `cccc` your PATH selects and any conflicts.
 
-**Upgrade** with `cccc update`. `cccc update --check` shows the latest release and the installation owner without changing anything. CCCC is no longer published to PyPI: a copy installed with pip receives no further releases, so remove it with the tool that installed it and use the website installer. If an older `cccc update` stays on 0.4.35, see the [upgrade FAQ](https://chesterra.github.io/cccc/guide/faq#why-does-an-older-cccc-update-stay-on-0-4-35); the [Operations Runbook](https://chesterra.github.io/cccc/guide/operations) has a full checklist.
+**Upgrade** with `cccc update`. `cccc update --check` shows the latest release and the installation owner without changing anything. CCCC is no longer published to PyPI: a copy installed with pip receives no further releases, so remove it with the tool that installed it and use the website installer. If an older `cccc update` stays on 0.4.35, see the [upgrade FAQ](https://dweb-channel.github.io/4c/guide/faq#why-does-an-older-cccc-update-stay-on-0-4-35); the [Operations Runbook](https://dweb-channel.github.io/4c/guide/operations) has a full checklist.
 
 **From source**, with Rust 1.91+, Node.js 24 with npm, and Python 3.11+ for the archive helper only:
 
 ```bash
-git clone https://github.com/ChesterRa/cccc
+git clone https://github.com/dweb-channel/4c
 cd cccc
 ./scripts/build_package.sh
 ./target/release/cccc --version
@@ -350,19 +350,19 @@ On Windows, use the `x86_64-pc-windows-msvc` toolchain and run `powershell.exe -
 
 | Section | Description |
 |---|---|
-| [Getting Started](https://chesterra.github.io/cccc/guide/getting-started/) | Install, launch, create your first Group |
-| [Native sessions](https://chesterra.github.io/cccc/guide/local-sessions) | Connect your own Codex, Claude Code, Pi and OpenCode V2 sessions |
-| [Web UI Guide](https://chesterra.github.io/cccc/guide/web-ui) | The Web UI, Chet, notifications and remote access |
-| [Supported Runtimes](https://chesterra.github.io/cccc/guide/runtimes) | Setup, defaults and behavior of each runtime |
-| [Use Cases](https://chesterra.github.io/cccc/guide/use-cases) and [Best Practices](https://chesterra.github.io/cccc/guide/best-practices) | Practical scenarios and patterns |
-| [CCCC Connect](https://chesterra.github.io/cccc/guide/connect) | Account and Direct connections, delivery and permissions |
-| [Voice Secretary](https://chesterra.github.io/cccc/guide/voice-secretary) | Dictation, documents and live voice |
-| [IM Bridge Setup](https://chesterra.github.io/cccc/guide/im-bridge/) | Telegram, Slack, Discord, Mattermost, Feishu, DingTalk, WeCom, Weixin |
-| [Capability Allowlist](https://chesterra.github.io/cccc/guide/capability-allowlist) | MCP capability governance |
-| [FAQ](https://chesterra.github.io/cccc/guide/faq) and [Operations Runbook](https://chesterra.github.io/cccc/guide/operations) | Questions, recovery, troubleshooting, upgrades |
-| [CLI Reference](https://chesterra.github.io/cccc/reference/cli) | Complete command reference |
-| [Release notes](https://chesterra.github.io/cccc/release/) | Changes in each release |
-| [Architecture](https://chesterra.github.io/cccc/reference/architecture) and [Features](https://chesterra.github.io/cccc/reference/features) | Design decisions and features in detail |
+| [Getting Started](https://dweb-channel.github.io/4c/guide/getting-started/) | Install, launch, create your first Group |
+| [Native sessions](https://dweb-channel.github.io/4c/guide/local-sessions) | Connect your own Codex, Claude Code, Pi and OpenCode V2 sessions |
+| [Web UI Guide](https://dweb-channel.github.io/4c/guide/web-ui) | The Web UI, Chet, notifications and remote access |
+| [Supported Runtimes](https://dweb-channel.github.io/4c/guide/runtimes) | Setup, defaults and behavior of each runtime |
+| [Use Cases](https://dweb-channel.github.io/4c/guide/use-cases) and [Best Practices](https://dweb-channel.github.io/4c/guide/best-practices) | Practical scenarios and patterns |
+| [CCCC Connect](https://dweb-channel.github.io/4c/guide/connect) | Account and Direct connections, delivery and permissions |
+| [Voice Secretary](https://dweb-channel.github.io/4c/guide/voice-secretary) | Dictation, documents and live voice |
+| [IM Bridge Setup](https://dweb-channel.github.io/4c/guide/im-bridge/) | Telegram, Slack, Discord, Mattermost, Feishu, DingTalk, WeCom, Weixin |
+| [Capability Allowlist](https://dweb-channel.github.io/4c/guide/capability-allowlist) | MCP capability governance |
+| [FAQ](https://dweb-channel.github.io/4c/guide/faq) and [Operations Runbook](https://dweb-channel.github.io/4c/guide/operations) | Questions, recovery, troubleshooting, upgrades |
+| [CLI Reference](https://dweb-channel.github.io/4c/reference/cli) | Complete command reference |
+| [Release notes](https://dweb-channel.github.io/4c/release/) | Changes in each release |
+| [Architecture](https://dweb-channel.github.io/4c/reference/architecture) and [Features](https://dweb-channel.github.io/4c/reference/features) | Design decisions and features in detail |
 | [CCCS Standard](docs/standards/CCCS_V1.md) and [Daemon IPC Standard](docs/standards/CCCC_DAEMON_IPC_V1.md) | Protocol specifications |
 
 ## Community
@@ -371,13 +371,13 @@ Share workflows, ask questions, and connect with other CCCC users:
 
 - **Discord:** [Join the CCCC server](https://discord.gg/m8wuB7VSJ)
 - **Telegram:** [t.me/ccccpair](https://t.me/ccccpair)
-- **Bug reports and feature requests:** [GitHub Issues](https://github.com/ChesterRa/cccc/issues)
+- **Bug reports and feature requests:** [GitHub Issues](https://github.com/dweb-channel/4c/issues)
 
 ## Contributing
 
 Contributions are welcome. Please:
 
-1. Check existing [Issues](https://github.com/ChesterRa/cccc/issues) before opening a new one
+1. Check existing [Issues](https://github.com/dweb-channel/4c/issues) before opening a new one
 2. For bugs: include `cccc --version`, OS, exact commands, and reproduction steps
 3. For features: describe the problem, proposed behavior, and operational impact
 4. Keep runtime state in `CCCC_HOME` — never commit it to the repo

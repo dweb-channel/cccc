@@ -336,7 +336,7 @@ fn status_name(status: Status) -> &'static str {
 /// The release page of `version`, in the repository releases come from.
 fn release_notes_url(version: &str) -> String {
     let repository =
-        std::env::var("CCCC_GITHUB_REPOSITORY").unwrap_or_else(|_| "ChesterRa/cccc".into());
+        std::env::var("CCCC_GITHUB_REPOSITORY").unwrap_or_else(|_| "dweb-channel/4c".into());
     let prefix = std::env::var("CCCC_RELEASE_TAG_PREFIX").unwrap_or_else(|_| "v".into());
     format!("https://github.com/{repository}/releases/tag/{prefix}{version}")
 }

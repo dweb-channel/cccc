@@ -128,7 +128,7 @@ impl VersionNotice {
         }
         let short = |source: &str| source.chars().take(12).collect::<String>();
         let text = format!(
-            "CCCC source notice: this cccc MCP server ({SERVER_VERSION}, source {}) and the daemon address file (version {SERVER_VERSION}, source {}) declare different source inputs. This alone does not establish incompatibility. Continue current work. Tool definitions remain those of this MCP build. If updated tools are needed, the user can reload the integration after active work finishes: {}. See https://chesterra.github.io/cccc/guide/local-sessions#upgrade-an-existing-integration",
+            "CCCC source notice: this cccc MCP server ({SERVER_VERSION}, source {}) and the daemon address file (version {SERVER_VERSION}, source {}) declare different source inputs. This alone does not establish incompatibility. Continue current work. Tool definitions remain those of this MCP build. If updated tools are needed, the user can reload the integration after active work finishes: {}. See https://dweb-channel.github.io/4c/guide/local-sessions#upgrade-an-existing-integration",
             short(own_source),
             short(declared_source),
             restart_step(runtime)

@@ -39,7 +39,7 @@ def _resolve(metadata: Path, output: Path | None = None) -> subprocess.Completed
         ["node", RESOLVER, "--metadata", str(metadata)]
         + (["--output", str(output)] if output is not None else []),
         cwd=ROOT,
-        env={**os.environ, "GITHUB_REPOSITORY": "ChesterRa/cccc"},
+        env={**os.environ, "GITHUB_REPOSITORY": "dweb-channel/4c"},
         capture_output=True,
         text=True,
     )
@@ -69,7 +69,7 @@ def test_release_index_publishes_only_complete_channels_from_the_same_snapshot(t
     assert resolved.stdout.strip() == "1.2.0"
     assert json.loads(output.read_text(encoding="utf-8")) == {
         "schema_version": 1,
-        "repository": "ChesterRa/cccc",
+        "repository": "dweb-channel/4c",
         "channels": {"stable": resolved.stdout.strip(), "rc": "1.2.0-rc10"},
     }
     assert list(output.parent.glob("*.tmp")) == []
@@ -138,7 +138,7 @@ def test_release_index_uses_authenticated_paginated_ci_metadata(
       process.argv = ['node', {json.dumps(RESOLVER)}, '--output', {json.dumps(str(output))}];
       globalThis.fetch = async (url, options) => {{
         calls += 1;
-        assert.equal(url, `https://api.github.com/repos/ChesterRa/cccc/releases?per_page=100&page=${{calls}}`);
+        assert.equal(url, `https://api.github.com/repos/dweb-channel/4c/releases?per_page=100&page=${{calls}}`);
         assert.equal(options.headers.Authorization, 'Bearer fixture-token');
         assert.ok(options.signal instanceof AbortSignal);
         if (calls === failedPage) return new Response('rate limited', {{status: 403}});
@@ -152,7 +152,7 @@ def test_release_index_uses_authenticated_paginated_ci_metadata(
     """
     resolved = subprocess.run(
         ["node", "--input-type=module", "--eval", script], cwd=ROOT,
-        env={**os.environ, "GITHUB_REPOSITORY": "ChesterRa/cccc", "GITHUB_TOKEN": "fixture-token"},
+        env={**os.environ, "GITHUB_REPOSITORY": "dweb-channel/4c", "GITHUB_TOKEN": "fixture-token"},
         capture_output=True, text=True,
     )
     if failed_page is None:

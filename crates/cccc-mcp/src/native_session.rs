@@ -12,7 +12,7 @@ pub(super) struct Context {
 }
 
 const RECEIVE_NOTICE_KEY: &str = "cccc_receive_notice";
-const RECEIVE_NOTICE: &str = "CCCC receive notice: CCCC last could not confirm that it can deliver messages into this Codex session. Your tools still work, but new messages may not reach you unless you look. Check your Groups' recent messages for anything you missed, and ask the user to check this member's receive status (Refresh status on its panel); the session may need to be resumed in a Codex connected to the shared app-server. See https://chesterra.github.io/cccc/guide/local-sessions#codex-shared-app-server";
+const RECEIVE_NOTICE: &str = "CCCC receive notice: CCCC last could not confirm that it can deliver messages into this Codex session. Your tools still work, but new messages may not reach you unless you look. Check your Groups' recent messages for anything you missed, and ask the user to check this member's receive status (Refresh status on its panel); the session may need to be resumed in a Codex connected to the shared app-server. See https://dweb-channel.github.io/4c/guide/local-sessions#codex-shared-app-server";
 
 /// One notice per Codex source and lifecycle revision every six hours; a source
 /// that becomes able to receive again is told again if it loses that later.

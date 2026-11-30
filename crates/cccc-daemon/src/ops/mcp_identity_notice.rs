@@ -77,7 +77,7 @@ pub(super) fn for_read(
         return None;
     }
     Some(
-        "[cccc] This request's client did not report a CCCC source identity. If you use a CCCC MCP server, its tools may be out of date. Ask the user to check and reconnect it if needed: https://chesterra.github.io/cccc/guide/local-sessions#upgrade-an-existing-integration",
+        "[cccc] This request's client did not report a CCCC source identity. If you use a CCCC MCP server, its tools may be out of date. Ask the user to check and reconnect it if needed: https://dweb-channel.github.io/4c/guide/local-sessions#upgrade-an-existing-integration",
     )
 }
 

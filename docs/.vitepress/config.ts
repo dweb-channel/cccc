@@ -69,7 +69,7 @@ export default defineConfig({
   description: 'Multi-Agent Collaboration Kernel',
 
   // GitHub Pages base path
-  base: '/cccc/',
+  base: '/4c/',
 
   // Keep local-only planning/archive notes out of the published docs build.
   srcExclude: [
@@ -89,7 +89,7 @@ export default defineConfig({
   ],
 
   head: [
-    ['link', { rel: 'icon', type: 'image/svg+xml', href: '/cccc/logo.svg' }],
+    ['link', { rel: 'icon', type: 'image/svg+xml', href: '/4c/logo.svg' }],
     ...analyticsHead
   ],
 
@@ -198,7 +198,7 @@ export default defineConfig({
     },
 
     socialLinks: [
-      { icon: 'github', link: 'https://github.com/ChesterRa/cccc' }
+      { icon: 'github', link: 'https://github.com/dweb-channel/4c' }
     ],
 
     footer: {

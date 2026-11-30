@@ -17,7 +17,7 @@ $releaseTagPrefix = if ($env:CCCC_RELEASE_TAG_PREFIX) { $env:CCCC_RELEASE_TAG_PR
 if ($releaseTagPrefix.StartsWith("@")) {
   $releaseTagPrefix = "v"
 }
-$repository = if ($env:CCCC_GITHUB_REPOSITORY) { $env:CCCC_GITHUB_REPOSITORY } else { "ChesterRa/cccc" }
+$repository = if ($env:CCCC_GITHUB_REPOSITORY) { $env:CCCC_GITHUB_REPOSITORY } else { "dweb-channel/4c" }
 $releaseBaseUrl = if ($env:CCCC_RELEASE_BASE_URL) {
   $env:CCCC_RELEASE_BASE_URL.TrimEnd("/")
 } else {

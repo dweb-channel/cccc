@@ -28,10 +28,10 @@ In short: CCCC does not replace your agents — it is the coordination layer tha
 
 ```bash
 # Recommended native installer (macOS / Linux)
-curl -fsSL https://chesterra.github.io/cccc/install.sh | sh
+curl -fsSL https://dweb-channel.github.io/4c/install.sh | sh
 
 # From source
-git clone https://github.com/ChesterRa/cccc
+git clone https://github.com/dweb-channel/4c
 cd cccc
 ./scripts/build_package.sh
 ./target/release/cccc --version
@@ -44,7 +44,7 @@ runtime dependency.
 Windows CMD or PowerShell uses the native installer:
 
 ```bash
-powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12; Invoke-RestMethod 'https://chesterra.github.io/cccc/install.ps1' | Invoke-Expression"
+powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12; Invoke-RestMethod 'https://dweb-channel.github.io/4c/install.ps1' | Invoke-Expression"
 ```
 
 CCCC is not published to PyPI. The installer and a source build produce the same
