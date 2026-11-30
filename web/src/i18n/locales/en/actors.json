@@ -6,6 +6,12 @@
   "working": "Working",
   "waiting": "Waiting",
   "stuck": "Stuck",
+  "blocked": "Needs input",
+  "blockedKind": {
+    "permission": "Needs permission",
+    "question": "Has a question",
+    "auth": "Needs sign-in"
+  },
   "stopped": "Stopped",
   "needsAttention": "Needs attention",
   "memberBarsLabel_one": "{{count}} member: status",

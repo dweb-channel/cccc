@@ -922,6 +922,24 @@ including custom Actor homes, without scanning your directories. If one location
 cannot be cleaned, the others are still cleaned; failed locations remain recorded
 for the next opt-out attempt, and consent stays enabled until cleanup succeeds.
 
+### Terminal agents that report their own state (OSC 7501)
+
+Terminal agents that speak the Program Status Protocol (OSC 7501) report
+whether they are working, idle, done, blocked on a permission, question or
+sign-in, or failed, in their own terminal output. Claude Code (2.1.295 and
+later), Codex and Antigravity do; any other program that speaks it works the
+same way. CCCC answers the protocol's capability query for every terminal and
+shows the reported state without any configuration: the agent reads as working,
+idle or "needs input" (with the agent's own message), and an idle or finished
+agent receives early Mail notices just like an idle managed session. A blocked
+agent does not.
+
+The state belongs to one launch: a restarted agent starts without one, and a
+new shell prompt in the terminal clears it. Without these reports, terminal
+agents keep the conservative "waiting" state, because CCCC never infers idle
+from what a terminal prints. A managed session or Antigravity hook binding,
+when present, takes precedence over the terminal report.
+
 The complete CCCC bootstrap accompanies the first native task in one submission,
 including after a process restart. Antigravity allows a brief, cancellable
 settling interval before writing that first payload: its paste-mode signal can
