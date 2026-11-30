@@ -576,11 +576,6 @@
   border-top: 0;
 }
 
-/* A Group message may use the whole reading column, so its edge lines up with the rest. */
-:root[data-ui-style="preview"] [data-chet-group-message] {
-  max-width: 100%;
-}
-
 /* Notes under messages ("has attachments", "no reply yet") are a step more legible. */
 :root[data-ui-style="preview"] [data-chet-timeline] {
   --color-text-muted: var(--color-text-tertiary);

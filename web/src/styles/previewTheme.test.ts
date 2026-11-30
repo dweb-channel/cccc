@@ -287,3 +287,13 @@ it("restyles the preview look", () => {
 it("leaves the pixel style untouched", () => {
   expect(matchingRules("lcd")).toEqual([]);
 });
+
+// A Group message keeps the width its side of Chet's conversation gives it. A preview rule
+// that widened it to the whole column put it flush with Chet's answers on both edges, so the
+// two no longer read as different speakers.
+it("does not stretch a Group message in Chet across the reading column", () => {
+  const widened = [...css.matchAll(/\[data-chet-group-message\][^{]*\{([^}]*)\}/g)].filter(
+    ([, body]) => /max-width|(^|[\s;])width\s*:/.test(body),
+  );
+  expect(widened.map(([rule]) => rule.replace(/\s+/g, " "))).toEqual([]);
+});

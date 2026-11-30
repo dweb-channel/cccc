@@ -13,6 +13,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), and versions
   message with the file and line, the diff lines and your comment. Notes are kept in the
   browser per workspace until they are sent.
 
+### Changed
+
+- In Chet's conversation, what is said to Chet (by you or from a Group) sits on the right and what
+  Chet says sits on the left, each narrower than the column, so the two sides read apart. A long
+  Group message no longer stretches across the column in the Preview style.
+
 ## [0.4.63]
 
 The first release published from dweb-channel/4c. Install and update from that repository.

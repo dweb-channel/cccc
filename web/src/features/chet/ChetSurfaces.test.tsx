@@ -804,3 +804,43 @@ it("keeps the reader's place when an earlier page arrives", () => {
   draw([request({ id: "older" }), existing, current, newer]);
   expect(view.scrollTop).toBe(300);
 });
+
+it("puts what was said to Chet on the right and what Chet says on the left", () => {
+  const answered = {
+    generation: "g1",
+    turn_id: "t1",
+    status: "completed" as const,
+    text: "Checked and replied.",
+    error: "",
+  };
+  timeline([
+    request({ id: "typed", source: "text", text: "Clean up the queue.", outcome: answered }),
+    groupRequest(groupMessage(), { outcome: answered }),
+    turn("said", "user", "Is it done?"),
+    turn("spoken", "assistant", "Almost."),
+  ]);
+  const sides = (selector: string) =>
+    [...host.querySelectorAll<HTMLElement>(selector)].map(
+      (entry) => entry.closest<HTMLElement>("[data-chet-side]")?.dataset.chetSide,
+    );
+  const text = (side: string) =>
+    [...host.querySelectorAll<HTMLElement>(`[data-chet-side="${side}"]`)].map((entry) =>
+      entry.textContent?.replace(/chet\.\w+|\d{2}-\d{2} \d{2}:\d{2}|·/g, "").trim(),
+    );
+
+  // Typed, spoken or sent from a Group, a message to Chet is on the reader's own side.
+  expect(sides('[data-chet-group-message="available"]')).toEqual(["to-chet"]);
+  expect(text("to-chet")).toEqual([
+    expect.stringContaining("Clean up the queue."),
+    expect.stringContaining("Can you check the release notes?"),
+    expect.stringContaining("Is it done?"),
+  ]);
+  // Chet's answers and what it said aloud are on the other side.
+  expect(sides("[data-chet-answer]")).toEqual(["from-chet", "from-chet"]);
+  expect(sides("[data-chet-spoken]")).toEqual(["from-chet"]);
+  // Each side is narrower than the column, so the two do not line up as one block.
+  for (const entry of host.querySelectorAll<HTMLElement>("[data-chet-side]")) {
+    expect(entry.className).toMatch(/max-w-\[88%\]/);
+    expect(entry.classList.contains("ml-auto")).toBe(entry.dataset.chetSide === "to-chet");
+  }
+});

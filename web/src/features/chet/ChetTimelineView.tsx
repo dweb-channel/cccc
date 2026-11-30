@@ -78,10 +78,22 @@ function Time({ value }: { value: string }) {
   );
 }
 
+/**
+ * The two sides of the conversation. What is said to Chet, by you or from a Group, sits on the
+ * right; what Chet says sits on the left. Each is narrower than the column, so the eye sees who
+ * is speaking from the position alone.
+ */
+const SIDE_WIDTH = "min-w-0 max-w-[88%] sm:max-w-[80%]";
+const TO_CHET = { "data-chet-side": "to-chet", className: `ml-auto w-fit ${SIDE_WIDTH}` } as const;
+const FROM_CHET = { "data-chet-side": "from-chet", className: `mr-auto ${SIDE_WIDTH}` } as const;
+
 /** What you said or typed, set off from the assistant's prose. */
 function UserBlock({ meta, text, note }: { meta: ReactNode; text: string; note?: string }) {
   return (
-    <div className="ml-auto w-fit min-w-0 max-w-[88%] rounded-md border border-[var(--glass-border-subtle)] bg-[var(--glass-tab-bg)] px-3 py-2 sm:max-w-[80%]">
+    <div
+      data-chet-side={TO_CHET["data-chet-side"]}
+      className={`${TO_CHET.className} rounded-md border border-[var(--glass-border-subtle)] bg-[var(--glass-tab-bg)] px-3 py-2`}
+    >
       <Meta>{meta}</Meta>
       <div className="mt-0.5 whitespace-pre-wrap break-words text-sm leading-6 text-[var(--color-text-primary)]">
         {text}
@@ -94,7 +106,11 @@ function UserBlock({ meta, text, note }: { meta: ReactNode; text: string; note?:
 /** Chet's answer: the only entry with a rule, so it reads apart from what was said aloud. */
 function ChetBlock({ meta, children }: { meta: ReactNode; children: ReactNode }) {
   return (
-    <div className="min-w-0 border-l-2 border-[var(--color-text-secondary)] pl-3" data-chet-answer>
+    <div
+      data-chet-side={FROM_CHET["data-chet-side"]}
+      className={`${FROM_CHET.className} border-l-2 border-[var(--color-text-secondary)] pl-3`}
+      data-chet-answer
+    >
       <Meta>{meta}</Meta>
       <div className="mt-0.5 min-w-0 break-words text-sm leading-6 text-[var(--color-text-primary)]">
         {children}
@@ -106,7 +122,11 @@ function ChetBlock({ meta, children }: { meta: ReactNode; children: ReactNode })
 /** What Chet said aloud: a caption in the answer's column, without its rule or its ink. */
 function SpokenBlock({ meta, children }: { meta: ReactNode; children: ReactNode }) {
   return (
-    <div className="min-w-0 pl-3.5" data-chet-spoken>
+    <div
+      data-chet-side={FROM_CHET["data-chet-side"]}
+      className={`${FROM_CHET.className} pl-3.5`}
+      data-chet-spoken
+    >
       <Meta>{meta}</Meta>
       <div className="mt-0.5 min-w-0 break-words text-sm leading-6 text-[var(--color-text-muted)]">
         {children}
@@ -185,7 +205,8 @@ function GroupMessageBlock({ item, onOpen }: { item: ChetRequestItem; onOpen?: O
     : [];
   return (
     <div
-      className="w-fit min-w-0 max-w-[88%] rounded-md border border-[var(--glass-border-subtle)] px-3 py-2 sm:max-w-[80%]"
+      data-chet-side={TO_CHET["data-chet-side"]}
+      className={`${TO_CHET.className} rounded-md border border-[var(--glass-border-subtle)] px-3 py-2`}
       data-chet-group-message={shown ? "available" : "unavailable"}
     >
       <Meta>
@@ -497,7 +518,12 @@ function VoiceRun({
       ? "chet.transcriptIncomplete"
       : null;
   return (
-    <div className="min-w-0 pl-3.5" data-chet-voice-run data-chet-spoken>
+    <div
+      data-chet-side={FROM_CHET["data-chet-side"]}
+      className={`${FROM_CHET.className} pl-3.5`}
+      data-chet-voice-run
+      data-chet-spoken
+    >
       <button
         type="button"
         aria-expanded={expanded}
