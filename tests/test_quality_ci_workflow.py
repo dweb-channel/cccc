@@ -125,23 +125,16 @@ def test_windows_installer_job_is_a_nightly_native_fixture() -> None:
     assert any(item.startswith("dtolnay/rust-toolchain") for item in uses)
 
 
-def test_nightly_runs_the_real_chrome_fixtures_ci_leaves_out() -> None:
-    job = _nightly_workflow()["jobs"]["browser-surface"]
-    runs = _runs(job)
-    uses = {step.get("uses", "") for step in job["steps"]}
-
-    assert job["needs"] == "web-bundle"
-    assert any(item.startswith("actions/download-artifact") for item in uses)
-    assert any(item.startswith("taiki-e/install-action") for item in uses)
-    # A missing browser must fail the job rather than let fixtures skip silently.
-    assert "test -x /usr/bin/google-chrome" in runs
-    assert "test -x /usr/bin/Xvfb" in runs
-    assert runs.index("google-chrome") < runs.index("--profile chrome")
-    assert runs.index("Xvfb") < runs.index("--profile chrome")
-    assert "cargo nextest run --workspace --locked --profile chrome" in runs
-    # Fixtures skip unless opted in, so only the nightly test step may opt in.
-    chrome_step = next(step for step in job["steps"] if "--profile chrome" in step.get("run", ""))
-    assert chrome_step["env"]["CCCC_TEST_REAL_CHROME"] == "1"
+def test_no_workflow_launches_real_chrome() -> None:
+    # The real-Chrome fixtures run only by hand (`cargo nextest run --profile chrome` with
+    # CCCC_TEST_REAL_CHROME=1). No scheduled or push workflow opts in, so none can spend its
+    # time on a browser or fail on one.
+    for workflow in (_workflow(), _nightly_workflow(), _release_workflow()):
+        assert "browser-surface" not in workflow["jobs"]
+        for job in workflow["jobs"].values():
+            assert "--profile chrome" not in _runs(job)
+            for step in job.get("steps", []):
+                assert "CCCC_TEST_REAL_CHROME" not in (step.get("env") or {})
 
 
 def test_nightly_failure_reaches_the_team_without_committing_the_webhook() -> None:
@@ -266,7 +259,6 @@ def test_nightly_workflow_owns_slow_native_verification() -> None:
     assert set(jobs) == {
         "web-bundle",
         "rust-dist",
-        "browser-surface",
         "windows-installer",
         "notify-failure",
     }

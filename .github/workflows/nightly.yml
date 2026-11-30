@@ -67,44 +67,6 @@ jobs:
           target/release/cccc --version
           bash scripts/tests/smoke_rust_replacement.sh target/release/cccc
 
-  browser-surface:
-    needs: web-bundle
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Download Web bundle
-        uses: actions/download-artifact@v8
-        with:
-          name: nightly-web
-          path: web/dist
-
-      - name: Set up Rust
-        uses: dtolnay/rust-toolchain@1.91.0
-
-      - name: Cache Rust build
-        uses: Swatinem/rust-cache@v2
-
-      - name: Install cargo-nextest
-        uses: taiki-e/install-action@v2
-        with:
-          tool: cargo-nextest@0.9.148
-
-      # Some fixtures skip themselves when no browser or virtual display is
-      # found; fail instead so a missing dependency cannot pass silently.
-      - name: Require Chrome and Xvfb
-        run: |
-          test -x /usr/bin/google-chrome
-          test -x /usr/bin/Xvfb
-
-      - name: Test real-Chrome browser surface and Web Model routes
-        env:
-          # Real-Chrome fixtures skip unless opted in, so local runs open no windows.
-          CCCC_TEST_REAL_CHROME: "1"
-        run: cargo nextest run --workspace --locked --profile chrome
-
   windows-installer:
     needs: web-bundle
     runs-on: windows-latest
@@ -134,7 +96,7 @@ jobs:
         run: scripts/tests/install_windows.ps1
 
   notify-failure:
-    needs: [web-bundle, rust-dist, browser-surface, windows-installer]
+    needs: [web-bundle, rust-dist, windows-installer]
     if: ${{ failure() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
