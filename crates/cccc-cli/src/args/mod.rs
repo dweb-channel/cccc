@@ -372,6 +372,27 @@ pub enum RuntimeAction {
     /// Internal: record Antigravity lifecycle hook state from stdin.
     #[command(name = "antigravity-hook", hide = true)]
     AntigravityHook,
+    /// Internal: Claude Code status line for a managed member. Records the
+    /// subscription limits it reads from stdin and prints a short line.
+    #[command(name = "usage-statusline", hide = true)]
+    UsageStatusline(UsageStatuslineArgs),
+}
+
+#[derive(Debug, Clone, clap::Args)]
+pub struct UsageStatuslineArgs {
+    /// CCCC home the member belongs to (default: CCCC_HOME).
+    #[arg(long)]
+    pub home: Option<String>,
+    /// Group id (default: CCCC_GROUP_ID).
+    #[arg(long)]
+    pub group: Option<String>,
+    /// Actor id (default: CCCC_ACTOR_ID).
+    #[arg(long)]
+    pub actor: Option<String>,
+    /// The status line command the user configured; its output is shown
+    /// instead of CCCC's own line.
+    #[arg(long)]
+    pub forward: Option<String>,
 }
 
 #[derive(Debug, Subcommand)]

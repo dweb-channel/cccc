@@ -92,6 +92,10 @@ fn list_snapshot(
                     &group.group_id,
                     status.running,
                 ));
+                object.insert(
+                    "usage_limits".into(),
+                    super::usage_limits::actor_field(home, &group.group_id, &actor.id),
+                );
                 if actor.runtime.is_web_model() {
                     object.extend(web_model_queue_fields(home, group, &actor)?);
                 }

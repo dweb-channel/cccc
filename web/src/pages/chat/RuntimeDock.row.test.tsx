@@ -350,6 +350,50 @@ it("shows each member as a tile whose state is in its tone and accessible text, 
   expect(mocks.add).toHaveBeenCalledTimes(1);
 });
 
+it("grows a member's hover label into the usage its runtime reported", async () => {
+  vi.useFakeTimers();
+  try {
+    await render([
+      actor("alpha", {
+        usage_limits: {
+          windows: [
+            {
+              id: "five_hour",
+              label_key: "five_hour",
+              window_minutes: 300,
+              used_percent: 62,
+              resets_at: null,
+              reached: false,
+              stale: false,
+            },
+          ],
+          plan: "pro",
+          source: "codex_app_server",
+          updated_at: "2026-11-30T09:00:00Z",
+        },
+      }),
+    ]);
+    const button = chips()[0].querySelector<HTMLButtonElement>("button")!;
+    await act(async () => {
+      button.dispatchEvent(
+        new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" }),
+      );
+    });
+    const popover = () => document.querySelector<HTMLElement>("[data-usage-popover-level]");
+    await act(async () => vi.advanceTimersByTime(200));
+    expect(popover()?.dataset.usagePopoverLevel).toBe("1");
+    expect(popover()?.textContent).toMatch(/^alpha · /);
+    await act(async () => vi.advanceTimersByTime(800));
+    expect(popover()?.dataset.usagePopoverLevel).toBe("2");
+    expect(popover()?.querySelector("[data-usage-window='five_hour']")?.textContent).toContain(
+      "62%",
+    );
+    expect(mocks.open).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it("moves members that do not fit behind +N and says which have unread Mail or queued work", async () => {
   await render([
     actor("alpha", { unread_count: 4 }),

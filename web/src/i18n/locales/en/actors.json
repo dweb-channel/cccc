@@ -610,5 +610,24 @@
     "help": "Connection help",
     "pending": "Unsaved",
     "pendingRemoval": "To remove"
+  },
+  "usageCardLabel": "Usage",
+  "usageNoData": "No usage data for this runtime yet",
+  "usageUpdated": "updated {{time}}",
+  "usageResets": "resets {{time}} · in {{duration}}",
+  "usageWindowEnded": "period ended; waiting for a new report",
+  "usageLimitReached": "Limit reached",
+  "usageWindow": {
+    "five_hour": "5-hour",
+    "seven_day": "Weekly",
+    "thirty_day": "Monthly",
+    "hours": "{{count}}-hour",
+    "days": "{{count}}-day",
+    "minutes": "{{count}}-minute",
+    "other": "Limit"
+  },
+  "usageSource": {
+    "claude_statusline": "Claude Code status line",
+    "codex_app_server": "Codex app-server"
   }
 }

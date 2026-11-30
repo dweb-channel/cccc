@@ -14,6 +14,7 @@ mod shutdown;
 mod tui;
 mod update_checker;
 mod update_host;
+mod usage_statusline;
 mod web_endpoint;
 mod web_host;
 mod web_instance;
@@ -71,6 +72,12 @@ async fn run() -> Result<()> {
         })
     ) {
         return run_antigravity_hook();
+    }
+    if let Some(CommandKind::Runtime {
+        action: RuntimeAction::UsageStatusline(args),
+    }) = &cli.command
+    {
+        return usage_statusline::run(args);
     }
     let home = HomeLayout::resolve()?;
     let client = DaemonClient::new(home.clone());
@@ -340,6 +347,7 @@ async fn runtime(client: &DaemonClient, action: RuntimeAction) -> Result<()> {
             print(call(client, op, args).await?)?;
         }
         RuntimeAction::AntigravityHook => return run_antigravity_hook(),
+        RuntimeAction::UsageStatusline(args) => return usage_statusline::run(&args),
     }
     Ok(())
 }

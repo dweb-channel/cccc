@@ -4,14 +4,7 @@ import { ActorRuntimeConfirmationNotice } from "./agentTerminal/ActorRuntimeConf
 import { useStartupInputWaiting } from "../hooks/useStartupInputWaiting";
 import { isWebModelRuntime } from "../types";
 import { useTerminalTitlePaging } from "./agentTerminal/useTerminalTitlePaging";
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type ReactNode,
-  type CSSProperties,
-} from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
@@ -28,7 +21,8 @@ import {
 } from "../types";
 import { useActorDisplayState } from "../hooks/useActorDisplayState";
 import { classNames } from "../utils/classNames";
-import { formatFullTime, formatTime } from "../utils/time";
+import { formatFullTime } from "../utils/time";
+import { ActorUsageSummary } from "./usage/ActorUsageSummary";
 import {
   useGroupStore,
   useObservabilityStore,
@@ -136,7 +130,6 @@ export function AgentTab({
   actor,
   groupId,
   termEpoch = 0,
-  agentState,
   isVisible,
   compact = false,
   onExpand,
@@ -156,7 +149,7 @@ export function AgentTab({
   isSmallScreen,
   onStatusChange,
 }: AgentTabProps) {
-  const { t, i18n } = useTranslation("actors");
+  const { t } = useTranslation("actors");
   // Derived state (must be defined before refs that use them)
   const { isRunning, workingState } = useActorDisplayState({
     groupId,
@@ -406,12 +399,6 @@ export function AgentTab({
   const rtInfo =
     actor.runtime && RUNTIME_INFO[actor.runtime] ? RUNTIME_INFO[actor.runtime] : RUNTIME_INFO.codex;
   const unreadCount = actor.unread_count ?? 0;
-  const statusClamp2Style: CSSProperties = {
-    display: "-webkit-box",
-    WebkitBoxOrient: "vertical",
-    WebkitLineClamp: 2,
-    overflow: "hidden",
-  };
 
   const nativeStatusKey = nativeSessionStatusKey(actor, groupState);
   const runtimeIndicator = getRuntimeIndicatorState({
@@ -792,14 +779,6 @@ export function AgentTab({
     return () => clearTimeout(t);
   }, [canControl, compact, isVisible, isSmallScreen, terminalReady, terminalWritable]);
 
-  const stateHeadline =
-    String(agentState?.hot?.focus || agentState?.hot?.next_action || "").trim() ||
-    t("noAgentStateYet");
-  const stateTask = String(agentState?.hot?.active_task_id || "").trim();
-  const blockerCount = Array.isArray(agentState?.hot?.blockers)
-    ? agentState.hot.blockers.length
-    : 0;
-  const stateNext = String(agentState?.hot?.next_action || "").trim();
   const actorGroupRole = normalizeActorGroupRole(actor.role);
   const titlePaging = useTerminalTitlePaging(isVisible && compact ? onPage : undefined);
 
@@ -976,97 +955,26 @@ export function AgentTab({
                   </span>
                   {sessionReplacedMark}
                 </div>
-                {/* Mobile-only: condensed single-line agent state */}
-                {(!isEventActor || agentState) && (
-                  <div
-                    className={classNames(
-                      "sm:hidden mt-1 text-xs truncate leading-tight",
-                      stateHeadline !== t("noAgentStateYet")
-                        ? "text-[var(--color-text-secondary)]"
-                        : "text-[var(--color-text-muted)] italic",
-                    )}
-                    title={stateHeadline}
-                  >
-                    {stateHeadline}
-                  </div>
-                )}
+                {/* Mobile-only: the usage summary below the name. */}
+                <ActorUsageSummary
+                  usage={actor.usage_limits}
+                  variant="compact"
+                  className="mt-1 sm:hidden"
+                />
               </div>
 
-              {(!isEventActor || agentState) && (
-                <div
-                  className={classNames(
-                    "hidden sm:grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-start gap-2 rounded-xl border px-3 py-1.5 backdrop-blur-sm",
-                    isDark
-                      ? "max-w-[min(660px,54vw)] border-white/10 bg-white/[0.035]"
-                      : "max-w-[min(660px,54vw)] border-black/8 bg-white/78",
-                  )}
-                  aria-label={t("agentState")}
-                  data-terminal-agent-state
-                >
-                  <div className="min-w-0">
-                    <div
-                      className={classNames(
-                        "min-w-0 text-sm font-medium leading-[1.15rem]",
-                        stateHeadline !== t("noAgentStateYet")
-                          ? "text-[var(--color-text-primary)]"
-                          : isDark
-                            ? "text-slate-500 italic"
-                            : "text-gray-500 italic",
-                      )}
-                      data-status-tone={
-                        stateHeadline === t("noAgentStateYet") ? "muted" : undefined
-                      }
-                      style={statusClamp2Style}
-                      title={
-                        agentState?.updated_at
-                          ? `${stateHeadline}\n${t("agentStateUpdated", { time: formatFullTime(agentState.updated_at) })}`
-                          : stateHeadline
-                      }
-                    >
-                      <span>{stateHeadline}</span>
-                    </div>
-                    {stateTask || blockerCount > 0 || stateNext ? (
-                      <div className="mt-0.5 flex min-w-0 items-center gap-1.5">
-                        {stateTask ? (
-                          <span
-                            className={classNames(
-                              "shrink-0 rounded-full bg-[var(--glass-tab-bg)] px-2 py-0.5 text-xs text-[var(--color-text-secondary)]",
-                            )}
-                          >
-                            {t("taskShort", { id: stateTask })}
-                          </span>
-                        ) : null}
-                        {blockerCount > 0 ? (
-                          <span
-                            className={classNames(
-                              "shrink-0 rounded-full bg-rose-500/15 px-2 py-0.5 text-xs text-rose-600 dark:text-rose-300",
-                            )}
-                            data-status-tone="error"
-                          >
-                            {t("blockersShort", { count: blockerCount })}
-                          </span>
-                        ) : null}
-                        {stateNext ? (
-                          <span
-                            className={classNames(
-                              "min-w-0 truncate text-xs leading-4",
-                              "text-[var(--color-text-tertiary)]",
-                            )}
-                            title={stateNext}
-                          >
-                            {t("nextShort", { value: stateNext })}
-                          </span>
-                        ) : null}
-                      </div>
-                    ) : null}
-                  </div>
-                  {agentState?.updated_at ? (
-                    <div className="shrink-0 rounded-full border border-[var(--glass-border-subtle)] bg-[var(--glass-panel-bg)] px-2 py-0.5 text-xs font-medium leading-4 text-[var(--color-text-tertiary)]">
-                      {formatTime(agentState.updated_at, i18n?.language)}
-                    </div>
-                  ) : null}
-                </div>
-              )}
+              <div
+                className={classNames(
+                  "hidden sm:block min-w-0 flex-1 rounded-xl border px-3 py-1.5 backdrop-blur-sm",
+                  isDark
+                    ? "max-w-[min(660px,54vw)] border-white/10 bg-white/[0.035]"
+                    : "max-w-[min(660px,54vw)] border-black/8 bg-white/78",
+                )}
+                aria-label={t("usageCardLabel", { defaultValue: "Usage" })}
+                data-terminal-usage
+              >
+                <ActorUsageSummary usage={actor.usage_limits} variant="compact" />
+              </div>
             </div>
           </div>
         </div>

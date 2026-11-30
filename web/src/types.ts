@@ -364,6 +364,30 @@ export type ActorAvatarBadgeColor =
 
 export type ActorAvatarBadge = { text: string; color: ActorAvatarBadgeColor };
 
+/** One subscription limit window, normalized by the daemon for every runtime. */
+export type ActorUsageWindow = {
+  /** "five_hour", "seven_day", "thirty_day" or "window_<minutes>m". */
+  id: string;
+  label_key: string;
+  window_minutes?: number | null;
+  used_percent: number;
+  /** RFC 3339; null when the runtime did not say. */
+  resets_at?: string | null;
+  reached: boolean;
+  /** The reset time has passed since the report: its usage belongs to an ended period. */
+  stale?: boolean;
+};
+
+/** The last usage report an Actor's runtime made; null when it has made none. */
+export type ActorUsageLimits = {
+  windows: ActorUsageWindow[];
+  plan?: string | null;
+  /** Normalized provider, such as "claude_statusline" or "codex_app_server". */
+  source: string;
+  /** RFC 3339: when the runtime last reported these values. */
+  updated_at: string;
+};
+
 export type Actor = {
   /** User-owned native runtime; CCCC manages collaboration access only. */
   external_session_id?: string;
@@ -403,6 +427,8 @@ export type Actor = {
   effective_progress?: number | null;
   /** Set when the daemon could not observe this agent ("unknown" working state, no `running`). */
   runtime_observation_error?: string;
+  /** Subscription usage limits the runtime last reported; null when it has reported none. */
+  usage_limits?: ActorUsageLimits | null;
   command?: string[];
   env?: Record<string, string>;
   capability_autoload?: string[];

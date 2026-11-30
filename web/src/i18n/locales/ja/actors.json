@@ -606,5 +606,24 @@
     "help": "接続の説明",
     "pending": "未保存",
     "pendingRemoval": "削除予定"
+  },
+  "usageCardLabel": "使用量",
+  "usageNoData": "このランタイムの使用量データはまだありません",
+  "usageUpdated": "{{time}}に更新",
+  "usageResets": "{{time}} にリセット · あと {{duration}}",
+  "usageWindowEnded": "期間が終了しました。新しい報告を待っています",
+  "usageLimitReached": "上限に到達",
+  "usageWindow": {
+    "five_hour": "5 時間",
+    "seven_day": "週間",
+    "thirty_day": "月間",
+    "hours": "{{count}} 時間",
+    "days": "{{count}} 日",
+    "minutes": "{{count}} 分",
+    "other": "上限"
+  },
+  "usageSource": {
+    "claude_statusline": "Claude Code ステータスライン",
+    "codex_app_server": "Codex app-server"
   }
 }

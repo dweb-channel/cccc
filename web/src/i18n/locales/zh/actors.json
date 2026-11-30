@@ -606,5 +606,24 @@
     "help": "连接说明",
     "pending": "未保存",
     "pendingRemoval": "待移除"
+  },
+  "usageCardLabel": "用量",
+  "usageNoData": "该运行时暂无用量数据",
+  "usageUpdated": "{{time}}更新",
+  "usageResets": "{{time}} 重置 · 还有 {{duration}}",
+  "usageWindowEnded": "该周期已结束，等待新的报告",
+  "usageLimitReached": "已达上限",
+  "usageWindow": {
+    "five_hour": "5 小时",
+    "seven_day": "每周",
+    "thirty_day": "每月",
+    "hours": "{{count}} 小时",
+    "days": "{{count}} 天",
+    "minutes": "{{count}} 分钟",
+    "other": "额度"
+  },
+  "usageSource": {
+    "claude_statusline": "Claude Code 状态栏",
+    "codex_app_server": "Codex app-server"
   }
 }

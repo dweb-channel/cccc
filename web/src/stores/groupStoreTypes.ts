@@ -1,5 +1,6 @@
 import type {
   Actor,
+  ActorUsageLimits,
   GroupContext,
   GroupDoc,
   GroupMeta,
@@ -126,6 +127,7 @@ export interface GroupState {
       runtime_session_resume_eligible?: boolean | null;
       runtime_session_last_resume_error?: string | null;
       runtime_observation_error?: string;
+      usage_limits?: ActorUsageLimits | null;
     }>,
     groupId: string,
   ) => void;

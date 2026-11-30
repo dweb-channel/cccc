@@ -112,6 +112,41 @@ describe("group selection", () => {
     expect(groupDoc?.running).toBeUndefined();
   });
 
+  it("takes a new usage report from activity and keeps the shown one when the field is absent", () => {
+    const usage = {
+      windows: [
+        {
+          id: "five_hour",
+          label_key: "five_hour",
+          window_minutes: 300,
+          used_percent: 40,
+          resets_at: "2026-12-01T00:00:00Z",
+          reached: false,
+          stale: false,
+        },
+      ],
+      plan: null,
+      source: "claude_statusline",
+      updated_at: "2026-11-30T09:00:00Z",
+    };
+    const store = useGroupStore.getState();
+    // Same working state as before: only the report changed.
+    store.updateActorActivity(
+      [{ id: "implementer", running: true, usage_limits: usage }],
+      "g_active",
+    );
+    expect(useGroupStore.getState().actors[0].usage_limits).toEqual(usage);
+
+    store.updateActorActivity([{ id: "implementer", running: true }], "g_active");
+    expect(useGroupStore.getState().actors[0].usage_limits).toEqual(usage);
+
+    store.updateActorActivity(
+      [{ id: "implementer", running: true, usage_limits: null }],
+      "g_active",
+    );
+    expect(useGroupStore.getState().actors[0].usage_limits).toBeNull();
+  });
+
   it("ignores actor activity delivered by the previous group after selection changes", () => {
     useGroupStore
       .getState()

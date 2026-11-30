@@ -12,7 +12,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { Hourglass, Mail } from "lucide-react";
 
-import { HoverTooltip } from "../../components/HoverTooltip";
+import { MemberUsagePopover } from "../../components/usage/MemberUsagePopover";
 import { Popover, PopoverContent, PopoverTrigger } from "../../components/ui/popover";
 import { LcdIcon, PlusIcon } from "../../components/Icons";
 import { useActorDisplayState } from "../../hooks/useActorDisplayState";
@@ -346,7 +346,7 @@ function RuntimeDockActorButtonView({
         inert={hidden || undefined}
         aria-hidden={hidden || undefined}
       >
-        <HoverTooltip label={tooltip} openOnFocus>
+        <MemberUsagePopover label={tooltip} usage={item.actor.usage_limits}>
           {(getReferenceProps, setReference) => (
             <button
               ref={setReference}
@@ -388,7 +388,7 @@ function RuntimeDockActorButtonView({
               {showName ? <span className="lcd-member-name">{item.actorLabel}</span> : null}
             </button>
           )}
-        </HoverTooltip>
+        </MemberUsagePopover>
         <span id={chipStatusId} className="sr-only">
           {description}
         </span>

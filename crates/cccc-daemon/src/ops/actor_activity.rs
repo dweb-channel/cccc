@@ -8,6 +8,7 @@ use std::io;
 struct Fingerprint {
     state: String,
     runner: String,
+    usage: String,
 }
 
 #[derive(Default)]
@@ -45,7 +46,18 @@ impl Publisher {
             if let Some(payload) = activity_payload(store.home(), group, actor) {
                 let runner = text(&payload, "runner_effective", "pty");
                 let state = text(&payload, "effective_working_state", "waiting");
-                snapshot.insert(actor.id.clone(), Fingerprint { state, runner });
+                let usage = payload
+                    .get("usage_limits")
+                    .map(super::usage_limits::fingerprint)
+                    .unwrap_or_default();
+                snapshot.insert(
+                    actor.id.clone(),
+                    Fingerprint {
+                        state,
+                        runner,
+                        usage,
+                    },
+                );
                 payloads.push(Value::Object(payload));
             }
         }
@@ -118,6 +130,10 @@ pub(super) fn activity_payload(
         super::working_state::runtime_actor_fields(home, actor, &group.group_id, running);
     payload.insert("id".into(), json!(actor.id));
     payload.insert("running".into(), Value::Bool(running));
+    payload.insert(
+        "usage_limits".into(),
+        super::usage_limits::actor_field(home, &group.group_id, &actor.id),
+    );
     Some(payload)
 }
 
@@ -151,6 +167,7 @@ mod tests {
                 Fingerprint {
                     state: "working".into(),
                     runner: "pty".into(),
+                    usage: String::new(),
                 },
             )]),
         );

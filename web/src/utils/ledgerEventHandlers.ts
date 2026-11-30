@@ -1,7 +1,7 @@
 // Ledger event handlers - pure functions for processing SSE events
 // Extracted from useSSE.ts for better testability and separation of concerns
 
-import type { LedgerEvent, Actor, ChatMessageData } from "../types";
+import type { LedgerEvent, Actor, ActorUsageLimits, ChatMessageData } from "../types";
 
 // ============ Type Guards ============
 
@@ -88,6 +88,7 @@ export function isActorActivityEvent(ev: unknown): ev is BaseLedgerEvent & {
       effective_working_reason?: string;
       effective_working_updated_at?: string | null;
       effective_active_task_id?: string | null;
+      usage_limits?: ActorUsageLimits | null;
     }>;
   };
 } {

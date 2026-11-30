@@ -7,6 +7,8 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 mod network_environment;
+#[cfg(test)]
+mod usage_statusline_tests;
 
 pub(super) const MIN_VERSION: Version = (2, 1, 259);
 const VERSION_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
@@ -86,6 +88,14 @@ pub(in crate::ops::codex_voice_analyst) fn prepare_with_host(
     network_environment::inherit(&mut settings, inherited.clone())?;
     let mut launch_environment = launcher_environment(environment, inherited);
     let config_dir = config_dir(&launch_environment)?;
+    if purpose == SessionPurpose::Actor {
+        crate::ops::usage_limits::claude_statusline::install(
+            &mut settings,
+            environment,
+            cwd,
+            &config_dir,
+        );
+    }
     let settings_root = home.daemon_dir().join("claude-managed");
     std::fs::create_dir_all(&settings_root)?;
     set_private_directory(&settings_root)?;

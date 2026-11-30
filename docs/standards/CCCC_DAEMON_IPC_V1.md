@@ -4786,6 +4786,44 @@ tracked Actor set, a state or a runner changes, not when terminal output does, s
 in that event these two values are as of the event. `actor_list` reads them at
 the time of the request.
 
+Every `actor_list` row, and every running row of `actor.activity`, also carries
+`usage_limits`: the subscription limits the Actor's runtime last reported for
+its account, normalized the same way for every runtime, or `null` when it has
+reported none. Clients MUST NOT infer limits from the runtime name.
+
+```ts
+usage_limits: {
+  windows: Array<{
+    id: string             // "five_hour" | "seven_day" | "thirty_day" | "window_<minutes>m"
+    label_key: string      // equal to id for the known windows
+    window_minutes: number | null
+    used_percent: number   // >= 0; may exceed 100
+    resets_at: string | null // RFC 3339 UTC
+    reached: boolean       // the limit is reached in a period still running
+    stale: boolean         // resets_at has passed; used_percent describes an ended period
+  }>                       // shortest window first
+  plan: string | null      // provider plan name when reported, e.g. "pro"
+  source: string           // "claude_statusline" | "codex_app_server"
+  updated_at: string       // RFC 3339 UTC: when the runtime last reported these values
+} | null
+```
+
+Sources: a managed Claude member's launch-only `--settings` file sets a status
+line command (`cccc runtime usage-statusline`) that records the
+`rate_limits` Claude passes to status lines; a status line the user configured
+is run by that command on the same input, and the user's Claude settings files
+are read, never written. A managed Codex member's app-server notification
+`account/rateLimits/updated` is merged into the previous report; a report for a
+model-specific bucket (`limitId` other than `codex`) is ignored. Other runtimes
+have no provider and keep `null`; terminal output is never parsed for limits.
+Records are kept per Actor under `groups/<group_id>/state/usage_limits/` and
+outlive the session, so a stopped member keeps its last report with its
+`updated_at`. An unchanged report is rewritten at most once a minute. A new
+report changes the `actor.activity` fingerprint and is published like a state
+change. Reading `usage_limits` MUST NOT start runtime work, and a window that
+has passed `resets_at` MUST NOT count as reached; its current usage is not
+estimated.
+
 #### `actor_add`
 
 Args:

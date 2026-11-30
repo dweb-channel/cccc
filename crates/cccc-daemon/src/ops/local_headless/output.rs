@@ -4,6 +4,15 @@ use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
 
 pub(super) fn handle_message(session: &Session, message: Value) {
+    // Account limits are not part of any turn; record them for the Actor.
+    if crate::ops::usage_limits::observe_managed_message(
+        &session.home,
+        &session.group_id,
+        &session.actor_id,
+        &message,
+    ) {
+        return;
+    }
     if message.get("id").is_some() {
         if message.get("method").and_then(Value::as_str).is_some() {
             respond_unsupported_server_request(session, &message);

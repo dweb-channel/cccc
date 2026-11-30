@@ -9,6 +9,7 @@ import type {
   LedgerEvent,
 } from "../types";
 import { normalizeReplySessionTimestamp, upsertReplySession } from "./chatStreamingSessions";
+import { readActorUsageLimits, sameActorUsageLimits } from "../utils/actorUsageLimits";
 import {
   buildChatBucketPatch,
   buildPrimedGroupState,
@@ -683,6 +684,8 @@ export const useGroupStore = create<GroupState>((set, get) => ({
             !!u && Object.prototype.hasOwnProperty.call(u, "runtime_session_last_resume_error");
           const hasNormalizedStatus =
             !!u && Object.prototype.hasOwnProperty.call(u, "effective_status_source");
+          // Older daemons omit the field; only a present value replaces the shown report.
+          const hasUsageLimits = !!u && Object.prototype.hasOwnProperty.call(u, "usage_limits");
           if (
             u &&
             (a.idle_seconds !== (u.idle_seconds ?? null) ||
@@ -704,6 +707,7 @@ export const useGroupStore = create<GroupState>((set, get) => ({
               (hasRuntimeSessionLastResumeError &&
                 (a.runtime_session_last_resume_error ?? null) !==
                   (u.runtime_session_last_resume_error ?? null)) ||
+              (hasUsageLimits && !sameActorUsageLimits(a.usage_limits, u.usage_limits)) ||
               a.runtime_observation_error !== u.runtime_observation_error)
           ) {
             changed = true;
@@ -735,6 +739,7 @@ export const useGroupStore = create<GroupState>((set, get) => ({
               ...(hasRuntimeSessionLastResumeError
                 ? { runtime_session_last_resume_error: u.runtime_session_last_resume_error ?? null }
                 : {}),
+              ...(hasUsageLimits ? { usage_limits: readActorUsageLimits(u.usage_limits) } : {}),
               web_model_queued_count:
                 isBrowserWebModelRuntime(a.runtime) &&
                 String(u.effective_working_state || "")
