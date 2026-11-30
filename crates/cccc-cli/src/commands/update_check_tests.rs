@@ -50,8 +50,11 @@ async fn check_queries_metadata_for_every_owner_without_changing_the_installatio
         .0
         {
             assert!(output.contains("newer release available"));
+            // The marker of the retired PyPI package is no longer an owner CCCC knows: it
+            // is offered neither a pip command nor the standalone updater.
             if marker == Some("pip-v1") {
-                assert!(output.contains("cccc-pair==1.2.4"));
+                assert!(output.contains("Installation: unrecognized ownership marker"));
+                assert!(!output.contains("pip"));
                 assert!(!output.contains("Next step: cccc update"));
             }
         }
@@ -113,7 +116,7 @@ async fn network_failure_keeps_local_diagnostics_and_does_not_claim_current() {
     .expect_err("failed check");
     let output = String::from_utf8(output).expect("text");
     assert!(output.contains("Current version: 1.2.3"));
-    assert!(output.contains("Installation: pip"));
+    assert!(output.contains("Installation: unrecognized ownership marker"));
     assert!(output.contains("update status is unknown"));
     assert!(!output.contains("already current"));
     assert!(format!("{error:#}").contains("fixture timeout"));
@@ -131,7 +134,7 @@ async fn checks_distinguish_same_newer_and_explicit_cross_channel_releases() {
         return;
     }
     let temp = tempfile::tempdir().expect("tempdir");
-    std::fs::write(temp.path().join(INSTALL_MARKER), "pip-v1").expect("marker");
+    std::fs::write(temp.path().join(INSTALL_MARKER), "standalone-v1").expect("marker");
     for (current, latest, channel, expected) in [
         ("1.2.3+local", "1.2.3", None, "already current"),
         ("1.2.4", "1.2.3", None, "automatic downgrade is refused"),
@@ -172,7 +175,11 @@ async fn checks_distinguish_same_newer_and_explicit_cross_channel_releases() {
             assert!(!output.contains("Next step:"));
         }
         if expected == "channel switch available" && channel == Some(ReleaseChannelArg::Rc) {
-            assert!(output.contains("--pre --index-url https://test.pypi.org/simple/"));
+            // Switching channel is done by the updater itself, on the channel asked for.
+            assert!(
+                output.contains("Next step: cccc update --channel rc"),
+                "{output}"
+            );
         }
     }
 }

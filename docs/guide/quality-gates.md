@@ -102,7 +102,7 @@ acceptance. Native Rust browser/session tests remain part of their crate tests.
 | --- | --- |
 | `quality` | Ruff plus release-tool, workflow, documentation, and packaging contract tests |
 | `web` | Vite+ checks, TypeScript, all Web tests, and the production bundle |
-| `package` | Deterministic native wheel/archive tooling and exact Rust-only wheel layout checks |
+| `package` | Deterministic standalone archive tooling and release-set verification |
 | `rust-linux` | Rust formatting, workspace Clippy/tests, Unix installer contracts, and serial combined-process lifecycle coverage |
 | `windows-smoke` | Focused native Windows process-lifecycle checks |
 | `ci-required` | Stable branch-protection aggregate; fails when any required job fails or is skipped |
@@ -129,18 +129,13 @@ Model actor, MCP initialization, a real `cccc_code_exec` cell, and clean stop.
 Release verification repeats installation and same-version replacement against
 the exact Linux, Apple Silicon macOS, and Windows artifacts. Linux artifacts
 must satisfy the manylinux 2.28 dependency boundary; the macOS artifact declares
-macOS 11.0; Windows builds target Server 2022. Publication requires three native
-wheels, three standalone archives, matching executable hashes, checksums,
-version-bound installers, release notes, installed CLI/MCP/daemon/Web smoke, and
-platform installer verification. Each wheel must also carry `pip-v1` in the
-shared ownership marker path, replace any stale standalone marker on install,
-refuse standalone self-update, and remove both its executable and marker on pip
-uninstall.
+macOS 11.0; Windows builds target Server 2022. Publication requires three
+standalone archives, their checksums, version-bound installers, release notes,
+and platform installer verification.
 
-The release workflow packages the same native executable bytes into standalone
-archives and dependency-free platform wheels. It does not build an sdist,
-universal wheel, importable CCCC Python package, fallback engine, or second Rust
-registry distribution.
+The release workflow packages the native executable into standalone archives
+and publishes them to GitHub Releases only. It does not build a Python wheel or
+sdist, publish to PyPI, or publish a second Rust registry distribution.
 
 The Pages build uses its workflow token to resolve complete stable/RC releases,
 then publishes `releases.json` alongside installers that resolve GitHub's latest

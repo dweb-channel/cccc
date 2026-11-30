@@ -22,8 +22,8 @@ _LINUX_VERSION_LIMITS = {
     "GCC": (7, 0, 0),
 }
 
-# The standalone Linux baseline intentionally matches the system-library
-# boundary of the repository's manylinux_2_28 wheel. OpenSSL is not on this
+# The standalone Linux baseline is the system-library boundary of manylinux_2_28,
+# the container the release executable is built in. OpenSSL is not on this
 # list: the standalone build must carry it statically.
 _LINUX_ALLOWED_NEEDED = frozenset(
     {

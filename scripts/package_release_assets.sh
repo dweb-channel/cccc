@@ -2,9 +2,8 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-ASSET_DIR=${1:?usage: package_release_assets.sh ASSET_DIR VERSION [WHEEL_VERSION]}
-VERSION=${2:?usage: package_release_assets.sh ASSET_DIR VERSION [WHEEL_VERSION]}
-WHEEL_VERSION=${3:-$(sed -n 's/^version = "\([^"]*\)"/\1/p' "$ROOT_DIR/pyproject.toml" | head -1)}
+ASSET_DIR=${1:?usage: package_release_assets.sh ASSET_DIR VERSION}
+VERSION=${2:?usage: package_release_assets.sh ASSET_DIR VERSION}
 
 if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z]+([.-][0-9A-Za-z]+)*)?(\+[0-9A-Za-z]+([.-][0-9A-Za-z]+)*)?$ ]]; then
   echo "invalid semantic version: $VERSION" >&2
@@ -21,13 +20,10 @@ trap 'rm -f "$expected" "$actual"' EXIT
 printf '%s\n' \
   "cccc-v${VERSION}-aarch64-apple-darwin.tar.gz" \
   "cccc-v${VERSION}-x86_64-pc-windows-msvc.zip" \
-  "cccc-v${VERSION}-x86_64-unknown-linux-gnu.tar.gz" \
-  "cccc_pair-${WHEEL_VERSION}-py3-none-macosx_11_0_arm64.whl" \
-  "cccc_pair-${WHEEL_VERSION}-py3-none-manylinux_2_28_x86_64.whl" \
-  "cccc_pair-${WHEEL_VERSION}-py3-none-win_amd64.whl" > "$expected"
+  "cccc-v${VERSION}-x86_64-unknown-linux-gnu.tar.gz" > "$expected"
 
 find "$ASSET_DIR" -maxdepth 1 -type f \
-  \( -name 'cccc-v*.tar.gz' -o -name 'cccc-v*.zip' -o -name 'cccc_pair-*.whl' \) \
+  \( -name 'cccc-v*.tar.gz' -o -name 'cccc-v*.zip' -o -name '*.whl' \) \
   -exec basename {} \; | LC_ALL=C sort > "$actual"
 if ! diff -u "$expected" "$actual"; then
   echo "release payload set does not match the three supported targets" >&2
@@ -54,4 +50,4 @@ for installer in install.sh install.ps1; do
 done
 chmod 755 "$ASSET_DIR/install.sh"
 
-echo "OK: prepared three archives, three Rust-only wheels, SHA256SUMS, and versioned installers for v$VERSION"
+echo "OK: prepared three archives, SHA256SUMS, and versioned installers for v$VERSION"

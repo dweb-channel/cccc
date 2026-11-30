@@ -30,9 +30,6 @@ In short: CCCC does not replace your agents — it is the coordination layer tha
 # Recommended native installer (macOS / Linux)
 curl -fsSL https://chesterra.github.io/cccc/install.sh | sh
 
-# Package-manager-compatible native wheel
-python -m pip install -U "cccc-pair>=0.4.36"
-
 # From source
 git clone https://github.com/ChesterRa/cccc
 cd cccc
@@ -44,49 +41,34 @@ The source package helper requires Rust 1.91+, Node.js 24 with npm, and Python
 3.11+ for archive assembly only; the resulting CCCC executable has no Python
 runtime dependency.
 
-Keep the v0.4.36 lower bound so an unsupported platform fails clearly instead
-of selecting the historical Python product.
-
 Windows CMD or PowerShell uses the native installer:
 
 ```bash
 powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12; Invoke-RestMethod 'https://chesterra.github.io/cccc/install.ps1' | Invoke-Expression"
 ```
 
-Both installation channels provide the same Rust executable. The pip wheel has
-no importable CCCC Python package or fallback implementation.
+CCCC is not published to PyPI. The installer and a source build produce the same
+Rust executable, which has no Python runtime.
 
 ### Why does an older `cccc update` stay on 0.4.35?
 
-CCCC 0.4.35 was the last release with a portable Python wheel and source
-distribution. Starting with 0.4.36, pip distributes only native platform wheels.
-An older Python updater runs an unconstrained `pip install -U cccc-pair`; pip
-can successfully select 0.4.35 again when newer wheels do not match the current
-platform. A successful pip exit alone does not mean the latest CCCC was installed.
+CCCC 0.4.35 was the last release that ran on Python. Its updater asks pip for
+the newest `cccc-pair` it can use, finds nothing newer, and reports success: a
+successful pip exit does not mean the latest CCCC was installed.
 
-Current native packages support Linux x86-64 with glibc 2.28+, Apple Silicon
-macOS 11+, and Windows x86-64. Intel Mac support ended with 0.4.37. Linux ARM64,
-Alpine/musl, older glibc systems, and native Windows ARM64 Python environments
-do not match the current wheels. Updating pip cannot add a missing CCCC platform
-package.
+CCCC is no longer published to PyPI, so no pip command reaches a current
+release. Stop CCCC, remove the pip copy from the **same Python environment that
+owns its command** (`python -m pip uninstall cccc-pair`), and install with the
+website installer above. Your Groups live in the data directory that `cccc home`
+prints and are not touched by either step.
 
-For a pip-owned installation, stop CCCC and use the **same Python environment
-that owns its command**:
+The installer supports Linux x86-64 with glibc 2.28+, Apple Silicon macOS 11+,
+and Windows x86-64. Intel Mac support ended with 0.4.37. Linux ARM64,
+Alpine/musl and older glibc systems are not supported; build from source there.
 
-```bash
-python -m pip install -U "cccc-pair>=0.4.36"
-```
-
-The lower bound requires a native release and makes unsupported environments
-fail explicitly. To require a particular newer release, use that version as the
-lower bound or an exact pin. The native updater's online `--check` prints an
-exact pip target when a newer release is available. It does not run pip itself.
-
-If the platform is supported but the version still does not advance, check the
-pip index or mirror and its available versions, then verify which `cccc` command
-your shell runs. A different Python environment or an earlier PATH entry can
-leave the old command active. Do not share pip configuration containing private
-index credentials. See the installation diagnostics below.
+After installing, verify which `cccc` command your shell runs: a different
+Python environment or an earlier PATH entry can leave the old command active.
+See the installation diagnostics below.
 
 Newer `cccc update --check` queries the release index and reports current and
 latest versions. Older clients only display local installation information;
@@ -106,10 +88,9 @@ existing terminal must be reopened (or its PATH refreshed). Custom install direc
 `CCCC_NO_MODIFY_PATH=1` require you to move that directory to the front manually.
 When PATH still selects the old command, run the newly installed executable by
 the absolute path printed by the installer to get the current diagnostic report.
-The native pip wheel uses the same marker path with value `pip-v1`, so a pip
-install cannot inherit stale standalone self-update authority. To move that
-command directory to the website installer, uninstall `cccc-pair` with pip
-first; the explicit replacement flag does not override pip ownership.
+A copy left by the retired pip package carries its own marker, which the
+standalone updater does not recognize; uninstall `cccc-pair` with pip before
+installing into that directory.
 
 ### How do I uninstall CCCC without losing my groups?
 

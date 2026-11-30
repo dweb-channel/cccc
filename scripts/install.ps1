@@ -28,6 +28,8 @@ $allowReplaceExisting = $env:CCCC_ALLOW_REPLACE_EXISTING -eq "1"
 $trustedExistingCli = $env:CCCC_TRUSTED_EXISTING_CLI
 $installMarker = ".cccc-standalone"
 $installMarkerVersion = "standalone-v1"
+# The marker of the retired PyPI package. CCCC is no longer published there, but a copy
+# installed from it may still be on disk and is never overwritten.
 $pipInstallMarkerVersion = "pip-v1"
 if (-not $InstallDir) {
   $InstallDir = Join-Path $env:LOCALAPPDATA "CCCC\bin"

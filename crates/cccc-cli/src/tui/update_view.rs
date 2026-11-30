@@ -370,19 +370,14 @@ fn local_lines(lines: &mut Vec<Line<'static>>, local: &LocalBuild, theme: Theme,
 fn by_hand(lines: &mut Vec<Line<'static>>, check: &UpdateCheck, room: usize) {
     match check.command.as_deref() {
         Some(command) => {
-            let lead = if check.installation == "pip" {
-                "This CCCC was installed with pip. Stop CCCC, then run this in the Python environment that installed it:"
-            } else {
-                "Update it from a terminal with:"
-            };
-            paragraph(lines, lead, Style::new(), room);
+            paragraph(lines, "Update it from a terminal with:", Style::new(), room);
             for line in text::wrap_exact(&text::one_line(command), room.saturating_sub(2)) {
                 lines.push(Line::raw(format!("   {line}")));
             }
         }
         None => paragraph(
             lines,
-            "This CCCC was not installed by the CCCC installer or pip; update it the way it was installed.",
+            "This CCCC was not installed by the CCCC installer; update it the way it was installed.",
             Style::new(),
             room,
         ),

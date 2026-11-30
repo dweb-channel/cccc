@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import tomllib
 from pathlib import Path
@@ -255,46 +256,43 @@ def test_docs_installer_resolver_rejects_an_incomplete_release_set(tmp_path: Pat
     assert "complete installer asset set" in resolved.stderr
 
 
-def test_rust_only_pip_guidance_cannot_fall_back_to_a_python_release() -> None:
-    stable_command = 'python -m pip install -U "cccc-pair>=0.4.36"'
+def test_active_guides_offer_no_pypi_installation_of_cccc() -> None:
+    # CCCC is installed by its own installer or built from source. The guides a new user reads
+    # must not send them to a Python package that no longer receives releases. `cccc-sdk` is a
+    # separate client library and stays installable with pip.
     active_guides = [
         "README.md",
         "README.zh-CN.md",
         "README.ja.md",
+        "CONTRIBUTING.md",
         "crates/cccc-cli/README.md",
         "docs/rust-migration.md",
         "docs/guide/faq.md",
         "docs/guide/getting-started/index.md",
+        "docs/guide/getting-started/docker.md",
         "docs/guide/operations.md",
+        "docs/guide/quality-gates.md",
+        "docs/reference/cli.md",
     ]
 
+    # Uninstalling an old pip copy stays documented, since that is the way off it, and the
+    # Rust crates keep their `cccc-pair-*` names.
+    retired_forms = {
+        "a pip install or upgrade of cccc-pair": r"pip (?:-[^\n ]+ )*install[^\n]*cccc-pair",
+        "a cccc-pair version requirement": r"cccc-pair\s*[>=]=",
+        "a PyPI link or badge": r"pypi\.org|shields\.io/pypi",
+        "a wheel as an installation channel": r"(platform|native|pip) wheels?",
+    }
     for relative_path in active_guides:
         contents = (ROOT / relative_path).read_text(encoding="utf-8")
-        assert stable_command in contents, relative_path
-        assert "python -m pip install -U cccc-pair" not in contents, relative_path
-
-    with (ROOT / "pyproject.toml").open("rb") as stream:
-        version = str(tomllib.load(stream)["project"]["version"])
-    preparing_0_4_36 = version == "0.4.35" or version.startswith(
-        ("0.4.36a", "0.4.36b", "0.4.36rc")
-    )
-    for relative_path in (
-        "README.md",
-        "README.zh-CN.md",
-        "README.ja.md",
-        "docs/guide/faq.md",
-        "docs/guide/getting-started/index.md",
-    ):
-        contents = (ROOT / relative_path).read_text(encoding="utf-8")
-        if preparing_0_4_36:
-            assert '"cccc-pair>=0.4.36rc0"' in contents, relative_path
-        else:
-            assert '"cccc-pair>=0.4.36rc0"' not in contents, relative_path
+        for name, pattern in retired_forms.items():
+            found = re.search(pattern, contents)
+            assert found is None, f"{relative_path} still offers {name}: {found.group(0)!r}"
 
 
 def test_prepublication_notice_cannot_survive_the_stable_0_4_36_bump() -> None:
-    with (ROOT / "pyproject.toml").open("rb") as stream:
-        version = str(tomllib.load(stream)["project"]["version"])
+    with (ROOT / "Cargo.toml").open("rb") as stream:
+        version = str(tomllib.load(stream)["workspace"]["package"]["version"])
     markers = {
         "README.md": "repository is preparing v0.4.36",
         "README.zh-CN.md": "当前仓库正在准备 v0.4.36",
@@ -304,7 +302,7 @@ def test_prepublication_notice_cannot_survive_the_stable_0_4_36_bump() -> None:
         "docs/guide/operations.md": "v0.4.36 is being",
     }
     preparing_0_4_36 = version == "0.4.35" or version.startswith(
-        ("0.4.36a", "0.4.36b", "0.4.36rc")
+        ("0.4.36-alpha", "0.4.36-beta", "0.4.36-rc")
     )
 
     for relative_path, marker in markers.items():

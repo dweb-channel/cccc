@@ -6,6 +6,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), and versions
 
 ## [Unreleased]
 
+### Removed
+
+- CCCC is no longer published to PyPI. Releases consist of the three standalone archives, their
+  checksums and the installers; the release workflow builds no Python wheel and holds no package
+  registry credentials. Install with the website installer or build from source.
+- `cccc update`, the terminal update screen and **Settings > This instance > Update** no longer
+  recognise a pip installation or print a pip upgrade command. A copy installed from PyPI is
+  reported as an installation CCCC does not own: uninstall `cccc-pair` with pip, then use the
+  website installer. The installers still refuse to overwrite such a copy.
+
 ## [0.4.62]
 
 ### Added

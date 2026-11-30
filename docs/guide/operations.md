@@ -253,11 +253,7 @@ Do not:
 ### Upgrade
 
 ```bash
-# Website-installer ownership
 cccc update
-
-# Pip ownership
-python -m pip install -U "cccc-pair>=0.4.36"
 ```
 
 To update from CCCC itself, open **Settings > This instance > Update** in the Web, or
@@ -283,13 +279,10 @@ at the same address. A host that offers only a restart shows **Update and
 restart agents**. Where an in-place update is unavailable, the page shows the
 command for this installation or asks you to update CCCC the way it was installed.
 
-Do not remove the v0.4.36 lower bound. Before a pip upgrade, run
-`cccc daemon stop` and close any
-foreground CCCC process so the executable is replaceable on every platform.
-Do not layer the website installer over a pip-owned command. To switch
-installation channels in the same directory, uninstall `cccc-pair` with pip
-first; the installer refuses `pip-v1` ownership even when
-`CCCC_ALLOW_REPLACE_EXISTING=1` is set.
+CCCC is no longer published to PyPI. A copy installed with pip receives no
+further releases and `cccc update` does not replace it: run `cccc daemon stop`,
+uninstall `cccc-pair` with pip from the environment that owns it, then install
+with the website installer.
 
 ### After upgrade
 

@@ -1351,8 +1351,7 @@
     "noResult": "CCCC 已经能连上，但没有记录到这次更新到 {{version}} 的结果。请看上面的当前版本；它所在机器上的 CCCC 日志会说明发生了什么。",
     "rejected": "更新没有开始（{{reason}}）。CCCC 没有被更新，也没有停止任何智能体。",
     "byHand": "用这条命令更新这个安装：",
-    "byPip": "这个 CCCC 是用 pip 安装的。先停止 CCCC，再在安装它的那个 Python 环境里运行：",
-    "unmanaged": "这个 CCCC 不是用 CCCC 安装脚本或 pip 安装的，请按原来的安装方式更新。",
+    "unmanaged": "这个 CCCC 不是用 CCCC 安装脚本安装的，请按原来的安装方式更新。",
     "unavailable": "这个 CCCC 进程不能检查更新。请在它所在的机器上运行 `cccc update --check`。",
     "lastTitle": "上次更新或重启",
     "last": {

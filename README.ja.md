@@ -13,7 +13,6 @@
 
 インストールはコマンドひとつ。Rust ツールチェーン、データベースサーバー、メッセージブローカー、Docker は不要です。
 
-[![PyPI](https://img.shields.io/pypi/v/cccc-pair?label=PyPI&color=232425)](https://pypi.org/project/cccc-pair/)
 [![Rust 1.91+](https://img.shields.io/badge/Rust-1.91%2B-232425?logo=rust&logoColor=white)](Cargo.toml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-232425)](LICENSE)
 [![Docs](https://img.shields.io/badge/docs-online-232425)](https://chesterra.github.io/cccc/)
@@ -69,8 +68,6 @@ curl -fsSL https://chesterra.github.io/cccc/install.sh | sh
 # Windows の CMD または PowerShell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12; Invoke-RestMethod 'https://chesterra.github.io/cccc/install.ps1' | Invoke-Expression"
 
-# pip でも可：同じネイティブ実行ファイルを platform wheel で導入
-python -m pip install -U "cccc-pair>=0.4.36"
 ```
 
 CCCC は Linux x86-64（glibc 2.28 以降）、Apple Silicon の macOS 11 以降、Windows x86-64 で動きます。詳しくは[インストールとアップグレード](#installation-and-upgrades)をご覧ください。
@@ -332,9 +329,7 @@ CCCC が向いているのは、複数のエージェントが 1 つのコード
 
 **Web サイトのインストーラー**：GitHub Releases から、チェックサムを検証した実行ファイルをダウンロードします。対象は最新の安定版か、`CCCC_VERSION` で指定したリリースです。このインストーラーが管理していない `cccc` コマンドは上書きしません（そのコマンドをアンインストールするか、`CCCC_INSTALL_DIR` を設定してください）。既定のディレクトリに入れる場合は、新しいコマンドをユーザーの PATH の先頭に置きます。新しいターミナルで `cccc doctor` を実行すると、PATH で選ばれる `cccc` と、競合があればそれも表示されます。
 
-**pip**（`cccc-pair>=0.4.36`）は、同じ実行ファイルを platform wheel で導入します。下限を指定するのは、pip が古い Python だけのリリースを選ばないようにするためです。Python パッケージやフォールバックはありません。
-
-**アップグレード**：Web サイトのインストーラーで入れた場合は `cccc update`、pip で入れた場合は pip のコマンドを使います。`cccc update --check` は、何も変更せずに最新のリリースとインストールの管理元を表示します。pip でアップグレードする前に、`cccc daemon stop` を実行し、フォアグラウンドの CCCC プロセスを終了してください。pip から Web サイトのインストーラーに切り替えるときは、先に `python -m pip uninstall cccc-pair` を実行します。古い `cccc update` が 0.4.35 のままの場合は[アップグレードの FAQ](https://chesterra.github.io/cccc/guide/faq#why-does-an-older-cccc-update-stay-on-0-4-35) を、完全なチェックリストは[運用ランブック](https://chesterra.github.io/cccc/guide/operations)をご覧ください。
+**アップグレード**：`cccc update` を実行します。`cccc update --check` は、何も変更せずに最新のリリースとインストールの管理元を表示します。CCCC は PyPI では配布されなくなりました。pip で入れたものには新しいリリースが届かないため、入れたときのツールで削除してから Web サイトのインストーラーを使ってください。古い `cccc update` が 0.4.35 のままの場合は[アップグレードの FAQ](https://chesterra.github.io/cccc/guide/faq#why-does-an-older-cccc-update-stay-on-0-4-35) を、完全なチェックリストは[運用ランブック](https://chesterra.github.io/cccc/guide/operations)をご覧ください。
 
 **ソースから**：Rust 1.91 以降、npm 付きの Node.js 24、Python 3.11 以降（アーカイブ作成の補助にのみ使用）が必要です：
 

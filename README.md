@@ -13,7 +13,6 @@ Connect the Claude Code, Codex, Pi and OpenCode sessions you already run, or let
 
 One install command. No Rust toolchain, database server, message broker or Docker required.
 
-[![PyPI](https://img.shields.io/pypi/v/cccc-pair?label=PyPI&color=232425)](https://pypi.org/project/cccc-pair/)
 [![Rust 1.91+](https://img.shields.io/badge/Rust-1.91%2B-232425?logo=rust&logoColor=white)](Cargo.toml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-232425)](LICENSE)
 [![Docs](https://img.shields.io/badge/docs-online-232425)](https://chesterra.github.io/cccc/)
@@ -69,8 +68,6 @@ curl -fsSL https://chesterra.github.io/cccc/install.sh | sh
 # Windows CMD or PowerShell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12; Invoke-RestMethod 'https://chesterra.github.io/cccc/install.ps1' | Invoke-Expression"
 
-# Or through pip: the same native executable in a platform wheel
-python -m pip install -U "cccc-pair>=0.4.36"
 ```
 
 CCCC runs on Linux x86-64 (glibc 2.28+), Apple Silicon macOS 11+ and Windows x86-64. See [Installation and upgrades](#installation-and-upgrades) for more.
@@ -332,9 +329,7 @@ CCCC fits several agents sharing a codebase, mixed runtimes such as Claude + Cod
 
 **Website installer.** It downloads a checksum-verified executable from GitHub Releases: the latest stable release, or the one named in `CCCC_VERSION`. It refuses to overwrite a `cccc` command it does not own (uninstall that command or set `CCCC_INSTALL_DIR`), and for the default directory it puts the new command first in your user PATH. In a new terminal, `cccc doctor` shows which `cccc` your PATH selects and any conflicts.
 
-**pip** (`cccc-pair>=0.4.36`) installs the same executable in a platform wheel. The lower bound stops pip from picking an old Python-only release; there is no Python package or fallback.
-
-**Upgrade** with `cccc update` for the website installer, or the pip command for pip. `cccc update --check` shows the latest release and the installation owner without changing anything. Before a pip upgrade, run `cccc daemon stop` and close foreground CCCC processes. To switch from pip to the website installer, run `python -m pip uninstall cccc-pair` first. If an older `cccc update` stays on 0.4.35, see the [upgrade FAQ](https://chesterra.github.io/cccc/guide/faq#why-does-an-older-cccc-update-stay-on-0-4-35); the [Operations Runbook](https://chesterra.github.io/cccc/guide/operations) has a full checklist.
+**Upgrade** with `cccc update`. `cccc update --check` shows the latest release and the installation owner without changing anything. CCCC is no longer published to PyPI: a copy installed with pip receives no further releases, so remove it with the tool that installed it and use the website installer. If an older `cccc update` stays on 0.4.35, see the [upgrade FAQ](https://chesterra.github.io/cccc/guide/faq#why-does-an-older-cccc-update-stay-on-0-4-35); the [Operations Runbook](https://chesterra.github.io/cccc/guide/operations) has a full checklist.
 
 **From source**, with Rust 1.91+, Node.js 24 with npm, and Python 3.11+ for the archive helper only:
 

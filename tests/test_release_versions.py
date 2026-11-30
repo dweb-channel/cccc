@@ -24,10 +24,6 @@ def _write_workspace(
     target_dep_version: str = "=0.4.61",
     lock_core_version: str | None = None,
 ) -> None:
-    (root / "pyproject.toml").write_text(
-        f'[project]\nname = "cccc-pair"\nversion = "{version}"\n',
-        encoding="utf-8",
-    )
     (root / "Cargo.toml").write_text(
         "[workspace]\n"
         'members = ["crates/cccc-core", "crates/cccc-proxy", "crates/cccc-win", "crates/cccc-cli"]\n\n'
@@ -128,19 +124,20 @@ def test_workspace_parity_rejects_stale_lockfile_member_version(tmp_path: Path) 
         MODULE.main(["--root", str(tmp_path)])
 
 
-def test_explicit_version_flags_validate_strings_without_reading_workspace(tmp_path: Path) -> None:
+def test_explicit_version_flag_validates_the_tag_without_reading_workspace(tmp_path: Path) -> None:
     assert (
-        MODULE.main(
-            [
-                "--root",
-                str(tmp_path),
-                "--package-version",
-                "0.5.0rc3",
-                "--rust-version",
-                "0.5.0-rc3",
-                "--tag",
-                "v0.5.0-rc3",
-            ]
-        )
+        MODULE.main(["--root", str(tmp_path), "--rust-version", "0.5.0-rc3", "--tag", "v0.5.0-rc3"])
         == 0
     )
+    with pytest.raises(ValueError, match="tag/version mismatch"):
+        MODULE.main(["--root", str(tmp_path), "--rust-version", "0.5.0-rc3", "--tag", "v0.5.0"])
+
+
+def test_the_release_identity_comes_from_cargo_alone(tmp_path: Path) -> None:
+    # No Python package metadata takes part: a workspace without any is a complete release
+    # identity, and a stale pyproject version beside it cannot contradict Cargo.
+    _write_workspace(tmp_path)
+    (tmp_path / "pyproject.toml").write_text(
+        '[project]\nname = "cccc-pair"\nversion = "9.9.9"\n', encoding="utf-8"
+    )
+    assert MODULE.main(["--root", str(tmp_path), "--tag", "v0.4.61"]) == 0

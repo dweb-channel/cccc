@@ -227,17 +227,14 @@ fn a_newer_release_is_confirmed_once_and_cancel_is_the_default() {
 
 #[test]
 fn a_host_that_cannot_replace_itself_names_the_command() {
-    let pip = UpdateCheck {
-        installation: "pip".into(),
-        command: Some("python -m pip install --upgrade \"cccc-pair==0.4.46\"".into()),
+    let by_hand = UpdateCheck {
+        installation: "standalone".into(),
+        command: Some("cccc update --channel stable".into()),
         ..newer()
     };
-    let mut app = checked(UpdateOffer::CheckOnly, Some(pip));
-    assert!(shows(&app, "installed with pip"));
-    assert!(shows(
-        &app,
-        "python -m pip install --upgrade \"cccc-pair==0.4.46\""
-    ));
+    let mut app = checked(UpdateOffer::CheckOnly, Some(by_hand));
+    assert!(shows(&app, "Update it from a terminal with:"));
+    assert!(shows(&app, "cccc update --channel stable"));
     assert!(!shows(&app, "Update and restart agents"));
     assert!(!app.confirming());
     assert_eq!(press(&mut app, KeyCode::Enter), None);

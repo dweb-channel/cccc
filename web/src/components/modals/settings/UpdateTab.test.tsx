@@ -305,19 +305,15 @@ it("past the patience it says whether CCCC answers, and keeps waiting for the re
 });
 
 it("names the command when this CCCC cannot replace itself", async () => {
-  const pip = {
-    ...newer,
-    installation: "pip",
-    command: 'python -m pip install --upgrade "cccc-pair==0.4.59"',
-  };
+  const byHand = { ...newer, installation: "standalone", command: "cccc update --channel stable" };
   vi.mocked(api.checkForUpdate).mockResolvedValue({
     ok: true,
-    result: { check: pip, in_place: false, local_restart: false },
+    result: { check: byHand, in_place: false, local_restart: false },
   });
   await render();
   await click("update.check");
-  expect(text()).toContain("update.byPip");
-  expect(host.querySelector("code")?.textContent).toBe(pip.command);
+  expect(text()).toContain("update.byHand");
+  expect(host.querySelector("code")?.textContent).toBe(byHand.command);
   expect(button("update.updateAndRestart")).toBeUndefined();
 });
 

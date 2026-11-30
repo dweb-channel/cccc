@@ -90,38 +90,12 @@ jobs:
           cache: pip
           cache-dependency-path: pyproject.toml
 
-      - name: Verify Rust-only release packaging tools
+      - name: Verify release packaging tools
         run: |
-          python -m pip install -U pip twine pytest pyyaml
+          python -m pip install -U pip pytest pyyaml
           python -m pytest -q \
-            tests/test_build_native_wheel.py \
             tests/test_build_standalone_archive.py \
-            tests/test_verify_release_set.py \
-            tests/test_smoke_wheel_frontdoor.py
-          mkdir -p native-wheel-smoke
-          python scripts/build_native_wheel.py \
-            /bin/true \
-            --platform-tag manylinux_2_28_x86_64 \
-            --output-dir native-wheel-smoke
-          native_wheel="$(find native-wheel-smoke -maxdepth 1 -name '*.whl' -print -quit)"
-          python scripts/verify_native_wheel.py \
-            "$native_wheel" \
-            --platform-tag manylinux_2_28_x86_64 \
-            --binary /bin/true
-          python -m twine check "$native_wheel"
-          python - <<'PY'
-          from pathlib import Path
-          import zipfile
-
-          wheel = next(Path("native-wheel-smoke").glob("*.whl"))
-          assert "-py3-none-manylinux_2_28_x86_64.whl" in wheel.name, wheel
-          with zipfile.ZipFile(wheel) as archive:
-              names = set(archive.namelist())
-              assert not any(name.endswith((".py", ".pyc")) for name in names)
-              assert not any(name.startswith("cccc/") for name in names)
-              assert any(name.endswith(".data/scripts/cccc") for name in names)
-          print("OK: CI exercises only the Rust-only release wheel shape")
-          PY
+            tests/test_verify_release_set.py
 
   tui-macos-smoke:
     needs: web

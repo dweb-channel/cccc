@@ -239,17 +239,18 @@ def test_ci_keeps_python_only_for_release_and_repository_tooling() -> None:
     )
 
 
-def test_package_job_exercises_only_the_rust_only_release_shape() -> None:
+def test_package_job_exercises_the_standalone_release_tools_and_builds_no_wheel() -> None:
     package = _workflow()["jobs"]["package"]
     runs = _runs(package)
 
     assert not any(step.get("uses", "").startswith("actions/download-artifact") for step in package["steps"])
     assert "python -m build" not in runs
     assert "packaged_web_dist" not in runs
-    assert "scripts/build_native_wheel.py" in runs
-    assert "scripts/verify_native_wheel.py" in runs
-    assert "tests/test_build_native_wheel.py" in runs
-    assert ".data/scripts/cccc" in runs
+    assert "tests/test_build_standalone_archive.py" in runs
+    assert "tests/test_verify_release_set.py" in runs
+    # CCCC is not published to PyPI: CI neither builds nor checks a Python wheel.
+    for retired in ("wheel", "twine", ".whl"):
+        assert retired not in runs, retired
 
 
 def test_nightly_workflow_owns_slow_native_verification() -> None:
@@ -346,11 +347,8 @@ def test_release_builds_one_atomic_rust_only_set() -> None:
         "aarch64-apple-darwin",
         "x86_64-pc-windows-msvc",
     }
-    assert {item["platform_tag"] for item in desktop_matrix} == {
-        "macosx_11_0_arm64",
-        "win_amd64",
-    }
-    assert next(item for item in desktop_matrix if item["platform_tag"] == "win_amd64")["os"] == (
+    assert all("platform_tag" not in item for item in desktop_matrix)
+    assert next(item for item in desktop_matrix if "windows" in item["target"])["os"] == (
         "windows-2022"
     )
 
@@ -362,19 +360,11 @@ def test_release_builds_one_atomic_rust_only_set() -> None:
     assert "scripts/check_release_versions.py --rust-binary" in release_runs
     assert "scripts/build_standalone_archive.py" in release_runs
     assert "--label" not in release_runs
-    assert "scripts/build_native_wheel.py" in release_runs
-    assert "scripts/verify_native_wheel.py" in release_runs
-    assert release_runs.count("scripts/tests/smoke_wheel_frontdoor.py") == 2
-    assert release_runs.count("--binary") >= 4
-    assert "auditwheel==6.7.0" in release_runs
-    assert 'platform tag: "manylinux_2_28_x86_64"' in release_runs
-    assert "delvewheel==1.13.0" in release_runs
-    assert "auditwheel repair" not in release_runs
-    assert "delocate-wheel" not in release_runs
-    assert "delvewheel repair" not in release_runs
+    # The release is the three standalone archives; no job builds, checks or uploads a wheel.
+    for retired in ("wheel", "twine", ".whl", "pip install"):
+        assert retired not in release_runs, retired
     assert "scripts/package_release_assets.sh" in prepare_runs
     assert "scripts/verify_release_set.py artifacts" in prepare_runs
-    assert "scripts/upload_wheel_release.py" in _runs(jobs["publish"])
     assert "cccc rust" not in release_runs
     assert not (ROOT / ".github/workflows/release-rust.yml").exists()
     assert not (ROOT / "setup.py").exists()
@@ -389,7 +379,7 @@ def test_windows_rust_binaries_use_the_static_crt() -> None:
     assert 'target-feature=+crt-static' in cargo_config
 
 
-def test_product_tag_publishes_one_verified_pypi_and_github_release() -> None:
+def test_product_tag_publishes_one_verified_github_release() -> None:
     release = _release_workflow()
 
     assert release["on"]["push"]["tags"] == ["v*"]
@@ -397,10 +387,8 @@ def test_product_tag_publishes_one_verified_pypi_and_github_release() -> None:
     assert release["jobs"]["publish"]["if"] == "startsWith(github.ref, 'refs/tags/v')"
     assert release["jobs"]["publish"]["needs"] == "verify"
     release_runs = "\n".join(_runs(job) for job in release["jobs"].values())
-    assert "manylinux_2_28_x86_64" in release_runs
-    assert "delvewheel==1.13.0" in release_runs
     assert "scripts/publish_rust_crates.sh --publish" not in release_runs
-    assert "scripts/upload_wheel_release.py" in _runs(release["jobs"]["publish"])
+    assert "gh release create" in _runs(release["jobs"]["publish"])
 
     assert release["concurrency"] == {
         "group": "release-${{ github.ref }}",
@@ -484,34 +472,27 @@ def test_product_tag_publishes_one_verified_pypi_and_github_release() -> None:
     assert "--prerelease" in publish_runs
     assert "experimental standalone Rust preview" not in publish_runs
     assert 'notes_file="docs/release/v${version}_release_notes.md"' in publish_runs
-    assert publish_runs.index('test -s "${notes_file}"') < publish_runs.index(
-        "scripts/upload_wheel_release.py"
-    )
+    # The release notes are checked before anything is published.
+    assert publish_runs.index('test -s "${notes_file}"') < publish_runs.index("gh release create")
     assert '--notes-file "${notes_file}"' in publish_runs
     assert "--generate-notes" not in publish_runs
 
 
-def test_wheel_release_keeps_registry_tokens_out_of_step_outputs() -> None:
+def test_release_holds_no_package_registry_credentials() -> None:
+    # Publishing goes to GitHub releases only. A registry token wired back into this workflow
+    # would be a second place a release could be pushed from.
+    workflow_text = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
     publish = _release_workflow()["jobs"]["publish"]
-    classify = next(step for step in publish["steps"] if step.get("id") == "channel")
-    uploads = [
-        step
-        for step in publish["steps"]
-        if "upload_wheel_release.py" in step.get("run", "")
-    ]
 
-    assert "secrets." not in classify["run"]
-    assert "token=" not in classify["run"]
-    assert {step["if"] for step in uploads} == {
-        "steps.channel.outputs.prerelease == 'true'",
-        "steps.channel.outputs.prerelease == 'false'",
+    for retired in ("PYPI", "TWINE", "pypi", "twine"):
+        assert retired not in workflow_text, retired
+    secrets = {
+        value
+        for step in publish["steps"]
+        for value in (step.get("env") or {}).values()
+        if "secrets." in str(value) or "github.token" in str(value)
     }
-    assert {step["env"]["TWINE_PASSWORD"] for step in uploads} == {
-        "${{ secrets.TEST_PYPI_API_TOKEN }}",
-        "${{ secrets.PYPI_API_TOKEN }}",
-    }
-    assert all("artifacts/*.whl" in step["run"] for step in uploads)
-    assert all("steps.channel.outputs.token" not in str(step) for step in publish["steps"])
+    assert secrets == {"${{ github.token }}"}
 
 
 def test_docs_publish_stable_installers_from_the_canonical_scripts() -> None:

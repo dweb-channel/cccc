@@ -22,38 +22,25 @@ curl -fsSL https://chesterra.github.io/cccc/install.sh | sh
 powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12; Invoke-RestMethod 'https://chesterra.github.io/cccc/install.ps1' | Invoke-Expression"
 ```
 
-Or install the same native executable through pip:
+CCCC is distributed for Linux x86-64, Apple Silicon macOS, and Windows x86-64.
+CCCC v0.4.37 is the final Intel Mac release; its published artifacts remain
+available for archived installs, but newer releases do not publish
+`x86_64-apple-darwin`.
 
-```bash
-python -m pip install -U "cccc-pair>=0.4.36"
-```
-
-Starting after v0.4.37, PyPI publishes three native platform wheels: Linux
-x86-64, Apple Silicon macOS, and Windows x86-64. CCCC v0.4.37 is the final Intel
-Mac release; its published artifacts remain available for archived installs,
-but newer releases do not publish `x86_64-apple-darwin`. Each current wheel
-contains only the native `cccc` executable, its package-manager ownership
-marker, license, and package metadata.
-The minimum-version constraint keeps
-pip from silently selecting a historical Python-only release on an unsupported
-platform. There is no 0.4.36 source distribution, portable wheel, importable
-CCCC Python package, or fallback implementation.
+CCCC is no longer published to PyPI. Releases up to the last PyPI publication
+remain installable from there, but receive no updates; a copy installed with pip
+is uninstalled with pip and replaced by the website installer.
 
 The GitHub Pages scripts install the latest stable release, or the version named
 in `CCCC_VERSION`, select the current platform archive, validate `SHA256SUMS`,
 and install into a user-owned directory. Rust self-updates require the complete
 `.cccc-standalone` ownership marker with the exact value `standalone-v1`, then
 identify their exact current executable to the installer and enter the existing
-transactional backup and rollback flow. Native pip wheels own the same marker
-path with the value `pip-v1`; this replaces stale standalone ownership when pip
-uses the same scripts directory and is removed with the wheel on uninstall.
-Version output and executable naming are never treated as proof of ownership:
+transactional backup and rollback flow. Version output and executable naming are never treated as proof of ownership:
 every markerless command, symlink, or foreign ownership marker is protected by
-default. Package-manager installs must be updated through their package manager.
+default. A command installed another way is updated the way it was installed.
 Remove a conflicting command, choose another `CCCC_INSTALL_DIR`, or set
-`CCCC_ALLOW_REPLACE_EXISTING=1` only when replacement is intentional. It never
-overrides `pip-v1`: uninstall the pip package before switching that directory to
-the website installer. The hosted
+`CCCC_ALLOW_REPLACE_EXISTING=1` only when replacement is intentional. The hosted
 scripts resolve the latest stable release each time they run and do not select
 prereleases; the copies attached to each GitHub release are bound to that
 release instead. `CCCC_VERSION` overrides either default.
@@ -68,10 +55,7 @@ cccc update --check --offline
 
 Website-script installations update through the GitHub Pages installer and
 support `--channel stable|rc`; the updater resolves and pins a concrete release
-version before invoking the installer. Pip installations stay owned by pip and
-must be updated explicitly with
-`python -m pip install -U "cccc-pair>=0.4.36"`. Both channels install the same
-Rust implementation and expose the same public `cccc` command.
+version before invoking the installer.
 
 The 0.4.35 selectors `cccc python` and `cccc rust` are retired. A legacy
 `CCCC_HOME/implementation.json` is ignored: it is neither a product preference
@@ -80,22 +64,21 @@ installed product, daemon state, groups, and detected agent runtimes without
 implementation availability rows.
 
 Online `cccc update --check` reports the latest published channel version,
-installation owner, and native platform requirements for standalone, pip-owned,
-and unmanaged executables. Failed discovery is reported as unknown with a
+installation owner, and native platform requirements for standalone and
+unmanaged executables. Failed discovery is reported as unknown with a
 nonzero exit code, while local details remain visible. `--check --offline` skips
 discovery and explicitly marks the latest version as not checked. Both checks
 leave the installation and running services alone.
 
-Inside a pip installation, `cccc update` without `--check` refuses replacement
-and prints the pip command. This keeps Windows and virtual-environment files under their package
-manager instead of attempting to infer an interpreter or overwrite a running
-executable. Standalone ownership is proven only by the complete marker beside
-that exact executable.
+For an executable it does not own, `cccc update` without `--check` refuses
+replacement instead of attempting to overwrite a running executable. Standalone
+ownership is proven only by the complete marker beside that exact executable.
 
 ### Uninstall without removing user data
 
 Before uninstalling, run `cccc home` to record the active data directory and
-`cccc daemon stop` if CCCC is running. A pip installation is owned by pip:
+`cccc daemon stop` if CCCC is running. A copy left by the retired pip package is
+removed with pip:
 
 ```bash
 python -m pip uninstall cccc-pair
@@ -131,16 +114,12 @@ The released 0.4.35 line uses the six-file dual-engine PyPI set described above.
 The 0.4.36 Rust-only consolidation initially shipped one build for each of four
 platforms. After the final Intel-compatible v0.4.37 release, the canonical
 workflow omits that retired target and wraps each of the three supported
-platform executables in one standalone archive and one native wheel, with no
-source distribution or portable fallback wheel. The compatibility wheel
-installs `cccc` through the wheel scripts scheme and contains no importable CCCC
-Python package or Python runtime dependencies. Its installed smoke covers
-0.4.35-layout cleanup, PATH
-ownership, version, MCP discovery, daemon lifecycle, Web health, package-manager
-update refusal, reinstall, and uninstall without deleting `CCCC_HOME`.
+platform executables in one standalone archive. Python packages of the same
+executable were published alongside the archives until PyPI publication ended;
+current releases consist of the archives alone.
 
-The standalone Linux x86-64 artifact is built against the same manylinux 2.28
-ABI baseline as the native wheel and statically carries the OpenSSL used by its
+The standalone Linux x86-64 artifact is built against the manylinux 2.28
+ABI baseline and statically carries the OpenSSL used by its
 native-TLS dependency; it therefore requires glibc 2.28 or newer but not a
 distribution OpenSSL package. A pre-package check rejects newer GLIBC, GLIBCXX,
 or CXXABI references and non-baseline shared libraries. The current Apple
@@ -152,11 +131,10 @@ microphone, GPU, or provider integration is available on every host.
 
 Cargo remains a workspace development tool and the crates stay non-publishable.
 Every pushed `v*` product tag runs the one canonical release workflow. It
-publishes only after the three archive/wheel pairs have identical executable
-hashes, the complete checksum manifest passes, and all three final installer
-candidates succeed. PyPI receives only the three wheels; GitHub Releases receives
-the wheels, archives, checksums, and versioned installers. Prerelease tags are
-marked as such in both channels. The documentation site pins its hosted
+publishes only after the three archives pass layout verification, the complete
+checksum manifest passes, and all three final installer candidates succeed.
+GitHub Releases receives the archives, checksums, and versioned installers.
+Prerelease tags are marked as such. The documentation site pins its hosted
 installers to the newest stable published release that has the complete asset
 set, so a prerelease or prepared but unpublished version cannot replace the
 default installer. Operators can rerun
@@ -464,20 +442,18 @@ A release is publishable only when all of these remain true:
 
 - Rust owns its CLI, daemon, kernel, MCP, Web API, runners, and integrations.
 - The existing Web UI builds unchanged against the Rust HTTP/WebSocket surface.
-- Three native wheels and three standalone archives wrap byte-identical native
-  executables for their platform and pass metadata, size, payload, ABI, and
-  checksum checks. There is no source distribution or portable wheel.
-- CI installs the native wheels and runs their declared CLI, MCP, daemon, Web,
-  update, and uninstall journeys. It also runs offline status, daemon lifecycle,
-  MCP initialization, and a real `cccc_code_exec` cell against the built binary.
+- Three standalone archives wrap the native executable for their platform and
+  pass layout, ABI, and checksum checks. There is no Python distribution.
+- CI runs offline status, daemon lifecycle, MCP initialization, and a real
+  `cccc_code_exec` cell against the built binary.
   Final-installer verification repeats the complete Unix
   flow on Linux and Apple Silicon macOS; Windows verifies installed offline
   status, MCP startup, daemon lifecycle, and executable release after shutdown.
-- Wheel metadata, Cargo, the lockfile, and the Git tag resolve to one release identity.
+- Cargo, the lockfile, and the Git tag resolve to one release identity.
 - The native binary runs without a Python backend dependency.
 - Frozen 0.4.35 homes pass the native migration suite without Python on `PATH`.
-- PyPI and GitHub publication happen only after the complete three-platform
-  release set passes one canonical workflow.
+- GitHub publication happens only after the complete three-platform release set
+  passes one canonical workflow.
 - Supported 0.4.35 `~/.cccc` data remains available after upgrading.
 
 Credentialed live-provider canaries (NotebookLM/Google browser auth and external

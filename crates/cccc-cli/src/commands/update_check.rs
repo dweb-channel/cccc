@@ -133,16 +133,6 @@ pub(crate) async fn check(
     })
 }
 
-/// The command that updates a pip installation to `latest`.
-pub(crate) fn pip_command(channel: ReleaseChannelArg, latest: &str) -> String {
-    let source = if channel == ReleaseChannelArg::Rc {
-        " --pre --index-url https://test.pypi.org/simple/ --extra-index-url https://pypi.org/simple/"
-    } else {
-        ""
-    };
-    format!("python -m pip install --upgrade{source} \"cccc-pair=={latest}\"")
-}
-
 pub(super) async fn report(
     output: &mut impl Write,
     executable: &Path,
@@ -167,7 +157,6 @@ pub(super) async fn report(
         "Installation: {}",
         match installation.owner {
             InstallationOwner::Standalone => "website installer",
-            InstallationOwner::Pip => "pip (manual package-manager update)",
             InstallationOwner::Unmanaged => "unmanaged / source build (no ownership marker)",
             InstallationOwner::Unrecognized => "unrecognized ownership marker",
         }
@@ -235,17 +224,6 @@ pub(super) async fn report(
                     output,
                     "Next step: cccc update --channel {}",
                     channel_name(channel)
-                )?;
-            }
-            InstallationOwner::Pip => {
-                writeln!(
-                    output,
-                    "Use the Python environment that owns this executable; stop CCCC before replacing it."
-                )?;
-                writeln!(output, "Next step: {}", pip_command(channel, &latest))?;
-                writeln!(
-                    output,
-                    "An unavailable package must fail explicitly; check the pip index and platform instead of accepting an older version."
                 )?;
             }
             InstallationOwner::Unmanaged | InstallationOwner::Unrecognized => {

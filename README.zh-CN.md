@@ -12,7 +12,6 @@
 
 一条安装命令，无需 Rust 工具链、数据库服务器、消息队列或 Docker。
 
-[![PyPI](https://img.shields.io/pypi/v/cccc-pair?label=PyPI&color=232425)](https://pypi.org/project/cccc-pair/)
 [![Rust 1.91+](https://img.shields.io/badge/Rust-1.91%2B-232425?logo=rust&logoColor=white)](Cargo.toml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-232425)](LICENSE)
 [![Docs](https://img.shields.io/badge/docs-online-232425)](https://chesterra.github.io/cccc/)
@@ -68,8 +67,6 @@ curl -fsSL https://chesterra.github.io/cccc/install.sh | sh
 # Windows CMD 或 PowerShell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12; Invoke-RestMethod 'https://chesterra.github.io/cccc/install.ps1' | Invoke-Expression"
 
-# 或者用 pip：平台 wheel 中是同一个原生可执行文件
-python -m pip install -U "cccc-pair>=0.4.36"
 ```
 
 CCCC 支持 Linux x86-64（glibc 2.28+）、Apple Silicon macOS 11+ 和 Windows x86-64。更多信息见[安装与升级](#installation-and-upgrades)。
@@ -331,9 +328,7 @@ CCCC 适合这些场景：多个智能体共用一个代码库；混用多种运
 
 **官网安装脚本**：它从 GitHub Releases 下载经过校验和验证的可执行文件，默认是最新的稳定版，也可以用 `CCCC_VERSION` 指定版本。它不会覆盖不属于它的 `cccc` 命令（请先卸载那个命令，或设置 `CCCC_INSTALL_DIR`）；安装到默认目录时，它会把新命令放在用户 PATH 的最前面。打开新终端后，`cccc doctor` 会显示 PATH 实际选中的是哪个 `cccc`，以及所有冲突。
 
-**pip**（`cccc-pair>=0.4.36`）通过平台 wheel 安装同一个可执行文件。版本下限可以防止 pip 选中旧的纯 Python 版本；现在既没有 Python 包，也没有回退实现。
-
-**升级**：官网安装脚本装的用 `cccc update`，pip 装的用上面的 pip 命令。`cccc update --check` 会显示最新版本和安装所有者，不做任何更改。用 pip 升级前，请先运行 `cccc daemon stop`，并关闭前台的 CCCC 进程。要从 pip 切换到官网安装脚本，请先运行 `python -m pip uninstall cccc-pair`。如果旧版 `cccc update` 一直停在 0.4.35，请看[升级 FAQ](https://chesterra.github.io/cccc/guide/faq#why-does-an-older-cccc-update-stay-on-0-4-35)；完整的检查清单见[运维手册](https://chesterra.github.io/cccc/guide/operations)。
+**升级**：运行 `cccc update`。`cccc update --check` 会显示最新版本和安装所有者，不做任何更改。CCCC 不再发布到 PyPI：用 pip 装的那一份不会再收到新版本，请用原来的工具把它卸载，再改用官网安装脚本。如果旧版 `cccc update` 一直停在 0.4.35，请看[升级 FAQ](https://chesterra.github.io/cccc/guide/faq#why-does-an-older-cccc-update-stay-on-0-4-35)；完整的检查清单见[运维手册](https://chesterra.github.io/cccc/guide/operations)。
 
 **从源码构建**需要 Rust 1.91+、带 npm 的 Node.js 24，以及仅供归档脚本使用的 Python 3.11+：
 

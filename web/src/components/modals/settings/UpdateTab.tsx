@@ -393,7 +393,7 @@ function UpdateAction({
     return (
       <div className="flex min-w-0 flex-col gap-2">
         <p className="text-[13px] leading-5 text-[var(--color-text-secondary)]">
-          {check.installation === "pip" ? t("update.byPip") : t("update.byHand")}
+          {t("update.byHand")}
         </p>
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <code className="min-w-0 flex-1 basis-64 rounded-lg bg-[var(--glass-tab-bg)] px-3 py-2 font-mono text-xs break-all text-[var(--color-text-primary)]">

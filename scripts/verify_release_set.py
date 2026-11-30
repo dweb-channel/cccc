@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify the complete Rust-only CCCC release artifact set."""
+"""Verify the complete CCCC release artifact set: three standalone archives."""
 
 from __future__ import annotations
 
@@ -12,24 +12,12 @@ import tomllib
 import zipfile
 from pathlib import Path
 
-if __package__:
-    from .verify_native_wheel import verify as verify_wheel
-else:
-    from verify_native_wheel import verify as verify_wheel
-
-
-WHEEL_TARGETS = {
-    "manylinux_2_28_x86_64": "x86_64-unknown-linux-gnu",
-    "macosx_11_0_arm64": "aarch64-apple-darwin",
-    "win_amd64": "x86_64-pc-windows-msvc",
-}
 ARCHIVE_SUFFIXES = {
     "x86_64-unknown-linux-gnu": ".tar.gz",
     "aarch64-apple-darwin": ".tar.gz",
     "x86_64-pc-windows-msvc": ".zip",
 }
 SUPPORT_FILES = frozenset({"SHA256SUMS", "install.sh", "install.ps1"})
-MAX_WHEEL_BYTES = 100 * 1024 * 1024
 
 
 def _sha256(path: Path) -> str:
@@ -122,57 +110,38 @@ def _verify_installers(directory: Path, *, cargo_version: str) -> None:
         raise ValueError("install.ps1 is not bound to the release version")
 
 
-def verify(directory: Path, *, cargo_version: str, wheel_version: str) -> None:
+def verify(directory: Path, *, cargo_version: str) -> None:
     if not directory.is_dir():
         raise ValueError(f"release directory not found: {directory}")
 
-    wheels = {
-        platform: f"cccc_pair-{wheel_version}-py3-none-{platform}.whl"
-        for platform in WHEEL_TARGETS
-    }
     archives = {
         target: f"cccc-v{cargo_version}-{target}{ARCHIVE_SUFFIXES[target]}"
         for target in ARCHIVE_SUFFIXES
     }
-    payload_names = frozenset(wheels.values()) | frozenset(archives.values())
+    payload_names = frozenset(archives.values())
     expected = payload_names | SUPPORT_FILES
     actual = frozenset(path.name for path in directory.iterdir() if path.is_file())
     if actual != expected:
         raise ValueError(
-            "expected exactly three wheels, three archives, two installers, and SHA256SUMS; "
+            "expected exactly three archives, two installers, and SHA256SUMS; "
             f"missing={sorted(expected - actual)}, unexpected={sorted(actual - expected)}"
         )
 
     _verify_installers(directory, cargo_version=cargo_version)
 
-    oversized = {
-        filename: directory.joinpath(filename).stat().st_size
-        for filename in wheels.values()
-        if directory.joinpath(filename).stat().st_size >= MAX_WHEEL_BYTES
-    }
-    if oversized:
-        raise ValueError(
-            f"wheel exceeds the PyPI {MAX_WHEEL_BYTES}-byte boundary: {oversized}"
+    for target, filename in archives.items():
+        binary = _archive_binary(
+            directory / filename,
+            package=f"cccc-v{cargo_version}-{target}",
+            windows=target.endswith("windows-msvc"),
         )
-
-    for platform, target in WHEEL_TARGETS.items():
-        wheel = directory / wheels[platform]
-        wheel_binary = verify_wheel(wheel, platform_tag=platform)
-        package = f"cccc-v{cargo_version}-{target}"
-        archive_binary = _archive_binary(
-            directory / archives[target],
-            package=package,
-            windows=platform == "win_amd64",
-        )
-        if wheel_binary != archive_binary:
-            raise ValueError(
-                f"{platform} wheel and {target} archive contain different CCCC executable bytes"
-            )
+        if not binary:
+            raise ValueError(f"{filename} contains an empty CCCC executable")
 
     manifest = _checksum_manifest(directory / "SHA256SUMS")
     if frozenset(manifest) != payload_names:
         raise ValueError(
-            "SHA256SUMS must cover the exact six executable payloads; "
+            "SHA256SUMS must cover the exact three standalone archives; "
             f"found={sorted(manifest)}"
         )
     for filename, expected_digest in manifest.items():
@@ -183,12 +152,9 @@ def verify(directory: Path, *, cargo_version: str, wheel_version: str) -> None:
             )
 
 
-def _versions(root: Path) -> tuple[str, str]:
+def _version(root: Path) -> str:
     with root.joinpath("Cargo.toml").open("rb") as stream:
-        cargo_version = str(tomllib.load(stream)["workspace"]["package"]["version"])
-    with root.joinpath("pyproject.toml").open("rb") as stream:
-        wheel_version = str(tomllib.load(stream)["project"]["version"])
-    return cargo_version, wheel_version
+        return str(tomllib.load(stream)["workspace"]["package"]["version"])
 
 
 def main() -> int:
@@ -198,13 +164,9 @@ def main() -> int:
         "--root", type=Path, default=Path(__file__).resolve().parents[1]
     )
     args = parser.parse_args()
-    cargo_version, wheel_version = _versions(args.root.resolve())
+    cargo_version = _version(args.root.resolve())
     try:
-        verify(
-            args.directory.resolve(),
-            cargo_version=cargo_version,
-            wheel_version=wheel_version,
-        )
+        verify(args.directory.resolve(), cargo_version=cargo_version)
     except (
         OSError,
         ValueError,
@@ -213,9 +175,7 @@ def main() -> int:
         zipfile.BadZipFile,
     ) as error:
         parser.error(str(error))
-    print(
-        "OK: three Rust-only wheels and three standalone archives contain identical platform binaries"
-    )
+    print("OK: three standalone archives, their checksums, and both installers are consistent")
     return 0
 
 

@@ -9,18 +9,11 @@ from pathlib import Path
 
 import pytest
 
-from scripts.build_native_wheel import build
-from scripts.verify_release_set import (
-    ARCHIVE_SUFFIXES,
-    MAX_WHEEL_BYTES,
-    SUPPORT_FILES,
-    WHEEL_TARGETS,
-    verify,
-)
+from scripts.verify_release_set import ARCHIVE_SUFFIXES, SUPPORT_FILES, verify
 
 
 CARGO_VERSION = "0.4.36-rc1"
-WHEEL_VERSION = "0.4.36rc1"
+WINDOWS = "x86_64-pc-windows-msvc"
 
 
 def _archive(path: Path, *, package: str, binary: bytes, windows: bool) -> None:
@@ -49,84 +42,63 @@ def _archive(path: Path, *, package: str, binary: bytes, windows: bool) -> None:
             archive.addfile(info, io.BytesIO(data))
 
 
-def _complete_set(directory: Path) -> None:
-    directory.joinpath("pyproject.toml").write_text(
-        f'''[project]
-name = "cccc-pair"
-version = "{WHEEL_VERSION}"
-description = "release fixture"
-readme = {{ file = "README.md", content-type = "text/markdown" }}
-''',
-        encoding="utf-8",
-    )
-    directory.joinpath("LICENSE").write_text("fixture\n", encoding="utf-8")
-    directory.joinpath("README.md").write_text(
-        "# Release fixture\n", encoding="utf-8"
-    )
-    payloads: list[Path] = []
-    for index, (platform, target) in enumerate(WHEEL_TARGETS.items()):
-        executable = "cccc.exe" if platform == "win_amd64" else "cccc"
-        binary = directory / f"binary-{index}-{executable}"
-        binary.write_bytes(f"{target}-binary".encode())
-        wheel = build(binary, directory, platform_tag=platform, root=directory)
-        payloads.append(wheel)
-        package = f"cccc-v{CARGO_VERSION}-{target}"
-        archive = directory / f"{package}{ARCHIVE_SUFFIXES[target]}"
-        _archive(
-            archive,
-            package=package,
-            binary=binary.read_bytes(),
-            windows=platform == "win_amd64",
-        )
-        payloads.append(archive)
-        binary.unlink()
+def _checksums(directory: Path) -> None:
+    lines = [
+        f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.name}"
+        for path in sorted(directory.glob("cccc-v*"))
+    ]
+    directory.joinpath("SHA256SUMS").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
+
+def _complete_set(directory: Path) -> None:
+    for target, suffix in ARCHIVE_SUFFIXES.items():
+        package = f"cccc-v{CARGO_VERSION}-{target}"
+        _archive(
+            directory / f"{package}{suffix}",
+            package=package,
+            binary=f"{target}-binary".encode(),
+            windows=target == WINDOWS,
+        )
     directory.joinpath("install.sh").write_text(
         f'#!/usr/bin/env sh\nDEFAULT_VERSION="{CARGO_VERSION}"\n', encoding="utf-8"
     )
     directory.joinpath("install.ps1").write_text(
         f'[CmdletBinding()]\n$defaultVersion = "{CARGO_VERSION}"\n', encoding="utf-8"
     )
-    lines = [
-        f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.name}"
-        for path in sorted(payloads)
-    ]
-    directory.joinpath("SHA256SUMS").write_text(
-        "\n".join(lines) + "\n", encoding="utf-8"
-    )
-    directory.joinpath("pyproject.toml").unlink()
-    directory.joinpath("LICENSE").unlink()
-    directory.joinpath("README.md").unlink()
+    _checksums(directory)
 
 
-def test_accepts_three_wheels_and_three_byte_identical_archives(tmp_path: Path) -> None:
+def test_accepts_three_archives_with_their_checksums_and_installers(tmp_path: Path) -> None:
     _complete_set(tmp_path)
-    verify(tmp_path, cargo_version=CARGO_VERSION, wheel_version=WHEEL_VERSION)
+    verify(tmp_path, cargo_version=CARGO_VERSION)
 
 
 def test_rejects_an_incomplete_distribution_set(tmp_path: Path) -> None:
     _complete_set(tmp_path)
-    tmp_path.joinpath(f"cccc_pair-{WHEEL_VERSION}-py3-none-win_amd64.whl").unlink()
+    tmp_path.joinpath(f"cccc-v{CARGO_VERSION}-{WINDOWS}.zip").unlink()
 
-    with pytest.raises(ValueError, match="exactly three wheels"):
-        verify(tmp_path, cargo_version=CARGO_VERSION, wheel_version=WHEEL_VERSION)
+    with pytest.raises(ValueError, match="exactly three archives"):
+        verify(tmp_path, cargo_version=CARGO_VERSION)
 
 
-def test_rejects_different_wheel_and_archive_binaries(tmp_path: Path) -> None:
+def test_rejects_a_python_wheel_in_the_release_set(tmp_path: Path) -> None:
+    # CCCC is no longer published to PyPI: a wheel in the release directory is a leftover
+    # from a pipeline that should not have produced it, not an optional extra.
     _complete_set(tmp_path)
-    target = "x86_64-pc-windows-msvc"
-    package = f"cccc-v{CARGO_VERSION}-{target}"
-    archive = tmp_path / f"{package}.zip"
-    _archive(archive, package=package, binary=b"different", windows=True)
-    lines = []
-    for name in (tmp_path / "SHA256SUMS").read_text(encoding="utf-8").splitlines():
-        if name.endswith(archive.name):
-            name = f"{hashlib.sha256(archive.read_bytes()).hexdigest()}  {archive.name}"
-        lines.append(name)
-    (tmp_path / "SHA256SUMS").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    tmp_path.joinpath("cccc_pair-0.4.36rc1-py3-none-win_amd64.whl").write_bytes(b"wheel")
 
-    with pytest.raises(ValueError, match="different CCCC executable bytes"):
-        verify(tmp_path, cargo_version=CARGO_VERSION, wheel_version=WHEEL_VERSION)
+    with pytest.raises(ValueError, match="unexpected=.*\\.whl"):
+        verify(tmp_path, cargo_version=CARGO_VERSION)
+
+
+def test_rejects_an_archive_whose_executable_is_empty(tmp_path: Path) -> None:
+    _complete_set(tmp_path)
+    package = f"cccc-v{CARGO_VERSION}-{WINDOWS}"
+    _archive(tmp_path / f"{package}.zip", package=package, binary=b"", windows=True)
+    _checksums(tmp_path)
+
+    with pytest.raises(ValueError, match="empty CCCC executable"):
+        verify(tmp_path, cargo_version=CARGO_VERSION)
 
 
 def test_rejects_a_checksum_mismatch(tmp_path: Path) -> None:
@@ -139,7 +111,7 @@ def test_rejects_a_checksum_mismatch(tmp_path: Path) -> None:
     checksum.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
     with pytest.raises(ValueError, match="SHA256SUMS mismatch"):
-        verify(tmp_path, cargo_version=CARGO_VERSION, wheel_version=WHEEL_VERSION)
+        verify(tmp_path, cargo_version=CARGO_VERSION)
 
 
 def test_rejects_an_archive_with_an_unexpected_member(tmp_path: Path) -> None:
@@ -157,7 +129,7 @@ def test_rejects_an_archive_with_an_unexpected_member(tmp_path: Path) -> None:
     (tmp_path / "SHA256SUMS").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
     with pytest.raises(ValueError, match="invalid archive layout"):
-        verify(tmp_path, cargo_version=CARGO_VERSION, wheel_version=WHEEL_VERSION)
+        verify(tmp_path, cargo_version=CARGO_VERSION)
 
 
 def test_rejects_a_windows_archive_symlink_member(tmp_path: Path) -> None:
@@ -184,17 +156,7 @@ def test_rejects_a_windows_archive_symlink_member(tmp_path: Path) -> None:
     (tmp_path / "SHA256SUMS").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
     with pytest.raises(ValueError, match="is not a regular file"):
-        verify(tmp_path, cargo_version=CARGO_VERSION, wheel_version=WHEEL_VERSION)
-
-
-def test_rejects_an_oversized_wheel_before_opening_it(tmp_path: Path) -> None:
-    _complete_set(tmp_path)
-    wheel = tmp_path / f"cccc_pair-{WHEEL_VERSION}-py3-none-win_amd64.whl"
-    with wheel.open("ab") as stream:
-        stream.truncate(MAX_WHEEL_BYTES)
-
-    with pytest.raises(ValueError, match="PyPI"):
-        verify(tmp_path, cargo_version=CARGO_VERSION, wheel_version=WHEEL_VERSION)
+        verify(tmp_path, cargo_version=CARGO_VERSION)
 
 
 def test_rejects_an_installer_bound_to_another_release(tmp_path: Path) -> None:
@@ -206,7 +168,7 @@ def test_rejects_an_installer_bound_to_another_release(tmp_path: Path) -> None:
     )
 
     with pytest.raises(ValueError, match="install.sh is not bound"):
-        verify(tmp_path, cargo_version=CARGO_VERSION, wheel_version=WHEEL_VERSION)
+        verify(tmp_path, cargo_version=CARGO_VERSION)
 
 
 def test_support_file_contract_is_explicit() -> None:

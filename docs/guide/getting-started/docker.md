@@ -3,7 +3,7 @@
 Run CCCC in a Docker container — ideal for servers, teams, and reproducible environments.
 
 The default `docker/Dockerfile` and `docker/docker-compose.yml` build the same
-Rust-only product exposed by the website installer and native pip wheel. There
+Rust-only product that the website installer installs. There
 is no parallel Python image or engine selector.
 
 ## AI-Assisted Deployment

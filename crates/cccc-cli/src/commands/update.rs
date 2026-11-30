@@ -14,7 +14,7 @@ mod check;
 
 #[cfg(test)]
 pub(crate) use check::Installation;
-pub(crate) use check::{CheckOutcome, Latest, Status, pip_command};
+pub(crate) use check::{CheckOutcome, Latest, Status};
 
 const RELEASE_INDEX_URL: &str = "https://chesterra.github.io/cccc/releases.json";
 const RELEASE_INDEX_MAX_BYTES: usize = 16 * 1024;
@@ -29,7 +29,6 @@ const UNIX_INSTALLER_URL: &str = "https://chesterra.github.io/cccc/install.sh";
 const WINDOWS_INSTALLER_URL: &str = "https://chesterra.github.io/cccc/install.ps1";
 const INSTALL_MARKER: &str = ".cccc-standalone";
 const INSTALL_MARKER_VERSION: &str = "standalone-v1";
-const PIP_INSTALL_MARKER_VERSION: &str = "pip-v1";
 #[cfg(any(windows, test))]
 const WINDOWS_INSTALL_COMMAND: &str = concat!(
     "Wait-Process -Id $env:CCCC_UPDATE_PARENT_PID -ErrorAction SilentlyContinue; ",
@@ -246,7 +245,6 @@ fn should_install(
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum InstallationOwner {
     Standalone,
-    Pip,
     Unmanaged,
     Unrecognized,
 }
@@ -258,7 +256,6 @@ fn installation_owner(executable: &Path) -> Result<InstallationOwner> {
     let marker = install_dir.join(INSTALL_MARKER);
     match std::fs::read_to_string(&marker) {
         Ok(value) if value.trim() == INSTALL_MARKER_VERSION => Ok(InstallationOwner::Standalone),
-        Ok(value) if value.trim() == PIP_INSTALL_MARKER_VERSION => Ok(InstallationOwner::Pip),
         Ok(_) => Ok(InstallationOwner::Unrecognized),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
             Ok(InstallationOwner::Unmanaged)
@@ -270,14 +267,11 @@ fn installation_owner(executable: &Path) -> Result<InstallationOwner> {
 pub(crate) fn standalone_install_dir(executable: &Path) -> Result<PathBuf> {
     match installation_owner(executable)? {
         InstallationOwner::Standalone => {}
-        InstallationOwner::Pip => bail!(
-            "this CCCC executable is managed by pip; update it with python -m pip install --upgrade \"cccc-pair>=0.4.36\""
-        ),
         InstallationOwner::Unrecognized => bail!(
             "this Rust executable is managed by another installation or has an unrecognized owner; update it through that installer"
         ),
         InstallationOwner::Unmanaged => bail!(
-            "this CCCC executable is not an owned standalone installation; update it through its package manager (for pip: python -m pip install --upgrade \"cccc-pair>=0.4.36\")"
+            "this CCCC executable is not an owned standalone installation; update it the way it was installed, or install it with the CCCC installer"
         ),
     }
     Ok(executable
@@ -369,7 +363,7 @@ mod tests {
         assert!(
             missing
                 .to_string()
-                .contains("python -m pip install --upgrade \"cccc-pair>=0.4.36\"")
+                .contains("install it with the CCCC installer")
         );
 
         std::fs::write(temp.path().join(INSTALL_MARKER), b"foreign-v1\n").expect("foreign marker");
@@ -385,10 +379,14 @@ mod tests {
             temp.path()
         );
 
-        std::fs::write(temp.path().join(INSTALL_MARKER), b"pip-v1\n").expect("pip marker");
-        let pip_owned = standalone_install_dir(&executable)
-            .expect_err("pip ownership must override a stale standalone marker");
-        assert!(pip_owned.to_string().contains("managed by pip"));
+        // A marker left by a retired package, such as the former PyPI wheel, is not ownership:
+        // the updater refuses to replace it and says nothing about a package manager.
+        std::fs::write(temp.path().join(INSTALL_MARKER), b"pip-v1\n").expect("retired marker");
+        let retired = standalone_install_dir(&executable)
+            .expect_err("a retired package's marker must not be updated in place")
+            .to_string();
+        assert!(retired.contains("unrecognized owner"));
+        assert!(!retired.contains("pip"));
     }
 
     #[test]

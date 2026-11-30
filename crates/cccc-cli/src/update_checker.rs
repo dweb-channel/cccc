@@ -296,9 +296,8 @@ fn describe(outcome: CheckOutcome) -> UpdateCheck {
         Latest::NotChecked => (None, None, Some("release discovery was not asked".into())),
     };
     let command = match (&latest, status) {
-        (Some(latest), Some(status)) if status.actionable() => match installation.owner {
+        (Some(_), Some(status)) if status.actionable() => match installation.owner {
             InstallationOwner::Standalone => Some(format!("cccc update --channel {channel}")),
-            InstallationOwner::Pip => Some(update::pip_command(installation.channel, latest)),
             InstallationOwner::Unmanaged | InstallationOwner::Unrecognized => None,
         },
         _ => None,
@@ -319,7 +318,6 @@ fn describe(outcome: CheckOutcome) -> UpdateCheck {
 fn owner_name(owner: InstallationOwner) -> &'static str {
     match owner {
         InstallationOwner::Standalone => "standalone",
-        InstallationOwner::Pip => "pip",
         InstallationOwner::Unmanaged => "unmanaged",
         InstallationOwner::Unrecognized => "unrecognized",
     }

@@ -40,12 +40,12 @@ fn a_newer_release_names_the_command_for_each_installation() {
             .is_some_and(|url| url.starts_with("https://github.com/") && url.ends_with("1.2.4"))
     );
 
-    let pip = describe(outcome(InstallationOwner::Pip, newer()));
-    assert_eq!(
-        pip.command.as_deref(),
-        Some("python -m pip install --upgrade \"cccc-pair==1.2.4\"")
-    );
-    assert_eq!(pip.installation, "pip");
+    // An installation whose marker CCCC does not own, such as one left by the retired PyPI
+    // package, is told about the release but given no command to run.
+    let unrecognized = describe(outcome(InstallationOwner::Unrecognized, newer()));
+    assert_eq!(unrecognized.command, None);
+    assert_eq!(unrecognized.installation, "unrecognized");
+    assert_eq!(unrecognized.status.as_deref(), Some("newer"));
 
     // A source build or another package manager updates itself its own way.
     let unmanaged = describe(outcome(InstallationOwner::Unmanaged, newer()));

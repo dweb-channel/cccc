@@ -42,7 +42,7 @@ export interface LastUpdate {
 
 export interface UpdateStatus {
   current: string;
-  /** standalone, pip, unmanaged or unrecognized. */
+  /** standalone, unmanaged or unrecognized. */
   installation: string;
   last: LastUpdate | null;
 }

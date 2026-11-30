@@ -5,7 +5,6 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 TMP_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/cccc-release-assets-test.XXXXXX")"
 trap 'rm -rf "$TMP_ROOT"' EXIT
 VERSION=0.0.0-test
-WHEEL_VERSION=0.0.0test
 
 if command -v python >/dev/null 2>&1; then
   VERSION_PYTHON=python
@@ -22,15 +21,14 @@ for archive in \
   "cccc-v${VERSION}-x86_64-unknown-linux-gnu.tar.gz"; do
   printf 'fixture %s\n' "$archive" > "$TMP_ROOT/$archive"
 done
-for wheel in \
-  "cccc_pair-${WHEEL_VERSION}-py3-none-macosx_11_0_arm64.whl" \
-  "cccc_pair-${WHEEL_VERSION}-py3-none-manylinux_2_28_x86_64.whl" \
-  "cccc_pair-${WHEEL_VERSION}-py3-none-win_amd64.whl"; do
-  printf 'fixture %s\n' "$wheel" > "$TMP_ROOT/$wheel"
-done
 
-"$ROOT_DIR/scripts/package_release_assets.sh" "$TMP_ROOT" "$VERSION" "$WHEEL_VERSION"
-test "$(wc -l < "$TMP_ROOT/SHA256SUMS" | tr -d ' ')" -eq 6
+"$ROOT_DIR/scripts/package_release_assets.sh" "$TMP_ROOT" "$VERSION"
+# The release is the three archives: nothing else is checksummed.
+test "$(wc -l < "$TMP_ROOT/SHA256SUMS" | tr -d ' ')" -eq 3
+if grep -q '\.whl$' "$TMP_ROOT/SHA256SUMS"; then
+  echo "release asset packaging checksummed a Python wheel" >&2
+  exit 1
+fi
 grep -Fq "DEFAULT_VERSION=\"$VERSION\"" "$TMP_ROOT/install.sh"
 grep -Fq "defaultVersion = \"$VERSION\"" "$TMP_ROOT/install.ps1"
 grep -Fq 'counts["current_archive"] != 3' "$TMP_ROOT/install.sh"
@@ -39,31 +37,38 @@ grep -Fq 'CCCC_RELEASE_TAG_PREFIX:-v' "$TMP_ROOT/install.sh"
 grep -Fq 'CCCC_RELEASE_TAG_PREFIX' "$TMP_ROOT/install.ps1"
 grep -Fq '"v"' "$TMP_ROOT/install.ps1"
 
+# CCCC is no longer published to PyPI: a wheel among the assets is refused, not shipped.
+stray_wheel="$TMP_ROOT/cccc_pair-0.0.0test-py3-none-win_amd64.whl"
+printf 'fixture wheel\n' > "$stray_wheel"
+if "$ROOT_DIR/scripts/package_release_assets.sh" "$TMP_ROOT" "$VERSION" 2>/dev/null; then
+  echo "release asset packaging accepted a Python wheel" >&2
+  exit 1
+fi
+rm "$stray_wheel"
+
 printf 'unexpected\n' > "$TMP_ROOT/cccc-v${VERSION}-aarch64-unknown-linux-gnu.tar.gz"
-if "$ROOT_DIR/scripts/package_release_assets.sh" "$TMP_ROOT" "$VERSION" "$WHEEL_VERSION"; then
+if "$ROOT_DIR/scripts/package_release_assets.sh" "$TMP_ROOT" "$VERSION"; then
   echo "release asset packaging accepted an unexpected archive" >&2
   exit 1
 fi
 
 for versions in \
-  "0.5.0 0.5.0 v0.5.0" \
-  "0.5.0a1 0.5.0-alpha1 v0.5.0-alpha1" \
-  "0.5.0b2 0.5.0-beta2 v0.5.0-beta2" \
-  "0.5.0rc3 0.5.0-rc3 v0.5.0-rc3"; do
-  read -r package_version rust_version tag <<< "$versions"
+  "0.5.0 v0.5.0" \
+  "0.5.0-alpha1 v0.5.0-alpha1" \
+  "0.5.0-beta2 v0.5.0-beta2" \
+  "0.5.0-rc3 v0.5.0-rc3"; do
+  read -r rust_version tag <<< "$versions"
   "$VERSION_PYTHON" "$ROOT_DIR/scripts/check_release_versions.py" \
-    --package-version "$package_version" \
     --rust-version "$rust_version" \
     --tag "$tag" >/dev/null
 done
 
 for versions in \
-  "0.5.0rc1 0.5.0-rc2 v0.5.0-rc1" \
-  "0.5.0rc1 0.5.0-rc1 v0.5.0rc1" \
-  "0.5.0-rc1 0.5.0-rc1 v0.5.0-rc1"; do
-  read -r package_version rust_version tag <<< "$versions"
+  "0.5.0-rc2 v0.5.0-rc1" \
+  "0.5.0-rc1 v0.5.0rc1" \
+  "0.5.0rc1 v0.5.0rc1"; do
+  read -r rust_version tag <<< "$versions"
   if "$VERSION_PYTHON" "$ROOT_DIR/scripts/check_release_versions.py" \
-    --package-version "$package_version" \
     --rust-version "$rust_version" \
     --tag "$tag" >/dev/null 2>&1; then
     echo "release version validation accepted invalid versions: $versions" >&2

@@ -563,11 +563,10 @@ Notes:
 - Older installed versions still use their old discovery code. Once a fixed
   release is published, rerun the original installation command to upgrade an
   installation whose old `cccc update` is blocked by API rate limits.
-- Pip-owned, source-tree, and other markerless executables are not updated by
-  this command; they can still use `--check`. Pip users run
-  `python -m pip install -U "cccc-pair>=0.4.36"`; the wheel contains the same
-  native executable and no Python runtime or fallback. Run `cccc daemon stop`
-  and close foreground CCCC processes before asking pip to replace it.
+- Source-tree and other executables without the standalone ownership marker are
+  not updated by this command; they can still use `--check`. CCCC is no longer
+  published to PyPI, so a copy installed with pip is uninstalled with pip and
+  replaced by the website installer.
 - A standalone update restarts the daemon when it was running, while the old
   combined Web process remains stopped; the next bare `cccc` starts the updated
   Web process. Restarting the daemon this way also stops its agents. If CCCC

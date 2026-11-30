@@ -85,8 +85,10 @@ Run `cccc doctor` to verify these dependencies. CCCC does not install OS package
 
 ### Upgrading from older versions
 
-If you have an older version of cccc-pair installed (e.g., 0.3.x), uninstall
-it using the method that installed it. For a pipx installation:
+CCCC is no longer published to PyPI. If you have a copy of cccc-pair that was
+installed with pip or pipx, whatever its version, it receives no further
+releases: uninstall it using the method that installed it, then use the website
+installer below. For a pipx installation:
 
 ```bash
 pipx uninstall cccc-pair
@@ -135,25 +137,6 @@ curl -fsSL https://chesterra.github.io/cccc/install.sh | CCCC_VERSION=0.4.44 sh
 
 On Windows, set `$env:CCCC_VERSION` before running the installer. If latest-release
 resolution fails, installation stops without falling back to an older version.
-
-### From PyPI (v0.4.36+)
-
-```bash
-python -m pip install -U "cccc-pair>=0.4.36"
-```
-
-The native platform wheel installs the same Rust `cccc` executable through pip.
-The lower bound prevents pip from silently selecting a historical Python-only
-release when 0.4.36 has no wheel for the current platform. It contains no Python
-daemon, product package, launcher, or fallback. Unsupported platforms therefore
-fail resolution rather than receiving a portable Python wheel. Generic
-`pip install .` and editable `pip install -e .` source builds are rejected
-instead of installing an empty package; use the source workflow below.
-
-The pip wheel and website installer record distinct ownership beside the
-executable. To switch a command directory from pip to the website installer,
-first run `python -m pip uninstall cccc-pair`; the installer will not overwrite
-pip-owned files, even when `CCCC_ALLOW_REPLACE_EXISTING=1` is set.
 
 ### From Source
 

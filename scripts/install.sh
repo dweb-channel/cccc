@@ -17,6 +17,8 @@ TRUSTED_EXISTING_CLI="${CCCC_TRUSTED_EXISTING_CLI:-}"
 BINARIES="cccc"
 INSTALL_MARKER=".cccc-standalone"
 INSTALL_MARKER_VERSION="standalone-v1"
+# The marker of the retired PyPI package. CCCC is no longer published there, but a copy
+# installed from it may still be on disk and is never overwritten.
 PIP_INSTALL_MARKER_VERSION="pip-v1"
 PHASE="${CCCC_INSTALL_PHASE:-}"
 TXN_DIR="${CCCC_INSTALL_TXN:-}"
