@@ -276,6 +276,17 @@ it("keeps the action in the last row, enabled while the choices are locked", asy
   expect(host.querySelector(".lcd-ask-other")).toBeNull();
 });
 
+it("groups the answer box's withdraw and send buttons apart from the box", async () => {
+  await render({ state: "pending", onSubmit: vi.fn(), onDismiss: vi.fn() });
+  const answer = host.querySelector(".lcd-ask-answer")!;
+  const group = answer.querySelector(":scope > .lcd-ask-action")!;
+  // One group, so a narrow card wraps both buttons together instead of splitting them.
+  expect(group.querySelector("[data-ask-dismiss]")).not.toBeNull();
+  expect(group.querySelector('button[type="submit"]')).not.toBeNull();
+  expect(group.querySelector("textarea")).toBeNull();
+  expect(answer.querySelector(":scope > textarea")).not.toBeNull();
+});
+
 it("names only the chosen letter, as the options stay listed above", async () => {
   const answered = { id: "second", label: "Second" };
   await render({ question, state: "answered", answeredOption: answered, onSubmit: vi.fn() });

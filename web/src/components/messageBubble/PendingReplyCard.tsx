@@ -429,8 +429,11 @@ export function PendingReplyCard({
             {t(other ? "pendingReply.answer" : "pendingReply.note")}
           </label>
           {editor}
-          {dismiss}
-          {action}
+          {/* One group, so on a narrow card both buttons wrap together below the box. */}
+          <div className="lcd-ask-action flex items-center gap-[1ch]">
+            {dismiss}
+            {action}
+          </div>
         </div>
       )}
       {error && (

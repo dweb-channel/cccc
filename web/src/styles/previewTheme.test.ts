@@ -37,6 +37,15 @@ const PROBES = `
       <div class="lcd-ask-action"><button data-ask-send data-probe="send"><span data-ask-send-mark></span></button></div>
     </div>
   </form>
+  <form data-pending-reply>
+    <div class="lcd-ask-answer">
+      <textarea></textarea>
+      <div class="lcd-ask-action" data-probe="answer-actions">
+        <button data-ask-dismiss data-probe="answer-dismiss"></button>
+        <button data-ask-send data-probe="answer-send"></button>
+      </div>
+    </div>
+  </form>
 `;
 
 const root = document.documentElement;
@@ -123,6 +132,23 @@ it("gives the pending-reply card a stacked last row and a quiet send key", () =>
   expect(token(mount("preview", "light"), "--preview-quiet-key-bg")).toEqual([
     "rgba(17, 18, 20, 0.05)",
   ]);
+});
+
+it("keeps the answer box's buttons together, wrapping as one right-aligned group", () => {
+  const rules = mount("preview");
+  const declared = (probe: string, property: string) => {
+    const element = document.querySelector(`[data-probe="${probe}"]`)!;
+    return rules
+      .filter((rule) => element.matches(rule.selectorText))
+      .map((rule) => rule.style.getPropertyValue(property))
+      .filter(Boolean);
+  };
+  // The group never shrinks or splits; on a narrow card it moves below the box, to the right.
+  expect(declared("answer-actions", "flex")).toEqual(["0 0 auto"]);
+  expect(declared("answer-actions", "margin-left")).toEqual(["auto"]);
+  // Its buttons keep the quiet key style they had beside the box.
+  expect(declared("answer-send", "background")).toEqual(["var(--preview-quiet-key-bg)"]);
+  expect(declared("answer-dismiss", "background")).toEqual(["var(--preview-quiet-key-bg)"]);
 });
 
 it("tightens the space between consecutive messages", () => {
