@@ -28,9 +28,7 @@ One install command. No Rust toolchain, database server, message broker or Docke
 
 <div align="center">
 
-<a href="screenshots/overview.webp?raw=1" title="View desktop screenshot at full size"><img src="screenshots/overview.webp" alt="CCCC Web UI on desktop" width="76%" align="top"></a>
-&nbsp;
-<a href="screenshots/iphone.webp?raw=1" title="View mobile screenshot at full size"><img src="screenshots/iphone.webp" alt="CCCC Web UI on a phone" width="20%" align="top"></a>
+<a href="screenshots/overview.webp?raw=1" title="View screenshot at full size"><img src="screenshots/overview.webp" alt="CCCC Web UI on desktop and on a phone" width="100%"></a>
 
 </div>
 

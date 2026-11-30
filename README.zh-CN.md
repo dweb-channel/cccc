@@ -27,9 +27,7 @@
 
 <div align="center">
 
-<a href="screenshots/overview.webp?raw=1" title="查看桌面端截图原图"><img src="screenshots/overview.webp" alt="桌面端的 CCCC Web UI" width="76%" align="top"></a>
-&nbsp;
-<a href="screenshots/iphone.webp?raw=1" title="查看手机截图原图"><img src="screenshots/iphone.webp" alt="手机上的 CCCC Web UI" width="20%" align="top"></a>
+<a href="screenshots/overview.webp?raw=1" title="查看截图原图"><img src="screenshots/overview.webp" alt="桌面端和手机上的 CCCC Web UI" width="100%"></a>
 
 </div>
 

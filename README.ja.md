@@ -28,9 +28,7 @@
 
 <div align="center">
 
-<a href="screenshots/overview.webp?raw=1" title="デスクトップ画像を原寸で表示"><img src="screenshots/overview.webp" alt="デスクトップの CCCC Web UI" width="76%" align="top"></a>
-&nbsp;
-<a href="screenshots/iphone.webp?raw=1" title="モバイル画像を原寸で表示"><img src="screenshots/iphone.webp" alt="スマートフォンの CCCC Web UI" width="20%" align="top"></a>
+<a href="screenshots/overview.webp?raw=1" title="画像を原寸で表示"><img src="screenshots/overview.webp" alt="デスクトップとスマートフォンの CCCC Web UI" width="100%"></a>
 
 </div>
 
