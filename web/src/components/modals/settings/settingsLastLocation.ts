@@ -14,7 +14,6 @@ const groupTabIds = new Set<GroupTabId>([
 ]);
 
 const globalTabIds = new Set<GlobalTabId>([
-  "privacy",
   "account",
   "capabilities",
   "actorProfiles",

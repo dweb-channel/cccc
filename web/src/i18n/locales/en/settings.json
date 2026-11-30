@@ -3,13 +3,6 @@
     "saved": "Settings saved.",
     "failed": "Could not save settings. Your changes are still here; try again."
   },
-  "privacy": {
-    "title": "Privacy",
-    "description": "Control optional runtime integrations this instance may write.",
-    "antigravityHooks": "Antigravity working-state hooks",
-    "antigravityHooksHelp": "Off by default. When enabled, CCCC adds its lifecycle handlers to ~/.gemini/config/hooks.json to show whether Antigravity in default terminal mode is working or idle. Disabling removes only CCCC handlers and preserves your other hooks.",
-    "restartHint": "Restart running Antigravity members to apply changes. ACP mode is unaffected."
-  },
   "title": "Settings",
   "closeAriaLabel": "Close settings",
   "quickReplies": {
@@ -38,7 +31,6 @@
     }
   },
   "tabs": {
-    "privacy": "Privacy",
     "guidance": "Guidance",
     "assistants": "Voice",
     "automation": "Automation",

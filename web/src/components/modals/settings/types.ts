@@ -13,7 +13,6 @@ export type GroupTabId =
   | "transcript"
   | "copyGroups";
 export type GlobalTabId =
-  | "privacy"
   | "account"
   | "capabilities"
   | "actorProfiles"

@@ -7,7 +7,6 @@ use std::path::PathBuf;
 use crate::dispatch::OpError;
 use crate::ops::actor_profile_runtime;
 
-mod antigravity_hooks;
 mod attributed_reap;
 mod confirmation;
 mod environment;
@@ -296,7 +295,6 @@ fn start(home: &HomeLayout, group: &GroupDoc, actor: &Actor) -> Result<SessionSt
         "CCCC_ACTOR_GENERATION".into(),
         cccc_core::actors::generation_identity(&actor),
     );
-    let antigravity_hook_launch = antigravity_hooks::prepare(home, group, &actor, &cwd, &mut env)?;
     let _start_permit = crate::runtime_start_gate::permit(home)
         .map_err(|message| OpError::new("runtime_shutting_down", message))?;
     let command = cccc_runtime::resolve_command_executable(&command, &env);
@@ -329,7 +327,6 @@ fn start(home: &HomeLayout, group: &GroupDoc, actor: &Actor) -> Result<SessionSt
     #[cfg(not(unix))]
     let status =
         cccc_runtime::start_actor_with_history(spec, history, launch).map_err(runtime_error)?;
-    antigravity_hooks::record(home, group, &actor, antigravity_hook_launch, &status);
     if let Some(snapshot) = instructions {
         super::instruction_files::record(
             home,

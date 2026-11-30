@@ -1045,43 +1045,6 @@ Result:
 }
 ```
 
-#### `privacy_get`
-
-Args: `{ by: "user" }`
-
-Result:
-```ts
-{ privacy: { antigravity_hooks: boolean } }
-```
-
-#### `privacy_update`
-
-Args: `{ by: "user"; antigravity_hooks: boolean }`
-
-Result: same as `privacy_get`.
-
-Both operations use GlobalWrite and accept only the instance user. Actor,
-source-session and Web-runtime bindings are refused with `permission_denied`.
-The typed boolean defaults to `false` and is stored at
-`settings.yaml` → `privacy.antigravity_hooks`. The Web surface is administrator-only
-`GET` / `PUT /api/v1/privacy`; read-only Web mode refuses updates.
-
-When enabled, a new Antigravity default PTY launch installs CCCC lifecycle
-handlers in the effective user's `~/.gemini/config/hooks.json`, preserves
-unrelated hooks, injects per-launch state identity, and records the actual
-PTY identity. ACP is unchanged. The default-off launch neither reads nor
-writes that hooks file and injects no hook identity. Disabling after consent
-removes only CCCC command handlers in `cccc-runtime-state`; unrelated handlers
-and groups remain. An empty owned group is removed. Missing files stay missing;
-invalid or unwritable configuration fails explicitly and leaves consent enabled.
-The instance records its known installation targets under `CCCC_HOME` and cleans
-all of them on opt-out, including custom Actor homes. A failing target does not
-prevent the remaining targets from being cleaned; only failures remain recorded
-for a retry. No provider directory scan is performed.
-Installation and opt-out are serialized with settings changes. Enabling only
-saves consent; installation happens on the next PTY start. Already-running
-PTYs apply the change on restart and may retain their matching state meanwhile.
-
 #### `unattended_get`
 
 Args: none
@@ -7170,10 +7133,10 @@ at once by the write itself, under the same Group write permit as the unread
 tick, rather than after the idle delay or at the next tick; the write issues
 only Mail notices, and only for that Mail's recipients. Working or
 unknown Runtime states use `mail_notice_after_seconds`; native PTY output is not
-an idle detector. Antigravity PTYs use ordinary Mail timing by default.
-With explicit `privacy.antigravity_hooks` consent, new default PTYs install and
-bind lifecycle hooks; only a matching positive idle report enables early Mail.
-A retained Antigravity PTY with an existing matching binding can still report
+an idle detector. New Antigravity PTY launches skip lifecycle hook installation
+and launch binding; their idle state comes from OSC 7501 reports
+(`effective_working_reason="program_status"`). A retained Antigravity PTY
+with an existing matching binding can still report
 `effective_working_reason="antigravity_hook"` until the process restarts.
 Before PTY or managed submission, early Mail notices whose `deliver_by` deadline
 has not elapsed are withheld if the recipient is no longer idle; for a PTY this

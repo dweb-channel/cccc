@@ -448,7 +448,3 @@ mod tests {
         assert_eq!(response["event"]["kind"], json!("group.settings_update"));
     }
 }
-
-#[cfg(test)]
-#[path = "privacy_tests.rs"]
-mod privacy_tests;

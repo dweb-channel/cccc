@@ -38,7 +38,6 @@ mod nomcp_resources;
 mod nomcp_send;
 mod presentation;
 mod presentation_browser;
-mod privacy;
 pub(crate) mod process_recovery;
 mod quick_reply_templates;
 mod realtime;
@@ -132,7 +131,6 @@ pub fn router() -> Router<AppState> {
         .merge(remote_access::routes())
         .merge(update::routes())
         .merge(settings::routes())
-        .merge(privacy::routes())
         .merge(capabilities::routes())
         .merge(chet::routes())
         .merge(streams::routes())
