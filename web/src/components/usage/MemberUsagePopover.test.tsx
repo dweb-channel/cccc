@@ -174,6 +174,18 @@ it("animates the expansion unless the system asks for reduced motion", async () 
   expect(popover()?.querySelector("[data-usage-summary]")).not.toBeNull();
 });
 
+it("lets the next tap open the member when a held touch ended without a click", async () => {
+  await render();
+  await pointer("pointerdown", "touch");
+  await advance(USAGE_LONG_PRESS_MS);
+  await pointer("pointercancel", "touch");
+  // The platform swallowed the click of the held press; the next tap is a new one.
+  await pointer("pointerdown", "touch");
+  await pointer("pointerup", "touch");
+  await act(async () => member().click());
+  expect(onClick).toHaveBeenCalledOnce();
+});
+
 it("says there is no usage data instead of guessing", async () => {
   await render(null);
   await pointer("pointerover", "mouse");

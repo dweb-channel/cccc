@@ -134,19 +134,32 @@ function UsageWindowRow({
   ) : null;
 
   if (variant === "compact") {
+    const reachedLabel = t("usageLimitReached", { defaultValue: "Limit reached" });
+    // One line per window: a reached limit is the red bar and a red, labelled percentage,
+    // so the bar keeps its room beside the name.
     return (
       <li
         data-usage-window={window.id}
         data-usage-tone={tone}
         className="flex min-w-[9rem] max-w-[16rem] flex-1 items-center gap-2 text-xs"
-        title={[name, `${percent}%`, reset].filter(Boolean).join(" · ")}
+        title={[name, `${percent}%`, window.reached ? reachedLabel : "", reset]
+          .filter(Boolean)
+          .join(" · ")}
       >
         <span className="shrink-0 text-[var(--color-text-secondary)]">{name}</span>
-        {bar}
-        <span className="shrink-0 font-medium tabular-nums text-[var(--color-text-primary)]">
+        <span className="flex min-w-[3rem] flex-1 items-center">{bar}</span>
+        <span
+          data-usage-reached={window.reached || undefined}
+          aria-label={window.reached ? `${percent}% · ${reachedLabel}` : undefined}
+          className={classNames(
+            "shrink-0 font-medium tabular-nums",
+            window.reached
+              ? "font-semibold text-rose-600 dark:text-rose-300"
+              : "text-[var(--color-text-primary)]",
+          )}
+        >
           {percent}%
         </span>
-        {reached}
       </li>
     );
   }

@@ -107,6 +107,8 @@ export function MemberUsagePopover({
         if (isMousePointer(event)) hover.scheduleClose();
       },
       onPointerDown: (event: ReactPointerEvent<HTMLElement>) => {
+        // A held press need not end in a click; a new press starts fresh.
+        suppressClick.current = false;
         if (isMousePointer(event)) return;
         cancelLongPress();
         longPress.current = window.setTimeout(() => {

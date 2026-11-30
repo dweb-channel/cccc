@@ -391,3 +391,22 @@ it("does not show a retired browser queue badge on a native Grok Actor", async (
   expect(host.querySelector("button")?.title).not.toContain("queued for next turn");
   expect(badge()?.textContent).toBe("2");
 });
+
+it("opens a dock member's usage card from a held touch without opening the member", async () => {
+  await render({ usage_limits: null });
+  const button = host.querySelector<HTMLButtonElement>("[data-lcd-dock-button]")!;
+  const touch = (type: string) =>
+    act(async () => {
+      button.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType: "touch" }));
+    });
+  await touch("pointerdown");
+  await act(async () => vi.advanceTimersByTime(500));
+  await touch("pointerup");
+  await act(async () => button.click());
+  const card = document.querySelector<HTMLElement>("[data-usage-popover-level='2']");
+  expect(card?.querySelector("[data-usage-empty]")).not.toBeNull();
+  expect(mocks.open).not.toHaveBeenCalled();
+
+  await act(async () => button.click());
+  expect(mocks.open).toHaveBeenCalledWith("alpha");
+});

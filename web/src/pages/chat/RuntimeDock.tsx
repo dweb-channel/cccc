@@ -405,71 +405,81 @@ function RuntimeDockActorButtonView({
       >
         {item.actorLabel}
       </span>
-      <button
-        type="button"
-        onClick={handleOpenInspector}
-        className={classNames(
-          "group pointer-events-auto relative flex h-[50px] shrink-0 items-center justify-center rounded-full shadow-[0_14px_34px_-30px_rgba(15,23,42,0.52)] transition-all duration-200 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgb(143,163,187)]/40 focus-visible:ring-offset-0",
-          "w-[50px] bg-transparent",
-          isInspectorOpen
-            ? classNames("scale-[1.04] shadow-[0_18px_40px_-28px_rgba(62,80,103,0.32)]")
-            : "hover:scale-[1.05] active:scale-[0.95]",
-        )}
-        data-lcd-dock-button
-        data-tone={ringTone}
-        data-active={isInspectorOpen || undefined}
-        data-attention-flash={attentionFlash || undefined}
-        data-flourish={flourish || undefined}
-        aria-label={
-          item.runner === "headless"
-            ? t("chat:runtimeDockOpenLiveWork", {
-                name: item.actorLabel,
-                defaultValue: `Open live work for ${item.actorLabel}`,
-              })
-            : t("chat:runtimeDockOpenTerminal", {
-                name: item.actorLabel,
-                defaultValue: `Open terminal for ${item.actorLabel}`,
-              })
-        }
-        aria-describedby={`runtime-dock-status-${item.actorId}`}
-        title={[item.actorLabel, statusLabel, mailLabel, queuedLabel, observationError]
+      <MemberUsagePopover
+        label={[item.actorLabel, statusLabel, queuedLabel, mailLabel, observationError]
           .filter(Boolean)
-          .join("\n")}
+          .join(" \u00B7 ")}
+        usage={item.actor.usage_limits}
       >
-        <span className="lcd-member-tile">{avatar}</span>
-        {queuedCount > 0 ? (
-          <span
-            className="pointer-events-none absolute -right-0.5 -bottom-0.5 z-20 flex h-[17px] min-w-[17px] items-center justify-center px-1 text-[9px] font-semibold leading-none"
-            aria-hidden="true"
-            title={queuedLabel}
-            data-dock-badge="queue"
-          >
-            {queuedCount > 99 ? "99+" : queuedCount}
-          </span>
-        ) : null}
-        {mailCount > 0 ? (
-          <span
+        {(getReferenceProps, setReference) => (
+          <button
+            ref={setReference}
+            type="button"
+            {...getReferenceProps({ onClick: handleOpenInspector })}
             className={classNames(
-              "pointer-events-none absolute right-0 -top-1 z-20 flex h-4 items-center gap-0.5 whitespace-nowrap rounded-full border px-1 font-semibold leading-none tabular-nums",
-              isSmallScreen ? "text-[9px]" : "text-[10px]",
-              isDark
-                ? "border-slate-900 bg-amber-950 text-amber-200"
-                : "border-white bg-amber-100 text-amber-900",
+              "group pointer-events-auto relative flex h-[50px] shrink-0 items-center justify-center rounded-full shadow-[0_14px_34px_-30px_rgba(15,23,42,0.52)] transition-all duration-200 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgb(143,163,187)]/40 focus-visible:ring-offset-0",
+              "w-[50px] bg-transparent",
+              isInspectorOpen
+                ? classNames("scale-[1.04] shadow-[0_18px_40px_-28px_rgba(62,80,103,0.32)]")
+                : "hover:scale-[1.05] active:scale-[0.95]",
             )}
-            aria-hidden="true"
-            title={mailLabel}
-            data-dock-badge="mail"
+            data-lcd-dock-button
+            data-tone={ringTone}
+            data-active={isInspectorOpen || undefined}
+            data-attention-flash={attentionFlash || undefined}
+            data-flourish={flourish || undefined}
+            aria-label={
+              item.runner === "headless"
+                ? t("chat:runtimeDockOpenLiveWork", {
+                    name: item.actorLabel,
+                    defaultValue: `Open live work for ${item.actorLabel}`,
+                  })
+                : t("chat:runtimeDockOpenTerminal", {
+                    name: item.actorLabel,
+                    defaultValue: `Open terminal for ${item.actorLabel}`,
+                  })
+            }
+            aria-describedby={`runtime-dock-status-${item.actorId}`}
+            title={[item.actorLabel, statusLabel, mailLabel, queuedLabel, observationError]
+              .filter(Boolean)
+              .join("\n")}
           >
-            <LcdIcon
-              icon={Mail}
-              glyph="mail"
-              className={isSmallScreen ? "h-[9px] w-[9px]" : "h-[10px] w-[10px]"}
-              strokeWidth={2}
-            />
-            {mailCount > 99 ? "99+" : mailCount}
-          </span>
-        ) : null}
-      </button>
+            <span className="lcd-member-tile">{avatar}</span>
+            {queuedCount > 0 ? (
+              <span
+                className="pointer-events-none absolute -right-0.5 -bottom-0.5 z-20 flex h-[17px] min-w-[17px] items-center justify-center px-1 text-[9px] font-semibold leading-none"
+                aria-hidden="true"
+                title={queuedLabel}
+                data-dock-badge="queue"
+              >
+                {queuedCount > 99 ? "99+" : queuedCount}
+              </span>
+            ) : null}
+            {mailCount > 0 ? (
+              <span
+                className={classNames(
+                  "pointer-events-none absolute right-0 -top-1 z-20 flex h-4 items-center gap-0.5 whitespace-nowrap rounded-full border px-1 font-semibold leading-none tabular-nums",
+                  isSmallScreen ? "text-[9px]" : "text-[10px]",
+                  isDark
+                    ? "border-slate-900 bg-amber-950 text-amber-200"
+                    : "border-white bg-amber-100 text-amber-900",
+                )}
+                aria-hidden="true"
+                title={mailLabel}
+                data-dock-badge="mail"
+              >
+                <LcdIcon
+                  icon={Mail}
+                  glyph="mail"
+                  className={isSmallScreen ? "h-[9px] w-[9px]" : "h-[10px] w-[10px]"}
+                  strokeWidth={2}
+                />
+                {mailCount > 99 ? "99+" : mailCount}
+              </span>
+            ) : null}
+          </button>
+        )}
+      </MemberUsagePopover>
       <span id={`runtime-dock-status-${item.actorId}`} className="sr-only">
         {item.actorLabel} · {item.runtime} · {statusLabel}
         {queuedLabel ? ` · ${queuedLabel}` : ""}
