@@ -68,7 +68,6 @@ pub mod runtime_switches;
 pub mod scope;
 pub mod session_nodes;
 pub mod settings;
-pub mod space_credentials;
 pub mod system_prompt;
 pub mod unattended;
 #[cfg(unix)]

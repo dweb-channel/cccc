@@ -136,7 +136,6 @@ export default defineConfig({
             { text: 'CCCC Connect', link: '/guide/connect' },
             { text: 'ChatGPT Web Model Runtime', link: '/guide/web-model-runtime' },
             { text: 'Grok Bot Web Model', link: '/guide/grok-web-model-runtime' },
-            { text: 'Group Space + NotebookLM', link: '/guide/group-space-notebooklm' },
             { text: 'Capability Allowlist', link: '/guide/capability-allowlist' },
             { text: 'Best Practices', link: '/guide/best-practices' },
             { text: 'AGENTS.md Template', link: '/guide/agents-template' },

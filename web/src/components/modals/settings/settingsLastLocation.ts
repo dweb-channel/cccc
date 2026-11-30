@@ -6,7 +6,6 @@ const groupTabIds = new Set<GroupTabId>([
   "automation",
   "delivery",
   "guidance",
-  "space",
   "messaging",
   "im",
   "connections",

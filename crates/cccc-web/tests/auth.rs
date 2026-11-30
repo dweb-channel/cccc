@@ -515,16 +515,13 @@ async fn retired_delegation_route_is_not_found() {
 }
 
 #[tokio::test]
-async fn scoped_token_cannot_access_legacy_profiles_or_provider_credentials() {
+async fn scoped_token_cannot_access_legacy_profiles() {
     let (_temp, home) = home();
     let token = AccessTokenStore::new(home.clone())
         .expect("store")
         .create("member", vec!["g_allowed".into()], false, None)
         .expect("token");
-    for path in [
-        "/api/v1/actor_profiles",
-        "/api/v1/space/providers/notebooklm/credential",
-    ] {
+    for path in ["/api/v1/actor_profiles"] {
         let response = cccc_web::app(home.clone())
             .oneshot(
                 Request::get(path)

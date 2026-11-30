@@ -9,10 +9,7 @@ pub use session_nodes::SessionNodeAction;
 
 pub use actor::{ActorAction, ActorArgs, ActorTarget};
 pub use group::{GroupAction, GroupArgs};
-pub use integrations::{
-    ImAction, ImArgs, ImSetArgs, PromptArgs, SpaceAction, SpaceArgs, SpaceAuthAction,
-    SpaceCredentialAction, SpaceJobsAction,
-};
+pub use integrations::{ImAction, ImArgs, ImSetArgs, PromptArgs};
 pub use messaging::{
     CancelReplyArgs, ConnectArgs, DeliverArgs, InboxArgs, InboxSummaryArgs, LedgerAction,
     LedgerArgs, ReplyArgs, SendArgs, TailArgs, TrackedSendArgs,
@@ -151,8 +148,6 @@ pub enum CommandKind {
     Prompt(PromptArgs),
     /// Manage a Group's IM bridge.
     Im(ImArgs),
-    /// Manage Group Space shared memory.
-    Space(SpaceArgs),
     /// Read and consume the next unread Mail batch for an agent.
     Inbox(InboxArgs),
     /// Summarize current awaiting Mail across a Group without consuming it.
@@ -554,47 +549,6 @@ mod tests {
             Some(CommandKind::Runtime {
                 action: RuntimeAction::List { all: true }
             })
-        ));
-    }
-
-    #[test]
-    fn parses_legacy_space_subcommands() {
-        let cli = Cli::try_parse_from([
-            "cccc", "space", "jobs", "list", "--lane", "work", "--state", "failed", "--limit", "25",
-        ])
-        .expect("space jobs list");
-        assert!(matches!(
-            cli.command,
-            Some(CommandKind::Space(SpaceArgs {
-                action: SpaceAction::Jobs {
-                    action: SpaceJobsAction::List { limit: 25, .. }
-                }
-            }))
-        ));
-
-        let cli = Cli::try_parse_from([
-            "cccc",
-            "space",
-            "auth",
-            "start",
-            "--timeout-seconds",
-            "120",
-            "--force-reauth",
-            "--by",
-            "operator",
-        ])
-        .expect("space auth start");
-        assert!(matches!(
-            cli.command,
-            Some(CommandKind::Space(SpaceArgs {
-                action: SpaceAction::Auth {
-                    action: SpaceAuthAction::Start {
-                        timeout_seconds: 120,
-                        force_reauth: true,
-                        ..
-                    }
-                }
-            }))
         ));
     }
 

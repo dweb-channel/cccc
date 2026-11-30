@@ -363,7 +363,6 @@ Windows では `x86_64-pc-windows-msvc` ツールチェーンを使い、`powers
 | [CCCC Connect](https://chesterra.github.io/cccc/guide/connect) | アカウント経由の接続と直接接続、配信、権限 |
 | [音声秘書（Voice Secretary）](https://chesterra.github.io/cccc/guide/voice-secretary) | 音声入力、文書、ライブ音声 |
 | [IM ブリッジの設定](https://chesterra.github.io/cccc/guide/im-bridge/) | Telegram、Slack、Discord、Mattermost、Feishu、DingTalk、WeCom、Weixin |
-| [Group Space](https://chesterra.github.io/cccc/guide/group-space-notebooklm) | NotebookLM とのナレッジ連携 |
 | [Capability Allowlist](https://chesterra.github.io/cccc/guide/capability-allowlist) | MCP 機能の管理 |
 | [FAQ](https://chesterra.github.io/cccc/guide/faq) と[運用ランブック](https://chesterra.github.io/cccc/guide/operations) | よくある質問、復旧、トラブルシューティング、アップグレード |
 | [CLI リファレンス](https://chesterra.github.io/cccc/reference/cli) | すべてのコマンドのリファレンス |

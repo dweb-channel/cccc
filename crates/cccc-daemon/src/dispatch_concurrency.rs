@@ -471,7 +471,6 @@ mod tests {
             "voice_preferences_get",
             "voice_notifications_get",
             "runtime_hermes_status",
-            "group_space_provider_credential_status",
         ] {
             let locks = DispatchLocks::default();
             let _startup = locks

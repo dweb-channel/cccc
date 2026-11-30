@@ -489,32 +489,6 @@ impl BrowserSurfaces {
         .await
     }
 
-    pub async fn open_seeded_system(
-        &self,
-        key: &str,
-        profile: &Path,
-        url: &str,
-        width: u32,
-        height: u32,
-        storage_state: Option<&Value>,
-    ) -> Result<Value> {
-        self.open_with(OpenRequest {
-            key,
-            profile,
-            url,
-            width,
-            height,
-            storage_state,
-            reuse_existing: false,
-            track_initial_url: false,
-            mode: BrowserMode::System { background: true },
-            shared_browser: false,
-            actor_identity: None,
-            actor: None,
-        })
-        .await
-    }
-
     async fn open_with(&self, request: OpenRequest<'_>) -> Result<Value> {
         let OpenRequest {
             key,
@@ -930,46 +904,8 @@ impl BrowserSurfaces {
         self.sessions.lock().await.get(key).map_or_else(idle, state)
     }
 
-    pub async fn storage_state(&self, key: &str) -> Result<Value> {
-        let page = self
-            .sessions
-            .lock()
-            .await
-            .get(key)
-            .context("browser surface is not active")?
-            .page
-            .clone();
-        let url = page.url().await?.unwrap_or_default();
-        let authuser = authuser_from_url(&url);
-        let cookies = page
-            .get_cookies()
-            .await?
-            .into_iter()
-            .filter(|cookie| {
-                let domain = cookie.domain.trim_start_matches('.');
-                domain == "google.com" || domain.ends_with(".google.com")
-            })
-            .collect::<Vec<_>>();
-        Ok(json!({"cookies": cookies, "origins": [], "authuser": authuser}))
-    }
-
-    pub async fn notebooklm_auth_ready(&self, key: &str) -> Result<bool> {
-        let page = self
-            .sessions
-            .lock()
-            .await
-            .get(key)
-            .context("browser surface is not active")?
-            .page
-            .clone();
-        Ok(page.get_cookies().await?.into_iter().any(|cookie| {
-            matches!(
-                cookie.name.as_str(),
-                "SID" | "SAPISID" | "__Secure-1PSID" | "__Secure-3PSID"
-            ) && !cookie.value.is_empty()
-        }))
-    }
-
+    /// Linux-only tests check that a shared browser kept its page.
+    #[cfg(all(test, target_os = "linux"))]
     pub async fn page_available(&self, key: &str) -> bool {
         let snapshot = self
             .sessions
@@ -1566,27 +1502,6 @@ fn session_actor(key: &str) -> Option<(&str, &str)> {
     let value = key.strip_prefix("web-model::")?;
     let (group_id, actor_id) = value.split_once("::")?;
     (!group_id.is_empty() && !actor_id.is_empty()).then_some((group_id, actor_id))
-}
-
-fn authuser_from_url(raw: &str) -> usize {
-    let Ok(url) = reqwest::Url::parse(raw) else {
-        return 0;
-    };
-    if let Some(value) = url
-        .query_pairs()
-        .find_map(|(key, value)| (key == "authuser").then_some(value))
-        .and_then(|value| value.parse().ok())
-    {
-        return value;
-    }
-    let segments = url
-        .path_segments()
-        .map(Iterator::collect::<Vec<_>>)
-        .unwrap_or_default();
-    segments
-        .windows(2)
-        .find_map(|pair| (pair[0] == "u").then(|| pair[1].parse().ok()).flatten())
-        .unwrap_or(0)
 }
 
 fn state(session: &Session) -> Value {

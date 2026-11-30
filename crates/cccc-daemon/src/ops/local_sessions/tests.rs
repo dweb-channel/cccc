@@ -186,7 +186,7 @@ fn native_foreman_gets_startup_capabilities_without_granting_its_peer() {
     GroupStore::new(fixture.home.clone())
         .expect("store")
         .mutate(&group.group_id, |group| {
-            group.actors[0].capability_autoload = vec!["pack:space".into()];
+            group.actors[0].capability_autoload = vec!["pack:file-im".into()];
             Ok(())
         })
         .expect("stored autoload");
@@ -195,7 +195,7 @@ fn native_foreman_gets_startup_capabilities_without_granting_its_peer() {
         json!({"group_id":group.group_id,"actor_id":foreman.id,"by":"user"}),
     );
     assert!(enabled("pack:diagnostics", foreman));
-    assert!(!enabled("pack:space", foreman));
+    assert!(!enabled("pack:file-im", foreman));
 }
 
 #[test]

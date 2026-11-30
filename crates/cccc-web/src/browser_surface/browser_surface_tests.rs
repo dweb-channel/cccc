@@ -32,19 +32,6 @@ async fn wait_for_fixture_document(page: &Page) {
     .expect("fixture document ready");
 }
 
-#[test]
-fn extracts_google_account_route_from_completion_url() {
-    assert_eq!(
-        authuser_from_url("https://notebooklm.google.com/?authuser=2"),
-        2
-    );
-    assert_eq!(
-        authuser_from_url("https://notebooklm.google.com/u/3/notebook/x"),
-        3
-    );
-    assert_eq!(authuser_from_url("https://notebooklm.google.com/"), 0);
-}
-
 #[tokio::test]
 async fn composer_readiness_waits_for_login_and_interactive_verification() {
     require_chrome!();
@@ -340,26 +327,22 @@ async fn close_releases_key_for_a_different_profile() {
     let second_profile = temp.path().join("profile-2");
 
     manager
-        .register_profile("space-provider::notebooklm", &first_profile)
+        .register_profile("system::example", &first_profile)
         .await
         .expect("register first profile");
     assert!(
         !manager
-            .close("space-provider::notebooklm")
+            .close("system::example")
             .await
             .expect("close inactive registration")
     );
     manager
-        .register_profile("space-provider::notebooklm", &second_profile)
+        .register_profile("system::example", &second_profile)
         .await
         .expect("register replacement profile");
 
     assert_eq!(
-        manager
-            .key_profiles
-            .lock()
-            .await
-            .get("space-provider::notebooklm"),
+        manager.key_profiles.lock().await.get("system::example"),
         Some(&second_profile)
     );
 }
@@ -372,20 +355,16 @@ async fn inactive_stale_profile_is_replaced_for_the_same_key() {
     let second_profile = temp.path().join("profile-2");
 
     manager
-        .register_profile("space-provider::notebooklm", &first_profile)
+        .register_profile("system::example", &first_profile)
         .await
         .expect("register stale profile");
     manager
-        .register_profile("space-provider::notebooklm", &second_profile)
+        .register_profile("system::example", &second_profile)
         .await
         .expect("replace inactive stale profile");
 
     assert_eq!(
-        manager
-            .key_profiles
-            .lock()
-            .await
-            .get("space-provider::notebooklm"),
+        manager.key_profiles.lock().await.get("system::example"),
         Some(&second_profile)
     );
 }
@@ -618,55 +597,6 @@ async fn navigation_accepts_a_committed_document_when_evaluation_is_interrupted(
     owner.stop().await.expect("stop Chrome");
     server.abort();
     result.expect("accept the committed navigation");
-}
-
-#[tokio::test]
-async fn restores_seeded_cookie_and_detects_real_auth_tokens() {
-    require_chrome!();
-    let (url, server) = local_page(
-        "<!doctype html><script>globalThis.WIZ_global_data={SNlM0e:'csrf',FdrFJe:'session'}</script>",
-    )
-    .await;
-    let temp = tempfile::tempdir().expect("tempdir");
-    let manager = BrowserSurfaces::default();
-    let seed = json!({"cookies":[{
-        "name":"SID", "value":"present", "url":url, "path":"/",
-        "secure":false, "httpOnly":false
-    }]});
-    manager
-        .open_seeded(
-            "notebooklm-test",
-            &temp.path().join("profile"),
-            &url,
-            800,
-            600,
-            Some(&seed),
-        )
-        .await
-        .expect("open seeded browser");
-    let page = manager
-        .sessions
-        .lock()
-        .await
-        .get("notebooklm-test")
-        .expect("browser session")
-        .page
-        .clone();
-    let cookie: String = page
-        .evaluate("document.cookie")
-        .await
-        .expect("evaluate cookie")
-        .into_value()
-        .expect("cookie string");
-    assert!(cookie.contains("SID=present"));
-    assert!(
-        manager
-            .notebooklm_auth_ready("notebooklm-test")
-            .await
-            .expect("auth probe")
-    );
-    assert!(manager.close("notebooklm-test").await.expect("close"));
-    server.abort();
 }
 
 #[tokio::test]
@@ -947,7 +877,7 @@ fn chrome_available() -> bool {
 fn classifies_only_group_owned_browser_sessions() {
     assert_eq!(session_group_id("g_one::presentation"), Some("g_one"));
     assert_eq!(session_group_id("web-model::g_two::actor"), Some("g_two"));
-    assert_eq!(session_group_id("space-provider::notebooklm"), None);
+    assert_eq!(session_group_id("system::example"), None);
     assert_eq!(
         session_actor("web-model::g_two::actor"),
         Some(("g_two", "actor"))

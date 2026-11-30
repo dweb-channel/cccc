@@ -170,7 +170,6 @@ export const BUILTIN_CAPABILITY_DESCRIPTION_KEYS: ReadonlyMap<string, string> = 
   ["skill:cccc:self-evolution", "chat:slashDescriptions.selfEvolution"],
   ["pack:group-runtime", "capabilityCenter.builtin.groupRuntime"],
   ["pack:file-im", "capabilityCenter.builtin.imBind"],
-  ["pack:space", "capabilityCenter.builtin.space"],
   ["pack:automation", "capabilityCenter.builtin.automation"],
   ["pack:context-advanced", "capabilityCenter.builtin.contextDelegation"],
   ["pack:headless-notify", "capabilityCenter.builtin.headlessNotify"],

@@ -112,12 +112,6 @@ pub fn all() -> Vec<Capability> {
             &["cccc_im_bind"],
             &["im", "bind"],
         ),
-        pack(
-            "pack:space",
-            "Group Space",
-            &["cccc_space"],
-            &["space", "notebooklm", "knowledge"],
-        ),
         // Alone in its pack: recalling it must not bind the Group and Runtime tools.
         pack(
             "pack:actor-avatar",

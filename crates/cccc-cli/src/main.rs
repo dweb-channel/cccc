@@ -154,11 +154,6 @@ async fn run() -> Result<()> {
             let web_endpoint = web_endpoint::format(&binding.host, binding.port);
             commands::integrations::im(&client, &home, &web_endpoint, args).await
         }
-        Some(CommandKind::Space(args)) => {
-            let binding = web_launch::resolve(&home, cli.host.as_deref(), cli.port)?;
-            let web_endpoint = web_endpoint::format(&binding.host, binding.port);
-            commands::integrations::space(&client, &home, &web_endpoint, args).await
-        }
         Some(CommandKind::Connect(args)) => {
             commands::messaging::connect(&client, &home, args).await
         }

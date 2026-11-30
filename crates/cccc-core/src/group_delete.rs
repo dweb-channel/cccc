@@ -1,142 +1,9 @@
-use serde_json::{Map, Value, json};
 use std::fs;
 use std::io;
 use std::path::Path;
 use uuid::Uuid;
 
 use crate::{GroupStore, Registry, web_model_connectors};
-
-#[derive(Default)]
-struct RetiredGroupSpace {
-    binding: Option<Value>,
-    jobs: Map<String, Value>,
-    payload_refs: Vec<String>,
-}
-
-fn space_path(store: &GroupStore, name: &str) -> std::path::PathBuf {
-    store.home().root().join("state/space").join(name)
-}
-
-fn read_json_doc(path: &Path) -> io::Result<Value> {
-    if path.exists() {
-        crate::fs::read_json(path)
-    } else {
-        Ok(json!({}))
-    }
-}
-
-fn object_field<'a>(doc: &'a mut Value, key: &str) -> &'a mut Map<String, Value> {
-    if !doc.is_object() {
-        *doc = json!({});
-    }
-    let root = doc.as_object_mut().expect("JSON object initialized");
-    let field = root.entry(key).or_insert_with(|| json!({}));
-    if !field.is_object() {
-        *field = json!({});
-    }
-    field
-        .as_object_mut()
-        .expect("JSON object field initialized")
-}
-
-fn retire_group_space(store: &GroupStore, group_id: &str) -> io::Result<RetiredGroupSpace> {
-    let bindings_path = space_path(store, "bindings.json");
-    let binding =
-        crate::fs::with_exclusive_lock(&bindings_path.with_extension("json.lock"), || {
-            let mut doc = read_json_doc(&bindings_path)?;
-            let removed = object_field(&mut doc, "bindings").remove(group_id);
-            if removed.is_some() {
-                doc["updated_at"] = json!(cccc_contracts::utc_now());
-                crate::fs::write_json(&bindings_path, &doc)?;
-            }
-            Ok(removed)
-        })?;
-
-    let jobs_path = space_path(store, "jobs.json");
-    let jobs_result =
-        crate::fs::with_exclusive_lock(&jobs_path.with_extension("json.lock"), || {
-            let mut doc = read_json_doc(&jobs_path)?;
-            let jobs = object_field(&mut doc, "jobs");
-            let ids = jobs
-                .iter()
-                .filter(|(_, job)| job["group_id"].as_str() == Some(group_id))
-                .map(|(job_id, _)| job_id.clone())
-                .collect::<Vec<_>>();
-            let mut removed = Map::new();
-            let mut payload_refs = Vec::new();
-            for job_id in ids {
-                if let Some(job) = jobs.remove(&job_id) {
-                    if let Some(payload_ref) = job["payload_ref"]
-                        .as_str()
-                        .filter(|value| !value.is_empty())
-                    {
-                        payload_refs.push(payload_ref.to_owned());
-                    }
-                    removed.insert(job_id, job);
-                }
-            }
-            if !removed.is_empty() {
-                doc["updated_at"] = json!(cccc_contracts::utc_now());
-                crate::fs::write_json(&jobs_path, &doc)?;
-            }
-            Ok((removed, payload_refs))
-        });
-    match jobs_result {
-        Ok((jobs, payload_refs)) => Ok(RetiredGroupSpace {
-            binding,
-            jobs,
-            payload_refs,
-        }),
-        Err(error) => {
-            let retired = RetiredGroupSpace {
-                binding,
-                ..RetiredGroupSpace::default()
-            };
-            match restore_group_space(store, group_id, &retired) {
-                Ok(()) => Err(error),
-                Err(rollback) => Err(io::Error::other(format!(
-                    "{error}; rollback_failed: could not restore NotebookLM binding: {rollback}"
-                ))),
-            }
-        }
-    }
-}
-
-fn restore_group_space(
-    store: &GroupStore,
-    group_id: &str,
-    retired: &RetiredGroupSpace,
-) -> io::Result<()> {
-    if let Some(binding) = retired.binding.as_ref() {
-        let path = space_path(store, "bindings.json");
-        crate::fs::with_exclusive_lock(&path.with_extension("json.lock"), || {
-            let mut doc = read_json_doc(&path)?;
-            object_field(&mut doc, "bindings").insert(group_id.into(), binding.clone());
-            doc["updated_at"] = json!(cccc_contracts::utc_now());
-            crate::fs::write_json(&path, &doc)
-        })?;
-    }
-    if !retired.jobs.is_empty() {
-        let path = space_path(store, "jobs.json");
-        crate::fs::with_exclusive_lock(&path.with_extension("json.lock"), || {
-            let mut doc = read_json_doc(&path)?;
-            object_field(&mut doc, "jobs").extend(retired.jobs.clone());
-            doc["updated_at"] = json!(cccc_contracts::utc_now());
-            crate::fs::write_json(&path, &doc)
-        })?;
-    }
-    Ok(())
-}
-
-fn finalize_group_space(store: &GroupStore, retired: &RetiredGroupSpace) {
-    let root = store.home().root().join("state/space/job_payloads");
-    for payload_ref in &retired.payload_refs {
-        let path = Path::new(payload_ref);
-        if path.components().count() == 1 && path.file_name().is_some() {
-            let _ = fs::remove_file(root.join(path));
-        }
-    }
-}
 
 pub(crate) fn delete(store: &GroupStore, group_id: &str) -> io::Result<bool> {
     delete_with(store, group_id, |path| fs::remove_dir_all(path))
@@ -159,26 +26,13 @@ fn delete_with_steps(
     let dir = store.group_dir(group_id)?;
     if !dir.exists() {
         let retired_connectors = web_model_connectors::retire_group(store.home(), group_id)?;
-        let retired_space = match retire_group_space(store, group_id) {
-            Ok(retired) => retired,
-            Err(error) => {
-                return Err(restore_connectors_after_failed_delete(
-                    store,
-                    &retired_connectors,
-                    error,
-                ));
-            }
-        };
         if let Err(error) = unregister_group(store, group_id) {
-            return Err(restore_state_after_failed_delete(
+            return Err(restore_connectors_after_failed_delete(
                 store,
-                group_id,
                 &retired_connectors,
-                &retired_space,
                 error,
             ));
         }
-        finalize_group_space(store, &retired_space);
         let retirement = crate::direct::retire_group(store.home(), group_id);
         cleanup_tombstones(store, group_id)?;
         retirement?;
@@ -202,19 +56,6 @@ fn delete_with_steps(
             });
         }
     };
-    let retired_space = match retire_group_space(store, group_id) {
-        Ok(retired) => retired,
-        Err(error) => {
-            let error = restore_connectors_after_failed_delete(store, &retired_connectors, error);
-            return Err(match fs::rename(&tombstone, &dir) {
-                Ok(()) => error,
-                Err(rollback) => io::Error::other(format!(
-                    "{error}; rollback_failed: could not restore {}: {rollback}",
-                    dir.display()
-                )),
-            });
-        }
-    };
     if let Err(error) = unregister_group(store, group_id) {
         let error = match fs::rename(&tombstone, &dir) {
             Ok(()) => error,
@@ -223,11 +64,9 @@ fn delete_with_steps(
                 dir.display()
             )),
         };
-        return Err(restore_state_after_failed_delete(
+        return Err(restore_connectors_after_failed_delete(
             store,
-            group_id,
             &retired_connectors,
-            &retired_space,
             error,
         ));
     }
@@ -240,7 +79,6 @@ fn delete_with_steps(
             tombstone.display()
         ))
     });
-    finalize_group_space(store, &retired_space);
     retirement?;
     cleanup?;
     Ok(true)
@@ -256,30 +94,6 @@ fn restore_connectors_after_failed_delete(
         Err(rollback) => io::Error::other(format!(
             "{original}; rollback_failed: could not restore web-model connectors: {rollback}"
         )),
-    }
-}
-
-fn restore_state_after_failed_delete(
-    store: &GroupStore,
-    group_id: &str,
-    retired_connectors: &[Value],
-    retired_space: &RetiredGroupSpace,
-    original: io::Error,
-) -> io::Error {
-    let mut failures = Vec::new();
-    if let Err(error) = restore_group_space(store, group_id, retired_space) {
-        failures.push(format!("could not restore NotebookLM state: {error}"));
-    }
-    if let Err(error) = web_model_connectors::restore(store.home(), retired_connectors) {
-        failures.push(format!("could not restore web-model connectors: {error}"));
-    }
-    if failures.is_empty() {
-        original
-    } else {
-        io::Error::other(format!(
-            "{original}; rollback_failed: {}",
-            failures.join("; ")
-        ))
     }
 }
 

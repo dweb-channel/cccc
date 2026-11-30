@@ -132,7 +132,7 @@ docker run -d \
 Open `http://localhost:8848` in your browser. The sample command binds the host port to `127.0.0.1` on purpose, so you can safely create an **Admin Access Token** in **Settings > This instance > Web Access** before any broader exposure.
 
 The image includes Chromium, the required shared libraries, and `Xvfb` for
-projected browser surfaces such as NotebookLM sign-in and Presentation browser
+projected browser surfaces such as the Presentation browser
 sessions. `x11vnc` enables the VNC-backed Browser view. The container permits
 the non-loopback internal listener needed for port publishing, but protected
 APIs still require first-admin bootstrap; keep the host port bound to

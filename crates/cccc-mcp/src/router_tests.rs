@@ -334,7 +334,7 @@ async fn capability_use_returns_the_rules_of_a_skill() {
         &home,
         &client,
         "cccc_capability_use",
-        args("pack:space"),
+        args("pack:file-im"),
         context(&group.group_id),
         false,
     )
@@ -739,7 +739,7 @@ async fn capability_use_enables_hidden_pack_and_calls_inferred_builtin() {
         &home,
         &client,
         "cccc_capability_use",
-        json!({"capability_id":"pack:space","scope":"session"})
+        json!({"capability_id":"pack:file-im","scope":"session"})
             .as_object()
             .cloned()
             .expect("enable args"),
@@ -749,7 +749,10 @@ async fn capability_use_enables_hidden_pack_and_calls_inferred_builtin() {
     .await
     .expect("enable pack");
     assert_eq!(enabled["structuredContent"]["enabled"], true);
-    assert_eq!(enabled["structuredContent"]["capability_id"], "pack:space");
+    assert_eq!(
+        enabled["structuredContent"]["capability_id"],
+        "pack:file-im"
+    );
     assert_eq!(enabled["structuredContent"]["tool_called"], false);
 
     let state = super::daemon(
@@ -766,7 +769,7 @@ async fn capability_use_enables_hidden_pack_and_calls_inferred_builtin() {
         state["enabled_capabilities"]
             .as_array()
             .expect("enabled capabilities")
-            .contains(&json!("pack:space"))
+            .contains(&json!("pack:file-im"))
     );
 
     let called = super::call_with_context(

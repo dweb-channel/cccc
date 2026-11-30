@@ -362,7 +362,6 @@ cd cccc
 | [CCCC Connect](https://chesterra.github.io/cccc/guide/connect) | 账户连接与直接连接、投递和权限 |
 | [语音秘书](https://chesterra.github.io/cccc/guide/voice-secretary) | 听写、文档和实时语音 |
 | [IM 桥接配置](https://chesterra.github.io/cccc/guide/im-bridge/) | Telegram、Slack、Discord、Mattermost、飞书、钉钉、企业微信、微信 |
-| [Group Space](https://chesterra.github.io/cccc/guide/group-space-notebooklm) | NotebookLM 知识集成 |
 | [能力白名单](https://chesterra.github.io/cccc/guide/capability-allowlist) | MCP 能力治理 |
 | [常见问题](https://chesterra.github.io/cccc/guide/faq)和[运维手册](https://chesterra.github.io/cccc/guide/operations) | 问题解答、恢复、排障、升级 |
 | [CLI 参考](https://chesterra.github.io/cccc/reference/cli) | 完整命令参考 |

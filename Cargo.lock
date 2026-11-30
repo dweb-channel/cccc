@@ -752,7 +752,6 @@ dependencies = [
  "cccc-pair-client",
  "cccc-pair-contracts",
  "cccc-pair-core",
- "cccc-pair-notebooklm",
  "cccc-pair-runtime",
  "chrono",
  "fs2",
@@ -814,19 +813,6 @@ dependencies = [
  "tokio",
  "uuid",
  "zip",
-]
-
-[[package]]
-name = "cccc-pair-notebooklm"
-version = "0.4.62"
-dependencies = [
- "cookie",
- "mime_guess",
- "regex",
- "reqwest 0.12.28",
- "serde",
- "serde_json",
- "thiserror 2.0.18",
 ]
 
 [[package]]
@@ -1287,16 +1273,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "633458d4ef8c78b72454de2d54fd6ab2e60f9e02be22f3c6104cdc8a4e0fceb9"
 dependencies = [
  "unicode-segmentation",
-]
-
-[[package]]
-name = "cookie"
-version = "0.18.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4ddef33a339a91ea89fb53151bd0a4689cfce27055c291dfa69945475d22c747"
-dependencies = [
- "time",
- "version_check",
 ]
 
 [[package]]

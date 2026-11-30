@@ -71,8 +71,6 @@ fn ping(home: &HomeLayout, _request: &DaemonRequest) -> OpResult {
             "remote_access": true,
             "presentation_browser_attach": false,
             "presentation_browser_vnc_attach": false,
-            "space_provider_auth_browser_attach": false,
-            "space_provider_auth_browser_vnc_attach": false,
             "web_model_browser_attach": false,
             "web_model_browser_vnc_attach": false,
             "term_attachment_status": true,

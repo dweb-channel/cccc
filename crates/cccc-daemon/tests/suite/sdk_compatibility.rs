@@ -50,8 +50,6 @@ fn ping_exposes_truthful_sdk_contract() {
     for operation in [
         "presentation_browser_attach",
         "presentation_browser_vnc_attach",
-        "space_provider_auth_browser_attach",
-        "space_provider_auth_browser_vnc_attach",
         "web_model_browser_attach",
         "web_model_browser_vnc_attach",
     ] {
@@ -59,6 +57,16 @@ fn ping_exposes_truthful_sdk_contract() {
             response.result["capabilities"][operation],
             json!(false),
             "{operation}"
+        );
+    }
+    // Group Space and its NotebookLM sign-in were removed: no capability names them.
+    for retired in [
+        "space_provider_auth_browser_attach",
+        "space_provider_auth_browser_vnc_attach",
+    ] {
+        assert!(
+            response.result["capabilities"].get(retired).is_none(),
+            "{retired}"
         );
     }
     assert!(response.result["pid"].as_u64().is_some());

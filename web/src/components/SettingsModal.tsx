@@ -42,9 +42,6 @@ const VoiceSettingsTab = lazy(() =>
     default: module.VoiceSettingsTab,
   })),
 );
-const GroupSpaceTab = lazy(() =>
-  import("./modals/settings/GroupSpaceTab").then((module) => ({ default: module.GroupSpaceTab })),
-);
 const CopyGroupsTab = lazy(() =>
   import("./modals/settings/CopyGroupsTab").then((module) => ({ default: module.CopyGroupsTab })),
 );
@@ -541,7 +538,6 @@ export function SettingsModal({
     { id: "guidance", label: t("tabs.guidance") },
     { id: "automation", label: t("tabs.automation") },
     { id: "delivery", label: t("tabs.delivery") },
-    { id: "space", label: t("tabs.space") },
     { id: "messaging", label: t("tabs.messaging") },
     { id: "im", label: t("tabs.im") },
     ...(globalSettingsEnabled
@@ -807,14 +803,6 @@ export function SettingsModal({
                 )}
 
                 {activeTab === "guidance" && <GuidanceTab isDark={isDark} groupId={groupId} />}
-
-                {activeTab === "space" && (
-                  <GroupSpaceTab
-                    isDark={isDark}
-                    groupId={groupId}
-                    isActive={scope === "group" && activeTab === "space"}
-                  />
-                )}
 
                 {activeTab === "copyGroups" && (
                   <CopyGroupsTab

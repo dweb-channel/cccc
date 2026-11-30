@@ -63,8 +63,6 @@ The native daemon retains the final 0.4.35 control-plane paths and schemas:
 | Automation runtime state | `groups/<group_id>/state/automation.json` |
 | Capability catalog and bindings | `state/capabilities/catalog.json`, `state/capabilities/state.json` |
 | Capability allowlist overlay | `config/capability-allowlist.user.yaml` |
-| Group Space providers, bindings, and jobs | `state/space/providers.json`, `bindings.json`, `jobs.json` |
-| Group Space credentials | `state/secrets/space_providers/*.json` |
 
 Files from the earlier preview layout are migration inputs, not parallel runtime
 stores. Canonical data wins on conflicts, migration is idempotent, and subsequent
@@ -383,7 +381,6 @@ error codes are specified in the daemon IPC standard under "Repository backlog".
 ### Capability-Managed and Optional Groups
 
 - These capability groups expand the surface without hardcoding a fixed namespace count. The current grouped tools include lifecycle and pack control (`cccc_capability_search`, `cccc_capability_enable`, `cccc_capability_block`, `cccc_capability_state`, `cccc_capability_import`, `cccc_capability_uninstall`, `cccc_capability_use`).
-- Space / notebook integrations: `cccc_space`
 - Terminal and diagnostics: `cccc_terminal`, `cccc_debug`
 - IM binding: `cccc_im_bind`
 

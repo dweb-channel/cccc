@@ -18,8 +18,6 @@ mod grok_webhook;
 mod group_copy;
 mod group_prompt_notify;
 mod group_prompts;
-mod group_space;
-mod group_space_provider;
 mod group_workspace;
 mod groups;
 mod headless;
@@ -107,8 +105,6 @@ pub fn router() -> Router<AppState> {
         .merge(actors::routes())
         .merge(assistants::routes())
         .merge(voice_secretary::routes())
-        .merge(group_space::routes())
-        .merge(group_space_provider::routes())
         .merge(group_workspace::routes())
         .merge(headless::routes())
         .merge(im::routes())

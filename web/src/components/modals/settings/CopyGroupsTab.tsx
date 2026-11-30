@@ -229,9 +229,6 @@ export function CopyGroupsTab({ groupId, groupTitle }: CopyGroupsTabProps) {
           : "",
         previewData.requires_reconnect?.chatgpt_web_model ? t("copyGroups.reconnectChatGPT") : "",
         previewData.requires_reconnect?.grok_web_model ? t("copyGroups.reconnectGrok") : "",
-        previewData.requires_reconnect?.notebooklm_group_space
-          ? t("copyGroups.reconnectNotebookLM")
-          : "",
       ].filter((item): item is string => Boolean(item))
     : [];
   const resetImport = () => {

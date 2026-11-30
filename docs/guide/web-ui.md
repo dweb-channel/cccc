@@ -1149,7 +1149,7 @@ native Windows, mobile browsers, and physical-device audio quality remain unclai
 
 ### Embedded browser views
 
-ChatGPT Web Model, NotebookLM sign-in, and Presentation use the same embedded-browser viewer. The
+ChatGPT Web Model and Presentation use the same embedded-browser viewer. The
 website always runs in the daemon-owned browser session; changing the viewer does not replace that
 browser, navigate it, or change its profile.
 
@@ -1161,8 +1161,7 @@ browser, navigate it, or change its profile.
 Switching views reconnects only the viewer transport and keeps the current browser session and URL.
 On platforms or installations without the VNC capability, **Browser** is unavailable and **Page**
 remains active. Neither view emulates the website: it still sees the same daemon-owned browser
-process. Web Model and NotebookLM use a real system Chrome/Edge session for sites such as ChatGPT
-and Google; Presentation may use its own Chromium runtime. Browser-native UI that is outside the web
+process. Web Model uses a real system Chrome/Edge session for sites such as ChatGPT; Presentation may use its own Chromium runtime. Browser-native UI that is outside the web
 page is only visible through **Browser** (or through the physical browser window on platforms that
 expose it).
 
@@ -1716,16 +1715,6 @@ run does not prove that nothing went out.
 ### IM Bridge
 
 Configure Telegram, Slack, Discord, [Mattermost](./im-bridge/mattermost), Feishu, DingTalk, WeCom, or Weixin integration.
-
-### Group Space
-
-Connect the provider account and bind the Group's work and memory notebooks.
-The Web page shows a connection summary; source ingestion, queries and jobs use
-agent-facing tools or the CLI. The provider-backed memory notebook is separate from the former
-local Group memory files; CCCC no longer automatically uploads those files. Automatic two-way
-synchronization is retired.
-
-For end-to-end setup details, see [Group Space + NotebookLM](./group-space-notebooklm).
 
 ### Theme
 

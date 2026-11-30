@@ -994,92 +994,6 @@ fn prompt_im_space_and_voice_operations_share_rust_state() {
     assert_eq!(status.result["running"], false);
     assert_eq!(status.result["adapter_available"], false);
 
-    call(
-        &home,
-        "group_space_bind",
-        json!({"group_id":group_id,"provider":"notebooklm","lane":"work","remote_space_id":"notebook-1"}),
-    );
-    let capabilities = call(
-        &home,
-        "group_space_capabilities",
-        json!({"group_id":group_id,"provider":"notebooklm"}),
-    );
-    assert_eq!(
-        capabilities.result["ingest"]["resource_ingest"]["source_types"],
-        json!([
-            "file",
-            "pasted_text",
-            "web_page",
-            "youtube",
-            "google_docs",
-            "google_slides",
-            "google_spreadsheet"
-        ])
-    );
-    assert!(
-        capabilities.result["unavailable_capabilities"]
-            .as_array()
-            .is_some_and(|items| !items.contains(&json!("resource_ingest.file")))
-    );
-    let unsupported_resource = raw_call(
-        &home,
-        "group_space_ingest",
-        json!({
-            "group_id":group_id,
-            "lane":"work",
-            "kind":"resource_ingest",
-            "payload":{"source_type":"file","file_path":"notes.md"}
-        }),
-    );
-    assert_eq!(
-        unsupported_resource
-            .error
-            .expect("attached-scope preflight error")
-            .code,
-        "scope_required"
-    );
-    let invalid_url = raw_call(
-        &home,
-        "group_space_ingest",
-        json!({
-            "group_id":group_id,
-            "lane":"work",
-            "kind":"resource_ingest",
-            "payload":{"source_type":"web_page","url":"file:///tmp/secret"}
-        }),
-    );
-    assert_eq!(
-        invalid_url.error.expect("URL preflight error").code,
-        "invalid_args"
-    );
-    let unavailable = raw_call(
-        &home,
-        "group_space_ingest",
-        json!({"group_id":group_id,"lane":"work","payload":{}}),
-    );
-    assert_eq!(
-        unavailable.error.expect("provider error").code,
-        "space_provider_not_configured"
-    );
-    let local = raw_call(
-        &home,
-        "group_space_status",
-        json!({"group_id":group_id,"provider":"local"}),
-    );
-    assert_eq!(
-        local.error.expect("unsupported provider").code,
-        "provider_unavailable"
-    );
-    let status = call(
-        &home,
-        "group_space_status",
-        json!({"group_id":group_id,"provider":"notebooklm"}),
-    );
-    assert_eq!(
-        status.result["bindings"]["work"]["remote_space_id"],
-        "notebook-1"
-    );
-
     let invalid_document = raw_call(
         &home,
         "assistant_voice_document_save",
@@ -1162,79 +1076,6 @@ fn prompt_im_space_and_voice_operations_share_rust_state() {
             .expect("serialize keys")
             .contains("secret-value")
     );
-
-    let denied = raw_call(
-        &home,
-        "group_space_provider_credential_update",
-        json!({"provider":"notebooklm","by":"peer1","auth_json":"{}"}),
-    );
-    assert_eq!(
-        denied.error.expect("permission error").code,
-        "permission_denied"
-    );
-    let credential = call(
-        &home,
-        "group_space_provider_credential_update",
-        json!({"provider":"notebooklm","by":"user","auth_json":"{\"cookie\":\"secret\"}"}),
-    );
-    assert_eq!(
-        credential.result["credential"]["masked_value"],
-        "{\"******\"}"
-    );
-    assert!(
-        !serde_json::to_string(&credential.result)
-            .expect("credential response")
-            .contains("secret")
-    );
-    let health = call(
-        &home,
-        "group_space_provider_health_check",
-        json!({"provider":"notebooklm","by":"user"}),
-    );
-    assert_eq!(health.result["healthy"], false);
-    assert_eq!(
-        health.result["error"]["code"],
-        "space_provider_auth_invalid"
-    );
-    let auth_status = call(
-        &home,
-        "group_space_provider_auth",
-        json!({"provider":"notebooklm","by":"user","action":"status"}),
-    );
-    assert_eq!(auth_status.result["credential"]["configured"], true);
-    assert_eq!(auth_status.result["provider_state"]["write_ready"], false);
-    let provider_state_before_candidate = auth_status.result["provider_state"].clone();
-    let candidate_health = call(
-        &home,
-        "group_space_provider_health_check",
-        json!({"provider":"notebooklm","by":"user","auth_json":"{}"}),
-    );
-    assert_eq!(candidate_health.result["healthy"], false);
-    let auth_status_after_candidate = call(
-        &home,
-        "group_space_provider_auth",
-        json!({"provider":"notebooklm","by":"user","action":"status"}),
-    );
-    assert_eq!(
-        auth_status_after_candidate.result["provider_state"],
-        provider_state_before_candidate
-    );
-    let remote_status = call(
-        &home,
-        "group_space_status",
-        json!({"group_id":group_id,"provider":"notebooklm"}),
-    );
-    assert_eq!(remote_status.result["provider"]["auth_configured"], true);
-    assert_eq!(remote_status.result["provider"]["write_ready"], false);
-    let invalid_query_option = raw_call(
-        &home,
-        "group_space_query",
-        json!({"group_id":group_id,"provider":"notebooklm","lane":"work","query":"x","options":{"language":"zh"}}),
-    );
-    assert_eq!(
-        invalid_query_option.error.expect("invalid option").code,
-        "invalid_args"
-    );
 }
 
 #[test]
@@ -1273,185 +1114,6 @@ fn retired_group_memory_operations_leave_existing_files_untouched() {
         std::fs::read_to_string(daily).expect("daily memory"),
         "retained daily record"
     );
-}
-
-#[test]
-fn rust_group_space_sync_status_reads_python_canonical_manifests() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let home = HomeLayout::from_path(temp.path().join("rust-home")).expect("home");
-    let project = temp.path().join("project");
-    let space = project.join("space");
-    std::fs::create_dir_all(&space).expect("space root");
-    let created = call(&home, "group_create", json!({"title":"space sync status"}));
-    let group_id = created.result["group"]["group_id"]
-        .as_str()
-        .expect("group id");
-    call(
-        &home,
-        "attach",
-        json!({"group_id":group_id,"path":project,"by":"user"}),
-    );
-    call(
-        &home,
-        "group_space_bind",
-        json!({
-            "group_id":group_id,"provider":"notebooklm","lane":"work",
-            "remote_space_id":"nb-work","by":"user"
-        }),
-    );
-    std::fs::write(
-        space.join(".space-sync-state.json"),
-        serde_json::to_vec_pretty(&json!({
-            "v":1,"group_id":group_id,"provider":"notebooklm",
-            "remote_space_id":"nb-work","last_run_at":"2026-08-11T00:00:00Z",
-            "state":"ok","converged":true,"unsynced_count":0,"uploaded":1
-        }))
-        .expect("work sync state"),
-    )
-    .expect("write work sync state");
-
-    let work = call(
-        &home,
-        "group_space_sync",
-        json!({
-            "group_id":group_id,"provider":"notebooklm","lane":"work","action":"status"
-        }),
-    );
-    assert_eq!(work.result["sync"]["available"], true);
-    assert_eq!(work.result["sync"]["remote_space_id"], "nb-work");
-    assert_eq!(work.result["sync"]["converged"], true);
-
-    call(
-        &home,
-        "group_space_bind",
-        json!({
-            "group_id":group_id,"provider":"notebooklm","lane":"memory",
-            "remote_space_id":"nb-memory","by":"user"
-        }),
-    );
-    let memory_root = cccc_core::GroupStore::new(home.clone())
-        .expect("store")
-        .state_dir(group_id)
-        .expect("state dir")
-        .join("memory");
-    std::fs::create_dir_all(&memory_root).expect("memory root");
-    std::fs::write(
-        memory_root.join("notebooklm_sync.json"),
-        serde_json::to_vec_pretty(&json!({
-            "v":1,"provider":"notebooklm","lane":"memory","group_id":group_id,
-            "group_label":"space-sync-status","remote_space_id":"nb-memory",
-            "last_scan_at":"2026-08-11T00:00:00Z","last_success_at":"2026-08-11T00:01:00Z",
-            "files":{"2026-08-10":{
-                "date":"2026-08-10","content_hash":"abc","entry_count":1,
-                "source_ids":["src-1"],"state":"succeeded"
-            }}
-        }))
-        .expect("memory sync state"),
-    )
-    .expect("write memory sync state");
-
-    let memory = call(
-        &home,
-        "group_space_sync",
-        json!({
-            "group_id":group_id,"provider":"notebooklm","lane":"memory","action":"status"
-        }),
-    );
-    assert_eq!(memory.result["sync"]["remote_space_id"], "nb-memory");
-    assert_eq!(
-        memory.result["sync"]["files"]["2026-08-10"]["state"],
-        "succeeded"
-    );
-    assert_eq!(memory.result["summary"]["eligible_daily_files"], 1);
-    assert_eq!(memory.result["summary"]["synced_daily_files"], 1);
-
-    let overview = call(
-        &home,
-        "group_space_status",
-        json!({"group_id":group_id,"provider":"notebooklm"}),
-    );
-    assert_eq!(overview.result["sync"]["remote_space_id"], "nb-work");
-    assert_eq!(overview.result["sync"]["converged"], true);
-    assert_eq!(overview.result["memory_sync"]["eligible_daily_files"], 1);
-    assert_eq!(overview.result["memory_sync"]["synced_daily_files"], 1);
-}
-
-#[test]
-fn rust_group_space_sync_is_truthfully_unavailable() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let home = HomeLayout::from_path(temp.path().join("rust-home")).expect("home");
-    let created = call(
-        &home,
-        "group_create",
-        json!({"title":"space sync capability"}),
-    );
-    let group_id = created.result["group"]["group_id"]
-        .as_str()
-        .expect("group id");
-
-    let capabilities = call(
-        &home,
-        "group_space_capabilities",
-        json!({"group_id":group_id,"provider":"notebooklm"}),
-    );
-    let available = capabilities.result["capabilities"]
-        .as_array()
-        .expect("capabilities");
-    assert!(!available.iter().any(|value| value == "sync"));
-    let unavailable = capabilities.result["unavailable_capabilities"]
-        .as_array()
-        .expect("unavailable capabilities");
-    assert!(unavailable.iter().any(|value| value == "sync.work"));
-    assert!(unavailable.iter().any(|value| value == "sync.memory"));
-
-    let response = raw_call(
-        &home,
-        "group_space_sync",
-        json!({
-            "group_id":group_id,
-            "provider":"notebooklm",
-            "lane":"work",
-            "action":"run",
-            "by":"user"
-        }),
-    );
-    assert_eq!(
-        response.error.expect("unsupported sync").code,
-        "capability_unavailable"
-    );
-}
-
-#[test]
-fn rust_daemon_provider_auth_mutations_do_not_report_synthetic_lifecycle() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let home = HomeLayout::from_path(temp.path().join("rust-home")).expect("home");
-
-    let status = call(
-        &home,
-        "group_space_provider_auth",
-        json!({"provider":"notebooklm","by":"user","action":"status"}),
-    );
-    assert_eq!(status.result["auth"]["state"], "idle");
-
-    for action in ["start", "cancel", "disconnect"] {
-        let response = raw_call(
-            &home,
-            "group_space_provider_auth",
-            json!({"provider":"notebooklm","by":"user","action":action}),
-        );
-        assert_eq!(
-            response.error.expect("Web-owned auth lifecycle").code,
-            "capability_unavailable",
-            "action={action}"
-        );
-    }
-
-    let invalid = raw_call(
-        &home,
-        "group_space_provider_auth",
-        json!({"provider":"notebooklm","by":"user","action":"unknown"}),
-    );
-    assert_eq!(invalid.error.expect("invalid action").code, "invalid_args");
 }
 
 #[test]
@@ -1783,5 +1445,53 @@ fn task_revision_is_exposed_and_conflicts_name_the_recorded_task() {
     assert_eq!(
         call(&home, "context_get", json!({"group_id":id,"detail":"full"})).result,
         before.result
+    );
+}
+
+#[test]
+fn retired_group_space_operations_are_unknown_and_leave_existing_files_untouched() {
+    let temp = tempfile::tempdir().expect("tempdir");
+    let home = HomeLayout::from_path(temp.path().join("rust-home")).expect("home");
+    let created = call(&home, "group_create", json!({"title":"legacy space"}));
+    let group_id = created.result["group"]["group_id"]
+        .as_str()
+        .expect("group id");
+    // State an earlier build wrote for Group Space and its NotebookLM provider.
+    let space = home.root().join("state/space");
+    std::fs::create_dir_all(&space).expect("space dir");
+    let bindings = space.join("bindings.json");
+    let retained =
+        format!(r#"{{"bindings":{{"{group_id}":{{"work":{{"remote_space_id":"nb"}}}}}}}}"#);
+    std::fs::write(&bindings, &retained).expect("bindings");
+
+    for op in [
+        "group_space_status",
+        "group_space_bind",
+        "group_space_ingest",
+        "group_space_query",
+        "group_space_sync",
+        "group_space_provider_auth",
+        "group_space_provider_credential_update",
+    ] {
+        let response = raw_call(
+            &home,
+            op,
+            json!({"group_id":group_id,"provider":"notebooklm","by":"user"}),
+        );
+        assert_eq!(
+            response.error.as_ref().map(|error| error.code.as_str()),
+            Some("unknown_op"),
+            "{op}"
+        );
+    }
+    // Deleting the Group no longer reaches into that state either.
+    call(
+        &home,
+        "group_delete",
+        json!({"group_id":group_id,"confirm":group_id,"by":"user"}),
+    );
+    assert_eq!(
+        std::fs::read_to_string(&bindings).expect("bindings kept"),
+        retained
     );
 }

@@ -1413,7 +1413,6 @@ export type GroupCopyPreview = {
   requires_reconnect?: {
     chatgpt_web_model?: boolean;
     grok_web_model?: boolean;
-    notebooklm_group_space?: boolean;
     native_sessions?: boolean;
   };
   workspace_included?: boolean;

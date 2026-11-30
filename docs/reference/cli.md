@@ -460,60 +460,6 @@ cccc im logs                       # View IM bridge logs
 cccc im logs -f                    # Follow IM bridge logs
 ```
 
-## Group Space Commands
-
-### `cccc space`
-
-Manage Group Space provider-backed shared memory.
-
-```bash
-cccc space status
-cccc space credential status
-cccc space credential set --auth-json '{"cookies":[{"name":"SID","value":"...","domain":".google.com"}]}'
-cccc space credential set --auth-json-file ./notebooklm.storage_state.json
-cccc space credential clear
-cccc space health
-
-cccc space bind [remote_space_id]    # omit to auto-create NotebookLM notebook
-cccc space unbind
-
-cccc space ingest --kind context_sync --payload '{"vision":"v0.5 plan"}'
-cccc space ingest --kind resource_ingest --payload '{"source_type":"file","file_path":"space/spec.md","title":"Spec"}' --idempotency-key ingest-file-1
-cccc space ingest --kind resource_ingest --payload '{"source_type":"web_page","url":"https://example.com/spec"}' --idempotency-key ingest-url-1
-
-cccc space query "What is the latest shared plan?"
-cccc space query "Summarize risks from these sources" --options '{"source_ids":["src_1","src_2"]}'
-
-cccc space jobs list
-cccc space jobs list --state failed --limit 20
-cccc space jobs retry <job_id>
-cccc space jobs cancel <job_id>
-```
-
-Notes:
-- `--group` is optional; defaults to the active group.
-- Current provider is `notebooklm`.
-- `--payload` and `--options` must be JSON objects.
-- `cccc space query --options` only supports `source_ids` (array of source IDs).
-- `language` / `lang` are not valid query options (put language requirement in query text).
-- Provider credentials are write-only; CLI/Web only return masked metadata.
-- `cccc space health` validates credential format and adapter compatibility.
-- The native client follows the `notebooklm-py` v0.8.1 protocol baseline and
-  supports attached-scope local files, pasted text, Web URL, YouTube, and
-  Google Drive Docs/Slides/Sheets ingestion.
-- Explicit ingest persists its job before one provider attempt. Failed jobs are
-  retried only with `cccc space jobs retry`; there is no hidden background
-  ingest retry loop.
-- Automatic two-way repo and daily-memory mirroring is retired for 0.4.36.
-  Use explicit ingest/source operations; Rust still reads legacy 0.4.35 sync
-  metadata in status views without resuming remote mutations.
-- Artifact generation is asynchronous and does not save locally by default.
-  Request wait/save explicitly when a local artifact is required. Native Rust
-  download currently supports media, report/study-guide, infographic, and
-  slide-deck outputs; interactive quiz/flashcard/mind-map and data-table
-  downloads are intentionally unavailable; generate/list still work and the
-  capability matrix reports the boundary.
-
 ## Product Implementation
 
 ### Rust-only 0.4.36

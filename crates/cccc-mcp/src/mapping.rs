@@ -122,7 +122,6 @@ pub fn daemon_call(
             return action(args, actions::notify);
         }
         "cccc_presentation" => return action(args, actions::presentation),
-        "cccc_space" => return space(args),
         "cccc_headless" => return action(args, actions::headless),
         "cccc_terminal" => {
             let (op, mut args) = action(args, actions::terminal)?;
@@ -147,19 +146,6 @@ pub fn daemon_call(
         "cccc_voice_secretary_task" => "voice_secretary_task",
         _ => return Err(format!("tool is not a daemon operation: {name}")),
     };
-    Ok((op.into(), args))
-}
-
-fn space(mut args: Map<String, Value>) -> Result<(String, Map<String, Value>), String> {
-    let action_name = args
-        .remove("action")
-        .and_then(|value| value.as_str().map(str::to_owned))
-        .unwrap_or_else(|| "status".into());
-    let op =
-        actions::space(&action_name).ok_or_else(|| format!("unsupported action: {action_name}"))?;
-    if let Some(sub_action) = args.remove("sub_action") {
-        args.insert("action".into(), sub_action);
-    }
     Ok((op.into(), args))
 }
 

@@ -66,14 +66,14 @@ mod tests {
 
         let store = GroupStore::new(home).expect("store");
         let group = store.create("test", "").expect("group");
-        group_update(&store, &group.group_id, "space", |value| {
-            *value = json!({"provider":"notebooklm"});
+        group_update(&store, &group.group_id, "example", |value| {
+            *value = json!({"provider":"fixture"});
             Ok(())
         })
         .expect("group update");
         assert_eq!(
-            group_get(&store, &group.group_id, "space").expect("group get")["provider"],
-            "notebooklm"
+            group_get(&store, &group.group_id, "example").expect("group get")["provider"],
+            "fixture"
         );
     }
 }

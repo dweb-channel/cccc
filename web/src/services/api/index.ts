@@ -11,7 +11,6 @@ export * from "./pendingReplies";
 export * from "./im";
 export * from "./webAccess";
 export * from "./webModel";
-export * from "./groupSpace";
 export * from "./diagnostics";
 export * from "./codexVoice";
 export * from "./workspace";

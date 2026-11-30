@@ -8,7 +8,6 @@ members = [
   "crates/cccc-client",
   "crates/cccc-daemon",
   "crates/cccc-mcp",
-  "crates/cccc-notebooklm",
   "crates/cccc-web",
   "crates/cccc-linux-memory",
   "crates/cccc-system-proxy",

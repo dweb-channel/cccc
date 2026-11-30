@@ -1298,7 +1298,7 @@ fn group_block_revokes_group_bindings_and_runtime_exposure() {
         .expect("groups")
         .create("capability block revocation", "")
         .expect("group");
-    let capability_id = "pack:space";
+    let capability_id = "pack:file-im";
 
     call(
         &home,
@@ -1394,7 +1394,7 @@ fn expired_block_does_not_prevent_enable_or_effective_exposure() {
             "v":1,
             "group_blocked":{
                 (group.group_id.clone()):{
-                    "pack:space":{
+                    "pack:file-im":{
                         "reason":"temporary","by":"user",
                         "blocked_at":"2000-01-01T00:00:00Z",
                         "expires_at":"2000-01-01T00:00:01Z"
@@ -1408,7 +1408,7 @@ fn expired_block_does_not_prevent_enable_or_effective_exposure() {
         &home,
         "capability_enable",
         json!({
-            "group_id":group.group_id,"capability_id":"pack:space",
+            "group_id":group.group_id,"capability_id":"pack:file-im",
             "scope":"group","enabled":true,"by":"user"
         }),
     );
@@ -1421,7 +1421,7 @@ fn expired_block_does_not_prevent_enable_or_effective_exposure() {
     );
     assert_eq!(
         effective["enabled_capabilities"],
-        json!(["pack:space", SELF_EVOLUTION_CAPABILITY_ID])
+        json!(["pack:file-im", SELF_EVOLUTION_CAPABILITY_ID])
     );
 }
 
@@ -1442,7 +1442,7 @@ fn non_object_capability_state_fails_closed_without_overwrite() {
         &home,
         "capability_enable",
         json!({
-            "group_id":group.group_id,"capability_id":"pack:space",
+            "group_id":group.group_id,"capability_id":"pack:file-im",
             "scope":"group","enabled":true,"by":"user"
         }),
     );
@@ -1535,7 +1535,7 @@ fn capability_state_reports_assignment_usage_and_enforces_self_inspection() {
         "capability_enable",
         json!({
             "group_id":group_id,"by":"user","actor_id":"peer-a",
-            "capability_id":"pack:space","scope":"actor","enabled":true
+            "capability_id":"pack:file-im","scope":"actor","enabled":true
         }),
     );
 
@@ -1544,11 +1544,11 @@ fn capability_state_reports_assignment_usage_and_enforces_self_inspection() {
         "capability_state",
         json!({
             "group_id":group_id,"by":"user","actor_id":"user",
-            "capability_id":"pack:space"
+            "capability_id":"pack:file-im"
         }),
     );
     let usage = &state["capability_usage"];
-    assert_eq!(usage["capability_id"], "pack:space");
+    assert_eq!(usage["capability_id"], "pack:file-im");
     assert_eq!(usage["used"], true);
     assert_eq!(usage["group_enabled"], false);
     assert_eq!(usage["group_actor_count"], 2);
@@ -1579,7 +1579,7 @@ fn capability_enable_returns_the_declared_lifecycle_shape() {
         &home,
         "capability_enable",
         json!({
-            "group_id":group.group_id,"capability_id":"pack:space",
+            "group_id":group.group_id,"capability_id":"pack:file-im",
             "scope":"group","enabled":true,"by":"user"
         }),
     );
@@ -1599,7 +1599,7 @@ fn capability_enable_returns_the_declared_lifecycle_shape() {
         &home,
         "capability_enable",
         json!({
-            "group_id":group.group_id,"capability_id":"pack:space",
+            "group_id":group.group_id,"capability_id":"pack:file-im",
             "scope":"group","enabled":false,"by":"user"
         }),
     );
@@ -1983,7 +1983,7 @@ fn capability_scope_mutations_enforce_actor_and_foreman_boundaries() {
         "capability_enable",
         json!({
             "group_id":group_id,"by":"peer","actor_id":"peer",
-            "capability_id":"pack:space","scope":"group","enabled":true
+            "capability_id":"pack:file-im","scope":"group","enabled":true
         }),
     );
     assert_eq!(
@@ -2019,7 +2019,7 @@ fn capability_scope_mutations_enforce_actor_and_foreman_boundaries() {
         "capability_enable",
         json!({
             "group_id":group_id,"by":"lead","actor_id":"lead",
-            "capability_id":"pack:space","scope":"group","enabled":true
+            "capability_id":"pack:file-im","scope":"group","enabled":true
         }),
     );
     assert!(foreman_group.ok, "{:?}", foreman_group.error);
@@ -2044,7 +2044,7 @@ fn capability_scope_mutations_enforce_actor_and_foreman_boundaries() {
         "capability_block",
         json!({
             "group_id":group_id,"by":"peer","actor_id":"peer",
-            "capability_id":"pack:space","scope":"global","blocked":true
+            "capability_id":"pack:file-im","scope":"global","blocked":true
         }),
     );
     assert_eq!(
@@ -2057,7 +2057,7 @@ fn capability_scope_mutations_enforce_actor_and_foreman_boundaries() {
         "capability_uninstall",
         json!({
             "group_id":group_id,"by":"peer","actor_id":"peer",
-            "capability_id":"pack:space"
+            "capability_id":"pack:file-im"
         }),
     );
     assert_eq!(
@@ -2086,7 +2086,7 @@ fn capability_scope_mutations_enforce_actor_and_foreman_boundaries() {
         "capability_visibility",
         json!({
             "group_id":group_id,"by":"peer","actor_id":"lead",
-            "capability_id":"pack:space","hidden":true
+            "capability_id":"pack:file-im","hidden":true
         }),
     );
     assert_eq!(
@@ -2295,7 +2295,7 @@ fn actor_start_applies_and_projects_role_profile_and_actor_autoload() {
                 "command":[],
                 "submit":"enter",
                 "capability_defaults":{
-                    "autoload_capabilities":["pack:space"],
+                    "autoload_capabilities":["pack:file-im"],
                     "default_scope":"actor"
                 }
             }
@@ -2325,11 +2325,11 @@ fn actor_start_applies_and_projects_role_profile_and_actor_autoload() {
     );
     assert_eq!(
         before["profile_autoload_capabilities"],
-        json!(["pack:space"])
+        json!(["pack:file-im"])
     );
     assert_eq!(
         before["autoload_capabilities"],
-        json!(["pack:space", "pack:context-advanced"])
+        json!(["pack:file-im", "pack:context-advanced"])
     );
     assert_eq!(
         before["enabled_capabilities"],
@@ -2352,7 +2352,7 @@ fn actor_start_applies_and_projects_role_profile_and_actor_autoload() {
     for capability_id in [
         "pack:group-runtime",
         "pack:diagnostics",
-        "pack:space",
+        "pack:file-im",
         "pack:context-advanced",
     ] {
         assert!(
@@ -2384,7 +2384,7 @@ fn failed_actor_start_keeps_the_durable_autoload_baseline() {
             "actor_id":"lead1",
             "runtime":"custom",
             "command":["cccc-audit-command-that-does-not-exist"],
-            "capability_autoload":["pack:space"],
+            "capability_autoload":["pack:file-im"],
             "by":"user"
         }),
     );
@@ -2415,8 +2415,11 @@ fn failed_actor_start_keeps_the_durable_autoload_baseline() {
     let enabled = state["enabled_capabilities"]
         .as_array()
         .expect("enabled capabilities");
-    assert!(enabled.contains(&json!("pack:space")));
-    assert_eq!(state["actor_autoload_capabilities"], json!(["pack:space"]));
+    assert!(enabled.contains(&json!("pack:file-im")));
+    assert_eq!(
+        state["actor_autoload_capabilities"],
+        json!(["pack:file-im"])
+    );
 }
 
 #[test]

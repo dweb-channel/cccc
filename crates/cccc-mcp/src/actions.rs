@@ -74,23 +74,6 @@ pub fn presentation(value: &str) -> Option<&'static str> {
         _ => return None,
     })
 }
-pub fn space(value: &str) -> Option<&'static str> {
-    Some(match value {
-        "status" => "group_space_status",
-        "capabilities" => "group_space_capabilities",
-        "bind" => "group_space_bind",
-        "ingest" => "group_space_ingest",
-        "query" => "group_space_query",
-        "sources" => "group_space_sources",
-        "artifact" => "group_space_artifact",
-        "jobs" => "group_space_jobs",
-        "sync" => "group_space_sync",
-        "provider_auth" | "auth" => "group_space_provider_auth",
-        "provider_credential_status" => "group_space_provider_credential_status",
-        "provider_credential_update" => "group_space_provider_credential_update",
-        _ => return None,
-    })
-}
 pub fn headless(value: &str) -> Option<&'static str> {
     Some(match value {
         "get" | "status" => "headless_status",

@@ -52,7 +52,7 @@ cargo run --locked --features standalone -p cccc --bin cccc -- --version
 cargo test --locked --features standalone -p cccc
 ```
 
-Web Model and NotebookLM browser projection require a locally installed Chrome,
+Web Model browser projection require a locally installed Chrome,
 Chromium, or Microsoft Edge browser. The core CLI, daemon, MCP server, and Web UI
 do not require a browser.
 

@@ -50,7 +50,6 @@ mod group_creation;
 mod group_reset;
 mod group_runtime;
 mod group_scopes;
-mod group_space;
 mod groups;
 mod hermes_runtime;
 mod im;
@@ -114,7 +113,6 @@ pub(crate) fn resolve_operation(request: &DaemonRequest) -> Option<Operation> {
         hermes_runtime::resolve_operation,
         group_copy::resolve_operation,
         group_scopes::resolve_operation,
-        group_space::resolve_operation,
         actors::resolve_operation,
         actor_switch::resolve_operation,
         local_sessions::resolve_operation,

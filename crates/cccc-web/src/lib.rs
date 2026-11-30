@@ -11,7 +11,6 @@ mod im_runtime;
 mod ledger_event_hub;
 mod local_browser_auth;
 mod network;
-mod notebooklm_auth;
 mod readonly;
 mod request_origin;
 mod routes;
@@ -150,7 +149,6 @@ pub(crate) struct AppState {
     home: HomeLayout,
     browser_surfaces: Arc<browser_surface::BrowserSurfaces>,
     codex_voice: Arc<codex_voice::CodexVoiceSessions>,
-    notebooklm_auth: Arc<notebooklm_auth::AuthFlowManager>,
     ledger_events: ledger_event_hub::LedgerEventHub,
     im_workers: Arc<im_runtime::ImWorkerRegistry>,
     shutdown: broadcast::Sender<()>,
@@ -338,12 +336,6 @@ fn app_with_shutdown_and_recovery(
     } else {
         codex_voice::CodexVoiceSessions::new()
     });
-    let notebooklm_auth = Arc::new(notebooklm_auth::AuthFlowManager::default());
-    spawn_notebooklm_auth_shutdown(
-        Arc::clone(&notebooklm_auth),
-        Arc::clone(&browser_surfaces),
-        shutdown.subscribe(),
-    );
     let voice_shutdown = spawn_codex_voice_shutdown(Arc::clone(&codex_voice), shutdown.subscribe());
     spawn_group_resource_reaper(
         home.clone(),
@@ -368,7 +360,6 @@ fn app_with_shutdown_and_recovery(
         home,
         browser_surfaces: Arc::clone(&browser_surfaces),
         codex_voice,
-        notebooklm_auth,
         ledger_events,
         im_workers: Arc::clone(&im_workers),
         shutdown,
@@ -455,20 +446,6 @@ async fn await_codex_voice_shutdown(
             "[cccc] Voice cleanup timed out; completion was not confirmed"
         )),
     }
-}
-
-fn spawn_notebooklm_auth_shutdown(
-    auth: Arc<notebooklm_auth::AuthFlowManager>,
-    browsers: Arc<browser_surface::BrowserSurfaces>,
-    mut shutdown: broadcast::Receiver<()>,
-) {
-    let Ok(runtime) = tokio::runtime::Handle::try_current() else {
-        return;
-    };
-    runtime.spawn(async move {
-        let _ = shutdown.recv().await;
-        auth.shutdown(&browsers).await;
-    });
 }
 
 fn spawn_group_resource_reaper(

@@ -83,7 +83,6 @@ pub struct Preview {
 pub struct RequiresReconnect {
     pub chatgpt_web_model: bool,
     pub grok_web_model: bool,
-    pub notebooklm_group_space: bool,
     pub native_sessions: bool,
 }
 
@@ -511,10 +510,6 @@ fn preview_package(
                 .iter()
                 .any(|actor| matches!(actor.runtime.as_str(), "web_model" | "chatgpt_dots")),
             grok_web_model: actors.iter().any(|actor| actor.runtime == "grok_web_model"),
-            notebooklm_group_space: serde_json::to_string(group)
-                .unwrap_or_default()
-                .to_ascii_lowercase()
-                .contains("notebooklm"),
             native_sessions: actors.iter().any(|actor| actor.native_session),
         },
         actors,
@@ -644,6 +639,8 @@ fn excluded(relative: &str, _is_dir: bool) -> bool {
         || parts.len() >= 2
             && parts[0] == "state"
             && (runtime.contains(&parts[1])
+                // State left by retired features (Group Space and its NotebookLM provider)
+                // is never copied.
                 || matches!(
                     parts[1],
                     "group_space" | "message_pins" | "notebooklm" | "notebooklm_auth"

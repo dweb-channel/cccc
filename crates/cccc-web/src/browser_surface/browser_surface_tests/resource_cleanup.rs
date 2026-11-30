@@ -21,7 +21,7 @@ async fn actor_cleanup_preserves_other_surface_owners_and_disabled_actors() {
     let manager = BrowserSurfaces::default();
     let actor_key = format!("web-model::{}::reader", group.group_id);
     let presentation_key = format!("{}::presentation", group.group_id);
-    let notebook_key = "space-provider::notebooklm";
+    let notebook_key = "system::example";
     for (index, key) in [&actor_key, &presentation_key, notebook_key]
         .iter()
         .enumerate()

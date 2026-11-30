@@ -2,7 +2,7 @@ use cccc_contracts::DaemonRequest;
 use cccc_core::{
     GroupStore, HomeLayout, Registry, access_tokens::AccessTokenStore, active, assistant_state,
     im_state, inbox, ledger, membership, nomcp, presentation, profiles::ProfileStore, settings,
-    space_credentials, voice_recording_lease, web_model_connectors,
+    voice_recording_lease, web_model_connectors,
 };
 use serde_json::{Map, Value, json};
 use std::path::Path;
@@ -620,46 +620,8 @@ fn rust_reads_the_frozen_python_0435_product_state_without_python() {
             .any(|item| item["capability_id"] == "skill:fixture:blocked")
     );
 
-    let credential =
-        space_credentials::status(&home, "notebooklm").expect("Python NotebookLM credential");
-    assert_eq!(credential["source"], "store");
-    let space = request(
-        &home,
-        "group_space_status",
-        json!({"group_id":"g_python0435","provider":"notebooklm"}),
-    );
-    assert_eq!(
-        space["bindings"]["work"]["remote_space_id"],
-        "nb-fixture-work"
-    );
-    assert_eq!(
-        space["bindings"]["memory"]["remote_space_id"],
-        "nb-fixture-memory"
-    );
-    let jobs = request(
-        &home,
-        "group_space_jobs",
-        json!({"group_id":"g_python0435","provider":"notebooklm","action":"list"}),
-    );
-    assert_eq!(jobs["jobs"][0]["idempotency_key"], "fixture-job");
-    assert_eq!(jobs["jobs"][0]["payload"]["title"], "Fixture sync");
-    let deduped = request(
-        &home,
-        "group_space_ingest",
-        json!({
-            "group_id":"g_python0435",
-            "provider":"notebooklm",
-            "lane":"work",
-            "kind":"context_sync",
-            "payload":{"title":"must not replace the frozen job"},
-            "idempotency_key":"fixture-job",
-            "by":"user"
-        }),
-    );
-    assert_eq!(deduped["deduped"], true);
-    assert_eq!(deduped["accepted"], true);
-    assert_eq!(deduped["completed"], false);
-    assert_eq!(deduped["job"]["state"], "pending");
+    // Group Space and its NotebookLM provider are gone from this build: their Python-era
+    // state stays on disk untouched (checked below with the rest of F2) and nothing reads it.
     assert!(
         root.join("workspace/docs/voice-secretary/fixture-voice-notes.md")
             .is_file()
@@ -750,23 +712,6 @@ fn rust_preserves_python_0435_terminal_state_and_retires_legacy_shadows() {
             .to_string()
             .contains("revoked")
     );
-
-    let credential =
-        space_credentials::status(&home, "notebooklm").expect("cleared NotebookLM credential");
-    assert_eq!(credential["store_configured"], false);
-    assert!(!root.join("space-credentials.json").exists());
-    assert!(
-        !root
-            .join("state/secrets/space_providers/notebooklm.3a74eb58101dbfe3.json")
-            .exists()
-    );
-    let space = request(
-        &home,
-        "group_space_status",
-        json!({"group_id":"g_python0435","provider":"notebooklm"}),
-    );
-    assert_eq!(space["bindings"]["work"]["remote_space_id"], "");
-    assert_eq!(space["bindings"]["memory"]["remote_space_id"], "");
 
     let capability = request(
         &home,
