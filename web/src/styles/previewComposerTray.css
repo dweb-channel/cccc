@@ -14,13 +14,14 @@
     z-index: 1;
     max-width: min(100% - 1rem, 34rem);
     max-height: none;
-    flex-wrap: nowrap;
+    /* Files that do not fit stack in rows above the first, away from the composer, so every
+       file and its remove button stays in view. A single clipped row hid the later ones. */
+    flex-wrap: wrap-reverse;
     align-items: flex-end;
     margin: 0;
     /* Room for the lean, the drift and the remove button, which reach past a file's box. */
     padding: 0.75rem 0.5rem 0.25rem;
-    overflow: auto hidden;
-    scrollbar-width: none;
+    overflow: visible;
     /* Only the files take the pointer; the gaps stay clickable for what lies underneath. */
     pointer-events: none;
   }

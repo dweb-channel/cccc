@@ -53,3 +53,11 @@ it("holds floating files still when motion is turned off", () => {
   expect(tray.position).toBe("absolute");
   expect(file.animation).toBe("none");
 });
+
+// A row that ran past the tray's width was cut off: the files after it could not be seen or
+// removed. More files stack in rows that grow upward, away from the composer.
+it("stacks more floating files in rows instead of cutting them off", () => {
+  const { tray } = render("preview");
+  expect(tray.flexWrap).toBe("wrap-reverse");
+  expect(tray.overflow).toBe("visible");
+});

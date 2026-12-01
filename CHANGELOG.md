@@ -19,6 +19,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), and versions
   Chet says sits on the left, each narrower than the column, so the two sides read apart. A long
   Group message no longer stretches across the column in the Preview style.
 
+### Fixed
+
+- In the Preview style, files waiting to be sent no longer get cut off when they do not fit
+  in one row above the composer: the extra files stack in rows above it, each with its remove
+  button in reach.
+
 ## [0.4.63]
 
 The first release published from dweb-channel/4c. Install and update from that repository.
