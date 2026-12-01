@@ -21,6 +21,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), and versions
 
 ### Fixed
 
+- A diff line picked for a note in workspace Changes is now tinted from the theme instead of a
+  fixed pale yellow, so its text stays readable in dark themes.
 - In the Preview style, files waiting to be sent no longer get cut off when they do not fit
   in one row above the composer: the extra files stack in rows above it, each with its remove
   button in reach.
