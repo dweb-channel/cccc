@@ -27,7 +27,9 @@
 
 <div align="center">
 
-<a href="screenshots/overview.webp?raw=1" title="查看截图原图"><img src="screenshots/overview.webp" alt="桌面端和手机上的 CCCC Web UI" width="100%"></a>
+<a href="https://dweb-channel.github.io/4c/interface-preview/?lang=zh" title="打开交互预览"><picture><source media="(prefers-reduced-motion: reduce)" srcset="screenshots/overview.webp"><img src="screenshots/overview-motion.gif" alt="桌面和手机上的 CCCC 界面，通过前后分层展示景深效果" width="100%"></picture></a>
+<br>
+<a href="https://dweb-channel.github.io/4c/interface-preview/?lang=zh">体验交互景深</a> · <a href="screenshots/overview.webp?raw=1">查看原图</a>
 
 </div>
 

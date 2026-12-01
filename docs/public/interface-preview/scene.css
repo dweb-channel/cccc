@@ -1,0 +1,235 @@
+:root {
+  color-scheme: light dark;
+  --page: #f8f9fb;
+  --ink: #222830;
+  --muted: #515c6b;
+  --rule: #d2d7dd;
+  --panel: #fff;
+  --active: #29343f;
+  --active-text: #fff;
+  --stage:
+    radial-gradient(ellipse at 82% 23%, #f1f4f5 2%, transparent 64%),
+    linear-gradient(123deg, #d9e1e6, #e9eef0 51%, #d8e3e1);
+  font-family:
+    Inter,
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    sans-serif;
+  background: var(--page);
+  color: var(--ink);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #15191e;
+    --ink: #f4f6f6;
+    --muted: #b3bdc6;
+    --rule: #39424b;
+    --panel: #20262c;
+    --active: #e7eeed;
+    --active-text: #182126;
+    --stage:
+      radial-gradient(ellipse at 82% 23%, #354149 2%, transparent 65%),
+      linear-gradient(123deg, #253039, #2c373f 52%, #263834);
+  }
+  .wordmark img {
+    filter: invert(1);
+  }
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+.masthead,
+main {
+  width: min(1120px, calc(100% - 64px));
+  margin-inline: auto;
+}
+.masthead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 63px;
+  border-bottom: 1px solid var(--rule);
+}
+a {
+  color: inherit;
+  text-decoration: none;
+}
+a:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+a:focus-visible,
+button:focus-visible {
+  outline: 2px solid #4687b5;
+  outline-offset: 3px;
+}
+.wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 18px;
+  font-weight: 680;
+  letter-spacing: -0.04em;
+}
+.guide,
+.original {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 44px;
+  color: var(--muted);
+  font-size: 14px;
+}
+main {
+  padding-block: clamp(22px, 4vh, 42px) 32px;
+}
+h1 {
+  font-size: clamp(32px, 3.9vw, 46px);
+  font-weight: 600;
+  line-height: 1.08;
+  letter-spacing: -0.045em;
+  margin: 0;
+}
+.hint {
+  font-size: 15px;
+  color: var(--muted);
+  line-height: 1.6;
+  margin: 8px 0 0;
+}
+nav,
+.intro {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+.intro {
+  justify-content: space-between;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 10px 20px;
+  margin-bottom: 18px;
+}
+figure {
+  margin: 0;
+}
+.stage {
+  background: var(--stage);
+  border: 1px solid var(--rule);
+  border-radius: 20px;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  padding: clamp(10px, 1.4vw, 20px);
+}
+.composition {
+  position: relative;
+  width: min(96%, max(480px, calc((100svh - 256px) * 1.639344)));
+  aspect-ratio: 100 / 61;
+  touch-action: pan-y pinch-zoom;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.device {
+  position: absolute;
+  display: block;
+  height: auto;
+  max-width: none;
+  transition:
+    transform 260ms cubic-bezier(0.2, 0.65, 0.25, 1),
+    filter 290ms ease;
+  -webkit-user-drag: none;
+}
+.desktop {
+  left: 1.75%;
+  top: 2.459016%;
+  width: 78.75%;
+  border-radius: 0.95% / 1.47%;
+  box-shadow: 0 5px 16px #11212d3b;
+}
+.phone {
+  left: 76.5%;
+  top: 16.188525%;
+  width: 22.5%;
+  border-radius: 14.22% / 6.38%;
+  box-shadow: 0 7px 17px #0f17264a;
+}
+.focus-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 11px;
+}
+[hidden] {
+  display: none !important;
+}
+.focus-label {
+  color: var(--muted);
+  font-size: 14px;
+}
+.switch {
+  display: inline-flex;
+  padding: 3px;
+  gap: 2px;
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+}
+button {
+  color: var(--ink);
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  min-height: 38px;
+  padding: 0 13px;
+  cursor: pointer;
+  font: inherit;
+  font-size: 14px;
+}
+button:hover {
+  background: var(--page);
+}
+button[aria-pressed='true'] {
+  color: var(--active-text);
+  background: var(--active);
+}
+@media (max-width: 600px) {
+  .masthead,
+  main {
+    width: calc(100% - 32px);
+  }
+  .masthead {
+    height: 54px;
+  }
+  .hint {
+    margin-bottom: 14px;
+  }
+  .stage {
+    padding: 8px 1px;
+    border-radius: 14px;
+  }
+  .composition {
+    width: 96%;
+  }
+  nav {
+    gap: 12px;
+  }
+  .focus-label {
+    display: none;
+  }
+  button {
+    min-height: 44px;
+    padding: 0 10px;
+  }
+  .original {
+    font-size: 13px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .device {
+    transition: none;
+    transform: none !important;
+  }
+}
