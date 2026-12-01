@@ -9,6 +9,7 @@ const groupTabIds = new Set<GroupTabId>([
   "messaging",
   "im",
   "connections",
+  "trackers",
   "transcript",
   "copyGroups",
 ]);

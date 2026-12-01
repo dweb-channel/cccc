@@ -366,16 +366,24 @@ The daemon parses and edits the file in place for both the Web
 (`GET /api/v1/groups/{group_id}/backlog`, `POST /api/v1/groups/{group_id}/backlog/{op}`)
 and the `cccc_backlog` tool. Every write to an existing topic is fenced on the
 whole-file SHA-256, and a task made from a topic records
-`source:{scope_key,path,entry_id}` while the file never records task IDs. The
+`source:{kind:"backlog",scope_key,path,entry_id}`. Older references may omit `kind`.
+The Markdown file contains only topic IDs. The
 read-only exhibit Web refuses all backlog routes. Operations, the snapshot and
 error codes are specified in the daemon IPC standard under "Repository backlog".
+
+The task board and `cccc_tracker` can import issues from a Group's configured
+GitHub repository or Jira project. A tracker source records the provider, issue
+identity and last refresh time. Both ports share the same import identity and
+Context permissions. An explicit refresh updates the local task from the issue.
+The daemon IPC standard describes the configuration and field mapping under
+“Issue trackers”.
 
 ### Core Collaboration Capability Groups
 
 - Session and guidance: `cccc_bootstrap`, `cccc_help`
 - Messaging and files: `cccc_inbox_read`, `cccc_message_history`, `cccc_message_send`, `cccc_message_reply`, `cccc_file`, `cccc_file_send`
 - Group and actor control: `cccc_group`, `cccc_actor`
-- Coordination and state: `cccc_context_get`, `cccc_coordination`, `cccc_task`, `cccc_backlog`, `cccc_agent_state`, `cccc_context_sync`
+- Coordination and state: `cccc_context_get`, `cccc_coordination`, `cccc_task`, `cccc_backlog`, `cccc_tracker`, `cccc_agent_state`, `cccc_context_sync`
 - Automation: `cccc_automation`
 
 ### Capability-Managed and Optional Groups

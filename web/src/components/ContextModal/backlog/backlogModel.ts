@@ -3,6 +3,7 @@ import type {
   BacklogSection,
   BacklogSnapshot,
   BacklogSource,
+  TaskSource,
   Task,
 } from "../../../types";
 import type { BacklogEntrySelector } from "../../../services/api";
@@ -96,16 +97,27 @@ export function sameFile(snapshot: BacklogSnapshot, form: FileRef): boolean {
   );
 }
 
-export function sameSource(a: BacklogSource | null | undefined, b: BacklogSource): boolean {
-  return !!a && a.scope_key === b.scope_key && a.path === b.path && a.entry_id === b.entry_id;
+export function sameSource(a: TaskSource | null | undefined, b: BacklogSource): boolean {
+  return (
+    !!a &&
+    a.kind !== "tracker" &&
+    a.scope_key === b.scope_key &&
+    a.path === b.path &&
+    a.entry_id === b.entry_id
+  );
 }
 
 /** Whether a task's source names the file this snapshot shows. */
 export function sourceInFile(
   snapshot: BacklogSnapshot,
-  source: BacklogSource | null | undefined,
+  source: TaskSource | null | undefined,
 ): source is BacklogSource {
-  return !!source && source.scope_key === snapshot.scope_key && source.path === snapshot.path;
+  return (
+    !!source &&
+    source.kind !== "tracker" &&
+    source.scope_key === snapshot.scope_key &&
+    source.path === snapshot.path
+  );
 }
 
 export function entryRef(located: Located, snapshot: BacklogSnapshot): EntryRef {

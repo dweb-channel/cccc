@@ -290,6 +290,7 @@ fn requires_admin(method: &Method, path: &str) -> bool {
         || path == "/api/v1/connect"
         || path.starts_with("/api/v1/connect/")
         || path.ends_with("/connect/catalog")
+        || path.ends_with("/trackers/settings")
         || path.starts_with("/api/v1/remote_access")
         || path.starts_with("/api/v1/update/")
         || path == "/api/v1/debug/tail_logs"

@@ -349,3 +349,19 @@ it("updates the dependency badge when its blocker finishes without changing this
     host.remove();
   }
 });
+
+it("shows a tracker reference alongside the task ID", () => {
+  const source = {
+    kind: "tracker" as const,
+    provider: "github" as const,
+    instance: "org/repo",
+    key: "12",
+    title_at_import: "Before",
+    url: "https://github.com/org/repo/issues/12",
+    synced_at: "2026-12-01T00:00:00Z",
+  };
+  expect(cardText({ id: "T1", title: "Before", source })).toContain("#12");
+  expect(cardText({ id: "T2", source: { ...source, provider: "jira", key: "ENG-42" } })).toContain(
+    "ENG-42",
+  );
+});

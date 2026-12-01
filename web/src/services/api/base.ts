@@ -1,7 +1,7 @@
 import type {
   AgentState,
   ActorRuntimeState,
-  BacklogSource,
+  TaskSource,
   ContextDetailLevel,
   GroupContext,
   GroupPresentation,
@@ -367,9 +367,30 @@ export function asStringArray(value: unknown): string[] {
 }
 
 /** A source is whole or absent: a part of one cannot find its entry. */
-export function normalizeBacklogSource(value: unknown): BacklogSource | null {
+export function normalizeTaskSource(value: unknown): TaskSource | null {
   const record = asRecord(value);
+  if (!record) return null;
+  if (record.kind === "tracker") {
+    const { provider, instance, key, url, title_at_import, synced_at } = record;
+    if (
+      (provider !== "github" && provider !== "jira") ||
+      typeof instance !== "string" ||
+      typeof key !== "string" ||
+      typeof url !== "string" ||
+      typeof title_at_import !== "string" ||
+      typeof synced_at !== "string"
+    )
+      return null;
+    const expected =
+      provider === "github"
+        ? `https://github.com/${instance}/issues/${key}`
+        : `${instance}/browse/${key}`;
+    if (url !== expected || !/^https?:\/\//i.test(url)) return null;
+    return { kind: "tracker", provider, instance, key, url, title_at_import, synced_at };
+  }
+  if (record.kind !== undefined && record.kind !== "backlog") return null;
   const source = {
+    ...(record.kind === "backlog" ? { kind: "backlog" as const } : {}),
     scope_key: asString(record?.scope_key),
     path: asString(record?.path),
     entry_id: asString(record?.entry_id),
@@ -497,7 +518,7 @@ export function normalizeTask(value: unknown): Task | null {
     created_at: asOptionalString(record.created_at),
     updated_at: asOptionalString(record.updated_at),
     archived_from: asOptionalString(record.archived_from),
-    source: normalizeBacklogSource(record.source),
+    source: normalizeTaskSource(record.source),
     progress:
       typeof record.progress === "number"
         ? record.progress

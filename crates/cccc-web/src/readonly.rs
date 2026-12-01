@@ -73,7 +73,9 @@ pub async fn guard(State(state): State<AppState>, request: Request, next: Next) 
 fn is_read_only_safe(method: &Method, path: &str) -> bool {
     match *method {
         Method::GET | Method::HEAD => {
-            !is_mutating_get(path) && !is_user_obligation_get(path) && !is_backlog_path(path)
+            !is_mutating_get(path)
+                && !is_user_obligation_get(path)
+                && !is_private_project_path(path)
         }
         Method::OPTIONS => true,
         _ => false,
@@ -116,11 +118,14 @@ fn is_user_obligation_get(path: &str) -> bool {
 
 /// A backlog holds the project's unfinished ideas, which its owner may keep out
 /// of Git; an exhibit shows none of it.
-fn is_backlog_path(path: &str) -> bool {
+fn is_private_project_path(path: &str) -> bool {
     path.strip_prefix("/api/v1/groups/")
         .and_then(|rest| rest.split_once('/'))
         .is_some_and(|(group_id, tail)| {
-            !group_id.is_empty() && (tail == "backlog" || tail.starts_with("backlog/"))
+            !group_id.is_empty()
+                && (tail == "backlog"
+                    || tail.starts_with("backlog/")
+                    || tail.starts_with("trackers/"))
         })
 }
 
@@ -235,6 +240,8 @@ mod tests {
         for method in [Method::GET, Method::HEAD, Method::POST] {
             for path in [
                 "/api/v1/groups/g_1/backlog",
+                "/api/v1/groups/g_1/trackers/list",
+                "/api/v1/groups/g_1/trackers/settings",
                 "/api/v1/groups/g_1/backlog/edit",
                 "/api/v1/groups/g_1/backlog/promote",
             ] {

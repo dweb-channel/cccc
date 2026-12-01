@@ -51,7 +51,8 @@
     "webModels": "Web Models",
     "update": "Update",
     "voice": "Voice",
-    "sessionAccess": "Session access"
+    "sessionAccess": "Session access",
+    "trackers": "Issue sources"
   },
   "notifications": {
     "title": "Notifications",
@@ -2302,5 +2303,22 @@
     },
     "title": "Connector diagnostics",
     "hint": "The latest 10 subscription and task-tool outcomes for this shared connector, newest first. These may involve multiple agents. Records include fixed reasons and optional salted identity fingerprints, without credentials or call arguments."
+  },
+  "tracker": {
+    "scope": "Group members can import issues from the repository and project selected here.",
+    "repo": "GitHub repository (uses local gh login)",
+    "connectJira": "Connect Jira",
+    "deployment": "Jira deployment",
+    "site": "Site URL",
+    "project": "Project key",
+    "email": "Account email",
+    "apiToken": "API token",
+    "pat": "Personal access token",
+    "tokenSaved": "A token is saved. Leave this field empty to keep it.",
+    "loading": "Loading connections…",
+    "save": "Save connections",
+    "saving": "Saving…",
+    "saved": "Connections saved.",
+    "invalid": "Check the repository, Jira site, project key and credentials."
   }
 }

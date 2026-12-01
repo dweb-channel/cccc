@@ -69,6 +69,7 @@ pub mod scope;
 pub mod session_nodes;
 pub mod settings;
 pub mod system_prompt;
+pub mod trackers;
 pub mod unattended;
 #[cfg(unix)]
 pub mod unix_socket_path;

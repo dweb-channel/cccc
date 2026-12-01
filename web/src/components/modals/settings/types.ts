@@ -9,6 +9,7 @@ export type GroupTabId =
   | "guidance"
   | "messaging"
   | "connections"
+  | "trackers"
   | "im"
   | "transcript"
   | "copyGroups";

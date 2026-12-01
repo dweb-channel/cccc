@@ -25,6 +25,11 @@ const AutomationTab = lazy(() =>
 const DeliveryTab = lazy(() =>
   import("./modals/settings/DeliveryTab").then((module) => ({ default: module.DeliveryTab })),
 );
+const TrackerSettingsTab = lazy(() =>
+  import("./modals/settings/TrackerSettingsTab").then((module) => ({
+    default: module.TrackerSettingsTab,
+  })),
+);
 const MessagingTab = lazy(() =>
   import("./modals/settings/MessagingTab").then((module) => ({ default: module.MessagingTab })),
 );
@@ -541,7 +546,10 @@ export function SettingsModal({
     { id: "messaging", label: t("tabs.messaging") },
     { id: "im", label: t("tabs.im") },
     ...(globalSettingsEnabled
-      ? [{ id: "connections" as const, label: t("layout:groupConnections.title") }]
+      ? [
+          { id: "connections" as const, label: t("layout:groupConnections.title") },
+          { id: "trackers" as const, label: t("tabs.trackers") },
+        ]
       : []),
     { id: "transcript", label: t("tabs.transcript") },
     { id: "copyGroups", label: t("tabs.copyGroups") },
@@ -656,6 +664,11 @@ export function SettingsModal({
               </div>
             ) : !tabs.some((tab) => tab.id === activeTab) ? null : (
               <Suspense fallback={<SettingsTabFallback />}>
+                {scope === "group" &&
+                  activeTab === "trackers" &&
+                  globalSettingsEnabled &&
+                  groupId && <TrackerSettingsTab key={groupId} groupId={groupId} />}
+
                 {scope === "group" &&
                   activeTab === "connections" &&
                   groupId &&

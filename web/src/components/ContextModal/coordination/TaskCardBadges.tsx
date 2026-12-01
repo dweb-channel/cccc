@@ -62,6 +62,13 @@ export function TaskCardBadges({
   );
   return (
     <>
+      {task.source?.kind === "tracker"
+        ? note(
+            "tracker",
+            task.source.provider === "github" ? `#${task.source.key}` : task.source.key,
+            task.source.url,
+          )
+        : null}
       {task.assignee ? (
         <span data-task-note="assignee">{task.assignee}</span>
       ) : !compact ? (

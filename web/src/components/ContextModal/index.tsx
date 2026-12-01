@@ -50,6 +50,7 @@ import { settingsDialogBodyClass, settingsDialogPanelClass } from "../modals/set
 import { AgentsView } from "./agents/AgentsView";
 import { AgentsMdPanel } from "./coordination/AgentsMdPanel";
 import { WorkingSummaryPanel } from "./coordination/WorkingSummaryPanel";
+import { TrackerRefreshButton } from "./coordination/TrackerIssues";
 import { TaskBoard } from "./coordination/TaskBoard";
 import { TaskDetailLayout } from "./coordination/TaskDetailLayout";
 import { TaskEditorPanel, type TaskBacklogLink } from "./coordination/TaskEditorPanel";
@@ -964,6 +965,7 @@ export function ContextModal({
     const unfinished = status === "planned" || status === "active";
     const putBack = () => goToBacklog({ kind: "putBack", task });
     const source = task.source;
+    if (source?.kind === "tracker") return null;
     if (!source) {
       return backlogSnapshot?.configured && backlogSnapshot.exists && unfinished
         ? { onPutBack: putBack }
@@ -1608,6 +1610,19 @@ export function ContextModal({
         if (selectedTask) handleOpenCreate("planned", selectedTask.id);
       }}
       backlogLink={selectedTaskBacklogLink}
+      trackerActions={
+        !webReadOnly && selectedTask?.source?.kind === "tracker" && taskEditorMode === "edit" ? (
+          <TrackerRefreshButton
+            key={groupId + selectedTask.id}
+            groupId={groupId}
+            task={selectedTask}
+            tr={tr}
+            ui={ui}
+            disabled={syncBusy || hasTaskUnsaved}
+            onChanged={handleResetTask}
+          />
+        ) : null
+      }
     />
   );
 
@@ -1777,6 +1792,7 @@ export function ContextModal({
                           />
 
                           <TaskBoard
+                            trackerGroupId={webReadOnly ? undefined : groupId}
                             tr={tr}
                             ui={ui}
                             syncBusy={syncBusy}

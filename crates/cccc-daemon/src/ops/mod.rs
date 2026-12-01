@@ -36,6 +36,7 @@ pub(crate) mod connect_outbound;
 mod connect_peer;
 mod context;
 mod direct;
+pub(crate) mod trackers;
 pub(crate) use connect::ConnectService;
 mod context_projection;
 pub(crate) mod deepseek_runtime;
@@ -144,6 +145,7 @@ pub(crate) fn resolve_operation(request: &DaemonRequest) -> Option<Operation> {
         im::resolve_operation,
         context::resolve_operation,
         backlog::resolve_operation,
+        trackers::resolve_operation,
         settings::resolve_operation,
         web_model_connectors::resolve_operation,
         voice_notifications::resolve_operation,

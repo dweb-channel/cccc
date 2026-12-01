@@ -100,6 +100,11 @@ pub(crate) async fn response(
     shutdown: &watch::Sender<bool>,
     dispatch_locks: &DispatchLocks,
 ) -> DaemonResponse {
+    if crate::ops::trackers::reads_provider(&request) {
+        return crate::dispatch::response(
+            crate::ops::trackers::run(home, &request, dispatch_locks).await,
+        );
+    }
     if crate::ops::capabilities::staged::handles(&request) {
         return crate::dispatch::response(
             crate::ops::capabilities::staged::run(home, &request, dispatch_locks).await,

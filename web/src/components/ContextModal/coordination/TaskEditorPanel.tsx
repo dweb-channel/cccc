@@ -93,6 +93,7 @@ interface TaskEditorPanelProps {
   onOpenTask: (taskId: string) => void;
   onAddSubtask: () => void;
   backlogLink?: TaskBacklogLink | null;
+  trackerActions?: ReactNode;
 }
 
 /** The choices for an actor field: none, the given ones, and a value no longer among them. */
@@ -132,6 +133,7 @@ export function TaskEditorPanel({
   onOpenTask,
   onAddSubtask,
   backlogLink,
+  trackerActions,
 }: TaskEditorPanelProps) {
   const { i18n } = useTranslation("modals");
   useLayoutEffect(() => {
@@ -314,6 +316,7 @@ export function TaskEditorPanel({
           </div>
         ) : null}
 
+        {trackerActions}
         {!isCreate && backlogLink && backlogLink.sourceTitle !== undefined ? (
           <div
             data-task-backlog-source=""

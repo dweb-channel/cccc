@@ -340,10 +340,7 @@ fn mark_executed(task: &mut Map<String, Value>) {
 
 fn validate_source(op: &Map<String, Value>) -> io::Result<()> {
     if let Some(value) = op.get("source").filter(|value| !value.is_null()) {
-        let source: cccc_contracts::backlog::BacklogSource = serde_json::from_value(value.clone())
-            .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))?;
-        source
-            .validate()
+        cccc_contracts::task_source::TaskSource::parse(value)
             .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))?;
     }
     Ok(())

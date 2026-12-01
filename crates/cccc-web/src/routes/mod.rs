@@ -58,6 +58,7 @@ mod terminal_ws;
 mod terminal_ws_bootstrap;
 mod terminal_ws_flow;
 mod terminal_ws_protocol;
+mod trackers;
 pub(crate) mod update;
 mod voice_secretary;
 mod voice_secretary_terminal;
@@ -124,6 +125,7 @@ pub fn router() -> Router<AppState> {
         .merge(nomcp::routes())
         .merge(context::routes())
         .merge(backlog::routes())
+        .merge(trackers::routes())
         .merge(codex_voice::routes())
         .merge(diagnostics::routes())
         .merge(membership::routes())

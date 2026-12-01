@@ -49,6 +49,14 @@ pub fn automation(value: &str) -> Option<&'static str> {
         _ => return None,
     })
 }
+pub fn tracker(value: &str) -> Option<&'static str> {
+    Some(match value {
+        "get" | "list" => "tracker_list",
+        "import" => "tracker_import",
+        "refresh" => "tracker_refresh",
+        _ => return None,
+    })
+}
 pub fn backlog(value: &str) -> Option<&'static str> {
     Some(match value {
         "get" => "backlog_get",

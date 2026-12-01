@@ -470,12 +470,26 @@
           "type": "object",
           "description": "For Chet in unattended mode only. Answer a request to the user with its event_id and a stable idempotency_key. Supply answer without top-level text, to, or other message content. Use v:1 with option_id or free text, or v:2 with option_id and a note explaining the choice.",
           "properties": {
-            "v": { "type": "integer", "enum": [1, 2] },
-            "option_id": { "type": "string" },
-            "text": { "type": "string" },
-            "note": { "type": "string" }
+            "v": {
+              "type": "integer",
+              "enum": [
+                1,
+                2
+              ]
+            },
+            "option_id": {
+              "type": "string"
+            },
+            "text": {
+              "type": "string"
+            },
+            "note": {
+              "type": "string"
+            }
           },
-          "required": ["v"],
+          "required": [
+            "v"
+          ],
           "additionalProperties": false
         },
         "insight": {
@@ -2478,23 +2492,80 @@
           }
         },
         "source": {
-          "type": "object",
-          "description": "Create or update: the backlog entry this task comes from, as cccc_backlog shows it. The entry is not read or changed.",
-          "properties": {
-            "scope_key": {
-              "type": "string"
+          "description": "Optional task provenance. Use cccc_tracker to import or refresh an issue. Older backlog links may omit kind.",
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "backlog"
+                  ]
+                },
+                "scope_key": {
+                  "type": "string"
+                },
+                "path": {
+                  "type": "string"
+                },
+                "entry_id": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "scope_key",
+                "path",
+                "entry_id"
+              ],
+              "additionalProperties": false
             },
-            "path": {
-              "type": "string"
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "tracker"
+                  ]
+                },
+                "provider": {
+                  "type": "string",
+                  "enum": [
+                    "github",
+                    "jira"
+                  ]
+                },
+                "instance": {
+                  "type": "string"
+                },
+                "key": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string"
+                },
+                "title_at_import": {
+                  "type": "string"
+                },
+                "synced_at": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "provider",
+                "instance",
+                "key",
+                "url",
+                "title_at_import",
+                "synced_at"
+              ],
+              "additionalProperties": false
             },
-            "entry_id": {
-              "type": "string"
+            {
+              "type": "null"
             }
-          },
-          "required": [
-            "scope_key",
-            "path",
-            "entry_id"
           ]
         }
       },
@@ -2505,6 +2576,70 @@
       "destructiveHint": true,
       "idempotentHint": false,
       "openWorldHint": false
+    }
+  },
+  {
+    "name": "cccc_tracker",
+    "description": "Read issues from this Group's configured GitHub repository or Jira project. List returns issue summaries, instance and next_cursor. Import using provider, instance and key. Refresh a linked task using task_id and if_task_rev. Changes apply to the local task board only.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "group_id": {
+          "type": "string",
+          "description": "Working Group"
+        },
+        "actor_id": {
+          "type": "string",
+          "description": "Calling Actor"
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "list",
+            "import",
+            "refresh"
+          ],
+          "default": "list"
+        },
+        "provider": {
+          "type": "string",
+          "enum": [
+            "github",
+            "jira"
+          ]
+        },
+        "query": {
+          "type": "string",
+          "description": "Issue title search"
+        },
+        "cursor": {
+          "type": "string",
+          "description": "next_cursor from the previous search"
+        },
+        "instance": {
+          "type": "string",
+          "description": "Exact instance from list"
+        },
+        "key": {
+          "type": "string",
+          "description": "GitHub issue number or Jira issue key"
+        },
+        "task_id": {
+          "type": "string",
+          "description": "Task to refresh"
+        },
+        "if_task_rev": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": []
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": true
     }
   },
   {

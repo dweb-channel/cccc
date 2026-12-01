@@ -47,6 +47,7 @@ function sameTaskRevision(left: Task, right: Task): boolean {
       left.task_type === right.task_type &&
       left.notes === right.notes &&
       left.updated_at === right.updated_at &&
+      JSON.stringify(left.source) === JSON.stringify(right.source) &&
       JSON.stringify(left.blocked_by) === JSON.stringify(right.blocked_by) &&
       JSON.stringify(left.open_blocked_by) === JSON.stringify(right.open_blocked_by) &&
       JSON.stringify(left.checklist) === JSON.stringify(right.checklist))

@@ -707,6 +707,7 @@ dependencies = [
  "chrono",
  "serde",
  "serde_json",
+ "url",
  "uuid",
 ]
 
@@ -730,6 +731,7 @@ dependencies = [
  "if-addrs",
  "mime_guess",
  "renamore",
+ "reqwest 0.12.28",
  "same-file",
  "serde",
  "serde_json",

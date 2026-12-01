@@ -7818,7 +7818,7 @@ There is no cross-editor transaction or merge.
 
 Promote validates permissions/task fields before writing a missing ID, then
 creates the task through existing Context semantics. It stores
-`source:{scope_key,path,entry_id}` only on the task, never a private task ID in
+`source:{kind:"backlog",scope_key,path,entry_id}` only on the task, never a private task ID in
 the Markdown. `client_request_id` is passed through for task-create retry
 identity, including tasks already completed; a token for another source is
 rejected. Reusing an unfinished same-source task is deduplication, not a
@@ -7854,6 +7854,65 @@ An actual task transition into done can return
 explicit source update only if the result affects that topic. It does not read
 the source or assert it remains open. Repeated done, archive and restoring
 already-finished history produce no follow-up.
+
+#### Issue trackers
+
+A Group can connect one GitHub repository and one Jira project. Each operation
+takes `group_id` and the port-bound `by`. The user chooses the source in Group
+settings. A member can read and import from those exact sources. Only the user
+may read or save connection settings. Web additionally requires administrator
+authority on the settings routes. Exhibit mode refuses all tracker routes.
+
+| Operation | Additional arguments | Result |
+| --- | --- | --- |
+| `tracker_settings_get` | none | `{github_repo, jira}` with null for each disconnected provider |
+| `tracker_settings_set` | `github_repo?: string or null`, `jira?: {site, project, mode, email?, token?} or null` | Same public projection as get |
+| `tracker_list` | `provider`, optional `query` (title), optional opaque `cursor` | `{instance, issues, next_cursor}` |
+| `tracker_import` | `provider`, `instance` from the list, `key` | `{task_id, reused}` |
+| `tracker_refresh` | `task_id`, unsigned `if_task_rev` | `{task_id}` |
+
+`provider` is `github` or `jira`. List pages request up to 25 issues and
+return `key, title, url, status, priority, task_id` for each row. An unlinked
+issue has a null task ID. Continue the same query with `next_cursor` until null.
+GitHub uses the local `gh api` login at github.com and excludes pull requests.
+Jira Cloud uses email and API token with Basic auth and the v3 search/jql API.
+Server/Data Center uses a PAT with Bearer auth and v2 search. Credentials go
+only to the configured site, with redirects disabled. HTTPS is required except
+for numeric loopback addresses. Server context paths are preserved. See the
+[GitHub CLI API manual](https://cli.github.com/manual/gh_api),
+[Jira Cloud search reference](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issue-search/)
+and [Jira Server REST reference](https://docs.atlassian.com/software/jira/docs/api/REST/9.12.0/).
+
+A settings patch preserves omitted connections. A null connection disconnects
+it. The public Jira projection contains `site, project, mode, email, configured`.
+The private connection lives at
+`CCCC_HOME/state/secrets/trackers/<group_id>.json` with Unix mode 0600.
+An empty token retains the saved value only for the same site, authentication
+mode and account. Neither settings responses nor provider errors include tokens,
+authorization headers or upstream response bodies.
+
+Import reads the issue from its provider and invokes Context task creation with
+`client_request_id = "<provider>:<instance>:<key>"`. Group-wide source matching
+reuses an existing task across callers and statuses. A request ID already used by
+the caller for another source yields `tracker_source_conflict`. Replaying a linked
+import does not fetch again. Refresh resolves the endpoint from the saved connection
+and source, rechecks the original revision and uses ordinary Context edit permissions.
+
+Title becomes task title. Body and URL become notes. Recognized priority names or
+labels map to urgent/high/normal/low. An imported Jira parent becomes parent_id.
+Open/backlog maps to planned, in progress to active, closed/done to done, and
+canceled or GitHub closed as not planned to archived. Refresh updates these mapped
+fields and synced_at. The assignee, outcome and checklist stay under local control.
+All provider traffic is GET. A missing issue or failed source read leaves the task
+intact. Network reads run outside the Group permit. Before publishing a result
+the daemon rechecks membership, connection and Group generation.
+
+Disconnected sources return `tracker_not_configured`, a changed binding returns
+`tracker_source_changed`, and upstream failures return `tracker_read_failed`.
+The task revision guard retains the ordinary `task_conflict` contract. The
+`cccc_tracker` MCP tool exposes list/import/refresh. The Web port binds the Group
+from `/api/v1/groups/{group_id}/trackers/` for GET list, POST import/refresh
+and GET/PUT settings.
 
 ### 8.9 Structured Runtime State
 

@@ -209,6 +209,7 @@ export function BacklogPanel({
       return;
     }
     const task = intent.task;
+    if (task.source?.kind === "tracker") return;
     if (task.source) {
       const located = sourceInFile(snapshot, task.source)
         ? findEntryById(snapshot, task.source.entry_id)

@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import type { DragEndEvent, DragStartEvent } from "@dnd-kit/core";
 import type { SensorDescriptor, SensorOptions } from "@dnd-kit/core";
 import type { Task } from "../../../types";
@@ -13,6 +13,7 @@ import type {
   TaskFilterValue,
 } from "../model";
 import type { ContextModalUi } from "../ui";
+import { TrackerImportPanel } from "./TrackerIssues";
 import { TaskBoardGrid } from "./TaskBoardGrid";
 import { TaskBoardLoadNotice } from "./TaskBoardLoadNotice";
 import { TaskBoardToolbar } from "./TaskBoardToolbar";
@@ -21,6 +22,7 @@ import { useBoardColumnOrder } from "./useBoardColumnOrder";
 import { useTaskKeysPlacement } from "./useTaskKeysPlacement";
 
 interface TaskBoardProps {
+  trackerGroupId?: string;
   tr: ContextTranslator;
   ui: ContextModalUi;
   syncBusy: boolean;
@@ -64,6 +66,7 @@ interface TaskBoardProps {
 }
 
 export function TaskBoard({
+  trackerGroupId,
   tr,
   ui,
   syncBusy,
@@ -105,6 +108,7 @@ export function TaskBoard({
   onRetryLoad,
 }: TaskBoardProps) {
   // The column jump keys scroll within this element.
+  const [importGroup, setImportGroup] = useState<string | null>(null);
   const boardRef = useRef<HTMLDivElement>(null);
   const hasActiveFilters = Boolean(
     taskQuery.trim() || assigneeFilter !== "__all__" || taskFilter !== "all",
@@ -171,16 +175,30 @@ export function TaskBoard({
           onClearFilters={onClearFilters}
           onArchivedExpandedChange={onArchivedExpandedChange}
           actions={
-            <button
-              type="button"
-              onClick={() => onOpenCreate("planned")}
-              className={ui.buttonPrimaryClass}
-              aria-label={tr("context.newTask", "New task")}
-              data-taskboard-new
-            >
-              <PlusIcon size={16} aria-hidden="true" />
-              <span data-taskboard-new-label>{tr("context.newTask", "New task")}</span>
-            </button>
+            <>
+              {trackerGroupId ? (
+                <button
+                  type="button"
+                  className={ui.buttonSecondaryClass}
+                  aria-expanded={importGroup === trackerGroupId}
+                  onClick={() =>
+                    setImportGroup(importGroup === trackerGroupId ? null : trackerGroupId)
+                  }
+                >
+                  {tr("context.trackerImportIssues", "Import issues")}
+                </button>
+              ) : null}
+              <button
+                type="button"
+                onClick={() => onOpenCreate("planned")}
+                className={ui.buttonPrimaryClass}
+                aria-label={tr("context.newTask", "New task")}
+                data-taskboard-new
+              >
+                <PlusIcon size={16} aria-hidden="true" />
+                <span data-taskboard-new-label>{tr("context.newTask", "New task")}</span>
+              </button>
+            </>
           }
           jump={
             showBoard ? (
@@ -194,6 +212,16 @@ export function TaskBoard({
           }
         />
 
+        {trackerGroupId && trackerGroupId === importGroup ? (
+          <TrackerImportPanel
+            key={trackerGroupId}
+            groupId={trackerGroupId}
+            ui={ui}
+            tr={tr}
+            onClose={() => setImportGroup(null)}
+            onChanged={onRetryLoad}
+          />
+        ) : null}
         <TaskBoardLoadNotice
           error={taskLoadError}
           loading={taskLoading}

@@ -129,3 +129,21 @@ fn legacy_profiles_stay_admin_only_while_scoped_profiles_use_user_policy() {
     ));
     assert!(!requires_admin(&Method::GET, "/api/v1/groups/g_one/actors"));
 }
+
+#[test]
+fn tracker_credentials_are_admin_only_while_imports_follow_group_access() {
+    for method in [Method::GET, Method::PUT] {
+        assert!(requires_admin(
+            &method,
+            "/api/v1/groups/g_one/trackers/settings"
+        ));
+    }
+    assert!(!requires_admin(
+        &Method::POST,
+        "/api/v1/groups/g_one/trackers/import"
+    ));
+    assert_eq!(
+        group_from_path("/api/v1/groups/g_one/trackers/import").as_deref(),
+        Some("g_one")
+    );
+}

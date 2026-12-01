@@ -48,7 +48,8 @@
     "webModels": "Web 模型",
     "update": "更新",
     "voice": "语音",
-    "sessionAccess": "会话接入"
+    "sessionAccess": "会话接入",
+    "trackers": "议题来源"
   },
   "notifications": {
     "title": "通知",
@@ -2291,5 +2292,22 @@
     },
     "title": "连接器诊断",
     "hint": "此共享连接器最近 10 条订阅与任务工具调用结果，最新记录在前，可能涉及多个智能体。记录固定原因码和可选的加盐身份指纹，不含凭据或调用参数。"
+  },
+  "tracker": {
+    "scope": "群组成员可以从这里指定的仓库和项目导入议题。",
+    "repo": "GitHub 仓库（使用本机 gh 登录）",
+    "connectJira": "连接 Jira",
+    "deployment": "Jira 部署类型",
+    "site": "站点地址",
+    "project": "项目键",
+    "email": "账号邮箱",
+    "apiToken": "API 令牌",
+    "pat": "个人访问令牌",
+    "tokenSaved": "已保存令牌。留空可继续使用现有令牌。",
+    "loading": "正在加载连接…",
+    "save": "保存连接",
+    "saving": "正在保存…",
+    "saved": "连接已保存。",
+    "invalid": "请检查仓库、Jira 站点、项目键和凭据。"
   }
 }

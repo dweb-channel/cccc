@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import type { Task } from "../../types";
-import { createTaskColumnPages, type TaskColumnPages } from "./taskBoardData";
+import { createTaskColumnPages, upsertTaskDetail, type TaskColumnPages } from "./taskBoardData";
 import { retainTaskDuringReload } from "./useExactTaskRetention";
 
 function withPlannedTask(task: Task): TaskColumnPages {
@@ -44,4 +44,18 @@ describe("retainTaskDuringReload", () => {
 
     expect(retained.planned.items).toEqual([refreshed]);
   });
+});
+
+it("keeps the newer issue revision and column totals when a selected detail predates a source refresh", () => {
+  const fresh = { id: "T002", title: "Revised issue", status: "done", rev: 5 };
+  const columns = createTaskColumnPages();
+  columns.done = { ...columns.done, totalCount: 2, items: [{ id: "T001", status: "done" }, fresh] };
+  const merged = upsertTaskDetail(columns, {
+    ...fresh,
+    title: "Original issue",
+    status: "active",
+    rev: 3,
+  });
+  expect(merged.active).toMatchObject({ totalCount: 0, items: [] });
+  expect(merged.done).toMatchObject({ totalCount: 2, items: columns.done.items });
 });

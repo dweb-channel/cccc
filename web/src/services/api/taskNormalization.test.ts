@@ -43,6 +43,28 @@ describe("normalizeTaskTree", () => {
     },
   );
 
+  it("keeps tracker identity and distinguishes older backlog sources", () => {
+    const source = {
+      kind: "tracker",
+      provider: "github",
+      instance: "org/repo",
+      key: "12",
+      title_at_import: "Original",
+      url: "https://github.com/org/repo/issues/12",
+      synced_at: "2026-12-01T00:00:00Z",
+    };
+    expect(normalizeTaskTree({ id: "T1", source })?.source).toEqual(source);
+    expect(
+      normalizeTaskTree({ id: "T1", source: { ...source, kind: "other" } })?.source,
+    ).toBeNull();
+    expect(
+      normalizeTaskTree({
+        id: "T1",
+        source: { scope_key: "s", path: "B", entry_id: "0123456789ab" },
+      })?.source,
+    ).toMatchObject({ scope_key: "s", path: "B" });
+  });
+
   it("keeps checklist text and custom status intact while dropping blank items", () => {
     const task = normalizeTaskTree({
       id: "T001",

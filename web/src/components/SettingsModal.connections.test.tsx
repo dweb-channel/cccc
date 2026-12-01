@@ -114,3 +114,49 @@ it("does not expose or poll Group connections in a restricted session", async ()
   ).toBe(false);
   expect(host.textContent).not.toContain("layout:groupConnections.title");
 });
+
+it("opens the Group's issue settings and saves a replacement token without redisplaying it", async () => {
+  const url = "/api/v1/groups/a/trackers/settings";
+  const settings = {
+    github_repo: "org/repo",
+    jira: {
+      configured: true,
+      mode: "cloud",
+      site: "https://example.atlassian.net",
+      email: "a@example.org",
+      project: "ENG",
+    },
+  };
+  mocks.request.mockImplementation(async (path: string) =>
+    path === url ? { ok: true, result: settings } : { ok: false, error: { message: "fixture" } },
+  );
+  await render();
+  const tab = [...host.querySelectorAll<HTMLButtonElement>("button")].find(
+    (b) => b.textContent === "tabs.trackers",
+  );
+  expect(tab).toBeDefined();
+  await act(async () => {
+    tab!.click();
+    await import("./modals/settings/TrackerSettingsTab");
+  });
+  const token = host.querySelector<HTMLInputElement>('input[type="password"]');
+  expect(token?.value).toBe("");
+  expect(host.textContent).toContain("tracker.tokenSaved");
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
+      token,
+      "fixture-replacement",
+    );
+    token!.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  const form = token!.closest("form")!;
+  await act(async () =>
+    form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })),
+  );
+  const write = mocks.request.mock.calls.find(
+    ([path, init]) => path === url && init?.method === "PUT",
+  );
+  expect(JSON.parse(write?.[1].body ?? "{}").jira.token).toBe("fixture-replacement");
+  expect(token!.value).toBe("");
+  expect(form.textContent).not.toContain("fixture-replacement");
+});

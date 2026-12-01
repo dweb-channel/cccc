@@ -533,6 +533,7 @@ function coerceBoardTask(entry: TaskBoardEntry, taskMap: Map<string, Task>): Tas
   return (
     taskMap.get(id) || {
       id,
+      source: entry.source,
       title: String(entry.title || id),
       outcome: String(entry.outcome || ""),
       status: String(entry.status || "planned"),

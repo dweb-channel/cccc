@@ -59,6 +59,9 @@ it("distinguishes an empty board from a filtered, loading, or failed one", () =>
   try {
     render();
     expect(host.textContent).toContain("No tasks yet");
+    expect(host.textContent).not.toContain("Import issues");
+    render({ trackerGroupId: "g_test" });
+    expect(host.textContent).toContain("Import issues");
     expect(host.querySelector("[data-task-column]")).toBeNull();
     render({ taskQuery: "missing", tasksSummary: { total: 2 } });
     expect(host.textContent).toContain("No tasks match the current filters");

@@ -93,6 +93,7 @@ pub fn daemon_call(
         "cccc_actor_notes" => return action(args, actions::actor_notes),
         "cccc_coordination" => return context_action(args, "coordination"),
         "cccc_task" => return context_action(args, "task"),
+        "cccc_tracker" => return action(args, actions::tracker),
         "cccc_backlog" => {
             let (op, mut args) = action(args, actions::backlog)?;
             // One entry is cut from the whole snapshot here (backlog_projection.rs);
@@ -909,6 +910,30 @@ mod tests {
         assert_eq!(args["ops"][0]["op"], "task.update");
         assert_eq!(args["ops"][0]["source"], source);
         assert_eq!(args["ops"][1]["op"], "task.move");
+    }
+
+    #[test]
+    fn tracker_actions_pass_the_bound_group_and_do_not_offer_credentials() {
+        for action in ["list", "import", "refresh"] {
+            let mut args = json!({"group_id":"g_test","by":"peer","action":action,"key":"ENG-42"})
+                .as_object()
+                .expect("args")
+                .clone();
+            let (op, mapped) = daemon_call("cccc_tracker", args.clone()).expect("tracker");
+            assert_eq!(op, format!("tracker_{action}"));
+            args.remove("action");
+            assert_eq!(mapped, args);
+        }
+        assert!(
+            daemon_call(
+                "cccc_tracker",
+                json!({"action":"settings_set"})
+                    .as_object()
+                    .expect("args")
+                    .clone()
+            )
+            .is_err()
+        );
     }
 
     #[test]

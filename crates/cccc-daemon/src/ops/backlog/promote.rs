@@ -9,8 +9,19 @@ pub(super) fn run(home: &HomeLayout, request: &DaemonRequest) -> OpResult {
     let identified = Document::parse(&file.content)
         .identify(&mutations::selector(request)?)
         .map_err(mutations::entry_error)?;
-    let source =
-        json!({"scope_key":group.active_scope_key,"path":path,"entry_id":identified.entry_id});
+    let backlog_source =
+        cccc_contracts::task_source::TaskSource::Backlog(cccc_contracts::backlog::BacklogSource {
+            scope_key: group.active_scope_key.clone(),
+            path: path.clone(),
+            entry_id: identified.entry_id.clone(),
+        });
+    let source = json!(backlog_source);
+    let same_source = |task: &serde_json::Map<String, Value>| {
+        task.get("source")
+            .and_then(|value| cccc_contracts::task_source::TaskSource::parse(value).ok())
+            .as_ref()
+            == Some(&backlog_source)
+    };
     let mut operation = request
         .args
         .get("task")
@@ -37,7 +48,7 @@ pub(super) fn run(home: &HomeLayout, request: &DaemonRequest) -> OpResult {
                     && task.get("client_request_id").and_then(Value::as_str) == Some(id)
             })
         });
-    if replay.is_some_and(|task| task.get("source") != Some(&source)) {
+    if replay.is_some_and(|task| !same_source(task)) {
         return Err(OpError::invalid(
             "client_request_id already belongs to a different task source",
         ));
@@ -69,7 +80,7 @@ pub(super) fn run(home: &HomeLayout, request: &DaemonRequest) -> OpResult {
     let applied = file_applied(&path, &sha, Some(&identified.entry_id));
     let existing = replay.or_else(|| {
         before.tasks.iter().find(|task| {
-            task.get("source") == Some(&source)
+            same_source(task)
                 && matches!(
                     task.get("status").and_then(Value::as_str),
                     Some("planned" | "active")

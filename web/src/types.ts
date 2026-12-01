@@ -838,12 +838,22 @@ export type Task = {
   current_step?: string | null;
   progress?: number | null;
   children?: Task[];
-  /** The backlog entry this task came from. */
-  source?: BacklogSource | null;
+  source?: TaskSource | null;
 };
 
 /** A task's link to an entry in the project's backlog file. */
-export type BacklogSource = { scope_key: string; path: string; entry_id: string };
+export type BacklogSource = { kind?: "backlog"; scope_key: string; path: string; entry_id: string };
+export type TrackerProvider = "github" | "jira";
+export type TrackerSource = {
+  kind: "tracker";
+  provider: TrackerProvider;
+  instance: string;
+  key: string;
+  url: string;
+  title_at_import: string;
+  synced_at: string;
+};
+export type TaskSource = BacklogSource | TrackerSource;
 
 export type BacklogProblem = { code: string; line: number; message: string };
 

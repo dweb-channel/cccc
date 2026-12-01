@@ -146,7 +146,12 @@ type TaskType =
 Task source references are optional metadata:
 
 ```ts
-type BacklogSource = { scope_key: string; path: string; entry_id: string }
+type BacklogSource = { kind?: "backlog"; scope_key: string; path: string; entry_id: string }
+type TrackerSource = {
+  kind: "tracker"; provider: "github" | "jira"; instance: string; key: string
+  url: string; title_at_import: string; synced_at: string
+}
+type TaskSource = BacklogSource | TrackerSource
 ```
 
 `path` MUST be a normalized workspace-relative path without traversal. `entry_id`
@@ -154,7 +159,19 @@ MUST contain exactly 12 lowercase hexadecimal characters. `scope_key` MUST be
 nonempty. Other source fields are rejected. A source reference does not grant
 file access, read the file, or write backlog content. The referenced file or
 entry may later disappear; clients MUST show a missing source rather than
-silently matching another entry by title.
+silently matching another entry by title. Backlog sources written before the kind
+field was introduced continue to denote the same entry, including during promote
+replay. Tracker references require their explicit discriminator, canonical issue URL,
+original title and RFC 3339 sync time. GitHub identifies an issue by lowercase
+owner/repository and a positive decimal number. Jira uses the canonical site URL
+(including a deployment's context path) and the project issue key. Editing source
+metadata does not fetch an issue.
+
+Use `tracker_import` and `tracker_refresh` for provider reads. Refresh replaces
+the mapped title, notes, priority and lifecycle status, and links a Jira parent
+when its issue already has a task. It retains the first imported title, assignee,
+outcome, checklist, dependencies and handoff. Only backlog sources can produce
+a backlog follow-up when a task enters done.
 
 `ever_executed` is daemon-owned, monotonic execution history. Entering `active`
 or `done` through create, move, or restore records it; clients cannot set or
@@ -215,7 +232,7 @@ that bypass its storage lock and metadata.
   task_type?: TaskType
   notes?: string
   checklist?: Array<{ id?: string; text: string; status?: ChecklistStatus }>
-  source?: BacklogSource | null
+  source?: TaskSource | null
   client_request_id?: string
   parent_ref?: string
   blocked_by_refs?: string[]
@@ -268,7 +285,7 @@ Rules:
   task_type?: TaskType
   notes?: string
   checklist?: Array<{ id?: string; text: string; status?: ChecklistStatus }>
-  source?: BacklogSource | null
+  source?: TaskSource | null
 }
 ```
 

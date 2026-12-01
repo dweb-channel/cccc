@@ -622,6 +622,7 @@ fn unscoped_fallback_includes_the_connect_directory() {
         "cccc_message_send",
         "cccc_reply_request_cancel",
         "cccc_task",
+        "cccc_tracker",
     ]
     .into_iter()
     .map(str::to_owned)

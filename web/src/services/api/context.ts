@@ -1,6 +1,6 @@
 import type {
   AutomationRuleSet,
-  BacklogSource,
+  TaskSource,
   AutomationRunResult,
   CapabilityBlockEntry,
   CapabilityDomain,
@@ -203,7 +203,7 @@ export type TaskUpdatePatch = Partial<{
   checklist: TaskChecklistItem[];
   status: string;
   /** null removes the link; the entry itself is not changed. */
-  source: BacklogSource | null;
+  source: TaskSource | null;
 }>;
 
 export async function updateCoordinationTask(

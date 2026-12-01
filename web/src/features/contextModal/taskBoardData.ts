@@ -121,6 +121,11 @@ export function upsertTaskDetail(columns: TaskColumnPages, task: Task): TaskColu
   const next = createTaskColumnPages();
   for (const columnStatus of TASK_PAGE_STATUSES) {
     const current = columns[columnStatus];
+    // An exact detail retained across reload can predate the row in the new page.
+    // Keep the authoritative row in its new column, along with the page's counts.
+    const known = current.items.find((candidate) => candidate.id === task.id);
+    if (known?.rev !== undefined && (task.rev === undefined || known.rev > task.rev))
+      return columns;
     const items = current.items.filter((candidate) => candidate.id !== task.id);
     next[columnStatus] = { ...current, items };
   }
