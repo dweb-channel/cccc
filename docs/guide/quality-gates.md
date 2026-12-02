@@ -120,7 +120,15 @@ Python daemon job, engine matrix, or cross-engine interoperability job.
 | --- | --- |
 | `web-bundle` | Build the exact frontend embedded by native artifacts |
 | `rust-dist` | Release-build the Rust workspace and run Unix installation/replacement smoke |
-| `windows-installer` | Build the native Windows CLI and verify installer ownership and PATH handling |
+| `windows-installer` | Build the Windows standalone target and verify installer ownership and PATH handling |
+| `macos-release-cache` | Fill a missing Apple Silicon release dependency cache |
+
+The default branch also supplies dependency caches to release tags. Linux uses the
+release's manylinux 2.28 image, Windows uses Server 2022 and the explicit MSVC
+target, and `macos-release-cache` warms Apple Silicon release dependencies on an
+exact cache miss. The native build toolchain, target and standalone feature must
+match the release. Cargo still compiles workspace sources and embeds the Web
+bundle for the requested revision. Tags read these caches from the default branch.
 
 `rust-dist` runs `scripts/tests/smoke_rust_replacement.sh` against the built
 executable in a fresh `CCCC_HOME`. It verifies daemon lifecycle, a scoped Web
@@ -136,6 +144,34 @@ and platform installer verification.
 The release workflow packages the native executable into standalone archives
 and publishes them to GitHub Releases only. It does not build a Python wheel or
 sdist, publish to PyPI, or publish a second Rust registry distribution.
+
+### Staging a release
+
+To prepare an official release before tagging, dispatch **Release CCCC** on the
+default branch of `dweb-channel/4c`. Supply the future tag in `candidate_tag`,
+for example `v0.4.65` for a checkout whose version is 0.4.65. This checks the
+manifest and release notes, builds release-mode binaries with the official-update
+setting, and installs the exact archived payload on all three platforms. A
+successful staging run records the immutable payload artifact ID after verification.
+An empty input keeps the ordinary manual rehearsal and development-build behavior.
+
+```bash
+gh workflow run release.yml --repo dweb-channel/4c --ref main -f candidate_tag=v0.4.65
+```
+
+
+A subsequent tag on that exact commit can publish the staged bytes. Lookup is
+limited to successful dispatches of this workflow in the same repository and
+default branch, with a matching tag marker for the artifact ID. The tag job
+checks the download digest, release identity, six-file release set and notes
+before publishing. Missing, expired, unmarked or different-commit candidates take
+the usual build and three-platform verification path. If an artifact disappears
+after lookup, the download fails closed; rerun the workflow to select a fresh
+candidate or build the tag.
+
+Measure cold build-to-publication and verified-candidate-to-publication
+separately. Staging moves the compilation and platform checks before the tag.
+A cache hit shortens the build itself. Neither operation removes those checks.
 
 The Pages build uses its workflow token to resolve complete stable/RC releases,
 then publishes `releases.json` alongside installers that resolve GitHub's latest

@@ -119,8 +119,8 @@ def test_windows_installer_job_is_a_nightly_native_fixture() -> None:
     uses = {step.get("uses", "") for step in installer["steps"]}
 
     assert installer["needs"] == "web-bundle"
-    assert "cargo build --release --locked -p cccc --bin cccc" in runs
-    assert "scripts/tests/install_windows.ps1" in runs
+    assert "cargo build --release --locked --features standalone --target x86_64-pc-windows-msvc -p cccc --bin cccc" in runs
+    assert "scripts/tests/install_windows.ps1 -BinaryDir target/x86_64-pc-windows-msvc/release" in runs
     assert any(item.startswith("actions/download-artifact") for item in uses)
     assert any(item.startswith("dtolnay/rust-toolchain") for item in uses)
 
@@ -260,6 +260,7 @@ def test_nightly_workflow_owns_slow_native_verification() -> None:
         "web-bundle",
         "rust-dist",
         "windows-installer",
+        "macos-release-cache",
         "notify-failure",
     }
     assert not any(
@@ -318,7 +319,7 @@ def test_release_builds_one_atomic_rust_only_set() -> None:
     publish_setup = next(
         step for step in jobs["publish"]["steps"] if step.get("uses", "").startswith("actions/setup-python")
     )
-    assert set(jobs) == {"web", "build-linux", "build-desktop", "prepare", "verify", "publish"}
+    assert set(jobs) == {"web", "build-linux", "build-desktop", "prepare", "verify", "stage", "publish"}
     assert workflow["concurrency"] == {
         "group": "release-${{ github.ref }}",
         "cancel-in-progress": "false",
@@ -330,7 +331,8 @@ def test_release_builds_one_atomic_rust_only_set() -> None:
     assert jobs["build-desktop"]["needs"] == "web"
     assert set(jobs["prepare"]["needs"]) == {"build-linux", "build-desktop"}
     assert jobs["verify"]["needs"] == "prepare"
-    assert jobs["publish"]["needs"] == "verify"
+    assert set(jobs["publish"]["needs"]) == {"web", "prepare", "verify"}
+    assert set(jobs["stage"]["needs"]) == {"prepare", "verify"}
     assert any(
         step.get("uses", "").startswith("actions/checkout") for step in jobs["prepare"]["steps"]
     )
@@ -376,8 +378,10 @@ def test_product_tag_publishes_one_verified_github_release() -> None:
 
     assert release["on"]["push"]["tags"] == ["v*"]
     assert set(release["on"]) == {"push", "workflow_dispatch"}
-    assert release["jobs"]["publish"]["if"] == "startsWith(github.ref, 'refs/tags/v')"
-    assert release["jobs"]["publish"]["needs"] == "verify"
+    assert set(release["jobs"]["publish"]["needs"]) == {"web", "prepare", "verify"}
+    assert set(release["jobs"]["stage"]["needs"]) == {"prepare", "verify"}
+    # The full publication predicate is exercised for cold, promoted and denied cases.
+    assert set(release["on"]["workflow_dispatch"]["inputs"]) == {"candidate_tag"}
     release_runs = "\n".join(_runs(job) for job in release["jobs"].values())
     assert "scripts/publish_rust_crates.sh --publish" not in release_runs
     assert "gh release create" in _runs(release["jobs"]["publish"])
@@ -392,6 +396,7 @@ def test_product_tag_publishes_one_verified_github_release() -> None:
         "build-desktop",
         "prepare",
         "verify",
+        "stage",
         "publish",
     }
     assert {
@@ -402,6 +407,7 @@ def test_product_tag_publishes_one_verified_github_release() -> None:
         "build-desktop": "45",
         "prepare": "10",
         "verify": "10",
+        "stage": "5",
         "publish": "10",
     }
     assert release["jobs"]["build-linux"]["needs"] == "web"

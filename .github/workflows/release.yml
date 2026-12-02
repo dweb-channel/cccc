@@ -5,6 +5,11 @@ on:
     tags:
       - "v*"
   workflow_dispatch:
+    inputs:
+      candidate_tag:
+        description: "Optional future v-tag to stage from this repository's default branch"
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -15,6 +20,13 @@ concurrency:
 
 jobs:
   web:
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      release_artifact: ${{ steps.identity.outputs.release_artifact }}
+      reuse_run: ${{ steps.reuse.outputs.run_id }}
+      reuse_artifact: ${{ steps.reuse.outputs.artifact_id }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -22,22 +34,50 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.14"
+      - name: Verify shared release identity
+        id: identity
+        shell: bash
+        env:
+          CANDIDATE_TAG: ${{ inputs.candidate_tag }}
+          DEFAULT_REF: refs/heads/${{ github.event.repository.default_branch }}
+        run: |
+          release_artifact=0
+          if [ -n "$CANDIDATE_TAG" ]; then
+            if [ "$GITHUB_EVENT_NAME" != workflow_dispatch ] || [ "$GITHUB_REPOSITORY" != dweb-channel/4c ] || [ "$GITHUB_REF" != "$DEFAULT_REF" ]; then
+              echo "::error::Stage official candidates from the default branch of dweb-channel/4c."
+              exit 1
+            fi
+            python scripts/check_release_versions.py --tag "$CANDIDATE_TAG"
+            test -s "docs/release/${CANDIDATE_TAG}_release_notes.md"
+            release_artifact=1
+          elif [ "$GITHUB_REF_TYPE" = tag ]; then
+            python scripts/check_release_versions.py --tag "$GITHUB_REF_NAME"
+            if [ "$GITHUB_REPOSITORY" = dweb-channel/4c ]; then release_artifact=1; fi
+          else
+            python scripts/check_release_versions.py
+          fi
+          echo "release_artifact=$release_artifact" >> "$GITHUB_OUTPUT"
+      - name: Find a verified candidate for this exact tag commit
+        id: reuse
+        if: github.repository == 'dweb-channel/4c' && startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          python scripts/find_release_candidate.py "$GITHUB_REPOSITORY" "$DEFAULT_BRANCH" \
+            "$(git rev-parse HEAD)" "$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@v7
+        if: steps.reuse.outputs.artifact_id == ''
         with:
           node-version: "24.19.0"
           cache: npm
           cache-dependency-path: web/package-lock.json
-      - name: Verify shared release identity
-        shell: bash
-        run: |
-          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
-            python scripts/check_release_versions.py --tag "${GITHUB_REF_NAME}"
-          else
-            python scripts/check_release_versions.py
-          fi
       - name: Build shared Web UI once
+        if: steps.reuse.outputs.artifact_id == ''
         run: node scripts/prepare_rust_web_assets.mjs --install-deps
       - uses: actions/upload-artifact@v7
+        if: steps.reuse.outputs.artifact_id == ''
         with:
           name: release-web-bundle
           path: web/dist
@@ -45,6 +85,7 @@ jobs:
 
   build-linux:
     needs: web
+    if: needs.web.outputs.reuse_artifact == ''
     runs-on: ubuntu-latest
     timeout-minutes: 45
     container: quay.io/pypa/manylinux_2_28_x86_64:latest
@@ -61,10 +102,11 @@ jobs:
       - uses: dtolnay/rust-toolchain@1.91.0
       - uses: Swatinem/rust-cache@v2
         with:
-          key: x86_64-unknown-linux-gnu-release
+          shared-key: standalone-x86_64-unknown-linux-gnu-manylinux2.28
+          save-if: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
       - name: Build the release executable once
         env:
-          CCCC_RELEASE_ARTIFACT: ${{ github.repository == 'dweb-channel/4c' && github.ref_type == 'tag' && startsWith(github.ref_name, 'v') && '1' || '0' }}
+          CCCC_RELEASE_ARTIFACT: ${{ needs.web.outputs.release_artifact }}
         run: |
           touch web/dist/index.html
           cargo build --release --locked --features standalone -p cccc --bin cccc
@@ -80,11 +122,13 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: release-target-x86_64-unknown-linux-gnu
+          compression-level: 0
           path: dist/*.tar.gz
           if-no-files-found: error
 
   build-desktop:
     needs: web
+    if: needs.web.outputs.reuse_artifact == ''
     timeout-minutes: 45
     strategy:
       fail-fast: false
@@ -92,9 +136,11 @@ jobs:
         include:
           - os: macos-15
             target: aarch64-apple-darwin
+            cache_key: standalone-aarch64-apple-darwin-macos15-min11
             binary: target/aarch64-apple-darwin/release/cccc
           - os: windows-2022
             target: x86_64-pc-windows-msvc
+            cache_key: standalone-x86_64-pc-windows-msvc-windows2022
             binary: target/x86_64-pc-windows-msvc/release/cccc.exe
     runs-on: ${{ matrix.os }}
     defaults:
@@ -114,10 +160,11 @@ jobs:
           targets: ${{ matrix.target }}
       - uses: Swatinem/rust-cache@v2
         with:
-          key: ${{ matrix.target }}-release
+          shared-key: ${{ matrix.cache_key }}
+          save-if: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
       - name: Build the release executable once
         env:
-          CCCC_RELEASE_ARTIFACT: ${{ github.repository == 'dweb-channel/4c' && github.ref_type == 'tag' && startsWith(github.ref_name, 'v') && '1' || '0' }}
+          CCCC_RELEASE_ARTIFACT: ${{ needs.web.outputs.release_artifact }}
           MACOSX_DEPLOYMENT_TARGET: "11.0"
         run: |
           touch web/dist/index.html
@@ -143,12 +190,15 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: release-target-${{ matrix.target }}
+          compression-level: 0
           path: |
             dist/*.tar.gz
             dist/*.zip
           if-no-files-found: error
 
   prepare:
+    outputs:
+      artifact_id: ${{ steps.payload.outputs.artifact-id }}
     needs:
       - build-linux
       - build-desktop
@@ -171,10 +221,17 @@ jobs:
           scripts/package_release_assets.sh artifacts "$version"
           python scripts/verify_release_set.py artifacts
       - uses: actions/upload-artifact@v7
+        id: payload
         with:
           name: cccc-release-candidate
+          compression-level: 0
           path: artifacts/*
           if-no-files-found: error
+      - name: Require an immutable payload ID
+        env:
+          PAYLOAD_ID: ${{ steps.payload.outputs.artifact-id }}
+        shell: bash
+        run: '[[ "$PAYLOAD_ID" =~ ^[1-9][0-9]*$ ]]'
 
   verify:
     needs: prepare
@@ -197,7 +254,9 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
-          name: cccc-release-candidate
+          artifact-ids: ${{ needs.prepare.outputs.artifact_id }}
+          merge-multiple: true
+          digest-mismatch: error
           path: artifacts
       - name: Verify Unix release candidate
         if: matrix.verifier == 'unix'
@@ -208,13 +267,34 @@ jobs:
         shell: pwsh
         run: ./scripts/tests/verify_release_windows.ps1 -ArtifactDir artifacts -Target "${{ matrix.target }}"
 
+  stage:
+    if: github.event_name == 'workflow_dispatch' && inputs.candidate_tag != '' && needs.prepare.result == 'success' && needs.verify.result == 'success'
+    needs: [prepare, verify]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Record the verified payload ID
+        env:
+          TAG: ${{ inputs.candidate_tag }}
+          ARTIFACT_ID: ${{ needs.prepare.outputs.artifact_id }}
+        run: printf '%s %s %s\n' "$TAG" "$GITHUB_SHA" "$ARTIFACT_ID" > verified.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: cccc-verified-${{ inputs.candidate_tag }}-${{ needs.prepare.outputs.artifact_id }}
+          path: verified.txt
+          if-no-files-found: error
+
   publish:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: verify
+    if: >-
+      ${{ !cancelled() && startsWith(github.ref, 'refs/tags/v') && needs.web.result == 'success' &&
+          ((needs.web.outputs.reuse_artifact == '' && needs.prepare.result == 'success' && needs.verify.result == 'success') ||
+           (needs.web.outputs.reuse_artifact != '' && needs.prepare.result == 'skipped' && needs.verify.result == 'skipped')) }}
+    needs: [web, prepare, verify]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: write
+      actions: read
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -222,7 +302,11 @@ jobs:
           python-version: "3.14"
       - uses: actions/download-artifact@v8
         with:
-          name: cccc-release-candidate
+          github-token: ${{ github.token }}
+          run-id: ${{ needs.web.outputs.reuse_run || github.run_id }}
+          artifact-ids: ${{ needs.web.outputs.reuse_artifact || needs.prepare.outputs.artifact_id }}
+          merge-multiple: true
+          digest-mismatch: error
           path: artifacts
       - name: Verify final release identity
         shell: bash
@@ -232,6 +316,14 @@ jobs:
           version="${GITHUB_REF_NAME#v}"
           notes_file="docs/release/v${version}_release_notes.md"
           test -s "${notes_file}"
+      - name: Confirm the remote tag still names this checkout
+        shell: bash
+        run: |
+          git fetch --quiet --no-tags --depth=1 origin "$GITHUB_REF"
+          if [ "$(git rev-parse 'FETCH_HEAD^{commit}')" != "$(git rev-parse HEAD)" ]; then
+            echo "::error::The remote tag moved during verification."
+            exit 1
+          fi
       - name: Publish GitHub release assets
         shell: bash
         env:
