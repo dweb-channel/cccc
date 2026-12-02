@@ -32,6 +32,7 @@ type UnderlineTabsProps = {
   /** Hide the divider when the surrounding header already draws one. */
   showDivider?: boolean;
   className?: string;
+  tabClassName?: string;
 };
 
 /** Shared secondary navigation: visible sections with one underline, not another segmented control. */
@@ -45,6 +46,7 @@ export function UnderlineTabs({
   fill = false,
   showDivider = true,
   className,
+  tabClassName,
 }: UnderlineTabsProps) {
   const generatedId = useId();
   const stripRef = useRef<HTMLDivElement>(null);
@@ -143,6 +145,7 @@ export function UnderlineTabs({
                   ? "border-[var(--color-text-primary)] text-[var(--color-text-primary)]"
                   : "border-transparent text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]",
                 disabled ? "opacity-45" : "",
+                tabClassName,
               )}
             >
               {typeof tab.label === "string" ? (

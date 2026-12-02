@@ -151,7 +151,7 @@ export function TaskBoard({
   ) : null;
 
   return (
-    <section data-taskboard className="min-w-0 border-t border-[var(--glass-border-subtle)] pt-3">
+    <section data-taskboard className="min-w-0">
       <div className="flex flex-col gap-3">
         <TaskBoardToolbar
           tr={tr}

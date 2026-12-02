@@ -15,6 +15,7 @@ interface ModalFrameProps {
   closeDisabled?: boolean;
   panelClassName: string;
   headerActions?: ReactNode;
+  headerNav?: ReactNode;
   headerClassName?: string;
   /** Phone layouts read close → title → actions, like a navigation bar. */
   closeFirstOnMobile?: boolean;
@@ -38,6 +39,7 @@ export function ModalFrame({
   closeDisabled = false,
   panelClassName,
   headerActions,
+  headerNav,
   headerClassName = "",
   closeFirstOnMobile = false,
   closeIcon,
@@ -47,7 +49,7 @@ export function ModalFrame({
   modalRef,
   children,
 }: ModalFrameProps) {
-  const hasHeaderContent = Boolean(title) || Boolean(headerActions);
+  const hasHeaderContent = Boolean(title) || Boolean(headerNav) || Boolean(headerActions);
   // An inline frame (a tiled terminal) hides its scrim, so it does not count as one.
   const scrimRef = useScrimEntry<HTMLDivElement>(isOpen && !inline);
 
@@ -103,13 +105,21 @@ export function ModalFrame({
         {hasHeaderContent ? (
           <div
             data-modal-header
-            className={`flex flex-shrink-0 items-center justify-between gap-4 border-b safe-area-inset-top border-[var(--glass-border-subtle)] ${surface === "solid" ? "px-4 py-3 sm:px-5" : "px-5 py-4 sm:px-6 sm:py-5"} ${
+            className={`flex flex-shrink-0 ${headerNav ? "flex-wrap md:flex-nowrap" : ""} items-center justify-between gap-4 border-b safe-area-inset-top border-[var(--glass-border-subtle)] ${surface === "solid" ? "px-4 py-3 sm:px-5" : "px-5 py-4 sm:px-6 sm:py-5"} ${
               surface === "solid" ? "bg-[var(--color-bg-primary)]" : "bg-[var(--glass-panel-bg)]"
             } ${headerClassName}`}
           >
-            <div id={titleId} className="min-w-0 flex-1 pr-3">
+            <div id={titleId} className={`min-w-0 flex-1 ${headerNav ? "md:pr-2" : "pr-3"}`}>
               {title}
             </div>
+            {headerNav ? (
+              <div
+                data-modal-header-nav
+                className="order-last -mb-px min-w-0 basis-full md:order-none md:basis-auto md:shrink-0 md:self-end"
+              >
+                {headerNav}
+              </div>
+            ) : null}
             <div className="flex flex-shrink-0 items-center gap-2">
               {headerActions}
               {closeFirstOnMobile ? null : closeButtonElement}

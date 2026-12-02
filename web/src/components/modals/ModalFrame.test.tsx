@@ -131,3 +131,27 @@ it("opens and closes a kept-mounted window at once", () => {
   expect(open).toContain("visible");
   expect(open).not.toContain("transition");
 });
+
+it("places headerNav inside the modal header without folding it into the dialog title", () => {
+  act(() =>
+    root.render(
+      <ModalFrame
+        isDark={false}
+        onClose={() => {}}
+        titleId="ctx-title"
+        title="Project Context"
+        headerNav={<nav aria-label="Sections">Tasks</nav>}
+        closeAriaLabel="Close"
+        panelClassName=""
+      >
+        <div>Body</div>
+      </ModalFrame>,
+    ),
+  );
+  const dialog = host.querySelector('[role="dialog"]')!;
+  expect(dialog.getAttribute("aria-labelledby")).toBe("ctx-title");
+  expect(document.getElementById("ctx-title")?.textContent).toBe("Project Context");
+  expect(host.querySelector("[data-modal-header] [data-modal-header-nav] nav")?.textContent).toBe(
+    "Tasks",
+  );
+});

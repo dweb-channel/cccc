@@ -107,3 +107,14 @@ it("notes a stale summary as a way into the editor", () => {
   act(() => host.querySelector<HTMLButtonElement>("[data-goal-stale]")!.click());
   expect(props.onStartBriefEdit).toHaveBeenCalledTimes(1);
 });
+
+it("keeps a leading view switch in the strip head across collapsed and editing states", () => {
+  props.leading = <div data-testid="switch">Task board | Backlog</div>;
+  render();
+  const head = host.querySelector("[data-goal-head]")!;
+  expect(head.firstElementChild?.hasAttribute("data-goal-leading")).toBe(true);
+  expect(head.querySelector("[data-goal-leading]")?.textContent).toBe("Task board | Backlog");
+  props.editingBrief = true;
+  render();
+  expect(host.querySelector("[data-goal-leading]")?.textContent).toBe("Task board | Backlog");
+});

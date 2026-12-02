@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type { BacklogSnapshot, BacklogSource, Task } from "../../../types";
 import type { BacklogOperation } from "../../../services/api";
 import { classNames } from "../../../utils/classNames";
@@ -48,6 +48,7 @@ function entryDomId(prefix: string, key: string): string {
 }
 
 export function BacklogPanel({
+  leading,
   backlog,
   scopeState,
   form,
@@ -62,6 +63,7 @@ export function BacklogPanel({
   onLinkSource,
   onArchiveTask,
 }: {
+  leading?: ReactNode;
   backlog: BacklogState;
   scopeState: BacklogScopeState;
   /** The open draft. It is kept by the page, so switching views does not lose it. */
@@ -446,29 +448,40 @@ export function BacklogPanel({
     [onArchiveTask, tr],
   );
 
+  const leadingSlot = leading ? <div className="shrink-0">{leading}</div> : null;
+
   if (scopeState === "loading" || (scopeState === "ready" && !snapshot && !loadError)) {
     return (
-      <p className={classNames("text-sm", ui.mutedTextClass)}>{tr("common:loading", "Loading…")}</p>
+      <div className="space-y-3" data-backlog-panel="">
+        {leadingSlot}
+        <p className={classNames("text-sm", ui.mutedTextClass)}>
+          {tr("common:loading", "Loading…")}
+        </p>
+      </div>
     );
   }
   if (scopeState === "none") {
     return (
-      <div
-        className={classNames(
-          "rounded-xl border border-dashed px-3 py-4 text-sm",
-          "border-[var(--glass-border-subtle)] text-[var(--color-text-muted)]",
-        )}
-      >
-        {tr(
-          "context.backlogNoScope",
-          "This group has no project folder yet, so it has no backlog. Attach a project folder to use one.",
-        )}
+      <div className="space-y-3" data-backlog-panel="">
+        {leadingSlot}
+        <div
+          className={classNames(
+            "rounded-xl border border-dashed px-3 py-4 text-sm",
+            "border-[var(--glass-border-subtle)] text-[var(--color-text-muted)]",
+          )}
+        >
+          {tr(
+            "context.backlogNoScope",
+            "This group has no project folder yet, so it has no backlog. Attach a project folder to use one.",
+          )}
+        </div>
       </div>
     );
   }
   if (!snapshot) {
     return (
-      <div className="space-y-3">
+      <div className="space-y-3" data-backlog-panel="">
+        {leadingSlot}
         <p role="alert" className="text-sm text-rose-600 dark:text-rose-400">
           {backlogErrorText(loadError ?? undefined, tr)}
         </p>
@@ -486,16 +499,19 @@ export function BacklogPanel({
 
   if (!snapshot.configured || !snapshot.exists || switching) {
     return (
-      <BacklogSetup
-        snapshot={snapshot}
-        busy={busy}
-        error={failure}
-        tr={tr}
-        ui={ui}
-        onCreate={(path, keepLocal) => void configure("create", path, keepLocal)}
-        onUse={(path) => void configure("use", path)}
-        onCancel={switching ? () => setSwitching(false) : undefined}
-      />
+      <div className="space-y-3" data-backlog-panel="">
+        {leadingSlot}
+        <BacklogSetup
+          snapshot={snapshot}
+          busy={busy}
+          error={failure}
+          tr={tr}
+          ui={ui}
+          onCreate={(path, keepLocal) => void configure("create", path, keepLocal)}
+          onUse={(path) => void configure("use", path)}
+          onCancel={switching ? () => setSwitching(false) : undefined}
+        />
+      </div>
     );
   }
 
@@ -664,22 +680,25 @@ export function BacklogPanel({
   };
 
   return (
-    <div className="space-y-4" data-backlog-panel="">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <button
-          type="button"
-          aria-expanded={detailsOpen}
-          onClick={() => setDetailsOpen(!detailsOpen)}
-          title={tr("context.backlogFileDetails", "File details")}
-          className="flex min-h-9 min-w-0 items-center gap-1.5 rounded-md px-1 text-left text-sm font-medium hover:bg-[var(--color-bg-hover)] focus-visible:outline-2 focus-visible:outline-[var(--color-border-focus)]"
-        >
-          {detailsOpen ? (
-            <ChevronDownIcon size={14} className="shrink-0" aria-hidden="true" />
-          ) : (
-            <ChevronRightIcon size={14} className="shrink-0" aria-hidden="true" />
-          )}
-          <span className="min-w-0 break-all">{snapshot.path}</span>
-        </button>
+    <div className="space-y-3" data-backlog-panel="">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-3">
+          {leadingSlot}
+          <button
+            type="button"
+            aria-expanded={detailsOpen}
+            onClick={() => setDetailsOpen(!detailsOpen)}
+            title={tr("context.backlogFileDetails", "File details")}
+            className="flex min-h-9 min-w-0 items-center gap-1.5 rounded-md px-1 text-left text-sm font-medium hover:bg-[var(--color-bg-hover)] focus-visible:outline-2 focus-visible:outline-[var(--color-border-focus)]"
+          >
+            {detailsOpen ? (
+              <ChevronDownIcon size={14} className="shrink-0" aria-hidden="true" />
+            ) : (
+              <ChevronRightIcon size={14} className="shrink-0" aria-hidden="true" />
+            )}
+            <span className="min-w-0 break-all">{snapshot.path}</span>
+          </button>
+        </div>
         <div className="flex shrink-0 items-center gap-2">
           <button
             type="button"

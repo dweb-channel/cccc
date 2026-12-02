@@ -157,14 +157,25 @@ describe("ContextModal AGENTS.md loading and ownership", () => {
       result: { exists: true, path: "/a/AGENTS.md", content: "Repository rules" },
     });
     await renderModal();
-    const tabs = [...host.querySelectorAll<HTMLButtonElement>('[data-context-tabs] [role="tab"]')];
-    expect(host.querySelectorAll('[role="tablist"]')).toHaveLength(2);
-    // Tasks and Backlog are a second, underlined tab list inside the Tasks section.
+    const tabs = [
+      ...host.querySelectorAll<HTMLButtonElement>(
+        '[data-modal-header] [data-context-tabs] [role="tab"]',
+      ),
+    ];
+    expect(host.querySelectorAll('[role="tablist"]')).toHaveLength(1);
+    // Task board and Backlog use a single segmented switch inside the Tasks surface.
+    const viewSwitch = host.querySelector(
+      '[role="tabpanel"] [data-tasks-view-switch][role="radiogroup"]',
+    );
+    expect(viewSwitch).not.toBeNull();
     expect(
-      [...host.querySelectorAll('[role="tabpanel"] [data-underline-tabs] [role="tab"]')].map(
-        (tab) => tab.textContent,
+      [...viewSwitch!.querySelectorAll<HTMLButtonElement>('[role="radio"]')].map(
+        (item) => item.textContent,
       ),
     ).toEqual(["Task board", "Backlog"]);
+    expect(
+      host.querySelector('[role="tabpanel"] [data-goal-leading] [data-tasks-view-switch]'),
+    ).not.toBeNull();
     expect(tabs.map((tab) => tab.textContent)).toEqual([
       "Tasks",
       "AGENTS.md",
@@ -203,6 +214,19 @@ describe("ContextModal AGENTS.md loading and ownership", () => {
         'input[aria-label="Search tasks by title, id, assignee, or outcome"]',
       )?.value,
     ).toBe("Keep this task filter");
+    await act(async () => {
+      host
+        .querySelectorAll<HTMLButtonElement>('[data-tasks-view-switch] [role="radio"]')[1]
+        .click();
+    });
+    expect(host.querySelector("[data-backlog-panel]")).not.toBeNull();
+    expect(host.querySelector("[data-backlog-panel] [data-tasks-view-switch]")).not.toBeNull();
+    await act(async () => {
+      host
+        .querySelectorAll<HTMLButtonElement>('[data-tasks-view-switch] [role="radio"]')[0]
+        .click();
+    });
+    expect(host.querySelector("[data-goal-strip]")).not.toBeNull();
     expect(mocks.updateCoordinationTask).not.toHaveBeenCalled();
     expect(mocks.updateCoordinationBrief).not.toHaveBeenCalled();
   });

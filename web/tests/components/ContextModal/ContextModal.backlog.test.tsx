@@ -107,12 +107,11 @@ async function render(groupId = "g_a") {
   });
 }
 
-// Task board and Backlog are the underlined tabs inside the Tasks section; the section
-// navigation above it uses the same tabs.
-const VIEW_TABS = '[role="tabpanel"] [data-underline-tabs]';
+// Task board and Backlog use a segmented switch inside the Tasks section.
+const VIEW_SWITCH = '[role="tabpanel"] [data-tasks-view-switch]';
 
 function viewTab(label: string): HTMLButtonElement | undefined {
-  return [...host.querySelectorAll<HTMLButtonElement>(`${VIEW_TABS} [role="tab"]`)].find(
+  return [...host.querySelectorAll<HTMLButtonElement>(`${VIEW_SWITCH} [role="radio"]`)].find(
     (item) => item.textContent?.trim() === label,
   );
 }
@@ -147,7 +146,7 @@ it("reads the backlog once on opening and shows it beside the board when chosen"
   await render();
   expect(mocks.fetchBacklog).toHaveBeenCalledTimes(1);
   expect(mocks.fetchBacklog).toHaveBeenCalledWith("g_a", "s_one", "/repo");
-  expect(viewTab("Task board")?.getAttribute("aria-selected")).toBe("true");
+  expect(viewTab("Task board")?.getAttribute("aria-checked")).toBe("true");
   expect(host.querySelector("[data-backlog-panel]")).toBeNull();
 
   await act(async () => viewTab("Backlog")?.click());
@@ -160,16 +159,16 @@ it("reads the backlog once on opening and shows it beside the board when chosen"
   });
 
   await render("g_b");
-  expect(viewTab("Task board")?.getAttribute("aria-selected")).toBe("true");
+  expect(viewTab("Task board")?.getAttribute("aria-checked")).toBe("true");
   await render("g_a");
-  expect(viewTab("Backlog")?.getAttribute("aria-selected")).toBe("true");
+  expect(viewTab("Backlog")?.getAttribute("aria-checked")).toBe("true");
 });
 
 it("offers no backlog on the read-only page, even where this browser last showed it", async () => {
   localStorage.setItem("cccc-context-task-view", JSON.stringify({ g_a: "backlog" }));
   useUIStore.setState({ webReadOnly: true });
   await render();
-  expect(host.querySelector(VIEW_TABS)).toBeNull();
+  expect(host.querySelector(VIEW_SWITCH)).toBeNull();
   // The board, not a backlog view that has nothing to read.
   expect(host.querySelector("[data-goal-strip]")).not.toBeNull();
   expect(mocks.fetchBacklog).not.toHaveBeenCalled();

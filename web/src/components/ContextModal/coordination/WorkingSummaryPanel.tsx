@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { ChevronDownIcon } from "../../Icons";
 import type { CoordinationBrief } from "../../../types";
 import { classNames } from "../../../utils/classNames";
@@ -13,6 +13,7 @@ interface AttentionCounts {
 }
 
 interface WorkingSummaryPanelProps {
+  leading?: ReactNode;
   tr: ContextTranslator;
   ui: ContextModalUi;
   brief: CoordinationBrief | null;
@@ -29,6 +30,7 @@ interface WorkingSummaryPanelProps {
 }
 
 export function WorkingSummaryPanel({
+  leading,
   tr,
   ui,
   brief,
@@ -246,6 +248,7 @@ export function WorkingSummaryPanel({
   return (
     <section data-goal-strip data-expanded={summaryOpen || undefined}>
       <div data-goal-head>
+        {leading ? <div data-goal-leading>{leading}</div> : null}
         {hasOverview && !editingBrief ? (
           <div data-goal-text>
             <p data-goal-objective>
