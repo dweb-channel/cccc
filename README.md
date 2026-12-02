@@ -44,16 +44,16 @@ When several coding agents share work, you need to know who owns a task, whether
 - **CCCC Connect** links Groups across machines and teams; each instance keeps its own state.
 - **Local-first.** Runtime state stays in `CCCC_HOME` (default `~/.cccc/`), outside your repository.
 
-## What's new in 0.4.63
+## What's new in 0.4.64
 
-- **A new interface.** One interface style with neutral surfaces, rounded message cards and the system font, in light and dark themes. The pixel style and the choice between styles are gone.
-- **Member bars in the sidebar.** One thin bar per member under each Group's name shows who is working, idle, needs attention or is stopped, in every Group, not only the open one.
-- **Waiting for you, in Chet.** Every question waiting for you across your Groups in one place, answered on its card; **Mark obsolete** withdraws one you no longer need to answer.
-- **A smaller product.** Group Space with its NotebookLM provider and the PyPI package are removed. Install and update from this repository.
+- **Notes on a diff.** Comment on lines in the workspace's **Changes** and send every note to an agent as one message.
+- **GitHub and Jira issues as tasks.** Connect a repository or a Jira project to a Group, import issues as tasks and refresh them later.
+- **Subscription usage.** Each member's 5-hour and weekly usage in the dock and the terminal header, for managed Claude and Codex members.
+- **From ChesterRa/cccc 0.4.63 and 0.4.64:** four agents per terminal page, an Attachments view, message search with date and task filters, Qoder CLI and Mistral Vibe runtimes, update notices, IM bridges ready for public channels, and terminal program status in member views.
 
-**Upgrade notes.** Your Groups, members, settings, messages, tasks and Group connections are kept. Install with the commands below; after that, `cccc update` follows this repository. A copy installed with pip does not update any more: uninstall `cccc-pair`, then use the installer. Restart the daemon and Web together after updating.
+**Upgrade notes.** Your Groups, members, settings, messages, tasks and IM bridges are kept. Update with `cccc update` or the installer, then restart the daemon and Web together. Cursor CLI is retired: switch such members to another runtime. Saved IM credentials keep working; Settings shows them as configured instead of filling them in.
 
-Details: [0.4.63 release notes](https://dweb-channel.github.io/4c/release/v0.4.63_release_notes).
+Details: [0.4.64 release notes](https://dweb-channel.github.io/4c/release/v0.4.64_release_notes).
 
 ## Quick start
 

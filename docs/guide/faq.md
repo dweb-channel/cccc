@@ -74,7 +74,7 @@ Newer `cccc update --check` queries the release index and reports current and
 latest versions. Older clients only display local installation information;
 upgrading server-side metadata cannot change that already installed code.
 
-Starting in CCCC 0.4.63, official builds check the public release index about
+Starting in CCCC 0.4.64, official builds check the public release index about
 once a day while serving the normal Web interface. The Web and terminal
 interface share one check and one dismissible notice per CCCC instance.
 Choose **View update** in the Web or run `/update` in the terminal interface

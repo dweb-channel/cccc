@@ -6,28 +6,46 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), and versions
 
 ## [Unreleased]
 
+## [0.4.64]
+
+The second release published from dweb-channel/4c. It brings in ChesterRa/cccc 0.4.63 and 0.4.64,
+listed below under their own headings, and keeps this fork's interface: the paper-and-ink restyle
+of ChesterRa/cccc 0.4.63 applies to the pixel style, which this fork does not ship.
+
 ### Added
 
 - Notes on a diff in the workspace's **Changes**: select a line number to comment on that line,
   Shift-select a second one to cover a run of lines, and send every note to an agent as one
   message with the file and line, the diff lines and your comment. Notes are kept in the
   browser per workspace until they are sent.
+- Import GitHub issues and Jira issues as tasks and refresh them later. A Group connects one
+  GitHub repository (through the local `gh` login) and one Jira project (Cloud or Server/Data
+  Center) in its settings; the daemon operations are `tracker_settings_get`,
+  `tracker_settings_set`, `tracker_list`, `tracker_import` and `tracker_refresh`.
+- Each member's subscription usage (5-hour and weekly windows, with reset times) in the member
+  popover of the dock and the terminal header, from what managed Claude and Codex members report.
+  `actor_list` rows and `actor.activity` carry it as `usage_limits`. The terminal header's
+  focus/next card is replaced by this usage summary.
 
 ### Changed
 
 - In Chet's conversation, what is said to Chet (by you or from a Group) sits on the right and what
   Chet says sits on the left, each narrower than the column, so the two sides read apart. A long
-  Group message no longer stretches across the column in the Preview style.
+  Group message no longer stretches across the column.
+- The status a terminal program reports over OSC 7501 is shown in member views as ChesterRa/cccc
+  0.4.64 specifies; it does not change a member's working state or the timing of Mail notices.
+- The README shows a still screenshot of the desktop and phone interface.
 
 ### Fixed
 
 - A diff line picked for a note in workspace Changes is now tinted from the theme instead of a
   fixed pale yellow, so its text stays readable in dark themes.
-- In the Preview style, files waiting to be sent no longer get cut off when they do not fit
-  in one row above the composer: the extra files stack in rows above it, each with its remove
-  button in reach.
+- Files waiting to be sent no longer get cut off when they do not fit in one row above the
+  composer: the extra files stack in rows above it, each with its remove button in reach.
+- The usage card can be reached from the phone member bar.
+- A question's answer buttons stay together on a narrow card.
 
-## [0.4.64] — merged from ChesterRa/cccc
+## [0.4.64] — ChesterRa/cccc (included in dweb-channel/4c 0.4.64)
 
 ### Added
 
@@ -117,7 +135,7 @@ The first release published from dweb-channel/4c. Install and update from that r
   recognise a pip installation or print a pip upgrade command. A copy installed from PyPI is
   reported as an installation CCCC does not own: uninstall `cccc-pair` with pip, then use the
   website installer. The installers still refuse to overwrite such a copy.
-## [0.4.63] — ChesterRa/cccc (merged into dweb-channel/4c with 0.4.64)
+## [0.4.63] — ChesterRa/cccc (included in dweb-channel/4c 0.4.64)
 
 ### Added
 

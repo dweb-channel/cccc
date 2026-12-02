@@ -168,7 +168,7 @@ reattach the agents.
   and confirm the managed agents exited before replacing it. An older version
   can start a second copy of an agent that is still running.
 
-Versions before 0.4.63 do not recognize the Qoder CLI (`qoder`) and Mistral
+Versions before 0.4.64 do not recognize the Qoder CLI (`qoder`) and Mistral
 Vibe (`vibe`) runtimes. Before returning to such a version, use the newer
 executable to switch these to a runtime the older version knows:
 - every agent set to Qoder or Vibe;
