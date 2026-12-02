@@ -28,7 +28,9 @@ One install command. No Rust toolchain, database server, message broker or Docke
 
 <div align="center">
 
-<a href="screenshots/overview.webp?raw=1" title="View screenshot at full size"><img src="screenshots/overview.webp" alt="CCCC Web UI on desktop and on a phone" width="100%"></a>
+<a href="https://dweb-channel.github.io/4c/interface-preview/" title="Explore the interactive preview"><picture><source media="(prefers-reduced-motion: reduce)" srcset="screenshots/overview.webp"><img src="screenshots/overview-motion.gif" alt="CCCC desktop and phone interfaces with a layered depth effect" width="100%"></picture></a>
+<br>
+<a href="https://dweb-channel.github.io/4c/interface-preview/">Interactive preview</a> · <a href="screenshots/overview.webp?raw=1">Full-size image</a>
 
 </div>
 

@@ -1,6 +1,7 @@
 # Web UI Guide
 
 The CCCC Web UI is a mobile-first control plane for managing your AI agents.
+[Explore the desktop and mobile interface](../interface-preview/index.html).
 
 ## Accessing the Web UI
 
