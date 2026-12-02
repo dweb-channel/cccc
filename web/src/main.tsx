@@ -6,7 +6,7 @@ import "./styles/preview.css";
 import { useBrandingStore } from "./stores";
 import { applyBrandingToDocument, DEFAULT_WEB_BRANDING } from "./utils/branding";
 import { applyTextScale, getStoredTextScale } from "./utils/textScale";
-import { applyUiStylePrefs, getUiStylePrefs } from "./utils/uiStyle";
+import { applyUiStylePrefs } from "./utils/uiStyle";
 import { recoverDynamicImportError } from "./utils/vitePreloadRecovery";
 import { cleanupLegacyWorkers } from "./features/pushNotifications/legacyWorkers";
 import { WebRoot } from "./WebRoot";
@@ -53,7 +53,7 @@ function startWorkbench() {
 
 applyBrandingToDocument(DEFAULT_WEB_BRANDING);
 applyTextScale(getStoredTextScale());
-applyUiStylePrefs(getUiStylePrefs());
+applyUiStylePrefs();
 
 function renderApp() {
   ReactDOM.createRoot(document.getElementById("root")!).render(

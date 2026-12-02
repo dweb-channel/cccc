@@ -11,35 +11,6 @@ use serde_json::{Map, Value, json};
 
 use crate::dispatch::{OpError, OpResult, object, required_arg, store, string_arg};
 
-const SECTION_SETTING_KEYS: &[(&str, &str, &str)] = &[
-    ("default_send_to", "messaging", "default_send_to"),
-    (
-        "mail_notice_after_seconds",
-        "delivery",
-        "mail_notice_after_seconds",
-    ),
-    (
-        "mail_notice_idle_after_seconds",
-        "delivery",
-        "mail_notice_idle_after_seconds",
-    ),
-    (
-        "mail_notice_repeat_seconds",
-        "delivery",
-        "mail_notice_repeat_seconds",
-    ),
-    (
-        "reply_notice_after_seconds",
-        "delivery",
-        "reply_notice_after_seconds",
-    ),
-    (
-        "terminal_transcript_visibility",
-        "terminal_transcript",
-        "visibility",
-    ),
-];
-
 pub(super) fn resolve_operation(request: &DaemonRequest) -> Option<Operation> {
     Some(match request.op.as_str() {
         "group_settings_update" => Operation::new(Write, group_settings),
@@ -76,7 +47,7 @@ fn group_settings(home: &HomeLayout, request: &DaemonRequest) -> OpResult {
 
             let mut flat_patch = Map::new();
             for (key, value) in &patch {
-                if let Some((section, canonical)) = section_target(key) {
+                if let Some((section, canonical)) = settings::group_section_setting_target(key) {
                     set_section_value(doc, section, canonical, value.clone());
                 } else {
                     flat_patch.insert(key.clone(), value.clone());
@@ -105,13 +76,6 @@ fn group_settings(home: &HomeLayout, request: &DaemonRequest) -> OpResult {
     }))
 }
 
-fn section_target(key: &str) -> Option<(&'static str, &'static str)> {
-    SECTION_SETTING_KEYS
-        .iter()
-        .find(|(legacy, _, _)| *legacy == key)
-        .map(|(_, section, canonical)| (*section, *canonical))
-}
-
 fn section_mut<'a>(doc: &'a mut GroupDoc, section: &str) -> &'a mut Map<String, Value> {
     let value = doc
         .extra
@@ -135,7 +99,7 @@ fn set_section_value(doc: &mut GroupDoc, section: &str, key: &str, value: Value)
 }
 
 fn promote_legacy_group_settings(doc: &mut GroupDoc, flat: &mut Map<String, Value>) {
-    for (legacy_key, section, canonical_key) in SECTION_SETTING_KEYS {
+    for (legacy_key, section, canonical_key) in settings::GROUP_SECTION_SETTING_KEYS {
         if let Some(legacy) = flat.remove(*legacy_key) {
             section_mut(doc, section)
                 .entry(*canonical_key)
@@ -145,7 +109,7 @@ fn promote_legacy_group_settings(doc: &mut GroupDoc, flat: &mut Map<String, Valu
 }
 
 fn effective_group_settings(doc: &GroupDoc, mut flat: Map<String, Value>) -> Map<String, Value> {
-    for (legacy_key, section, canonical_key) in SECTION_SETTING_KEYS {
+    for (legacy_key, section, canonical_key) in settings::GROUP_SECTION_SETTING_KEYS {
         if let Some(value) = doc
             .extra
             .get(*section)

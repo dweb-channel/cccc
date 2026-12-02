@@ -49,37 +49,7 @@ fn projected_settings(group: &Value) -> Value {
         stored = json!({});
     }
     if let Some(target) = stored.as_object_mut() {
-        for (legacy_key, section, canonical_key) in [
-            ("default_send_to", "messaging", "default_send_to"),
-            (
-                "mail_notice_after_seconds",
-                "delivery",
-                "mail_notice_after_seconds",
-            ),
-            (
-                "mail_notice_idle_after_seconds",
-                "delivery",
-                "mail_notice_idle_after_seconds",
-            ),
-            (
-                "reply_notice_after_seconds",
-                "delivery",
-                "reply_notice_after_seconds",
-            ),
-            (
-                "terminal_transcript_visibility",
-                "terminal_transcript",
-                "visibility",
-            ),
-        ] {
-            if let Some(value) = group
-                .get(section)
-                .and_then(Value::as_object)
-                .and_then(|values| values.get(canonical_key))
-            {
-                target.insert(legacy_key.into(), value.clone());
-            }
-        }
+        cccc_core::settings::project_group_section_settings(group, target);
     }
     let mut settings = json!({
         "default_send_to":"foreman",
@@ -208,6 +178,7 @@ mod tests {
             "delivery":{
                 "mail_notice_after_seconds":1801,
                 "mail_notice_idle_after_seconds":61,
+                "mail_notice_repeat_seconds":120,
                 "reply_notice_after_seconds":901
             },
             "terminal_transcript":{"visibility":"all"},
@@ -221,10 +192,24 @@ mod tests {
             projected_settings(&json!({}))["mail_notice_idle_after_seconds"],
             json!(60)
         );
+        assert_eq!(settings["mail_notice_repeat_seconds"], json!(120));
         assert_eq!(settings["reply_notice_after_seconds"], json!(901));
         assert_eq!(settings["terminal_transcript_visibility"], json!("all"));
         assert!(settings.get("keepalive_delay_seconds").is_none());
         assert_eq!(settings["native_extension"], json!({"keep":true}));
+    }
+
+    #[test]
+    fn settings_projection_prefers_delivery_mail_notice_repeat_seconds_over_flat_value() {
+        let settings = projected_settings(&json!({
+            "settings": {
+                "mail_notice_repeat_seconds": 60
+            },
+            "delivery": {
+                "mail_notice_repeat_seconds": 300
+            }
+        }));
+        assert_eq!(settings["mail_notice_repeat_seconds"], json!(300));
     }
 
     #[test]

@@ -6,6 +6,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), and versions
 
 ## [Unreleased]
 
+### Changed
+
+- Hide legacy `--reload` and `--log-level` options from `cccc web --help` while still accepting them on the command line for compatibility with existing scripts.
+
+### Fixed
+
+- Project `delivery.mail_notice_repeat_seconds` into the web Group settings response instead of letting stale flat `settings` values hide it.
+
 ## [0.4.64]
 
 The second release published from dweb-channel/4c. It brings in ChesterRa/cccc 0.4.63 and 0.4.64,

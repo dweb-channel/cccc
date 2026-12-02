@@ -32,10 +32,10 @@ pub struct WebArgs {
     #[arg(long, conflicts_with = "mode")]
     pub exhibit: bool,
     /// Accepted for legacy CLI compatibility; the native server does not use a source reloader.
-    #[arg(long)]
+    #[arg(long, hide = true)]
     pub reload: bool,
     /// Accepted for legacy CLI compatibility.
-    #[arg(long, default_value = "info")]
+    #[arg(long, default_value = "info", hide = true)]
     pub log_level: String,
 }
 

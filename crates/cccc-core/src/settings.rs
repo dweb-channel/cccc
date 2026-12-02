@@ -138,6 +138,55 @@ fn merge_missing(target: &mut Value, source: &Value) {
     }
 }
 
+/// Legacy flat group setting keys mapped to `(canonical_section, canonical_key)` in `group.yaml`.
+pub const GROUP_SECTION_SETTING_KEYS: &[(&str, &str, &str)] = &[
+    ("default_send_to", "messaging", "default_send_to"),
+    (
+        "mail_notice_after_seconds",
+        "delivery",
+        "mail_notice_after_seconds",
+    ),
+    (
+        "mail_notice_idle_after_seconds",
+        "delivery",
+        "mail_notice_idle_after_seconds",
+    ),
+    (
+        "mail_notice_repeat_seconds",
+        "delivery",
+        "mail_notice_repeat_seconds",
+    ),
+    (
+        "reply_notice_after_seconds",
+        "delivery",
+        "reply_notice_after_seconds",
+    ),
+    (
+        "terminal_transcript_visibility",
+        "terminal_transcript",
+        "visibility",
+    ),
+];
+
+pub fn group_section_setting_target(key: &str) -> Option<(&'static str, &'static str)> {
+    GROUP_SECTION_SETTING_KEYS
+        .iter()
+        .find(|(legacy, _, _)| *legacy == key)
+        .map(|(_, section, canonical)| (*section, *canonical))
+}
+
+pub fn project_group_section_settings(group: &Value, target: &mut Map<String, Value>) {
+    for (legacy_key, section, canonical_key) in GROUP_SECTION_SETTING_KEYS {
+        if let Some(value) = group
+            .get(*section)
+            .and_then(Value::as_object)
+            .and_then(|values| values.get(*canonical_key))
+        {
+            target.insert((*legacy_key).into(), value.clone());
+        }
+    }
+}
+
 pub fn merge(target: &mut Map<String, Value>, patch: &Map<String, Value>) {
     for (key, value) in patch {
         if value.is_null() {
