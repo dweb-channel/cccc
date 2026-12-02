@@ -1,10 +1,9 @@
-//! Antigravity native TUI lifecycle hook state.
+//! Lifecycle hook state for retained Antigravity terminal launches.
 //!
-//! Antigravity's default terminal mode runs inside a PTY without a managed
-//! protocol connection. Its official lifecycle hooks (`SessionStart`,
-//! `PreInvocation`, `Stop`) inherit the Actor launch environment and report
-//! turn activity here so CCCC can project working/idle state and admit early
-//! Mail notices without interrupting active work.
+//! New launches do not install hooks or inject their launch identity. An older
+//! retained PTY can still call `cccc runtime antigravity-hook` with its original
+//! environment. Keep that callback and its verified working/idle projection
+//! available until the retained process exits.
 //!
 //! State files are isolated per launch (`<actor_hash>/<launch_id>.state.json`),
 //! while `<actor_hash>.launch.json` binds the live PTY's `(pid, started_at)` to
@@ -16,7 +15,9 @@
 use crate::HomeLayout;
 use cccc_contracts::utc_now;
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::Value;
+#[cfg(test)]
+use serde_json::json;
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
 use std::io;
@@ -24,7 +25,6 @@ use std::path::{Path, PathBuf};
 
 pub const ENV_STATE_FILE: &str = "CCCC_ANTIGRAVITY_HOOK_STATE_FILE";
 pub const ENV_LAUNCH_ID: &str = "CCCC_ANTIGRAVITY_HOOK_LAUNCH_ID";
-pub const HOOK_ENTRY_NAME: &str = "cccc-runtime-state";
 pub const MAX_HOOK_STDIN_BYTES: usize = 1024 * 1024;
 
 const STATE_SCHEMA_VERSION: u32 = 1;
@@ -60,44 +60,6 @@ pub struct HookState {
     #[serde(default)]
     pub uncertain: bool,
     pub updated_at: String,
-}
-
-/// Shared global command registered in `~/.gemini/config/hooks.json`.
-///
-/// Sessions launched outside CCCC do not set `CCCC_ANTIGRAVITY_HOOK_STATE_FILE`
-/// and return `{}` immediately without spawning `cccc`.
-#[must_use]
-pub const fn hook_command() -> &'static str {
-    #[cfg(windows)]
-    {
-        r#"if defined CCCC_ANTIGRAVITY_HOOK_STATE_FILE (cccc runtime antigravity-hook || echo {}) else (echo {})"#
-    }
-    #[cfg(not(windows))]
-    {
-        r#"if [ -n "$CCCC_ANTIGRAVITY_HOOK_STATE_FILE" ]; then cccc runtime antigravity-hook || printf '{}'; else printf '{}'; fi"#
-    }
-}
-
-/// Single command handler object inserted into each tracked lifecycle event.
-#[must_use]
-pub fn hook_handler() -> Value {
-    json!({
-        "type": "command",
-        "command": hook_command(),
-        "timeout": 5
-    })
-}
-
-/// Global hook definition stored under `HOOK_ENTRY_NAME` in
-/// `~/.gemini/config/hooks.json`.
-#[must_use]
-pub fn hook_entry() -> Value {
-    let handler = hook_handler();
-    json!({
-        "SessionStart": [handler.clone()],
-        "PreInvocation": [handler.clone()],
-        "Stop": [handler]
-    })
 }
 
 fn actor_key_hash(actor_id: &str) -> String {

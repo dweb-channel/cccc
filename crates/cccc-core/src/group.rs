@@ -48,18 +48,6 @@ pub struct GroupDoc {
     pub extra: Map<String, Value>,
 }
 
-/// Read automation timing from the canonical automation document, with a
-/// bounded fallback for groups written by the former native settings layout.
-pub fn automation_timing_value<'a>(group: &'a GroupDoc, key: &str) -> Option<&'a Value> {
-    group.automation.get(key).or_else(|| {
-        group
-            .extra
-            .get("settings")
-            .and_then(Value::as_object)
-            .and_then(|settings| settings.get(key))
-    })
-}
-
 #[derive(Debug, Clone)]
 pub struct GroupStore {
     home: HomeLayout,

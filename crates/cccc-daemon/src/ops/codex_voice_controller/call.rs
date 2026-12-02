@@ -92,13 +92,6 @@ impl CodexVoiceCall {
     }
 
     #[cfg(test)]
-    pub fn analyst_tui_ready(&self) -> bool {
-        self.require_analyst()
-            .expect("assistant fixture")
-            .tui_ready()
-    }
-
-    #[cfg(test)]
     pub fn subscribe_analyst(&self) -> broadcast::Receiver<AnalystEvent> {
         self.require_analyst()
             .expect("assistant fixture")

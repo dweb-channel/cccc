@@ -180,16 +180,6 @@ impl DeepSeekSupervisor {
         })
     }
 
-    pub fn append_stderr(&mut self, bytes: &[u8]) {
-        if let Ok(mut tail) = self.stderr_tail.lock() {
-            tail.extend_from_slice(bytes);
-            if tail.len() > STDERR_TAIL_BYTES {
-                let start = tail.len() - STDERR_TAIL_BYTES;
-                tail.drain(..start);
-            }
-        }
-    }
-
     pub fn stderr_tail(&self) -> Vec<u8> {
         self.stderr_tail
             .lock()

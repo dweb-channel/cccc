@@ -205,9 +205,9 @@ Python daemon attach streams are not advertised: all six `*_browser_attach` and
 `*_browser_vnc_attach` daemon capabilities are `false`. External daemon clients
 must consult the exact operation-named capability instead of opening a duplex
 stream as a feature probe. Browser processes and frame streams are ephemeral.
-Durable Presentation content, NotebookLM credentials, Web Model targets and
-delivery state, and browser profiles remain under `CCCC_HOME` so each surface
-can be reopened after a component restart.
+Durable Presentation content, Web Model targets and delivery state, and
+browser profiles remain under `CCCC_HOME` so each active surface can be
+reopened after a component restart.
 
 The native MCP server retains the progressive tool surface from 0.4.35.
 `tools/list` is derived from caller role and `capability_state`, includes
@@ -228,9 +228,8 @@ split turns), structured memory metadata, daily-flush signal budgets, semantic
 deduplication, source filtering, search controls, idempotency, supersession, and
 the single daily shadow write for durable memory entries.
 
-`cccc space auth status|start|cancel|disconnect` uses the local Rust Web API for
-NotebookLM authentication. IM start requests sent directly to the daemon are
-delegated to the Web-owned integration worker, preserving one lifecycle owner.
+IM start requests sent directly to the daemon are delegated to the Web-owned
+integration worker, preserving one lifecycle owner.
 Native CCCC uses the stable top-level `im` configuration and the existing
 pending, authorized-chat, and subscriber JSON files as the durable IM state.
 Web, daemon, and bridge processes serialize those classes with the same
@@ -247,58 +246,36 @@ it is absent; it no longer silently changes behavior by falling back to a
 headless browser.
 
 The native CLI accepts the 0.4.35 public spellings for `prompt --actor-id`,
-`tail --lines`, `doctor --all`, `runtime list --all`, `update --channel`, and the
-`space jobs` / `space auth` subcommand trees. Standalone `cccc status` succeeds
-while the daemon is stopped and identifies the Rust-only installation instead of
-turning an expected offline state into a command failure.
+`tail --lines`, `doctor --all`, `runtime list --all`, and `update --channel`.
+Standalone `cccc status` succeeds while the daemon is stopped and identifies
+the Rust-only installation instead of turning an expected offline state into a
+command failure.
 
-Group Bridge compatibility includes daemon-level `remote_send`,
-`remote_delivery_status`, and `group_bridge_receive_remote_send` operations in
-addition to the Web and MCP routes. Remote delivery requires an explicit
-recipient, validates the active registration or trust route, records idempotent
-receipts, and falls back to the remote Group Bridge MCP endpoint when needed.
-The daemon also owns 0.4.35-compatible signed outbound WebSocket sessions:
-it scans active trusts, maintains heartbeats, reconnects with bounded
-exponential backoff, projects connection health onto each trust, and prefers
-the live route for message delivery before HTTP/MCP fallback.
+### Retired integration surfaces
 
-Group Bridge uses the 0.4.35-compatible identity, pairing, registration,
-credential, and receipt files as its one persistence authority. Native CCCC
-imports the former preview `settings.yaml:group_bridge`
-section once, commits the canonical files first, then clears the legacy
-section. Canonical terminal trust decisions win by registration and route, so a
-Python revocation cannot be resurrected by stale Rust state. Raw bearer and
-remote-send tokens remain in the secret credential file behind opaque
-references, and delivery receipts share the same
-`registration_id::idempotency_key` namespace.
+Manual Group Bridge has been removed. Its former `remote_send`,
+`remote_delivery_status` and `group_bridge_receive_remote_send` operations are
+not available; it has no active WebSocket, HTTP or MCP delivery fallback.
+Current cross-instance collaboration uses Direct/Connect, as described in the
+[connection guide](guide/connect.md).
 
-The Rust NotebookLM adapter owns notebook sources and Studio artifact
-create/list/download operations. Its wire baseline now follows
-`notebooklm-py` v0.8.1: the current `notebook.google.com` personal-app host,
-correct artifact lifecycle values, `.m4a` audio output, and current source-add
-payloads. Source refresh invokes NotebookLM's refresh RPC, and synchronous
-artifact generation can wait for completion and save into the attached scope's
-`space/artifacts/`.
+Native startup retains the retirement path for supported 0.4.35 and preview
+Homes: it settles old delivery receipts idempotently and retires the old
+pairing, trust and credential state. Historical provenance remains readable,
+but cannot grant a current route or restart an old worker. These migrations
+are compatibility boundaries, not an alternative delivery implementation.
 
-Native Rust `resource_ingest` supports attached-scope local files,
-`pasted_text`, Web URLs, YouTube, and Google Drive Docs/Slides/Sheets. It
-validates file scope/format/size, URL kind, and Drive type before a provider
-mutation; callers must still query `group_space_capabilities` instead of
-assuming every source type exists.
+Group Space and its NotebookLM provider have also been removed. There is no
+`cccc space` command, NotebookLM sign-in route, `resource_ingest` or
+`group_space_*` operation. The source-ingestion, artifact-generation and
+work/memory-mirroring behaviour of earlier releases is no longer advertised.
 
-Native Rust reads the canonical work-sync state and memory manifest written by
-Python 0.4.35, but automatic remote work/memory mirroring is retired for
-0.4.36. The old run action fails before provider-side mutation; CLI, Web, and
-MCP no longer advertise it. Explicit ingestion replaces the mutation path
-without retaining a hidden Python fallback or a second manifest implementation.
-Artifact generation defaults to `wait=false` and `save_to_space=false`. CCCC
-does not run the retired background auto-save worker; list or download the
-completed remote artifact later, or explicitly request synchronous wait and
-save. Native Rust downloads currently support audio, video, report/study guide,
-infographic, and slide deck artifacts. Quiz, flashcard, mind-map, and data-table
-generation remains available with `save_to_space=false`, but their native
-download/formatting paths report `capability_unavailable` instead of writing an
-incorrect file format.
+Files left under the former `state/space` layout and its provider credentials
+are left untouched; they are not loaded as an active integration. Group copy
+continues to exclude that state and its secrets. The frozen 0.4.35 fixtures
+retain examples to verify that upgrading or copying a Group does not revive
+those retired capabilities. The supported migration and data-preservation
+boundary is unchanged.
 
 ## Runtime recovery and delivery
 
@@ -456,7 +433,7 @@ A release is publishable only when all of these remain true:
   passes one canonical workflow.
 - Supported 0.4.35 `~/.cccc` data remains available after upgrading.
 
-Credentialed live-provider canaries (NotebookLM/Google browser auth and external
-IM vendors) remain environment-owned release checks: source and installed-binary
-gates cannot synthesize those third-party accounts. Their absence is reported as
+Credentialed live-provider canaries for active Web Model/browser integrations
+and external IM vendors remain environment-owned release checks: source and
+installed-binary gates cannot synthesize those third-party accounts. Their absence is reported as
 a live-validation blocker, never treated as proof that the provider path passed.

@@ -1,8 +1,8 @@
 /* LCD motion (T071), in whole steps (no easing, fades or glow): loops that run while
    their work runs and stop with it, one-shot feedback (the attention blink, the finish
    flash) and the composer's typing hint. Each loop and blink has a still form, shown
-   while motion is off: `data-lcd-motion="off"` on the root marks both the user's choice
-   (Appearance) and the system's reduced-motion setting (utils/uiStyle.ts). The index.css
+   while motion is off: `data-lcd-motion="off"` on the root follows the system's
+   reduced-motion setting (utils/uiStyle.ts). The index.css
    reduce rule only cuts each animation to one 0.01 ms run, so each still form is an
    explicit rule here, placed after the moving one it replaces. */
 

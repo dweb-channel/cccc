@@ -258,14 +258,6 @@ impl CapabilityStore {
         self.set_enabled_for(id, enabled, "", "", "group", 3600)
     }
 
-    pub fn set_blocked(&self, id: &str, blocked: bool) -> io::Result<CapabilityState> {
-        self.set_blocked_for(id, blocked, "", "", "user", 0)
-    }
-
-    pub fn set_hidden(&self, id: &str, hidden: bool) -> io::Result<CapabilityState> {
-        self.set_hidden_for(id, hidden, "", "")
-    }
-
     pub fn import(&self, capability: Capability) -> io::Result<CapabilityState> {
         let mut record = json!({
             "capability_id":capability.id,

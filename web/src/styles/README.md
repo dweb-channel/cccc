@@ -13,10 +13,10 @@ Preview is the only interface style. It is entered through `preview.css`, which 
   themes when changing a shared surface.
 - Markup keeps the class and attribute names of the pixel style this interface once offered
   (`lcd-row`, `lcd-member`, `data-lcd-user`, `--lcd-*` aliases in `previewShell.css`, the
-  `lcdMotion` preference). They are hooks only: nothing here draws a pixel look. Icons still
+  `data-lcd-motion` flag). They are hooks only: nothing here draws a pixel look. Icons still
   carry a pixel glyph, hidden by `lcdIcons.css`.
 - `lcdMotion.css` holds the motion shared by the members' rings, spinners and reconnect
-  dots. `data-lcd-motion="off"` on the root marks both the user's Motion choice and the
-  system's reduced-motion setting, so each still form needs one rule.
+  dots. `data-lcd-motion="off"` on the root follows the system's reduced-motion
+  setting, so each still form needs one rule.
 - `chatMessage.css`, `chatComposer.css` and `markdown.css` hold rules that do not depend on
   the theme.

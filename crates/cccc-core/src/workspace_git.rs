@@ -21,15 +21,7 @@ pub enum GitStatus {
     Conflicted,
 }
 
-/// Working-tree status keyed by path relative to the workspace root.
-///
-/// `scope` is the workspace-relative directory being listed (empty for the root). A listing
-/// only needs badges for its own entries and rollups for their subtrees, so the walk is limited
-/// to that subtree instead of the whole repository.
-pub fn status_map(root: &Path, scope: &str) -> BTreeMap<String, GitStatus> {
-    status_map_before(root, scope, Instant::now() + QUERY_BUDGET)
-}
-
+/// Ignored candidates and subtree status share one bounded Git query budget.
 pub(crate) fn decorations(
     root: &Path,
     scope: &str,
