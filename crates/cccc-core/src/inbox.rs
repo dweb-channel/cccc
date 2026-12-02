@@ -14,8 +14,11 @@ use crate::ledger;
 use crate::{GroupDoc, GroupStore, HomeLayout};
 
 mod deliveries;
+mod foreman;
 mod notices;
 pub(crate) mod projection;
+
+pub use foreman::ForemanTenures;
 
 const MAIL_CURSOR_SCHEMA: u64 = 1;
 const PENDING_READ_SCHEMA: u64 = 1;
@@ -126,6 +129,20 @@ pub fn delivery_states(
     source: &str,
 ) -> io::Result<HashMap<String, (String, String)>> {
     projection::delivery_states(home, group, actors, source)
+}
+
+/// Whether a Foreman-only source was closed by another member before this
+/// recipient began its own delivery.
+pub fn foreman_delivery_closed_elsewhere(
+    home: &HomeLayout,
+    group: &GroupDoc,
+    actor: &str,
+    source: &Event,
+) -> io::Result<bool> {
+    if !is_foreman_only_delivery(source) {
+        return Ok(false);
+    }
+    projection::foreman_delivery_closed_elsewhere(home, group, actor, &source.id)
 }
 
 /// The exact last receipt used to revalidate a delivery after an external read.
@@ -395,6 +412,70 @@ pub fn is_targeted_prompt(event: &Event) -> bool {
     targeted_prompt_kind(event).is_some()
 }
 
+fn direct_notification_target(event: &Event) -> Option<&str> {
+    ["target_actor_id", "actor_id"].iter().find_map(|key| {
+        event
+            .data
+            .get(*key)
+            .and_then(Value::as_str)
+            .filter(|target| !target.is_empty())
+    })
+}
+
+fn role_delivery_source(event: &Event) -> bool {
+    match event.kind.as_str() {
+        "chat.message" => event.data.get("message_mode").and_then(Value::as_str) == Some("send"),
+        "system.notify" => {
+            !is_targeted_prompt(event) && direct_notification_target(event).is_none()
+        }
+        _ => false,
+    }
+}
+
+/// Identifies deliveries addressed only to the Foreman role. Explicit
+/// notification targets take precedence over the role selectors.
+pub fn is_foreman_only_delivery(event: &Event) -> bool {
+    role_delivery_source(event)
+        && event
+            .data
+            .get("to")
+            .and_then(Value::as_array)
+            .is_some_and(|to| {
+                !to.is_empty()
+                    && to
+                        .iter()
+                        .all(|recipient| recipient.as_str() == Some("@foreman"))
+            })
+}
+
+/// A current Peer reached only by the Peer selector would not have been
+/// addressed during its Foreman tenure. Mixed role broadcasts cover both roles.
+pub fn is_peer_only_delivery(event: &Event, actor: &str) -> bool {
+    role_delivery_source(event)
+        && event
+            .data
+            .get("to")
+            .and_then(Value::as_array)
+            .is_some_and(|to| {
+                let mut peers = false;
+                for recipient in to.iter().filter_map(Value::as_str) {
+                    match recipient {
+                        "@peers" => peers = true,
+                        "@foreman" | "@all" => return false,
+                        id if id == actor => return false,
+                        _ => {}
+                    }
+                }
+                peers
+            })
+}
+
+/// A previous Foreman's outcome that closes automatic delivery for the role.
+pub fn foreman_delivery_closed(state: &str, retryable: Option<bool>) -> bool {
+    matches!(state, "accepted" | "ambiguous" | "withdrawn")
+        || (state == "failed" && retryable == Some(false))
+}
+
 pub fn is_for_actor(group: &GroupDoc, event: &Event, actor_id: &str) -> bool {
     if event.by == actor_id
         || !matches!(event.kind.as_str(), "chat.message" | "system.notify")
@@ -410,14 +491,7 @@ pub fn is_for_actor(group: &GroupDoc, event: &Event, actor_id: &str) -> bool {
         .unwrap_or_default();
     let internal = find(group, actor_id).is_some_and(|actor| actor.internal_kind.is_some());
     if event.kind == "system.notify" {
-        let direct_target = ["target_actor_id", "actor_id"].iter().find_map(|key| {
-            event
-                .data
-                .get(*key)
-                .and_then(Value::as_str)
-                .filter(|target| !target.is_empty())
-        });
-        if let Some(target) = direct_target {
+        if let Some(target) = direct_notification_target(event) {
             return target == actor_id;
         }
         if internal {

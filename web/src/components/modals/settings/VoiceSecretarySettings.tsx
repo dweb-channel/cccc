@@ -5,6 +5,7 @@ import { SettingsCard, SettingsRow, SettingsSaveBar, SettingsSwitch } from "./Se
 import { VoiceRuntimeProfileActions } from "../../../features/voice/VoiceRuntimeProfileActions";
 import { secretaryReadinessIssue } from "../../../features/voice/secretaryReadiness";
 import { StructuredRuntimeSettingsFields } from "../StructuredRuntimeSettingsFields";
+import { secretaryRuntimes } from "../../../features/voice/voiceRuntimeOptions";
 import { LocalAsrModels } from "./LocalAsrModels";
 import { ExternalAsrSettings } from "./ExternalAsrSettings";
 import type { useVoiceSecretarySettings } from "./useVoiceSecretarySettings";
@@ -40,25 +41,16 @@ export function VoiceSecretarySettings({
       id="voice-settings-secretary-panel"
       role="tabpanel"
       hidden={!visible}
-      aria-labelledby="voice-settings-secretary-tab"
+      aria-labelledby="voice-settings-tab-secretary"
       className="space-y-5"
     >
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <p className="min-w-0 max-w-2xl text-xs leading-5 text-[var(--color-text-muted)]">
-          {t("voiceSettings.secretaryHint")}
-        </p>
-        <Button
-          size="sm"
-          variant="secondary"
-          disabled={form.editingDisabled}
-          onClick={() => void form.load()}
-        >
-          {t("voiceSettings.refresh")}
-        </Button>
-      </div>
+      <p className="max-w-2xl text-xs leading-5 text-[var(--color-text-muted)]">
+        {t("voiceSettings.secretaryHint")}
+      </p>
       <StructuredRuntimeSettingsFields
         form={form}
         allowUnconfigured
+        availableRuntimes={secretaryRuntimes}
         runtimeHint={t("voiceSettings.runtimeHint")}
         commandHint={t("voiceSettings.commandHint")}
       />
@@ -177,7 +169,7 @@ export function VoiceSecretarySettings({
             onChange={(value) => void form.savePreferences({ recognition_language: value })}
           />
         </SettingsRow>
-        <div className="px-5 py-3.5" hidden={!external}>
+        <div className="py-3.5" hidden={!external}>
           <ExternalAsrSettings
             provider={preferences.external_asr_provider}
             onProviderChange={(value) =>
@@ -188,7 +180,7 @@ export function VoiceSecretarySettings({
             onEditingStateChange={onAsrEditingChange}
           />
         </div>
-        <div className="px-5 py-3.5" hidden={!local}>
+        <div className="py-3.5" hidden={!local}>
           <LocalAsrModels
             isActive={active && local}
             busy={form.preferencesDisabled}
@@ -257,7 +249,7 @@ export function VoiceSecretarySettings({
             </div>
           </SettingsRow>
         )}
-        <details className="px-5 py-3.5">
+        <details className="py-3.5">
           <summary className="cursor-pointer text-sm font-medium">
             {t("voiceSettings.workRules")}
           </summary>
@@ -300,7 +292,7 @@ export function VoiceSecretarySettings({
           </div>
         </details>
         {(form.preferencesSaving || form.preferencesError || form.preferencesNotice) && (
-          <div aria-live="polite" className="space-y-2 px-5 py-3.5 text-xs leading-5">
+          <div aria-live="polite" className="space-y-2 py-3.5 text-xs leading-5">
             <p
               role={form.preferencesError ? "alert" : "status"}
               data-status-tone={form.preferencesError ? "error" : undefined}

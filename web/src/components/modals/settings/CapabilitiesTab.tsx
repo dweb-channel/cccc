@@ -5,6 +5,7 @@ import { useModalStore } from "../../../stores/useModalStore";
 import { publishCapabilityChanged } from "../../../utils/capabilityEvents";
 import { SlashCommandVisibilityButton } from "./SlashCommandVisibilityButton";
 import { SkillAssignmentManagerModal } from "./SkillAssignmentManagerModal";
+import { SettingsNotice } from "./SettingsKit";
 import {
   Actor,
   CapabilityImportRecord,
@@ -1007,6 +1008,11 @@ export function CapabilitiesTab({
     );
   };
 
+  const showProposalSummary =
+    selfEvolvingSurface ||
+    selfProposedCandidates.length > 0 ||
+    selfProposedGroupSections.length > 0;
+
   return (
     <div className="space-y-5">
       {!selfEvolvingSurface ? (
@@ -1043,24 +1049,16 @@ export function CapabilitiesTab({
           </div>
           {err ? (
             <div className={settingsWorkspaceBodyClass}>
-              <div
-                className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-600 dark:text-rose-400"
-                data-status-tone="error"
-                role="alert"
-              >
+              <SettingsNotice tone="error" className="break-words">
                 {err}
-              </div>
+              </SettingsNotice>
             </div>
           ) : null}
         </section>
       ) : err ? (
-        <div
-          className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-600 dark:text-rose-400"
-          data-status-tone="error"
-          role="alert"
-        >
+        <SettingsNotice tone="error" className="break-words">
           {err}
-        </div>
+        </SettingsNotice>
       ) : null}
 
       <section className={settingsWorkspaceShellClass(_isDark)}>
@@ -1085,9 +1083,8 @@ export function CapabilitiesTab({
               )}
             </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {/* The overview above carries this button on the global page. */}
-            {selfEvolvingSurface ? (
+          {selfEvolvingSurface ? (
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 className={secondaryButtonClass("sm")}
@@ -1095,46 +1092,48 @@ export function CapabilitiesTab({
               >
                 {t("capabilities.openCenter")}
               </button>
-            ) : null}
-            <button
-              type="button"
-              className={secondaryButtonClass("sm")}
-              onClick={() => void load()}
-              disabled={loading}
-            >
-              {loading ? t("common:loading") : t("capabilities.refresh")}
-            </button>
-          </div>
+              <button
+                type="button"
+                className={secondaryButtonClass("sm")}
+                onClick={() => void load()}
+                disabled={loading}
+              >
+                {loading ? t("common:loading") : t("capabilities.refresh")}
+              </button>
+            </div>
+          ) : null}
         </div>
         <div className={settingsWorkspaceBodyClass}>
-          <div className="grid gap-3 md:grid-cols-2">
-            <div className={settingsWorkspacePanelClass(_isDark)}>
-              <div className="text-[0.625rem] uppercase tracking-[0.12em] text-[var(--color-text-muted)]">
-                {t(
-                  selfEvolvingSurface
-                    ? "capabilities.selfEvolvingGroupCount"
-                    : "capabilities.selfProposedGenerated",
-                )}
+          {showProposalSummary ? (
+            <div className="grid gap-3 md:grid-cols-2">
+              <div className={settingsWorkspacePanelClass(_isDark)}>
+                <div className="text-[0.625rem] uppercase tracking-[0.12em] text-[var(--color-text-muted)]">
+                  {t(
+                    selfEvolvingSurface
+                      ? "capabilities.selfEvolvingGroupCount"
+                      : "capabilities.selfProposedGenerated",
+                  )}
+                </div>
+                <div className="mt-1 text-lg font-semibold text-[var(--color-text-primary)]">
+                  {selfProposedCandidates.length}
+                </div>
               </div>
-              <div className="mt-1 text-lg font-semibold text-[var(--color-text-primary)]">
-                {selfProposedCandidates.length}
+              <div className={settingsWorkspacePanelClass(_isDark)}>
+                <div className="text-[0.625rem] uppercase tracking-[0.12em] text-[var(--color-text-muted)]">
+                  {t(
+                    selfEvolvingSurface
+                      ? "capabilities.selfProposedSource"
+                      : "capabilities.selfProposedGroups",
+                  )}
+                </div>
+                <div
+                  className={`${selfEvolvingSurface ? "text-sm font-mono" : "text-lg font-semibold"} mt-1 text-[var(--color-text-primary)]`}
+                >
+                  {selfEvolvingSurface ? SELF_PROPOSED_SOURCE_ID : selfProposedGroupSections.length}
+                </div>
               </div>
             </div>
-            <div className={settingsWorkspacePanelClass(_isDark)}>
-              <div className="text-[0.625rem] uppercase tracking-[0.12em] text-[var(--color-text-muted)]">
-                {t(
-                  selfEvolvingSurface
-                    ? "capabilities.selfProposedSource"
-                    : "capabilities.selfProposedGroups",
-                )}
-              </div>
-              <div
-                className={`${selfEvolvingSurface ? "text-sm font-mono" : "text-lg font-semibold"} mt-1 text-[var(--color-text-primary)]`}
-              >
-                {selfEvolvingSurface ? SELF_PROPOSED_SOURCE_ID : selfProposedGroupSections.length}
-              </div>
-            </div>
-          </div>
+          ) : null}
           {selfEvolvingSurface ? (
             <div className="space-y-3">
               {selfProposedCandidates.map((row) => {

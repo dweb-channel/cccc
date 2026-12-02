@@ -2,7 +2,11 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AlertIcon, ChevronDownIcon } from "../../components/Icons";
 import { useGroupStore, useUIStore } from "../../stores";
-import { hasComposerDraft, useComposerStore, type FailedSend } from "../../stores/useComposerStore";
+import {
+  hasUserComposerDraft,
+  useComposerStore,
+  type FailedSend,
+} from "../../stores/useComposerStore";
 import { requestWorkspaceNavigation } from "../../stores/workspaceNavigation";
 import { classNames } from "../../utils/classNames";
 
@@ -30,7 +34,7 @@ export function ComposerFailedSends({ groupId, isDark }: { groupId: string; isDa
   const { t } = useTranslation("chat");
   const [open, setOpen] = useState(false);
   const failedSendsByGroup = useComposerStore((state) => state.failedSendsByGroup);
-  const draftPresent = useComposerStore(hasComposerDraft);
+  const draftPresent = useComposerStore(hasUserComposerDraft);
   const restoreFailedSend = useComposerStore((state) => state.restoreFailedSend);
   const discardFailedSend = useComposerStore((state) => state.discardFailedSend);
   const groups = useGroupStore((state) => state.groups);
@@ -85,7 +89,7 @@ export function ComposerFailedSends({ groupId, isDark }: { groupId: string; isDa
       <summary className="flex cursor-pointer list-none items-center gap-1.5 px-2.5 py-1 [&::-webkit-details-marker]:hidden">
         <AlertIcon
           size={12}
-          className="flex-shrink-0 text-[var(--color-accent-warning)]"
+          className="flex-shrink-0 text-[var(--color-accent-danger)]"
           aria-hidden="true"
         />
         <span className="min-w-0 flex-1 truncate">

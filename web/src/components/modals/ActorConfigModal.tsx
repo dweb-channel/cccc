@@ -14,7 +14,7 @@ import {
   hasPendingActorSwitch,
   openWebSetup,
 } from "../../features/runtimeSwitch/runtimeSwitchState";
-import { supportsAcpMode } from "../../types";
+import { isRetiredRuntime, supportsAcpMode } from "../../types";
 import { GrokActorSetup } from "../webModel/GrokActorSetup";
 import { isWebModelRuntime } from "../../types";
 import { actorGenerationIdentity } from "../../utils/actorIdentity";
@@ -29,14 +29,15 @@ import {
 } from "../../types";
 import { useTranslation } from "react-i18next";
 import { BASIC_MCP_CONFIG_SNIPPET } from "../../utils/mcpConfigSnippets";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import * as api from "../../services/api";
 import { useModalA11y } from "../../hooks/useModalA11y";
 import { formatCapabilityIdInput, parseCapabilityIdInput } from "../../utils/capabilityAutoload";
 import { formatDaemonError } from "../../utils/daemonErrorText";
 import { actorProfileIdentityKey } from "../../utils/actorProfiles";
-import { formatRuntimeCommand } from "./runtimeProfileControlsModel";
+import { formatRuntimeCommand, runtimeCommandHint } from "./runtimeProfileControlsModel";
+import { commandChangesWithMode, initialRuntimeMode } from "../../utils/runtimeModes";
 import { CapabilityPicker } from "../CapabilityPicker";
 import { ActorAvatarField } from "../ActorAvatarField";
 import { Button } from "../ui/button";
@@ -72,6 +73,7 @@ import { useGroupStore, useModalStore, useUIStore } from "../../stores";
 import { SUPPORTED_RUNTIMES } from "../../types";
 import { isGrokBotUrl } from "../../utils/webModelTargetDraft";
 import { ModalFrame } from "./ModalFrame";
+import { SettingsNotice } from "./settings/SettingsKit";
 import { useChatObscuringView } from "../../hooks/useChatObscuringView";
 
 // Centered with equal breathing room above and below: the frame already pads
@@ -89,7 +91,100 @@ import type { RuntimeMode } from "../../types";
 import { modeChoiceProps } from "./modeChoice";
 
 type ConfigMode = "custom" | "profile";
-type AdvancedTabId = "connection" | "command" | "environment" | "capabilities" | "profile";
+type AdvancedTabId = "launch" | "capabilities" | "profile";
+
+function AdvancedSubsection({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="min-w-0">
+      <h4 className="mb-2 text-xs font-semibold uppercase tracking-[0.08em] text-[var(--color-text-muted)]">
+        {title}
+      </h4>
+      {children}
+    </section>
+  );
+}
+
+function WebModelRuntimeNotice({ runtime }: { runtime: string }) {
+  const { t } = useTranslation("actors");
+  return (
+    <SettingsNotice>
+      <div className="font-medium">
+        {runtime === "grok_web_model"
+          ? "Grok Bot Web Model"
+          : runtime === "chatgpt_dots"
+            ? "ChatGPT Dots"
+            : t("webModelActorBoundConnectorTitle", { defaultValue: "ChatGPT Web Model" })}
+      </div>
+      <div className="mt-1">
+        {runtime === "grok_web_model"
+          ? t("settings:grokActor.hint")
+          : runtime === "chatgpt_dots"
+            ? t("settings:dotsActor.createHint")
+            : t("webModelActorBoundConnectorHint", {
+                defaultValue:
+                  "Use shared login and one connector in global Web Model settings. After saving this Actor, pair its own conversation below.",
+              })}
+      </div>
+    </SettingsNotice>
+  );
+}
+
+function ManualMcpSetupNotice() {
+  const { t } = useTranslation("actors");
+  return (
+    <SettingsNotice tone="warning">
+      <div className="font-medium">{t("manualMcpRequired")}</div>
+      <div className="mt-1">
+        {t("configureMcpStdio")}{" "}
+        <code className="rounded px-1" data-settings-code>
+          cccc
+        </code>{" "}
+        {t("thatRuns")}{" "}
+        <code className="rounded px-1" data-settings-code>
+          cccc mcp
+        </code>
+        .
+      </div>
+      <pre className="mt-1.5 overflow-x-auto rounded p-2 text-xs whitespace-pre" data-settings-code>
+        <code>{BASIC_MCP_CONFIG_SNIPPET}</code>
+      </pre>
+      <div className="mt-1">{t("restartAfterConfig")}</div>
+    </SettingsNotice>
+  );
+}
+
+function CreateActorRuntimeCategoryPicker({
+  value,
+  existingAllowed,
+  busy,
+  existingBusy,
+  onChange,
+}: {
+  value: "managed" | "web" | "existing";
+  existingAllowed: boolean;
+  busy: boolean;
+  existingBusy: boolean;
+  onChange: (value: "managed" | "web" | "existing") => void;
+}) {
+  const { t } = useTranslation("actors");
+  const category = value === "existing" ? "native" : value;
+  const switchingAwayBusy =
+    value === "existing" && existingBusy ? t("layout:localSessions.joining") : undefined;
+  const busyReason = busy ? t("adding") : switchingAwayBusy;
+  return (
+    <RuntimeCategoryPicker
+      value={category}
+      current={category}
+      canSwitch={existingAllowed}
+      disabledReasons={{
+        managed: busyReason,
+        web: busyReason,
+        native: !existingAllowed ? t("runtimeSwitch.notAdmin") : busy ? t("adding") : undefined,
+      }}
+      onChange={(next) => onChange(next === "native" ? "existing" : next)}
+    />
+  );
+}
 
 export interface EditActorSavePayload {
   mode: ConfigMode;
@@ -162,6 +257,10 @@ export interface EditActorConfigProps extends ActorConfigBaseProps {
   onSave: (payload: EditActorSavePayload) => Promise<void>;
   onSaveAndRestart: (payload: EditActorSavePayload) => Promise<void>;
   onSaveBasics?: () => Promise<void>;
+  /** Makes this member the Foreman. Offered for a saved peer only. */
+  onSetForeman?: () => Promise<void>;
+  /** Why the Foreman cannot be changed now; the key stays visible with this hover tip. */
+  setForemanBlockedReason?: string;
   linkedProfileId?: string;
   linkedProfileScope?: "global" | "user";
   linkedProfileOwner?: string;
@@ -226,10 +325,6 @@ const SECRETS_PLACEHOLDER: Record<string, { set: string; unset: string }> = {
   },
   copilot: {
     set: "# Configure GitHub Copilot CLI auth with `copilot` before starting this actor.",
-    unset: "",
-  },
-  cursor: {
-    set: "# Configure Cursor CLI auth with `cursor-agent login` before starting this actor.",
     unset: "",
   },
   devin: { set: "# Configure Devin auth and providers through Devin CLI setup.", unset: "" },
@@ -341,7 +436,7 @@ function CreateActorConfigModal({
   const existingActive = existingAllowed && activeCreateTab === "existing";
   const { modalRef } = useModalA11y(isOpen, onCancel);
   useChatObscuringView(isOpen);
-  const [runtimeMode, setRuntimeMode] = useState<RuntimeMode>("default");
+  const [runtimeMode, setRuntimeMode] = useState<RuntimeMode>(() => initialRuntimeMode(runtime));
   const createDrafts = useRef<
     Partial<
       Record<
@@ -374,7 +469,7 @@ function CreateActorConfigModal({
 
   useEffect(() => {
     if (!isOpen) {
-      setRuntimeMode("default");
+      setRuntimeMode(initialRuntimeMode(runtime));
       setExistingBusy(false);
       setPairing(false);
       setDeepSeekChanges(emptyActorSecretChanges());
@@ -385,7 +480,7 @@ function CreateActorConfigModal({
       setAvatarBadgeDraft(null);
       setAvatarBadgeInvalid(false);
     }
-  }, [isOpen]);
+  }, [isOpen, runtime]);
 
   useEffect(() => {
     setCreateTab(
@@ -423,7 +518,10 @@ function CreateActorConfigModal({
   const selectableActorProfiles = useMemo(
     () =>
       actorProfiles.filter(
-        (profile) => isWebModelRuntime(profile.runtime) === (createCategory === "web"),
+        (profile) =>
+          // A new member cannot use a retired runtime, so its Profiles are not offered.
+          !isRetiredRuntime(profile.runtime) &&
+          isWebModelRuntime(profile.runtime) === (createCategory === "web"),
       ),
     [actorProfiles, createCategory],
   );
@@ -440,7 +538,7 @@ function CreateActorConfigModal({
   const scopeUnavailable = Boolean(defaultScopeKey && !selectedScope);
   const selectedProfileRuntime = String(selectedProfile?.runtime || "").trim() as SupportedRuntime;
   const runtimeInfo = runtimes.find((r) => r.name === runtime);
-  const defaultCommand = runtimeInfo?.recommended_command || "";
+  const defaultCommand = runtimeCommandHint(runtime, runtimeMode, runtimeInfo?.recommended_command);
   const previewRuntime = useProfile ? selectedProfileRuntime || null : runtime;
   const previewTitle = String(actorId || "").trim() || suggestedActorId;
   const showRuntimeSetup = !useProfile && runtime === "custom";
@@ -456,12 +554,7 @@ function CreateActorConfigModal({
       ? deepSeekSettingsError(applyActorSecretSaveChanges(initialSecrets, deepSeekSaveChanges))
       : "";
   const createAdvancedTabIds: AdvancedTabId[] = [
-    ...(showRuntimeSetup ? ["connection" as const] : []),
-    // A custom runtime has no default command, so its command stays in the main form.
-    ...(!useProfile && !isWebModelRuntime(runtime) && runtime !== "custom"
-      ? ["command" as const]
-      : []),
-    ...(!useProfile && !isWebModelRuntime(runtime) ? ["environment" as const] : []),
+    ...(!useProfile && !isWebModelRuntime(runtime) ? ["launch" as const] : []),
     ...(previewRuntime ? ["capabilities" as const] : []),
     ...(!useProfile ? ["profile" as const] : []),
   ];
@@ -476,8 +569,9 @@ function CreateActorConfigModal({
   };
   const advancedOpen = advancedOpenChoice ?? showRuntimeSetup;
   const advancedChanges = actorAdvancedChanges({
-    commandOverridden: createAdvancedTabIds.includes("command") && !useDefaultCommand,
-    environmentText: createAdvancedTabIds.includes("environment") ? secretsSetText : "",
+    commandOverridden:
+      !useProfile && !isWebModelRuntime(runtime) && runtime !== "custom" && !useDefaultCommand,
+    environmentText: !useProfile && !isWebModelRuntime(runtime) ? secretsSetText : "",
     capabilityIds: parseCapabilityIdInput(capabilityAutoloadText),
   });
   const advancedSummary = advancedChanges
@@ -547,6 +641,18 @@ function CreateActorConfigModal({
   const handleTabChange = (nextId: string) => {
     const next = nextId as "managed" | "web" | "existing";
     if (next === createTab) return;
+    const restoreSourceFocus = () => {
+      if (next !== "existing" && createTab !== "existing") return;
+      setTimeout(() => {
+        [
+          ...document.querySelectorAll<HTMLElement>(
+            `[data-runtime-category="${next === "existing" ? "native" : next}"][aria-pressed="true"]`,
+          ),
+        ]
+          .find((node) => !node.closest(".hidden,[hidden]"))
+          ?.focus();
+      }, 0);
+    };
 
     if (next === "existing") {
       createDrafts.current[createCategory] = {
@@ -558,6 +664,7 @@ function CreateActorConfigModal({
         profileId,
       };
       setCreateTab("existing");
+      restoreSourceFocus();
       return;
     }
 
@@ -580,13 +687,18 @@ function CreateActorConfigModal({
     onChangeUseProfile(draft?.useProfile || false);
     onChangeProfileId(draft?.profileId || "");
     onChangeRuntime(nextRuntime);
+    const nextMode = draft?.runtimeMode ?? initialRuntimeMode(nextRuntime);
     onChangeCommand(
       draft?.command ??
-        runtimes.find((item) => item.name === nextRuntime)?.recommended_command ??
-        "",
+        runtimeCommandHint(
+          nextRuntime,
+          nextMode,
+          runtimes.find((item) => item.name === nextRuntime)?.recommended_command,
+        ),
     );
     onChangeUseDefaultCommand(draft?.useDefaultCommand ?? true);
-    setRuntimeMode(draft?.runtimeMode || "default");
+    setRuntimeMode(nextMode);
+    restoreSourceFocus();
   };
 
   return (
@@ -609,22 +721,18 @@ function CreateActorConfigModal({
         existingActive ? undefined : (
           <>
             {error ? (
-              <div
-                className="mb-3 rounded-xl border px-3 py-2 text-xs border-rose-500/20 bg-rose-500/5 text-rose-600 dark:text-rose-400"
-                role="alert"
-                data-status-tone="error"
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <span>{error}</span>
-                  <button
-                    type="button"
-                    className="text-rose-600 dark:text-rose-400 hover:opacity-80"
-                    onClick={() => onChangeError("")}
-                    aria-label={t("common:close")}
-                  >
-                    x
-                  </button>
-                </div>
+              <div className="mb-3 flex items-start justify-between gap-3" role="alert">
+                <SettingsNotice tone="error" role={null} className="flex-1 break-words">
+                  {error}
+                </SettingsNotice>
+                <button
+                  type="button"
+                  className="shrink-0 text-[var(--color-text-secondary)] hover:opacity-80"
+                  onClick={() => onChangeError("")}
+                  aria-label={t("common:close")}
+                >
+                  x
+                </button>
               </div>
             ) : null}
 
@@ -641,7 +749,7 @@ function CreateActorConfigModal({
               <div className="w-full sm:w-auto sm:min-w-[14rem]">
                 <Button
                   type="button"
-                  className="w-full font-semibold shadow-sm transition-all duration-200 active:scale-[0.99] dark:bg-gradient-to-b dark:from-white dark:to-zinc-200 dark:text-zinc-950 dark:hover:from-white dark:hover:to-zinc-100 dark:shadow-[0_2px_12px_rgba(255,255,255,0.15),inset_0_1px_0_rgba(255,255,255,0.8)]"
+                  className="w-full font-semibold shadow-sm transition-all duration-200 dark:bg-gradient-to-b dark:from-white dark:to-zinc-200 dark:text-zinc-950 dark:hover:from-white dark:hover:to-zinc-100 dark:shadow-[0_2px_12px_rgba(255,255,255,0.15),inset_0_1px_0_rgba(255,255,255,0.8)]"
                   onClick={() => void handleSubmit()}
                   disabled={
                     !canSubmit || scopeUnavailable || directoryBusy || Boolean(deepSeekError)
@@ -758,7 +866,15 @@ function CreateActorConfigModal({
                 }
                 runtime={
                   <>
-                    <div>
+                    <CreateActorRuntimeCategoryPicker
+                      value={activeCreateTab}
+                      existingAllowed={existingAllowed}
+                      busy={busy === "actor-add"}
+                      existingBusy={existingBusy}
+                      onChange={handleTabChange}
+                    />
+
+                    <div className="mt-4">
                       <RuntimeConfigurationModePicker
                         value={useProfile ? "profile" : "custom"}
                         disabled={busy === "actor-add"}
@@ -792,7 +908,7 @@ function CreateActorConfigModal({
                             <RuntimeSelector
                               quietWhenDetected
                               showHint={false}
-                              className="w-full rounded-xl border px-4 py-2.5 text-sm min-h-[44px] transition-colors glass-input text-[var(--color-text-primary)]"
+                              className="w-full rounded-xl border px-4 py-2.5 text-sm min-h-[44px] pointer-fine:min-h-9 pointer-fine:py-1.5 transition-colors glass-input text-[var(--color-text-primary)]"
                               value={runtime}
                               runtimeMode={runtimeMode}
                               disabled={busy === "actor-add"}
@@ -801,20 +917,29 @@ function CreateActorConfigModal({
                               )}
                               onChange={(value) => {
                                 const next = value as SupportedRuntime;
+                                const nextMode = initialRuntimeMode(next);
                                 onChangeRuntime(next);
+                                setRuntimeMode(nextMode);
                                 if (next === "custom") onChangeUseDefaultCommand(false);
                                 else onChangeUseDefaultCommand(true);
                                 const nextInfo = runtimes.find((r) => r.name === next);
-                                onChangeCommand(String(nextInfo?.recommended_command || "").trim());
+                                onChangeCommand(
+                                  runtimeCommandHint(next, nextMode, nextInfo?.recommended_command),
+                                );
                               }}
                               ariaLabel={t("runtime")}
                             />
                             <OpenCodeManagedModelHint runtime={runtime} />
-                            {supportsAcpMode(runtime) && (
+                            {supportsAcpMode(runtime) && !isRetiredRuntime(runtime) && (
                               <AcpRuntimeMode
                                 runtime={runtime}
                                 value={runtimeMode}
-                                onChange={setRuntimeMode}
+                                onChange={(mode) => {
+                                  setRuntimeMode(mode);
+                                  if (useDefaultCommand && commandChangesWithMode(runtime)) {
+                                    onChangeCommand(runtimeCommandHint(runtime, mode));
+                                  }
+                                }}
                                 disabled={busy === "actor-add"}
                               />
                             )}
@@ -842,30 +967,7 @@ function CreateActorConfigModal({
                           ) : null}
 
                           {webModelSetupIsActorBound ? (
-                            <div
-                              className="rounded-xl border px-3 py-2 text-[11px] border-sky-500/20 bg-sky-500/5 text-sky-700 dark:text-sky-300"
-                              data-status-tone="info"
-                            >
-                              <div className="font-medium">
-                                {runtime === "grok_web_model"
-                                  ? "Grok Bot Web Model"
-                                  : runtime === "chatgpt_dots"
-                                    ? "ChatGPT Dots"
-                                    : t("webModelActorBoundConnectorTitle", {
-                                        defaultValue: "ChatGPT Web Model",
-                                      })}
-                              </div>
-                              <div className="mt-1">
-                                {runtime === "grok_web_model"
-                                  ? t("settings:grokActor.hint")
-                                  : runtime === "chatgpt_dots"
-                                    ? t("settings:dotsActor.createHint")
-                                    : t("webModelActorBoundConnectorHint", {
-                                        defaultValue:
-                                          "Use shared login and one connector in global Web Model settings. After saving this Actor, pair its own conversation below.",
-                                      })}
-                              </div>
-                            </div>
+                            <WebModelRuntimeNotice runtime={runtime} />
                           ) : null}
                         </div>
                       )}
@@ -909,79 +1011,51 @@ function CreateActorConfigModal({
                         activeId={activeAdvancedTab || ""}
                         onChange={selectAdvancedTab}
                         tabs={[
-                          ...(createAdvancedTabIds.includes("command")
+                          ...(createAdvancedTabIds.includes("launch")
                             ? [
                                 {
-                                  id: "command",
-                                  label: t("commandSection"),
+                                  id: "launch",
+                                  label: t("launchSection"),
                                   panel: (
-                                    <RuntimeCommandControl
-                                      runtime={runtime}
-                                      command={command}
-                                      defaultCommand={defaultCommand}
-                                      useDefaultCommand={useDefaultCommand}
-                                      disabled={busy === "actor-add"}
-                                      onCommandChange={onChangeCommand}
-                                      onUseDefaultCommandChange={onChangeUseDefaultCommand}
-                                    />
-                                  ),
-                                },
-                              ]
-                            : []),
-                          ...(showRuntimeSetup
-                            ? [
-                                {
-                                  id: "connection",
-                                  label: t("runtimeSetupSection"),
-                                  panel: (
-                                    <div
-                                      className="rounded-xl border px-3 py-2 text-[11px] border-amber-500/20 bg-amber-500/5 text-amber-700 dark:text-amber-400"
-                                      data-status-tone="warning"
-                                    >
-                                      <div className="font-medium">{t("manualMcpRequired")}</div>
-                                      <div className="mt-1">
-                                        {t("configureMcpStdio")}{" "}
-                                        <code className="px-1 rounded bg-amber-500/15">cccc</code>{" "}
-                                        {t("thatRuns")}{" "}
-                                        <code className="px-1 rounded bg-amber-500/15">
-                                          cccc mcp
-                                        </code>
-                                        .
-                                      </div>
-                                      <pre className="mt-1.5 p-2 rounded overflow-x-auto whitespace-pre bg-amber-500/10 text-amber-800 dark:text-amber-100">
-                                        <code>{BASIC_MCP_CONFIG_SNIPPET}</code>
-                                      </pre>
-                                      <div className="mt-1 text-[10px] text-amber-700/80 dark:text-amber-400/80">
-                                        {t("restartAfterConfig")}
-                                      </div>
-                                    </div>
-                                  ),
-                                },
-                              ]
-                            : []),
-                          ...(!useProfile && !isWebModelRuntime(runtime)
-                            ? [
-                                {
-                                  id: "environment",
-                                  label: t("secretsSection"),
-                                  panel: (
-                                    <div>
-                                      <label className="block text-xs font-medium mb-2 text-[var(--color-text-muted)]">
-                                        {t("secretsWriteOnly")}
-                                      </label>
-                                      <Textarea
-                                        className="min-h-[96px] font-mono"
-                                        value={secretsSetText}
-                                        onChange={(e) => onChangeSecretsSetText(e.target.value)}
-                                        placeholder={secretsPlaceholder}
-                                        disabled={busy === "actor-add"}
-                                      />
-                                      <div className="text-[10px] mt-1.5 text-[var(--color-text-muted)]">
-                                        {t("secretsStoredLocally").replace(/<1>|<\/1>/g, "")}
-                                      </div>
-                                      <div className="text-[10px] mt-1 text-[var(--color-text-muted)]">
-                                        {t("secretsFormat").replace(/<1>|<\/1>|<2>|<\/2>/g, "")}
-                                      </div>
+                                    <div className="space-y-5">
+                                      {runtime !== "custom" ? (
+                                        <AdvancedSubsection title={t("commandSection")}>
+                                          <RuntimeCommandControl
+                                            runtime={runtime}
+                                            command={command}
+                                            defaultCommand={defaultCommand}
+                                            useDefaultCommand={useDefaultCommand}
+                                            disabled={busy === "actor-add"}
+                                            onCommandChange={onChangeCommand}
+                                            onUseDefaultCommandChange={onChangeUseDefaultCommand}
+                                          />
+                                        </AdvancedSubsection>
+                                      ) : null}
+                                      {showRuntimeSetup ? (
+                                        <AdvancedSubsection title={t("runtimeSetupSection")}>
+                                          <ManualMcpSetupNotice />
+                                        </AdvancedSubsection>
+                                      ) : null}
+                                      <AdvancedSubsection title={t("secretsSection")}>
+                                        <div>
+                                          <label className="block text-xs font-medium mb-2 text-[var(--color-text-muted)]">
+                                            {t("secretsWriteOnly")}
+                                          </label>
+                                          <Textarea
+                                            className="min-h-[96px] font-mono"
+                                            value={secretsSetText}
+                                            onChange={(e) => onChangeSecretsSetText(e.target.value)}
+                                            placeholder={secretsPlaceholder}
+                                            disabled={busy === "actor-add"}
+                                          />
+                                          <div className="text-[10px] mt-1.5 text-[var(--color-text-muted)]">
+                                            {t("secretsStoredLocally").replace(/<1>|<\/1>/g, "")}
+                                          </div>
+                                          <div className="text-[10px] mt-1 text-[var(--color-text-muted)]">
+                                            {t("secretsFormat").replace(/<1>|<\/1>|<2>|<\/2>/g, "")}
+                                          </div>
+                                        </div>
+                                      </AdvancedSubsection>
                                     </div>
                                   ),
                                 },
@@ -1063,60 +1137,35 @@ function CreateActorConfigModal({
           </div>
         );
         return (
-          <ActorConfigTabs
-            fill
-            hideTabs={existingActive && pairing}
-            ariaLabel={t("addAgent")}
-            activeId={activeCreateTab}
-            onChange={handleTabChange}
-            tabs={[
-              {
-                id: "managed",
-                label: t("runtimeSwitch.managed"),
-                panelId: "form",
-                disabledReason:
-                  busy === "actor-add"
-                    ? t("adding")
-                    : existingActive && existingBusy
-                      ? t("layout:localSessions.joining")
-                      : undefined,
-                panel: formPanelContent,
-              },
-              {
-                id: "web",
-                label: t("runtimeSwitch.web"),
-                panelId: "form",
-                disabledReason:
-                  busy === "actor-add"
-                    ? t("adding")
-                    : existingActive && existingBusy
-                      ? t("layout:localSessions.joining")
-                      : undefined,
-                panel: formPanelContent,
-              },
-              {
-                id: "existing",
-                label: t("layout:localSessions.existingSessionsTab"),
-                disabledReason: !existingAllowed
-                  ? t("runtimeSwitch.notAdmin")
-                  : busy === "actor-add"
-                    ? t("adding")
-                    : undefined,
-                panel:
-                  existingAllowed && groupId ? (
-                    <LocalSessionsPicker
-                      active={existingActive}
-                      groupId={groupId}
-                      isDark={isDark}
-                      onClose={handleCancel}
-                      onSelectGroup={onSelectGroup ?? useGroupStore.getState().setSelectedGroupId}
-                      onBusyChange={setExistingBusy}
-                      onPairingChange={setPairing}
-                    />
-                  ) : null,
-              },
-            ]}
-          />
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+            {groupId ? (
+              <div className={existingActive ? "flex min-h-0 min-w-0 flex-1 flex-col" : "hidden"}>
+                <div hidden={pairing} className="shrink-0 px-4 pt-4 sm:px-6 sm:pt-5">
+                  <CreateActorRuntimeCategoryPicker
+                    value={activeCreateTab}
+                    existingAllowed={existingAllowed}
+                    busy={busy === "actor-add"}
+                    existingBusy={existingBusy}
+                    onChange={handleTabChange}
+                  />
+                </div>
+                <div className="flex min-h-0 min-w-0 flex-1 flex-col pt-2">
+                  <LocalSessionsPicker
+                    active={existingActive}
+                    groupId={groupId}
+                    isDark={isDark}
+                    onClose={handleCancel}
+                    onSelectGroup={onSelectGroup ?? useGroupStore.getState().setSelectedGroupId}
+                    onBusyChange={setExistingBusy}
+                    onPairingChange={setPairing}
+                  />
+                </div>
+              </div>
+            ) : null}
+            <div className={existingActive && groupId ? "hidden" : "contents"}>
+              {formPanelContent}
+            </div>
+          </div>
         );
       })()}
     </ModalFrame>
@@ -1166,6 +1215,8 @@ function EditActorConfigModal({
   onSave,
   onSaveAndRestart,
   onSaveBasics,
+  onSetForeman,
+  setForemanBlockedReason,
   linkedProfileId,
   linkedProfileScope,
   linkedProfileOwner,
@@ -1209,29 +1260,12 @@ function EditActorConfigModal({
   useEffect(() => {
     if (!isOpen || suspended || !sharedSettingsRequested) return;
     const modal = modalRef.current;
-    const overlay = modal?.parentElement;
-    let restored = false;
-    let focusFrame = 0;
-    const restoreFocus = () => {
+    // The window shows again at once, so focus can return on the next frame.
+    const focusFrame = requestAnimationFrame(() => {
       const trigger = sharedSettingsTriggerRef.current;
-      if (restored || !modal || !trigger || !modal.contains(trigger)) return;
-      // The overlay can remain hidden throughout its visibility transition.
-      if (getComputedStyle(modal).visibility !== "visible") return;
-      restored = true;
-      overlay?.removeEventListener("transitionend", onTransitionEnd);
-      trigger.focus();
-    };
-    const onTransitionEnd = (event: Event) => {
-      if (event.target !== overlay) return;
-      cancelAnimationFrame(focusFrame);
-      focusFrame = requestAnimationFrame(restoreFocus);
-    };
-    overlay?.addEventListener("transitionend", onTransitionEnd);
-    focusFrame = requestAnimationFrame(restoreFocus);
-    return () => {
-      cancelAnimationFrame(focusFrame);
-      overlay?.removeEventListener("transitionend", onTransitionEnd);
-    };
+      if (modal && trigger && modal.contains(trigger)) trigger.focus();
+    });
+    return () => cancelAnimationFrame(focusFrame);
   }, [actorId, groupId, isOpen, modalRef, sharedSettingsRequested, suspended]);
   const openSharedSettings = () => {
     const trigger = document.activeElement;
@@ -1455,8 +1489,7 @@ function EditActorConfigModal({
   const hasChanges = formChanges || badgePending;
   const showRuntimeSetup = !effectiveLinked && editMode === "custom" && runtime === "custom";
   const editAdvancedTabIds: AdvancedTabId[] = [
-    ...(showRuntimeSetup ? ["connection" as const] : []),
-    ...(editMode === "custom" && !isWebModelRuntime(runtime) ? ["environment" as const] : []),
+    ...(editMode === "custom" && !isWebModelRuntime(runtime) ? ["launch" as const] : []),
     "capabilities",
     ...(editMode === "custom" ? ["profile" as const] : []),
   ];
@@ -1715,8 +1748,8 @@ function EditActorConfigModal({
   if (!isOpen) return null;
 
   const rtInfo = runtimes.find((r) => r.name === runtime);
-  const available = rtInfo?.available ?? false;
-  const defaultCommand = rtInfo?.recommended_command || "";
+  const available = rtInfo?.mode_availability?.[runtimeMode] ?? rtInfo?.available ?? false;
+  const defaultCommand = runtimeCommandHint(runtime, runtimeMode, rtInfo?.recommended_command);
   const deepSeekError =
     runtime === "deepseek" && editMode === "custom"
       ? deepSeekSettingsError(secretChanges.setVars)
@@ -1956,7 +1989,7 @@ function EditActorConfigModal({
     const invoke = async (payload: EditActorSavePayload) => {
       if (needsSwitch) {
         if (!canSwitch) {
-          setSecretsError(t("runtimeSwitch.notAdmin"));
+          setSecretsError(t("runtimeSwitch.managedChangeRequiresAdmin"));
           return;
         }
         if (managedSwitchBlocked) {
@@ -2138,6 +2171,7 @@ function EditActorConfigModal({
     normalizedGroupRole === "foreman"
       ? t("groupRoleForeman", { defaultValue: "Foreman" })
       : t("groupRolePeer", { defaultValue: "Peer" });
+  const setForemanBlocked = Boolean(setForemanBlockedReason) || busy === "actor-update";
   const switchVisit = avatarVisitRef.current;
   const renderSwitchControls = (targetKind: "native" | "managed" | "web") =>
     savedActor && canSwitch ? (
@@ -2202,13 +2236,9 @@ function EditActorConfigModal({
       footerActions={
         <>
           {secretsError ? (
-            <div
-              className="mb-3 rounded-xl border px-3 py-2 text-xs border-rose-500/20 bg-rose-500/5 text-rose-600 dark:text-rose-400"
-              role="alert"
-              data-status-tone="error"
-            >
+            <SettingsNotice tone="error" className="mb-3 break-words">
               {secretsError}
-            </div>
+            </SettingsNotice>
           ) : null}
 
           {String(localNotice || inlineNotice || "").trim() ? (
@@ -2290,17 +2320,20 @@ function EditActorConfigModal({
                   {t("common:cancel")}
                 </Button>
               )}
-              {(formChanges || linked) && (!applyRunningTarget || stagingGrok) && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="w-full sm:w-auto font-semibold transition-all ease-spring duration-300"
-                  onClick={() => void saveFromFooter(true)}
-                  disabled={saveDisabled || switchPending || managedSwitchBlocked}
-                >
-                  {t("saveAndRestart")}
-                </Button>
-              )}
+              {(formChanges || linked) &&
+                (!applyRunningTarget || stagingGrok) &&
+                // A retired runtime cannot start, so only a plain save applies.
+                !isRetiredRuntime(editMode === "profile" ? selectedProfile?.runtime : runtime) && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="w-full sm:w-auto font-semibold transition-all ease-spring duration-300"
+                    onClick={() => void saveFromFooter(true)}
+                    disabled={saveDisabled || switchPending || managedSwitchBlocked}
+                  >
+                    {t("saveAndRestart")}
+                  </Button>
+                )}
               <Button
                 type="button"
                 className="w-full sm:w-auto font-semibold transition-all ease-spring duration-300"
@@ -2379,6 +2412,31 @@ function EditActorConfigModal({
                     <span className={groupRoleBadgeClass(normalizedGroupRole)} data-role-badge>
                       {groupRoleLabel}
                     </span>
+                    {normalizedGroupRole === "peer" && savedActor && onSetForeman ? (
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        data-set-foreman
+                        aria-disabled={setForemanBlocked || undefined}
+                        title={setForemanBlockedReason}
+                        className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+                        onClick={
+                          setForemanBlocked
+                            ? undefined
+                            : () => {
+                                setSecretsError("");
+                                void onSetForeman().catch((error: unknown) =>
+                                  setSecretsError(
+                                    error instanceof Error ? error.message : t("saveFailed"),
+                                  ),
+                                );
+                              }
+                        }
+                      >
+                        {t("setForeman", { defaultValue: "Make Foreman" })}
+                      </Button>
+                    ) : null}
                   </div>
                 </div>
               </div>
@@ -2483,7 +2541,7 @@ function EditActorConfigModal({
                             </label>
                             <RuntimeSelector
                               showHint={false}
-                              className="w-full rounded-xl border px-4 py-2.5 text-sm min-h-[44px] transition-colors glass-input text-[var(--color-text-primary)]"
+                              className="w-full rounded-xl border px-4 py-2.5 text-sm min-h-[44px] pointer-fine:min-h-9 pointer-fine:py-1.5 transition-colors glass-input text-[var(--color-text-primary)]"
                               value={runtime}
                               runtimeMode={runtimeMode}
                               disabled={busy === "actor-update"}
@@ -2492,51 +2550,37 @@ function EditActorConfigModal({
                               )}
                               onChange={(value) => {
                                 const next = value as SupportedRuntime;
+                                const nextMode = initialRuntimeMode(next);
                                 onChangeRuntime(next);
+                                setRuntimeMode(nextMode);
                                 const nextInfo = runtimes.find((r) => r.name === next);
-                                const nextDefault = String(
-                                  nextInfo?.recommended_command || "",
-                                ).trim();
-                                onChangeCommand(nextDefault);
+                                onChangeCommand(
+                                  runtimeCommandHint(next, nextMode, nextInfo?.recommended_command),
+                                );
                               }}
                               ariaLabel={t("runtime")}
                             />
                             <OpenCodeManagedModelHint runtime={runtime} />
-                            {supportsAcpMode(runtime) && (
+                            {supportsAcpMode(runtime) && !isRetiredRuntime(runtime) && (
                               <AcpRuntimeMode
                                 runtime={runtime}
                                 value={runtimeMode}
-                                onChange={setRuntimeMode}
+                                onChange={(mode) => {
+                                  setRuntimeMode(mode);
+                                  if (
+                                    commandChangesWithMode(runtime) &&
+                                    command.trim() === defaultCommand
+                                  ) {
+                                    onChangeCommand(runtimeCommandHint(runtime, mode));
+                                  }
+                                }}
                                 disabled={busy === "actor-update"}
                               />
                             )}
                           </div>
 
                           {isWebModelRuntime(runtime) ? (
-                            <div
-                              className="rounded-xl border px-3 py-2 text-[11px] border-sky-500/20 bg-sky-500/5 text-sky-700 dark:text-sky-300"
-                              data-status-tone="info"
-                            >
-                              <div className="font-medium">
-                                {runtime === "grok_web_model"
-                                  ? "Grok Bot Web Model"
-                                  : runtime === "chatgpt_dots"
-                                    ? "ChatGPT Dots"
-                                    : t("webModelActorBoundConnectorTitle", {
-                                        defaultValue: "ChatGPT Web Model",
-                                      })}
-                              </div>
-                              <div className="mt-1">
-                                {runtime === "grok_web_model"
-                                  ? t("settings:grokActor.hint")
-                                  : runtime === "chatgpt_dots"
-                                    ? t("settings:dotsActor.createHint")
-                                    : t("webModelActorBoundConnectorHint", {
-                                        defaultValue:
-                                          "Use shared login and one connector in global Web Model settings. After saving this Actor, pair its own conversation below.",
-                                      })}
-                              </div>
-                            </div>
+                            <WebModelRuntimeNotice runtime={runtime} />
                           ) : null}
 
                           {runtime === "deepseek" ? (
@@ -2561,7 +2605,7 @@ function EditActorConfigModal({
                                   onChange={(e) => onChangeCommand(e.target.value)}
                                   placeholder={defaultCommand || t("enterCommand")}
                                 />
-                                {isRunning ? (
+                                {isRunning && !isRetiredRuntime(runtime) ? (
                                   <div className="text-[10px] mt-1.5 text-[var(--color-text-muted)]">
                                     {t("runtimeChangesNote")}
                                   </div>
@@ -2683,62 +2727,45 @@ function EditActorConfigModal({
                     activeId={activeAdvancedTab}
                     onChange={selectAdvancedTab}
                     tabs={[
-                      ...(showRuntimeSetup
+                      ...(editAdvancedTabIds.includes("launch")
                         ? [
                             {
-                              id: "connection",
-                              label: t("runtimeSetupSection", "Connection setup"),
+                              id: "launch",
+                              label: t("launchSection"),
                               panel: (
-                                <div
-                                  className="rounded-xl border px-3 py-2 text-[11px] border-amber-500/20 bg-amber-500/5 text-amber-700 dark:text-amber-400"
-                                  data-status-tone="warning"
-                                >
-                                  <div className="font-medium">{t("manualMcpRequired")}</div>
-                                  <div className="mt-1">
-                                    {t("configureMcpStdio")}{" "}
-                                    <code className="px-1 rounded bg-amber-500/15">cccc</code>{" "}
-                                    {t("thatRuns")}{" "}
-                                    <code className="px-1 rounded bg-amber-500/15">cccc mcp</code>.
-                                  </div>
-                                  <pre className="mt-1.5 p-2 rounded overflow-x-auto whitespace-pre bg-amber-500/10 text-amber-800 dark:text-amber-100">
-                                    <code>{BASIC_MCP_CONFIG_SNIPPET}</code>
-                                  </pre>
-                                  <div className="mt-1 text-[10px] text-amber-700/80 dark:text-amber-400/80">
-                                    {t("restartAfterConfig")}
-                                  </div>
-                                </div>
-                              ),
-                            },
-                          ]
-                        : []),
-                      ...(editMode === "custom" && !isWebModelRuntime(runtime)
-                        ? [
-                            {
-                              id: "environment",
-                              label: t("secretsSection", "Environment variables"),
-                              panel: (
-                                <>
-                                  {linked &&
-                                  pendingConvertToCustom &&
-                                  currentCategory === "managed" ? (
-                                    <p className="mb-3 text-xs text-[var(--color-text-muted)]">
-                                      {t("runtimeSwitch.profileToCustomSecrets")}
-                                    </p>
+                                <div className="space-y-5">
+                                  {showRuntimeSetup ? (
+                                    <AdvancedSubsection
+                                      title={t("runtimeSetupSection", "Connection setup")}
+                                    >
+                                      <ManualMcpSetupNotice />
+                                    </AdvancedSubsection>
                                   ) : null}
-                                  <ActorSecretManager
-                                    keys={secretKeys}
-                                    masks={secretMasks}
-                                    changes={secretChanges}
-                                    loading={secretsRefreshing}
-                                    keysLoadFailed={secretKeysLoadFailed}
-                                    disabled={
-                                      secretsBusy || secretsRefreshing || busy === "actor-update"
-                                    }
-                                    onRefresh={() => void refreshSecretKeys()}
-                                    onChangesChange={setSecretChanges}
-                                    onDraftOpenChange={setSecretEditorOpen}
-                                  />
-                                </>
+                                  <AdvancedSubsection
+                                    title={t("secretsSection", "Environment variables")}
+                                  >
+                                    {linked &&
+                                    pendingConvertToCustom &&
+                                    currentCategory === "managed" ? (
+                                      <p className="mb-3 text-xs text-[var(--color-text-muted)]">
+                                        {t("runtimeSwitch.profileToCustomSecrets")}
+                                      </p>
+                                    ) : null}
+                                    <ActorSecretManager
+                                      keys={secretKeys}
+                                      masks={secretMasks}
+                                      changes={secretChanges}
+                                      loading={secretsRefreshing}
+                                      keysLoadFailed={secretKeysLoadFailed}
+                                      disabled={
+                                        secretsBusy || secretsRefreshing || busy === "actor-update"
+                                      }
+                                      onRefresh={() => void refreshSecretKeys()}
+                                      onChangesChange={setSecretChanges}
+                                      onDraftOpenChange={setSecretEditorOpen}
+                                    />
+                                  </AdvancedSubsection>
+                                </div>
                               ),
                             },
                           ]

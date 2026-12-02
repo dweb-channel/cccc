@@ -16,6 +16,8 @@
   "daemonVersionMismatchDetail": "Web サーバー: {{webVersion}}、daemon: {{daemonVersion}}。問題がある場合は作業を終え、インストール先を確認してから、同じインストールの daemon と Web を再起動してください。リモートユーザーは管理者に連絡してください。",
   "daemonVersionMismatchDismiss": "バージョンの通知を閉じる",
   "webUpdateAvailable": "サーバーの画面が変わりました。",
+  "releaseUpdateAvailable": "CCCC {{version}} が公開されました。",
+  "releaseUpdateView": "アップデートを確認",
   "webUpdateReload": "ページを更新",
   "webUpdateLater": "後で",
   "webUpdateReloadConfirm": "ページを更新すると未保存の内容が失われる場合があります。続行しますか？",
@@ -51,8 +53,7 @@
   "disconnected": "接続なし",
   "dismissError": "エラーを閉じる",
   "commandError": {
-    "antigravityAcpLogin": "Antigravity の ACP モードはまだサインインされていません。CCCC を実行しているコンピューターのターミナルで次のコマンドを実行し、開いたブラウザーでサインインを完了してから、もう一度お試しください。",
-    "generic": "先にコマンドの実行が必要です。CCCC を実行しているコンピューターのターミナルで実行してから、もう一度お試しください。",
+    "antigravityAcpLogin": "Antigravity の ACP セッションを開けませんでした。サインインが必要な場合は、CCCC を実行しているコンピューターのターミナルで次のコマンドを実行し、サインインを完了してから、もう一度お試しください。",
     "copy": "コマンドをコピー",
     "copied": "コピーしました",
     "copyFailed": "コピーに失敗しました",
@@ -311,6 +312,7 @@
     "savedPrivateAddressMissing": "保存済みのプライベート IP は現在のネットワークインターフェースにありません。「変更」で別のアドレスを選べます。VPN や転送先から到達できる場合は、そのまま使えます。"
   },
   "groupRun": {
+    "retiredSkipped": "起動しませんでした：{{names}}。Cursor CLI は廃止されました。各メンバーの設定で別のランタイムを選んでください。",
     "control": "実行操作 · {{group}} · {{state}}",
     "start": "グループを起動",
     "resume": "実行を再開",
@@ -388,7 +390,6 @@
     "thisDevice": "このコンピューター",
     "ready": "受信可能",
     "newSessionTab": "新規セッション",
-    "existingSessionsTab": "既存のセッションを追加",
     "otherComputers": "他のコンピューター",
     "selectedCountByComputer": "{{count}} 件選択済み（このコンピューター {{localCount}} 件・他のコンピューター {{remoteCount}} 件）",
     "existingSessionsEntryHint": "実行中のセッションがありますか？「既存のセッションを追加」に切り替えると、このコンピューターやペアリング済みのコンピューターから選べます。",

@@ -3,8 +3,10 @@ import { useEffect } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { RefreshCw } from "lucide-react";
 import { useGroupStore } from "../../stores";
-import { RUNTIME_INFO, SUPPORTED_RUNTIMES, type RuntimeMode } from "../../types";
+import type { RuntimeMode } from "../../types";
 import { runtimeDetectionKey } from "../../utils/runtimeDetection";
+import { runtimeSetupHintKey } from "../../utils/runtimeModes";
+import { runtimeSelectorItems } from "./runtimeSelectorModel";
 import { SelectCombobox } from "../SelectCombobox";
 import { Button } from "../ui/button";
 import { LcdSpinner } from "../LcdSpinner";
@@ -44,15 +46,17 @@ export function RuntimeSelector({
   const selectedInfo = runtimes.find((item) => item.name === value);
   const selectedKey = runtimeDetectionKey(value, selectedInfo, status, runtimeMode);
   const captionKey =
-    status === "error"
+    status === "error" && selectedKey !== "retired"
       ? "failed"
       : value === "deepseek" && selectedKey === "detected" && !selectedInfo?.path
         ? "deepseekSetup"
         : selectedKey;
+  const warning = ["failed", "missing", "retired"].includes(captionKey);
   const checking = status === "idle" || status === "loading";
   // A Web Model or custom runtime has no local CLI to find, so there is nothing to recheck.
   const showDetection = !quietWhenDetected || !["web", "custom"].includes(captionKey);
   const showStatus = !quietWhenDetected || captionKey !== "detected";
+  const setupHintKey = runtimeSetupHintKey(value);
   const modeLabel = supportsAcpMode(value)
     ? runtimeMode === "acp"
       ? "ACP"
@@ -66,37 +70,22 @@ export function RuntimeSelector({
       <SelectCombobox
         className={
           className ||
-          "w-full min-h-[44px] rounded-xl border px-4 py-2.5 text-sm glass-input text-[var(--color-text-primary)]"
+          "w-full min-h-[44px] pointer-fine:min-h-9 pointer-fine:py-1.5 rounded-xl border px-4 py-2.5 text-sm glass-input text-[var(--color-text-primary)]"
         }
         contentClassName="[&_[role=option]_.truncate]:whitespace-normal"
         value={value}
         onChange={onChange}
         disabled={disabled}
         ariaLabel={ariaLabel || t("runtime")}
-        items={SUPPORTED_RUNTIMES.filter(
-          (runtime) => !allowedRuntimes || allowedRuntimes.includes(runtime),
-        )
-          .map((runtime) => {
-            const info = runtimes.find((item) => item.name === runtime);
-            const key = runtimeDetectionKey(runtime, info, status);
-            const description =
-              runtime === "antigravity"
-                ? `TUI: ${t(`runtimeDetection.${key}`)} · ACP: ${t(`runtimeDetection.${runtimeDetectionKey(runtime, info, status, "acp")}`)}`
-                : key === "failed" || key === "unknown"
-                  ? t(`runtimeDetection.${key}`)
-                  : undefined;
-            return {
-              value: runtime,
-              label:
-                runtime === "pi"
-                  ? `${RUNTIME_INFO[runtime].label} (RPC)`
-                  : RUNTIME_INFO[runtime]?.label || runtime,
-              description,
-              group: key === "missing" ? t("runtimeSwitch.notDetected") : undefined,
-              disabled: !allowUndetected && runtime !== "antigravity" && key === "missing",
-            };
-          })
-          .sort((left, right) => Number(Boolean(left.group)) - Number(Boolean(right.group)))}
+        items={runtimeSelectorItems({
+          value,
+          runtimes,
+          status,
+          allowedRuntimes,
+          allowUndetected,
+          notDetectedGroup: t("runtimeSwitch.notDetected"),
+          detectionLabel: (key) => t(`runtimeDetection.${key}`),
+        })}
         searchable
       />
       {showDetection ? (
@@ -104,13 +93,9 @@ export function RuntimeSelector({
           {showStatus ? (
             <span
               role="status"
-              data-status-tone={
-                captionKey === "failed" || captionKey === "missing" ? "warning" : undefined
-              }
+              data-status-tone={warning ? "warning" : undefined}
               className={
-                captionKey === "failed" || captionKey === "missing"
-                  ? "text-orange-700 dark:text-orange-300"
-                  : "text-[var(--color-text-muted)]"
+                warning ? "text-orange-700 dark:text-orange-300" : "text-[var(--color-text-muted)]"
               }
             >
               {modeLabel ? `${modeLabel}: ` : ""}
@@ -125,30 +110,33 @@ export function RuntimeSelector({
               )}
             </span>
           ) : null}
-          <Button
-            type="button"
-            variant="ghost"
-            data-lcd-key
-            size="sm"
-            className="ml-auto min-h-[44px] gap-1.5 text-xs"
-            disabled={disabled || checking}
-            onClick={() => void refresh()}
-          >
-            {checking ? (
-              <LcdSpinner className="h-[13px] w-[13px]">
+          {captionKey === "retired" ? null : (
+            <Button
+              type="button"
+              variant="ghost"
+              data-lcd-key
+              size="sm"
+              className="ml-auto gap-1.5 text-xs"
+              disabled={disabled || checking}
+              onClick={() => void refresh()}
+            >
+              {checking ? (
+                <LcdSpinner className="h-[13px] w-[13px]">
+                  <LcdIcon icon={RefreshCw} glyph="reload" size={13} aria-hidden="true" />
+                </LcdSpinner>
+              ) : (
                 <LcdIcon icon={RefreshCw} glyph="reload" size={13} aria-hidden="true" />
-              </LcdSpinner>
-            ) : (
-              <LcdIcon icon={RefreshCw} glyph="reload" size={13} aria-hidden="true" />
-            )}
-            {t("runtimeDetection.recheck")}
-          </Button>
+              )}
+              {t("runtimeDetection.recheck")}
+            </Button>
+          )}
         </div>
       ) : null}
-      {showHint || value === "pi" ? (
+      {showHint || value === "pi" || setupHintKey ? (
         <p className="text-[11px] leading-4 text-[var(--color-text-muted)]">
           {showHint ? t("runtimeDetection.scope") : null}
           {value === "pi" ? ` ${t("piRuntimeHint")}` : ""}
+          {setupHintKey ? ` ${t(setupHintKey)}` : ""}
         </p>
       ) : null}
     </div>

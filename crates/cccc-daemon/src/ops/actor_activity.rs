@@ -9,6 +9,7 @@ struct Fingerprint {
     state: String,
     runner: String,
     usage: String,
+    terminal_report: Option<(String, u64)>,
 }
 
 #[derive(Default)]
@@ -50,12 +51,19 @@ impl Publisher {
                     .get("usage_limits")
                     .map(super::usage_limits::fingerprint)
                     .unwrap_or_default();
+                let terminal_report = payload.get("terminal_program_status").and_then(|status| {
+                    Some((
+                        status["session_started_at"].as_str()?.to_owned(),
+                        status["revision"].as_u64()?,
+                    ))
+                });
                 snapshot.insert(
                     actor.id.clone(),
                     Fingerprint {
                         state,
                         runner,
                         usage,
+                        terminal_report,
                     },
                 );
                 payloads.push(Value::Object(payload));
@@ -69,6 +77,12 @@ impl Publisher {
         if previous == snapshot {
             return;
         }
+        let terminal_program_only = previous.len() == snapshot.len()
+            && snapshot.iter().all(|(actor_id, current)| {
+                previous
+                    .get(actor_id)
+                    .is_some_and(|old| old.state == current.state && old.runner == current.runner)
+            });
         for (actor_id, fingerprint) in &previous {
             if !snapshot.contains_key(actor_id) {
                 payloads.push(json!({
@@ -89,6 +103,11 @@ impl Publisher {
             .as_object()
             .cloned()
             .unwrap_or_default();
+        if terminal_program_only {
+            event
+                .data
+                .insert("terminal_program_only".into(), Value::Bool(true));
+        }
         let result = store
             .ledger_path(&group.group_id)
             .and_then(|path| ledger::append(&path, &event));
@@ -168,6 +187,7 @@ mod tests {
                     state: "working".into(),
                     runner: "pty".into(),
                     usage: String::new(),
+                    terminal_report: None,
                 },
             )]),
         );

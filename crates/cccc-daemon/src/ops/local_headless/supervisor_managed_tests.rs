@@ -212,6 +212,9 @@ mod structured_admission {
             let executable = temp.path().join(match runtime {
                 ActorRuntime::Opencode => "opencode",
                 ActorRuntime::Hermes => "hermes",
+                ActorRuntime::Kimi => "kimi",
+                ActorRuntime::Qoder => "qoder",
+                ActorRuntime::Vibe => "vibe-acp",
                 _ => "kiro-cli",
             });
             std::fs::write(
@@ -254,6 +257,24 @@ mod structured_admission {
             (Self { temp, home, group }, actor)
         }
 
+        fn put_launcher_on_path(&mut self, actor: &mut Actor) {
+            let ambient_path = std::env::var_os("PATH").unwrap_or_default();
+            let fixture_path = std::env::join_paths(
+                std::iter::once(self.temp.path().to_path_buf())
+                    .chain(std::env::split_paths(&ambient_path)),
+            )
+            .expect("fixture PATH");
+            actor.env.insert(
+                "PATH".into(),
+                fixture_path.into_string().expect("Unicode fixture PATH"),
+            );
+            self.group.actors[0] = actor.clone();
+            GroupStore::new(self.home.clone())
+                .expect("store")
+                .save(&self.group)
+                .expect("save fixture launcher");
+        }
+
         fn requests(&self) -> Vec<Value> {
             std::fs::read_to_string(self.temp.path().join("v3_requests.jsonl"))
                 .expect("fixture requests")
@@ -272,6 +293,10 @@ mod structured_admission {
         }
 
         fn send(&self, text: &str) -> Event {
+            self.send_expecting_queue(text, 1)
+        }
+
+        fn send_expecting_queue(&self, text: &str, expected: usize) -> Event {
             let mut event = Event::new("chat.message", &self.group.group_id);
             event.by = "user".into();
             event.data = json!({"text":text,"to":["worker"],"message_mode":"send"})
@@ -286,7 +311,8 @@ mod structured_admission {
             .expect("source event");
             assert_eq!(
                 actor_delivery::dispatch(&self.home, &self.group, &event).queued,
-                1
+                expected,
+                "queued deliveries for {text}"
             );
             event
         }
@@ -317,6 +343,18 @@ mod structured_admission {
                 .expect("delivery state")
                 .map(|(state, _)| state)
         }
+
+        fn request(&self, op: &str, mut args: Value) -> cccc_contracts::DaemonResponse {
+            args["group_id"] = json!(self.group.group_id);
+            crate::handle_request(
+                &self.home,
+                &cccc_contracts::DaemonRequest {
+                    v: 1,
+                    op: op.into(),
+                    args: args.as_object().expect("arguments").clone(),
+                },
+            )
+        }
     }
 
     impl Drop for Fixture {
@@ -324,6 +362,421 @@ mod structured_admission {
             actor_delivery::shutdown_actor(&self.group.group_id, "worker");
             let _ = local_headless::stop(&self.group.group_id, "worker");
         }
+    }
+
+    #[test]
+    fn kimi_acp_inherited_command_upgrade_loads_the_attempted_session_once() {
+        let upgrades: [(&[&str], bool, bool); 3] = [
+            (&[], false, true),
+            (&["kimi", "--auto"], false, false),
+            (&[], true, false),
+        ];
+        for (command, change_home, should_resume) in upgrades {
+            let (mut fixture, mut actor) =
+                Fixture::unstarted(ActorRuntime::Kimi, RuntimeMode::Acp, &[]);
+            // The v0.4.62 supervisor resolved the empty command to this exact argv.
+            actor.command = vec!["kimi".into(), "--yolo".into()];
+            fixture.put_launcher_on_path(&mut actor);
+            let control = |fixture: &Fixture, op| {
+                let response = fixture.request(op, json!({"actor_id":actor.id,"by":"user"}));
+                assert!(response.ok, "{op}: {:?}", response.error);
+            };
+            let group_id = fixture.group.group_id.clone();
+            let receipt = crate::ops::runtime_session::native_acp::receipt_path(
+                &fixture.home,
+                &group_id,
+                &actor.id,
+                ActorRuntime::Kimi,
+            )
+            .expect("Kimi ACP receipt path");
+            let saved = || cccc_core::fs::read_json::<Value>(&receipt).expect("read ACP receipt");
+
+            control(&fixture, "actor_start");
+            let first = fixture.send("BEFORE_KIMI_UPGRADE");
+            fixture.wait(|| fixture.outcome(&first).as_deref() == Some("accepted"));
+            control(&fixture, "actor_stop");
+            let old = saved();
+            assert_eq!(old["attempted"], true);
+
+            let mut patch = json!({"command":command});
+            if change_home {
+                let mut environment = actor.env.clone();
+                environment.insert(
+                    "KIMI_CODE_HOME".into(),
+                    fixture
+                        .temp
+                        .path()
+                        .join("other-provider")
+                        .to_string_lossy()
+                        .into_owned(),
+                );
+                patch["env"] = json!(environment);
+            }
+            let updated = fixture.request(
+                "actor_update",
+                json!({"actor_id":actor.id,"by":"user","patch":patch}),
+            );
+            assert!(updated.ok, "{:?}", updated.error);
+            let at_restart = fixture.requests().len();
+            control(&fixture, "actor_start");
+            fixture.group = GroupStore::new(fixture.home.clone())
+                .expect("store")
+                .load(&group_id)
+                .expect("restarted group");
+            let new = saved();
+            let current_id = &new["provider_session_id"];
+            assert_eq!(current_id == &old["provider_session_id"], should_resume);
+            assert_ne!(new["identity"], old["identity"]);
+            let requests = fixture.requests();
+            let launch = &requests[at_restart..];
+            assert_eq!(
+                launch[1]["method"],
+                if should_resume {
+                    "session/load"
+                } else {
+                    "session/new"
+                }
+            );
+            if should_resume {
+                assert_eq!(launch[1]["params"]["sessionId"], *current_id);
+                assert!(new["replaced"].is_null());
+            }
+            assert_eq!(launch[2]["method"], "session/set_mode");
+            assert_eq!(launch[2]["params"]["modeId"], "auto");
+            assert_eq!(launch[2]["params"]["sessionId"], *current_id);
+
+            let second = fixture.send("AFTER_KIMI_UPGRADE");
+            fixture.wait(|| fixture.outcome(&second).as_deref() == Some("accepted"));
+            let requests = fixture.requests();
+            let prompts = requests
+                .iter()
+                .filter(|request| request["method"] == "session/prompt")
+                .collect::<Vec<_>>();
+            assert_eq!(prompts.len(), 2);
+            assert!(prompts[0].to_string().contains("BEFORE_KIMI_UPGRADE"));
+            assert!(prompts[1].to_string().contains("AFTER_KIMI_UPGRADE"));
+            assert_eq!(prompts[1]["params"]["sessionId"], *current_id);
+        }
+    }
+
+    #[test]
+    fn adding_qoder_tui_returns_a_startup_advisory() {
+        let (fixture, _) = Fixture::unstarted(ActorRuntime::Kiro, RuntimeMode::Acp, &[]);
+        for (id, runtime, mode, has_advisory) in [
+            ("implicit", "qoder", None, true),
+            ("terminal", "qoder", Some("default"), true),
+            ("structured", "qoder", Some("acp"), false),
+            ("vibe", "vibe", Some("default"), false),
+        ] {
+            let mut args = json!({"actor_id":id,"by":"user","runtime":runtime});
+            if let Some(mode) = mode {
+                args["runtime_mode"] = json!(mode);
+            }
+            let response = fixture.request("actor_add", args);
+            assert!(response.ok, "{id}: {:?}", response.error);
+            assert_eq!(response.result["event"]["kind"], "actor.add");
+            if has_advisory {
+                let advisory = response.result["startup_advisory"]
+                    .as_str()
+                    .expect("Qoder TUI startup guidance");
+                assert!(advisory.contains("Web terminal"));
+                assert!(advisory.contains("runtime_mode=acp"));
+            } else {
+                assert!(response.result.get("startup_advisory").is_none());
+            }
+        }
+    }
+
+    #[test]
+    fn qoder_login_refusal_pauses_delivery_until_the_user_retries() {
+        check_authentication_pause_and_retry(
+            ActorRuntime::Qoder,
+            "v3_qoder_needs_login",
+            "qoder_login_required",
+            "qoder login",
+        );
+    }
+
+    #[test]
+    fn vibe_credential_refusal_pauses_delivery_until_the_user_retries() {
+        check_authentication_pause_and_retry(
+            ActorRuntime::Vibe,
+            "v3_vibe_needs_credentials",
+            "vibe_credentials_required",
+            "vibe-acp --setup",
+        );
+    }
+
+    fn check_authentication_pause_and_retry(
+        runtime: ActorRuntime,
+        marker: &str,
+        code: &str,
+        instruction: &str,
+    ) {
+        let (mut fixture, mut actor) = Fixture::unstarted(runtime, RuntimeMode::Acp, &[marker]);
+        // An omitted command is resolved by the supervisor on every start.
+        // Keep the provider on the actor's private PATH so this exercises that path.
+        actor.command.clear();
+        fixture.put_launcher_on_path(&mut actor);
+        let store = GroupStore::new(fixture.home.clone()).expect("store");
+        let group_id = &fixture.group.group_id;
+        let receipt = crate::ops::runtime_session::native_acp::receipt_path(
+            &fixture.home,
+            group_id,
+            &actor.id,
+            runtime,
+        )
+        .expect("ACP receipt path");
+        assert!(!receipt.exists());
+
+        let event = fixture.send("PENDING_BEFORE_LOGIN");
+        fixture.wait(|| fixture.outcome(&event).as_deref() == Some("failed"));
+        assert!(!local_headless::running(group_id, &actor.id));
+        let ledger_path = store.ledger_path(group_id).expect("ledger path");
+        let events = cccc_core::ledger::read_all(&ledger_path).expect("delivery state");
+        let failure = events
+            .iter()
+            .rfind(|row| row.kind == "runtime.delivery" && row.data["source_event_id"] == event.id)
+            .expect("login refusal written to the ledger");
+        assert_eq!(failure.data["retryable"], true);
+        assert!(!events.iter().any(|row| row.kind == "system.notify"));
+        let paused = fixture.request("actor_list", json!({}));
+        assert!(paused.ok, "{:?}", paused.error);
+        assert_eq!(
+            paused.result["actors"][0]["runtime_confirmation_paused"],
+            true
+        );
+        assert_eq!(
+            paused.result["actors"][0]["runtime_confirmation_pause_reason"],
+            code
+        );
+        let second = fixture.send_expecting_queue("PENDING_DURING_LOGIN_PAUSE", 0);
+        assert_eq!(fixture.outcome(&second), None);
+        assert_eq!(
+            fixture
+                .journal()
+                .iter()
+                .filter(
+                    |row| row["type"] == "headless.session.exited" && row["data"]["reason"] == code
+                )
+                .count(),
+            1,
+        );
+        let paused = crate::ops::actor_runtime::apply(
+            &fixture.home,
+            &fixture.group,
+            &actor.id,
+            "actor.start",
+        )
+        .expect_err("automatic start stays paused");
+        assert_eq!(paused.code, code);
+        assert!(paused.message.contains(instruction));
+        let requests = fixture.requests();
+        assert_eq!(
+            requests
+                .iter()
+                .filter(|request| request["method"] == "session/new")
+                .count(),
+            1
+        );
+        assert!(
+            !requests
+                .iter()
+                .any(|request| request["method"] == "session/prompt")
+        );
+        assert!(!receipt.exists());
+
+        // The fixture can now accept a session. The normal explicit Start path
+        // redispatches both pending messages to that session once.
+        std::fs::remove_file(fixture.temp.path().join(marker)).expect("admit the fixture session");
+        let started = fixture.request("actor_start", json!({"actor_id":actor.id,"by":"user"}));
+        assert!(started.ok, "{:?}", started.error);
+        assert_eq!(
+            started.result["actor"]["runtime_confirmation_paused"],
+            false
+        );
+        assert_eq!(
+            started.result["actor"]["runtime_confirmation_pause_reason"],
+            Value::Null
+        );
+        fixture.wait(|| {
+            fixture.outcome(&event).as_deref() == Some("accepted")
+                && fixture.outcome(&second).as_deref() == Some("accepted")
+        });
+        let requests = fixture.requests();
+        let setup = requests
+            .iter()
+            .rfind(|req| req["method"] == "session/new")
+            .expect("session establishment");
+        assert_eq!(setup["params"]["mcpServers"][0]["name"], "cccc");
+        assert_eq!(
+            requests
+                .iter()
+                .filter(|req| req["method"] == "session/prompt")
+                .count(),
+            2
+        );
+        assert_eq!(
+            requests
+                .iter()
+                .filter(|req| req["method"] == "session/new")
+                .count(),
+            2
+        );
+        assert!(receipt.exists());
+    }
+
+    #[test]
+    fn vibe_acp_rejects_old_and_prerelease_versions_and_admits_newer_stable() {
+        for version in ["3.1.4", "3.1.6-rc.1", "3.1.6"] {
+            let (fixture, actor) = Fixture::unstarted(ActorRuntime::Vibe, RuntimeMode::Acp, &[]);
+            std::fs::write(fixture.temp.path().join("v3_vibe_version"), version)
+                .expect("fixture version");
+            let result = local_headless::start(&fixture.home, &fixture.group, &actor);
+            if version == "3.1.6" {
+                result.expect("compatible newer stable release");
+                assert!(
+                    fixture
+                        .requests()
+                        .iter()
+                        .any(|request| request["method"] == "session/new")
+                );
+                continue;
+            }
+            let error = result.expect_err("version gate");
+            assert_eq!(error.kind(), std::io::ErrorKind::Unsupported);
+            assert!(error.to_string().contains(cccc_runtime::VIBE_ACP_VERSION));
+            let requests = fixture.requests();
+            assert_eq!(requests.len(), 1);
+            assert_eq!(requests[0]["method"], "initialize");
+        }
+    }
+
+    #[test]
+    fn qoder_login_pause_reports_the_effective_profile_after_start_rollback() {
+        use cccc_core::profiles::ProfileStore;
+        let (fixture, actor) = Fixture::unstarted(
+            ActorRuntime::Qoder,
+            RuntimeMode::Acp,
+            &["v3_qoder_needs_login"],
+        );
+        let profile = ProfileStore::new(fixture.home.clone())
+            .expect("profiles")
+            .upsert(
+                json!({"name":"Qoder fixture","runtime":"qoder","runtime_mode":"acp","command":actor.command,
+                    "env":{"ACP_FIXTURE_CLI":"/bin/true"}})
+                .as_object()
+                .expect("profile")
+                .clone(),
+                None,
+            )
+            .expect("save Qoder profile");
+        GroupStore::new(fixture.home.clone())
+            .expect("store")
+            .mutate(&fixture.group.group_id, |group| {
+                let member = &mut group.actors[0];
+                member.runtime = ActorRuntime::Custom;
+                member.profile_id = profile["id"].as_str().expect("profile id").to_owned();
+                member.normalize_runtime_constraints();
+                Ok(())
+            })
+            .expect("save member with an earlier profile snapshot");
+
+        let started = fixture.request("actor_start", json!({"actor_id":actor.id,"by":"user"}));
+        assert_eq!(
+            started.error.expect("sign-in refusal").code,
+            "qoder_login_required"
+        );
+        let result = fixture.request("actor_list", json!({})).result;
+        let row = &result["actors"][0];
+        assert_eq!(row["runtime"], "custom");
+        assert_eq!(row["runtime_confirmation_paused"], true);
+        assert_eq!(
+            row["runtime_confirmation_pause_reason"],
+            "qoder_login_required"
+        );
+    }
+
+    #[test]
+    fn qoder_failed_restart_or_new_session_keeps_the_sign_in_error_and_saved_session() {
+        for op in ["actor_restart", "actor_new_session"] {
+            let fixture = Fixture::with_markers(ActorRuntime::Qoder, &[]);
+            let event = fixture.send("ORIGINAL_SESSION_TURN");
+            fixture.wait(|| fixture.outcome(&event).as_deref() == Some("accepted"));
+            let group = &fixture.group.group_id;
+            let receipt = || {
+                crate::ops::runtime_session::snapshot(&fixture.home, group, "worker")
+                    .expect("read receipt")
+                    .expect("saved receipt")
+            };
+            let before = receipt();
+            assert_eq!(before["attempted"], true);
+            std::fs::write(fixture.temp.path().join("v3_qoder_needs_login"), "")
+                .expect("require sign-in");
+            let response = fixture.request(op, json!({"actor_id":"worker","by":"user"}));
+            let error = response.error.expect("sign-in refusal");
+            assert_eq!(error.code, "qoder_login_required", "{op}");
+            assert_eq!(error.details["previous_runtime_stopped"], true);
+            assert!(!local_headless::running(group, "worker"));
+            assert_eq!(receipt(), before, "{op} must keep the saved conversation");
+            let rows = fixture.request("actor_list", json!({})).result;
+            assert_eq!(
+                rows["actors"][0]["runtime_confirmation_pause_reason"],
+                "qoder_login_required"
+            );
+        }
+    }
+
+    #[test]
+    fn switching_out_of_acp_does_not_keep_the_preview_authentication_pause() {
+        let (fixture, actor) = Fixture::unstarted(
+            ActorRuntime::Vibe,
+            RuntimeMode::Acp,
+            &["v3_vibe_needs_credentials"],
+        );
+        let refused = fixture.request("actor_start", json!({"actor_id":actor.id,"by":"user"}));
+        assert_eq!(
+            refused.error.expect("credential refusal").code,
+            "vibe_credentials_required"
+        );
+        let updated = fixture.request(
+            "actor_update",
+            json!({"actor_id":actor.id,"by":"user","patch":{"runtime_mode":"default","command":[]}}),
+        );
+        assert!(updated.error.is_none(), "{:?}", updated.error);
+        let result = fixture.request("actor_list", json!({})).result;
+        let row = &result["actors"][0];
+        assert_eq!(row["runner_effective"], "pty");
+        assert_eq!(row["runtime_confirmation_paused"], false);
+        assert!(row["runtime_confirmation_pause_reason"].is_null());
+    }
+
+    #[test]
+    fn qoder_release_below_the_version_floor_does_not_create_a_session() {
+        let (fixture, actor) = Fixture::unstarted(
+            ActorRuntime::Qoder,
+            RuntimeMode::Acp,
+            &["v3_old_qoder_version"],
+        );
+        let error =
+            local_headless::start(&fixture.home, &fixture.group, &actor).expect_err("version gate");
+        assert_eq!(error.kind(), std::io::ErrorKind::Unsupported);
+        assert!(error.to_string().contains(cccc_runtime::QODER_ACP_VERSION));
+        let requests = fixture.requests();
+        assert_eq!(requests.len(), 1);
+        assert_eq!(requests[0]["method"], "initialize");
+    }
+
+    #[test]
+    fn qoder_newer_stable_release_can_negotiate_the_same_protocol() {
+        let fixture = Fixture::with_markers(ActorRuntime::Qoder, &["v3_new_qoder_version"]);
+        assert!(local_headless::running(&fixture.group.group_id, "worker"));
+        assert!(
+            fixture
+                .requests()
+                .iter()
+                .any(|request| request["method"] == "session/new")
+        );
     }
 
     #[test]

@@ -16,6 +16,19 @@ import {
 } from "./workspaceFilesTestSupport";
 
 describe("workspace files surfaces", () => {
+  it("puts the view tabs and the one-line workspace path in the same header", async () => {
+    fetchWorkspaceListing.mockResolvedValue(listing("", ROOT_ITEMS));
+    await mount();
+
+    const header = panel().querySelector("[data-side-panel-header]");
+    expect(header?.querySelectorAll('[role="tab"]')).toHaveLength(2);
+    const path = header?.querySelector<HTMLElement>("[data-workspace-path]");
+    expect(path?.textContent).toBe("/repo");
+    expect(path?.title).toBe("/repo");
+    expect(path?.lastElementChild?.textContent).toBe("repo");
+    expect(header?.querySelector("details")).toBeNull();
+  });
+
   it("removes only the collapsed symlink branch without accumulating shared file rows", async () => {
     fetchWorkspaceListing.mockImplementation(async (_group: string, path: string) =>
       listing(
@@ -88,7 +101,9 @@ describe("workspace files surfaces", () => {
     expect(mainArea().querySelector("textarea")?.value).toBe("# hello\n");
     // The tree must survive: the panel no longer swaps itself out for the viewer.
     expect(panel().querySelectorAll('[role="treeitem"]')).toHaveLength(2);
-    expect(panel().querySelector('[aria-selected="true"]')?.textContent).toContain("README.txt");
+    expect(panel().querySelector('[role="treeitem"][aria-selected="true"]')?.textContent).toContain(
+      "README.txt",
+    );
     expect(panel().querySelector("textarea")).toBeNull();
 
     const close = [...mainArea().querySelectorAll("button")].find(

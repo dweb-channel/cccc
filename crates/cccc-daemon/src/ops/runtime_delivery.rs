@@ -46,6 +46,45 @@ pub enum DeliveryOutcome<'a> {
     Withdrawn(&'a str),
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct DeliveryReason {
+    pub(crate) text: String,
+    pub(crate) code: Option<String>,
+}
+
+impl DeliveryReason {
+    pub(crate) fn coded(text: impl Into<String>, code: impl Into<String>) -> Self {
+        Self {
+            text: text.into(),
+            code: Some(code.into()),
+        }
+    }
+}
+
+impl From<String> for DeliveryReason {
+    fn from(text: String) -> Self {
+        Self { text, code: None }
+    }
+}
+
+impl From<&str> for DeliveryReason {
+    fn from(text: &str) -> Self {
+        text.to_owned().into()
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct DeliveryRecord<'a> {
+    outcome: DeliveryOutcome<'a>,
+    reason_code: Option<&'a str>,
+}
+
+impl<'a> From<DeliveryOutcome<'a>> for DeliveryRecord<'a> {
+    fn from(outcome: DeliveryOutcome<'a>) -> Self {
+        outcome.with_reason_code(None)
+    }
+}
+
 #[derive(Clone, Copy)]
 pub(crate) enum OwnerAcknowledgement {
     Retained,
@@ -55,6 +94,13 @@ pub(crate) enum OwnerAcknowledgement {
 }
 
 impl<'a> DeliveryOutcome<'a> {
+    pub(super) fn with_reason_code(self, reason_code: Option<&'a str>) -> DeliveryRecord<'a> {
+        DeliveryRecord {
+            outcome: self,
+            reason_code,
+        }
+    }
+
     fn parts(self) -> (&'static str, &'a str) {
         match self {
             Self::Claimed => ("claimed", ""),
@@ -79,14 +125,14 @@ pub fn delivery_id(
     format!("delivery:{actor_id}:{}", &digest[..24])
 }
 
-pub fn append_state(
+pub fn append_state<'a>(
     home: &HomeLayout,
     group_id: &str,
     actor_id: &str,
     actor_created_at: &str,
     source_event_id: &str,
     transport: &str,
-    outcome: DeliveryOutcome<'_>,
+    record: impl Into<DeliveryRecord<'a>>,
 ) -> Result<Event, OpError> {
     append_state_with_owner(
         home,
@@ -95,23 +141,27 @@ pub fn append_state(
         actor_created_at,
         source_event_id,
         transport,
-        outcome,
+        record,
         OwnerAcknowledgement::Retained,
     )
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn append_state_with_owner(
+pub(crate) fn append_state_with_owner<'a>(
     home: &HomeLayout,
     group_id: &str,
     actor_id: &str,
     actor_created_at: &str,
     source_event_id: &str,
     transport: &str,
-    outcome: DeliveryOutcome<'_>,
+    record: impl Into<DeliveryRecord<'a>>,
     owner: OwnerAcknowledgement,
 ) -> Result<Event, OpError> {
     let store = GroupStore::new(home.clone()).map_err(OpError::io)?;
+    let DeliveryRecord {
+        outcome,
+        reason_code,
+    } = record.into();
     let (state, reason) = outcome.parts();
     let mut event = Event::new("runtime.delivery", group_id);
     event.by = "system".into();
@@ -126,6 +176,11 @@ pub(crate) fn append_state_with_owner(
     .as_object()
     .cloned()
     .expect("runtime delivery data");
+    if matches!(state, "failed" | "ambiguous")
+        && let Some(code) = reason_code
+    {
+        event.data.insert("reason_code".into(), json!(code));
+    }
     match outcome {
         DeliveryOutcome::Accepted(Some(evidence)) => {
             event
@@ -195,7 +250,7 @@ pub(super) fn record_unsent_service_delivery(
     principal_generation: &str,
     source_event_id: &str,
     transport: &str,
-    reason: &str,
+    reason: &DeliveryReason,
 ) -> Result<(String, bool), OpError> {
     let store = GroupStore::new(home.clone()).map_err(OpError::io)?;
     let ledger_path = store.ledger_path(&group.group_id).map_err(OpError::io)?;
@@ -220,12 +275,15 @@ pub(super) fn record_unsent_service_delivery(
             "delivery_id":delivery_id,
             "state":"failed",
             "transport":transport,
-            "reason":reason,
+            "reason":reason.text,
             "retryable":false,
         })
         .as_object()
         .cloned()
         .expect("runtime delivery data");
+        if let Some(code) = &reason.code {
+            event.data.insert("reason_code".into(), json!(code));
+        }
         ledger::append(&ledger_path, &event)?;
         Ok(true)
     })
@@ -254,6 +312,12 @@ enum ClaimPolicy<'a> {
     CurrentAttempt,
     Explicit,
     GapCatchup(Option<&'a str>),
+}
+
+#[derive(Clone, Copy)]
+enum ClaimSource<'a> {
+    ById(&'a str),
+    Pending(&'a Event),
 }
 
 pub(super) struct PreparedGapClaim(Option<String>);
@@ -294,7 +358,7 @@ pub(super) fn apply_gap_claim(
     home: &HomeLayout,
     group: &GroupDoc,
     actor: &Actor,
-    source_event_id: &str,
+    source: &Event,
     transport: &str,
     prepared: PreparedGapClaim,
 ) -> Result<bool, OpError> {
@@ -302,7 +366,7 @@ pub(super) fn apply_gap_claim(
         home,
         group,
         &[(actor, transport)],
-        source_event_id,
+        ClaimSource::Pending(source),
         false,
         ClaimPolicy::GapCatchup(prepared.0.as_deref()),
     )
@@ -314,17 +378,36 @@ pub(super) fn claim_unclaimed_or_unsubmitted(
     home: &HomeLayout,
     group: &GroupDoc,
     actor: &Actor,
-    source_event_id: &str,
+    source: &Event,
     transport: &str,
 ) -> Result<bool, OpError> {
-    let Some(prepared) = prepare_gap_claim(home, group, actor, source_event_id)? else {
+    let Some(prepared) = prepare_gap_claim(home, group, actor, &source.id)? else {
         return Ok(false);
     };
-    apply_gap_claim(home, group, actor, source_event_id, transport, prepared)
+    apply_gap_claim(home, group, actor, source, transport, prepared)
 }
 
-/// Claims a delivery for automatic dispatch, which never restarts one whose
-/// automatic retries are used up.
+/// Claims an existing source selected for automatic delivery.
+pub(super) fn claim_pending(
+    home: &HomeLayout,
+    group: &GroupDoc,
+    actor: &Actor,
+    source: &Event,
+    transport: &str,
+    force_ambiguous: bool,
+) -> Result<ClaimResult, OpError> {
+    claim_one(
+        home,
+        group,
+        actor,
+        ClaimSource::Pending(source),
+        transport,
+        force_ambiguous,
+        ClaimPolicy::Automatic,
+    )
+}
+
+#[cfg(test)]
 pub fn claim(
     home: &HomeLayout,
     group: &GroupDoc,
@@ -337,7 +420,7 @@ pub fn claim(
         home,
         group,
         actor,
-        source_event_id,
+        ClaimSource::ById(source_event_id),
         transport,
         force_ambiguous,
         ClaimPolicy::Automatic,
@@ -355,7 +438,7 @@ pub(super) fn claim_current_attempt(
         home,
         group,
         actor,
-        source_event_id,
+        ClaimSource::ById(source_event_id),
         transport,
         false,
         ClaimPolicy::CurrentAttempt,
@@ -373,7 +456,7 @@ pub(super) fn claim_new_source(
         home,
         group,
         actor,
-        source_event_id,
+        ClaimSource::ById(source_event_id),
         transport,
         false,
         ClaimPolicy::GapCatchup(None),
@@ -384,20 +467,13 @@ fn claim_one(
     home: &HomeLayout,
     group: &GroupDoc,
     actor: &Actor,
-    source_event_id: &str,
+    source: ClaimSource<'_>,
     transport: &str,
     force_ambiguous: bool,
     policy: ClaimPolicy<'_>,
 ) -> Result<ClaimResult, OpError> {
     let deliveries = [(actor, transport)];
-    let (claimed, states) = claim_with(
-        home,
-        group,
-        &deliveries,
-        source_event_id,
-        force_ambiguous,
-        policy,
-    )?;
+    let (claimed, states) = claim_with(home, group, &deliveries, source, force_ambiguous, policy)?;
     if claimed {
         Ok(ClaimResult::Claimed)
     } else {
@@ -420,7 +496,7 @@ pub fn claim_deliveries(
         home,
         group,
         deliveries,
-        source_event_id,
+        ClaimSource::ById(source_event_id),
         force_ambiguous,
         ClaimPolicy::Explicit,
     )
@@ -430,20 +506,21 @@ fn claim_with(
     home: &HomeLayout,
     group: &GroupDoc,
     deliveries: &[(&Actor, &str)],
-    source_event_id: &str,
+    source: ClaimSource<'_>,
     force_ambiguous: bool,
     policy: ClaimPolicy<'_>,
 ) -> Result<(bool, HashMap<String, String>), OpError> {
+    let source_event_id = match source {
+        ClaimSource::ById(id) => id,
+        ClaimSource::Pending(event) => &event.id,
+    };
     if std::env::var_os("CCCC_DELIVERY_QUERY_PROBE").is_some_and(|value| value == "1") {
         cccc_runtime::diagnostic(format_args!(
             "CCCC_DELIVERY_STATE_QUERY {}",
             json!({"group_id":group.group_id,"actors":deliveries.len()})
         ));
     }
-    let store = GroupStore::new(home.clone()).map_err(OpError::io)?;
-    let ledger_path = store.ledger_path(&group.group_id).map_err(OpError::io)?;
-    let lock_path = delivery_lock_path(&ledger_path);
-    with_exclusive_lock(&lock_path, || {
+    with_delivery_lock(home, &group.group_id, || {
         let actors = deliveries
             .iter()
             .map(|(actor, _)| actor.id.clone())
@@ -522,6 +599,14 @@ fn claim_with(
             )
             .map_err(std::io::Error::other)?;
         }
+        // A previous Foreman's terminal receipt can arrive after catch-up
+        // selected this source. Recheck before writing the first new claim.
+        if let ClaimSource::Pending(event) = source
+            && latest.is_empty()
+            && inbox::foreman_delivery_closed_elsewhere(home, group, &deliveries[0].0.id, event)?
+        {
+            return Ok((false, states));
+        }
         for (actor, transport) in deliveries {
             append_state(
                 home,
@@ -569,7 +654,7 @@ pub fn settle_stranded_claims(home: &HomeLayout, group: &GroupDoc) -> Result<usi
                 &actor.created_at,
                 &source_event_id,
                 &transport,
-                retained_outcome(&retained),
+                retained_outcome(&retained, Some("daemon_restarted_unconfirmed")),
             )
             .map_err(|error| std::io::Error::other(error.message))?;
             settled += 1;
@@ -579,21 +664,30 @@ pub fn settle_stranded_claims(home: &HomeLayout, group: &GroupDoc) -> Result<usi
     .map_err(OpError::io)
 }
 
-fn retained_outcome(fact: &crate::session_owner::RetainedDelivery) -> DeliveryOutcome<'_> {
+fn retained_outcome<'a>(
+    fact: &'a crate::session_owner::RetainedDelivery,
+    unconfirmed_code: Option<&'static str>,
+) -> DeliveryRecord<'a> {
     use crate::session_owner::RetainedDelivery;
     match fact {
         RetainedDelivery::Accepted(evidence) => DeliveryOutcome::Accepted(*evidence),
         RetainedDelivery::Unsubmitted => {
             DeliveryOutcome::Unsubmitted("retained operation ended before native input")
         }
-        RetainedDelivery::Failed(reason) => DeliveryOutcome::Failed(reason),
+        RetainedDelivery::Failed(reason) => {
+            return DeliveryOutcome::Failed(&reason.text).with_reason_code(reason.code.as_deref());
+        }
         RetainedDelivery::Withdrawn => {
             DeliveryOutcome::Withdrawn("retained early Mail notice was withheld")
         }
-        RetainedDelivery::Pending | RetainedDelivery::Unknown => DeliveryOutcome::Ambiguous(
-            "daemon restarted before the claimed handoff recorded a verifiable outcome",
-        ),
+        RetainedDelivery::Pending | RetainedDelivery::Unknown => {
+            return DeliveryOutcome::Ambiguous(
+                "daemon restarted before the claimed handoff recorded a verifiable outcome",
+            )
+            .with_reason_code(unconfirmed_code);
+        }
     }
+    .into()
 }
 
 struct RetainedClaim {
@@ -708,7 +802,9 @@ pub(crate) fn apply_retained_claims(
                         &claim.created,
                         &claim.event_id,
                         &claim.transport,
-                        retained_outcome(&fact),
+                        // Live reconciliation can also follow a worker stop,
+                        // so the observation alone cannot prove a restart.
+                        retained_outcome(&fact, None),
                         OwnerAcknowledgement::AfterWritePermit {
                             known_only: claim.known_only,
                         },
@@ -908,6 +1004,15 @@ fn delivery_lock_path(ledger_path: &Path) -> PathBuf {
         .join("state/ledger/runtime_delivery.lock")
 }
 
+pub(super) fn with_delivery_lock<T>(
+    home: &HomeLayout,
+    group_id: &str,
+    operation: impl FnOnce() -> std::io::Result<T>,
+) -> std::io::Result<T> {
+    let path = GroupStore::new(home.clone())?.ledger_path(group_id)?;
+    with_exclusive_lock(&delivery_lock_path(&path), operation)
+}
+
 pub fn pending_sources(
     home: &HomeLayout,
     group: &GroupDoc,
@@ -1030,33 +1135,96 @@ mod tests {
         let actor = Actor::new("peer");
         group.actors.push(actor.clone());
         store.save(&group).expect("save");
+        let source = Event::new("chat.message", &group.group_id);
         let append = |outcome| {
             append_state(
                 &home,
                 &group.group_id,
                 &actor.id,
                 &actor.created_at,
-                "source",
+                &source.id,
                 "pty",
                 outcome,
             )
             .expect("receipt")
         };
         append(DeliveryOutcome::Unsubmitted("first refusal"));
-        let prepared = prepare_gap_claim(&home, &group, &actor, "source")
+        let prepared = prepare_gap_claim(&home, &group, &actor, &source.id)
             .expect("prepare")
             .expect("eligible");
         append(DeliveryOutcome::Claimed);
         let latest = append(DeliveryOutcome::Unsubmitted("second refusal"));
-        assert!(apply_gap_claim(&home, &group, &actor, "source", "pty", prepared).is_err());
-        let observed = inbox::latest_delivery_receipt(&home, &group, &actor.id, "source")
+        assert!(apply_gap_claim(&home, &group, &actor, &source, "pty", prepared).is_err());
+        let observed = inbox::latest_delivery_receipt(&home, &group, &actor.id, &source.id)
             .expect("observe")
             .expect("receipt");
         assert_eq!(observed.id, latest.id);
-        let current = prepare_gap_claim(&home, &group, &actor, "source")
+        let current = prepare_gap_claim(&home, &group, &actor, &source.id)
             .expect("prepare current")
             .expect("eligible");
-        assert!(apply_gap_claim(&home, &group, &actor, "source", "pty", current).expect("claim"));
+        assert!(apply_gap_claim(&home, &group, &actor, &source, "pty", current).expect("claim"));
+    }
+
+    #[test]
+    fn foreman_role_automatic_claim_rechecks_a_prepared_candidate() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
+        let store = GroupStore::new(home.clone()).expect("store");
+        let mut group = store.create("Foreman catch-up", "").expect("group");
+        let former = Actor::new("former");
+        let successor = Actor::new("successor");
+        group.actors.push(successor.clone());
+        store.save(&group).expect("save successor");
+        let path = store.ledger_path(&group.group_id).expect("ledger");
+        let mut source = Event::new("chat.message", &group.group_id);
+        source.by = "user".into();
+        source.data = json!({"to":["@foreman"],"text":"old send","message_mode":"send"})
+            .as_object()
+            .expect("message data")
+            .clone();
+        ledger::append(&path, &source).expect("append message");
+
+        let candidates = pending_sources(&home, &group, &successor, 10).expect("pending");
+        assert_eq!(
+            candidates.iter().map(|event| &event.id).collect::<Vec<_>>(),
+            [&source.id]
+        );
+        let prepared = prepare_gap_claim(&home, &group, &successor, &source.id)
+            .expect("prepare gap")
+            .expect("pending gap");
+        append_state_with_owner(
+            &home,
+            &group.group_id,
+            &former.id,
+            &former.created_at,
+            &source.id,
+            "pty",
+            DeliveryOutcome::Accepted(None),
+            OwnerAcknowledgement::NotOffered,
+        )
+        .expect("settle former delivery after preparing the gap");
+
+        assert!(
+            !apply_gap_claim(&home, &group, &successor, &source, "pty", prepared)
+                .expect("skip settled gap")
+        );
+        assert!(matches!(
+            claim_pending(
+                &home,
+                &group,
+                &successor,
+                &candidates[0],
+                "local_session",
+                false
+            )
+            .expect("recheck delayed automatic claim"),
+            ClaimResult::Terminal(_)
+        ));
+        assert!(
+            inbox::latest_delivery_receipt(&home, &group, &successor.id, &source.id)
+                .expect("current receipt")
+                .is_none()
+        );
     }
 
     #[test]
@@ -1519,6 +1687,10 @@ mod tests {
         assert_eq!(states, ["claimed"]);
 
         assert_eq!(settle_stranded_claims(&home, &group).expect("settle"), 1);
+        let settled = inbox::latest_delivery_receipt(&home, &group, &actor.id, "source-1")
+            .expect("receipt")
+            .expect("settled receipt");
+        assert_eq!(settled.data["reason_code"], "daemon_restarted_unconfirmed");
         assert_eq!(
             latest_state(&home, &group.group_id, &actor.id, "source-1")
                 .expect("latest")

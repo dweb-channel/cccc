@@ -23,7 +23,7 @@ interface UINotice {
   durationMs?: number;
 }
 
-export type ChatFilter = "all" | "user" | "pinned" | "pending_user";
+export type ChatFilter = "all" | "user" | "pinned" | "attachments" | "pending_user";
 /** Empty means unrestricted; entries are concrete event.by identities. */
 export type ChatSenderFilter = string[];
 
@@ -349,6 +349,7 @@ function sanitizeChatSessions(value: unknown): Record<string, ChatSessionState> 
       chatFilter:
         session.chatFilter === "user" ||
         session.chatFilter === "pinned" ||
+        session.chatFilter === "attachments" ||
         session.chatFilter === "pending_user"
           ? session.chatFilter
           : "all",

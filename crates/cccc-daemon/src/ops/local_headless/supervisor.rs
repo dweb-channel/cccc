@@ -142,7 +142,13 @@ pub(super) fn launch_managed(
         actor_id: actor.id.clone(),
         runtime: actor.runtime,
         runtime_mode: actor.runtime_mode,
-        command: provider_cli::base_command(actor),
+        // Kimi's ACP adapter must distinguish the inherited command from an
+        // explicit override when matching an existing conversation.
+        command: if actor.runtime == ActorRuntime::Kimi {
+            actor.command.clone()
+        } else {
+            provider_cli::base_command(actor)
+        },
         environment: env,
     };
     let launch_home = home.clone();
@@ -277,6 +283,7 @@ fn cleanup_failed_start(item: &Session, primary: io::Error) -> io::Error {
 }
 
 pub fn start(home: &HomeLayout, group: &GroupDoc, actor: &Actor) -> io::Result<()> {
+    actor.runtime.require_active()?;
     start_session(home, group, actor)
 }
 
@@ -291,6 +298,10 @@ fn start_session(home: &HomeLayout, group: &GroupDoc, actor: &Actor) -> io::Resu
     }
     if pauses_after_confirmation(actor.runtime) {
         super::confirmation_pause::ensure_allowed(&key)?;
+    } else if let Some(reason) = super::confirmation_pause::authentication_pause(&key, actor)?
+        .filter(|reason| reason.runtime() == actor.runtime)
+    {
+        return Err(reason.into_io());
     } else {
         // A prior confirmation does not govern another provider's next launch.
         super::confirmation_pause::retry(&key)?;

@@ -1,7 +1,7 @@
 import { useUIStore } from "../../stores/useUIStore";
 import { type Ref } from "react";
 import { useTranslation } from "react-i18next";
-import { GROUP_STATUS_LABEL_KEYS, getGroupStatusFromSource } from "../../utils/groupStatus";
+import { GROUP_STATUS_LABEL_KEYS, getSelectedGroupStatus } from "../../utils/groupStatus";
 import { GroupDoc, GroupRuntimeStatus, TextScale, Theme } from "../../types";
 import { ChevronDownIcon, ClipboardIcon, EditIcon, SearchIcon, MoreIcon, MenuIcon } from "../Icons";
 import { IconButton } from "../ui/icon-button";
@@ -32,6 +32,8 @@ export interface AppHeaderProps {
   onOpenSidebar: () => void;
   onOpenGroupEdit?: () => void;
   onOpenSearch: () => void;
+  /** Search is open over the messages on a desktop; the button then reads as pressed. */
+  searchOpen?: boolean;
   onOpenContext: () => void;
   /** Opens the Group run menu from the status badge; absent when the viewer cannot control Groups. */
   onControlGroup?: (groupId: string, control: GroupControl) => void;
@@ -59,6 +61,7 @@ export function AppHeader({
   onOpenSidebar,
   onOpenGroupEdit,
   onOpenSearch,
+  searchOpen = false,
   onOpenContext,
   onControlGroup,
   onOpenSettings,
@@ -82,13 +85,7 @@ export function AppHeader({
   const groupTitle = groupDoc?.title || (selectedGroupId ? selectedGroupId : t("selectGroup"));
   const canEditGroup = !!selectedGroupId && !webReadOnly && !!onOpenGroupEdit;
   const selectedStatus = selectedGroupId
-    ? getGroupStatusFromSource({
-        running: selectedGroupRunning ?? undefined,
-        state:
-          (selectedGroupRuntimeStatus?.lifecycle_state as GroupDoc["state"] | undefined) ||
-          groupDoc?.state,
-        runtime_status: selectedGroupRuntimeStatus || undefined,
-      })
+    ? getSelectedGroupStatus(selectedGroupRunning, selectedGroupRuntimeStatus, groupDoc?.state)
     : null;
   const runLabel = selectedStatus
     ? t("groupRun.control", {
@@ -128,8 +125,14 @@ export function AppHeader({
             size="sm"
             onClick={onOpenSearch}
             disabled={!selectedGroupId}
-            className="text-[var(--color-text-tertiary)] hover:text-[var(--color-text-primary)]"
+            aria-pressed={searchOpen}
+            className={
+              searchOpen
+                ? "text-[var(--color-text-primary)]"
+                : "text-[var(--color-text-tertiary)] hover:text-[var(--color-text-primary)]"
+            }
             label={t("searchMessages")}
+            data-message-search-trigger
           >
             <SearchIcon size={18} strokeWidth={1.25} />
           </IconButton>
@@ -150,15 +153,17 @@ export function AppHeader({
   );
   return (
     <header
-      className={`@container/group-header absolute inset-x-0 top-0 z-20 flex h-[48px] shrink-0 items-center px-[12px] glass-header transition-transform duration-150 motion-reduce:transition-none md:relative md:inset-auto md:h-11 md:px-3 ${mobileReadingHidden ? "pointer-events-none -translate-y-full" : ""}`}
+      className={`@container/group-header fixed inset-x-0 top-[var(--app-mobile-header-top)] z-20 flex h-[var(--app-mobile-header-height)] shrink-0 items-center px-[12px] pt-[var(--app-mobile-header-inset)] glass-header transition-transform duration-150 motion-reduce:transition-none md:relative md:inset-auto md:h-11 md:px-3 md:pt-0 ${mobileReadingHidden ? "pointer-events-none" : ""}`}
       inert={mobileReadingHidden || undefined}
       aria-hidden={mobileReadingHidden || undefined}
+      data-app-header
       data-mobile-reading-hidden={mobileReadingHidden || undefined}
       style={
-        mobileReadingOverlay
+        isSmallScreen || mobileReadingOverlay
           ? {
               backgroundColor: "var(--color-bg-primary)",
               backgroundImage: "linear-gradient(var(--color-chat-bg), var(--color-chat-bg))",
+              borderBottom: "1px solid var(--glass-border-subtle)",
             }
           : undefined
       }
@@ -173,9 +178,13 @@ export function AppHeader({
         >
           <IconButton
             type="button"
-            variant="secondary"
+            variant="ghost"
             className="relative -ml-1 h-[44px] w-[44px] text-[var(--color-text-secondary)] md:hidden"
-            onClick={onOpenSidebar}
+            onClick={(event) => {
+              // A tapped button does not always get focus before the drawer opens.
+              event.currentTarget.focus({ preventScroll: true });
+              onOpenSidebar();
+            }}
             data-sidebar-toggle="true"
             label={
               totalPending
@@ -304,7 +313,7 @@ export function AppHeader({
             </div>
             <IconButton
               type="button"
-              variant="secondary"
+              variant="ghost"
               className="shrink-0 max-md:h-[44px] max-md:w-[44px] text-[var(--color-text-secondary)] @min-[760px]/group-header:hidden"
               onClick={onOpenMobileMenu}
               label={t("menu")}

@@ -38,6 +38,13 @@ describe("capability governance header", () => {
     expect(host.textContent).not.toContain("capabilities.pageGuide");
     // The header is the section's only block: no empty body is left behind.
     expect(section.children).toHaveLength(1);
+    expect(host.textContent).not.toContain("capabilities.selfProposedGenerated");
+    expect(host.textContent).not.toContain("capabilities.selfProposedGroups");
+    expect(
+      [...host.querySelectorAll("button")].filter(
+        (button) => button.textContent === "capabilities.refresh",
+      ),
+    ).toHaveLength(1);
   });
 
   it("still reports a failed load under the header", async () => {

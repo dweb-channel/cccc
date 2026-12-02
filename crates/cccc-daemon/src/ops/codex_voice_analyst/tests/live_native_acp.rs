@@ -26,7 +26,6 @@ async fn live_native_acp_actor_and_voice() {
     let runtime = match name.as_str() {
         "copilot" => ActorRuntime::Copilot,
         "devin" => ActorRuntime::Devin,
-        "cursor" => ActorRuntime::Cursor,
         _ => panic!("unsupported probe Runtime"),
     };
     let root = PathBuf::from(std::env::var("CCCC_NATIVE_ACP_LIVE_ROOT").expect("isolated root"));
@@ -140,6 +139,7 @@ async fn live_native_acp_actor_and_voice() {
         command,
         environment,
         resume_thread_id: None,
+        grok_resume_workspace_path: None,
     };
     let voice = Arc::new(
         AnalystSession::launch(&home, config.clone())

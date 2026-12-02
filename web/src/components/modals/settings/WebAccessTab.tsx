@@ -5,6 +5,7 @@ import { InfoIcon } from "../../Icons";
 import { BodyPortal } from "../../ui/BodyPortal";
 import { SelectCombobox } from "../../SelectCombobox";
 import { InfoPopover } from "./InfoPopover";
+import { SettingsNotice } from "./SettingsKit";
 import { ReachMembershipSection } from "./ReachMembershipSection";
 import { useMembershipController } from "./useMembershipController";
 import {
@@ -21,6 +22,7 @@ import * as api from "../../../services/api";
 import { endConnectFrame } from "../../../features/connect/protocol";
 import { unbindBeforeSignOut } from "../../../features/pushNotifications/subscription";
 import {
+  dangerButtonClass,
   inputClass,
   labelClass,
   primaryButtonClass,
@@ -48,6 +50,7 @@ import {
   webApplyErrorText,
   type AccessGoal,
 } from "./webAccessReachabilityModel";
+import { useScrimEntry } from "../../ui/useScrimEntry";
 
 interface WebAccessTabProps {
   isDark: boolean;
@@ -79,6 +82,10 @@ function statusChipClass(_isDark: boolean, tone: "neutral" | "good" | "warn") {
 
 function lcdStatusTone(tone: "neutral" | "good" | "warn") {
   return tone === "good" ? "ok" : tone === "warn" ? "warning" : undefined;
+}
+
+function statusDotTone(tone: "neutral" | "good" | "warn"): "attention" | undefined {
+  return tone === "warn" ? "attention" : undefined;
 }
 
 function resolveApplyRedirectUrl(
@@ -1014,230 +1021,228 @@ export function WebAccessTab({
     }
   };
 
-  const createDialog =
-    (canAccessGlobalSettings || Boolean(newToken)) && createDialogOpen ? (
-      <div className="fixed inset-0 z-[1000] flex items-center justify-center p-4 sm:p-6 animate-fade-in">
-        <button
-          type="button"
-          aria-label={t("webAccess.close")}
-          onClick={() => closeCreateDialog()}
-          className="absolute inset-0 glass-overlay"
-        />
-        <div
-          ref={createDialogRef}
-          role="dialog"
-          aria-modal="true"
-          aria-label={newToken ? t("webAccess.newTokenTitle") : t("webAccess.createAccessToken")}
-          className="glass-modal relative z-[1001] flex max-h-[calc(100dvh-2rem)] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[var(--glass-border-subtle)] shadow-2xl text-[var(--color-text-primary)]"
-        >
-          <div className={settingsDialogHeaderClass}>
-            <div>
-              <h5 className={`text-base font-semibold text-[var(--color-text-primary)]`}>
-                {newToken ? t("webAccess.newTokenTitle") : t("webAccess.createAccessToken")}
-              </h5>
-              <p className={`mt-1 text-xs leading-6 text-[var(--color-text-muted)]`}>
-                {newToken ? t("webAccess.newTokenHint") : t("webAccess.accessControlDescription")}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => closeCreateDialog()}
-              className={`${secondaryButtonClass("sm")} ml-auto`}
-            >
-              {t("webAccess.close")}
-            </button>
+  const createDialogShown = (canAccessGlobalSettings || Boolean(newToken)) && createDialogOpen;
+  const createScrimRef = useScrimEntry<HTMLButtonElement>(createDialogShown);
+  const restartScrimRef = useScrimEntry<HTMLButtonElement>(Boolean(restartDialog));
+  const createDialog = createDialogShown ? (
+    <div className="fixed inset-0 z-[1000] flex items-center justify-center p-4 sm:p-6">
+      <button
+        ref={createScrimRef}
+        type="button"
+        aria-label={t("webAccess.close")}
+        onClick={() => closeCreateDialog()}
+        className="absolute inset-0 glass-overlay"
+      />
+      <div
+        ref={createDialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={newToken ? t("webAccess.newTokenTitle") : t("webAccess.createAccessToken")}
+        className="glass-modal relative z-[1001] flex max-h-[calc(100dvh-2rem)] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[var(--glass-border-subtle)] shadow-2xl text-[var(--color-text-primary)]"
+      >
+        <div className={settingsDialogHeaderClass}>
+          <div>
+            <h5 className={`text-base font-semibold text-[var(--color-text-primary)]`}>
+              {newToken ? t("webAccess.newTokenTitle") : t("webAccess.createAccessToken")}
+            </h5>
+            <p className={`mt-1 text-xs leading-6 text-[var(--color-text-muted)]`}>
+              {newToken ? t("webAccess.newTokenHint") : t("webAccess.accessControlDescription")}
+            </p>
           </div>
-
-          {newToken ? (
-            <>
-              <div className={`${settingsDialogBodyClass} space-y-5`}>
-                <div
-                  className="rounded-xl border border-emerald-500/30 bg-emerald-500/15 p-4"
-                  data-status-tone="ok"
-                >
-                  <div
-                    className="break-all rounded-lg border border-emerald-500/20 bg-[var(--color-bg-primary)] px-3 py-3 text-xs font-mono text-emerald-600 dark:text-emerald-400"
-                    data-status-tone="ok"
-                  >
-                    {newToken}
-                  </div>
-                  <div
-                    className="mt-3 space-y-1 text-xs leading-6 text-emerald-600 dark:text-emerald-400"
-                    data-status-tone="ok"
-                  >
-                    <div>
-                      {newTokenAutoBound
-                        ? t("webAccess.newTokenAutoLoginHint")
-                        : t("webAccess.newTokenNoAutoLoginHint")}
-                    </div>
-                    <div>{t("webAccess.newTokenVerifyHint")}</div>
-                  </div>
-                </div>
-              </div>
-              <div className={settingsDialogFooterClass}>
-                <button
-                  type="button"
-                  onClick={() => void copyNewToken()}
-                  className={primaryButtonClass(false)}
-                >
-                  {copiedNewToken ? t("webAccess.copied") : t("webAccess.copyToken")}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => closeCreateDialog()}
-                  className={secondaryButtonClass()}
-                >
-                  {t("webAccess.close")}
-                </button>
-              </div>
-            </>
-          ) : (
-            <>
-              <div className={`${settingsDialogBodyClass} space-y-4`}>
-                <div className="grid gap-3 lg:grid-cols-2">
-                  <div className="space-y-3">
-                    <div>
-                      <label className={labelClass()}>{t("webAccess.userIdLabel")}</label>
-                      <input
-                        value={userId}
-                        onChange={(e) => setUserId(e.target.value)}
-                        className={inputClass()}
-                        placeholder={t("webAccess.userIdPlaceholder")}
-                      />
-                    </div>
-
-                    <div>
-                      <label className={labelClass()}>{t("webAccess.customTokenLabel")}</label>
-                      <input
-                        value={customToken}
-                        onChange={(e) => setCustomToken(e.target.value)}
-                        className={inputClass()}
-                        placeholder={t("webAccess.customTokenPlaceholder")}
-                      />
-                    </div>
-                    {session?.principal_kind !== "local" &&
-                    (session?.bootstrap_required || knownAccessTokenCount === 0) ? (
-                      <div>
-                        <label className={labelClass()}>{t("webAccess.bootstrapTokenLabel")}</label>
-                        <input
-                          value={bootstrapToken}
-                          onChange={(e) => setBootstrapToken(e.target.value)}
-                          className={inputClass()}
-                          placeholder={t("webAccess.bootstrapTokenPlaceholder")}
-                          autoComplete="one-time-code"
-                        />
-                        <div className={`mt-1 text-xs text-[var(--color-text-muted)]`}>
-                          {t("webAccess.bootstrapTokenHint")}
-                        </div>
-                      </div>
-                    ) : null}
-                  </div>
-
-                  <div className="space-y-3">
-                    <label
-                      className={`flex items-start gap-3 rounded-lg border px-3 py-3 border-[var(--glass-border-subtle)] bg-[var(--glass-panel-bg)]`}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={!hasAdminToken || isAdmin}
-                        onChange={(e) => setIsAdmin(e.target.checked)}
-                        disabled={!hasAdminToken}
-                        className="mt-1"
-                      />
-                      <div>
-                        <div className={`text-sm font-medium text-[var(--color-text-primary)]`}>
-                          {t("webAccess.adminTokenLabel")}
-                        </div>
-                        <div className={`mt-1 text-xs text-[var(--color-text-muted)]`}>
-                          {!hasAdminToken
-                            ? t("webAccess.firstTokenAdminHint")
-                            : t("webAccess.adminTokenHint")}
-                        </div>
-                      </div>
-                    </label>
-                  </div>
-                </div>
-
-                {hasAdminToken && !isAdmin ? (
-                  <div
-                    className={`mt-4 rounded-lg border p-3 border-[var(--glass-border-subtle)] bg-[var(--glass-panel-bg)]`}
-                  >
-                    <div className="flex flex-col gap-1">
-                      <div className={`text-sm font-medium text-[var(--color-text-primary)]`}>
-                        {t("webAccess.groupScopeTitle")}
-                      </div>
-                      <div className={`text-xs text-[var(--color-text-muted)]`}>
-                        {t("webAccess.scopedTokenGroupsHint")}
-                      </div>
-                    </div>
-                    <div className="mt-3 max-h-44 overflow-y-auto scrollbar-subtle space-y-2 pr-1">
-                      {groups.length === 0 ? (
-                        <div className={`text-xs text-[var(--color-text-muted)]`}>
-                          {t("webAccess.noGroups")}
-                        </div>
-                      ) : (
-                        groups.map((group) => {
-                          const groupId = group.group_id;
-                          return (
-                            <label key={groupId} className="flex items-center gap-2 text-sm">
-                              <input
-                                type="checkbox"
-                                checked={selectedGroups.has(groupId)}
-                                onChange={(e) => {
-                                  setSelectedGroups((prev) => {
-                                    const next = new Set(prev);
-                                    if (e.target.checked) next.add(groupId);
-                                    else next.delete(groupId);
-                                    return next;
-                                  });
-                                }}
-                              />
-                              <span className="text-[var(--color-text-primary)]">
-                                {group.title || groupId}
-                              </span>
-                            </label>
-                          );
-                        })
-                      )}
-                    </div>
-                  </div>
-                ) : null}
-
-                {createError && (
-                  <div
-                    className={`mt-3 text-xs text-red-600 dark:text-red-400`}
-                    data-status-tone="error"
-                  >
-                    {createError}
-                  </div>
-                )}
-              </div>
-              <div className={settingsDialogFooterClass}>
-                <button
-                  type="button"
-                  onClick={() => void handleCreateAccessToken()}
-                  disabled={createBusy}
-                  className={primaryButtonClass(createBusy)}
-                >
-                  {createBusy ? t("webAccess.creating") : t("webAccess.createAccessToken")}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => closeCreateDialog()}
-                  className={secondaryButtonClass()}
-                >
-                  {t("webAccess.cancel")}
-                </button>
-              </div>
-            </>
-          )}
+          <button
+            type="button"
+            onClick={() => closeCreateDialog()}
+            className={`${secondaryButtonClass("sm")} ml-auto`}
+          >
+            {t("webAccess.close")}
+          </button>
         </div>
+
+        {newToken ? (
+          <>
+            <div className={`${settingsDialogBodyClass} space-y-5`}>
+              <div className="space-y-3">
+                <div
+                  className="break-all rounded-lg border border-[var(--glass-border-subtle)] bg-[var(--color-bg-primary)] px-3 py-3 text-xs font-mono"
+                  data-settings-code
+                >
+                  {newToken}
+                </div>
+                <SettingsNotice>
+                  <div>
+                    {newTokenAutoBound
+                      ? t("webAccess.newTokenAutoLoginHint")
+                      : t("webAccess.newTokenNoAutoLoginHint")}
+                  </div>
+                  <div>{t("webAccess.newTokenVerifyHint")}</div>
+                </SettingsNotice>
+              </div>
+            </div>
+            <div className={settingsDialogFooterClass}>
+              <button
+                type="button"
+                onClick={() => void copyNewToken()}
+                className={primaryButtonClass(false)}
+              >
+                {copiedNewToken ? t("webAccess.copied") : t("webAccess.copyToken")}
+              </button>
+              <button
+                type="button"
+                onClick={() => closeCreateDialog()}
+                className={secondaryButtonClass()}
+              >
+                {t("webAccess.close")}
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
+            <div className={`${settingsDialogBodyClass} space-y-4`}>
+              <div className="grid gap-3 lg:grid-cols-2">
+                <div className="space-y-3">
+                  <div>
+                    <label className={labelClass()}>{t("webAccess.userIdLabel")}</label>
+                    <input
+                      value={userId}
+                      onChange={(e) => setUserId(e.target.value)}
+                      className={inputClass()}
+                      placeholder={t("webAccess.userIdPlaceholder")}
+                    />
+                  </div>
+
+                  <div>
+                    <label className={labelClass()}>{t("webAccess.customTokenLabel")}</label>
+                    <input
+                      value={customToken}
+                      onChange={(e) => setCustomToken(e.target.value)}
+                      className={inputClass()}
+                      placeholder={t("webAccess.customTokenPlaceholder")}
+                    />
+                  </div>
+                  {session?.principal_kind !== "local" &&
+                  (session?.bootstrap_required || knownAccessTokenCount === 0) ? (
+                    <div>
+                      <label className={labelClass()}>{t("webAccess.bootstrapTokenLabel")}</label>
+                      <input
+                        value={bootstrapToken}
+                        onChange={(e) => setBootstrapToken(e.target.value)}
+                        className={inputClass()}
+                        placeholder={t("webAccess.bootstrapTokenPlaceholder")}
+                        autoComplete="one-time-code"
+                      />
+                      <div className={`mt-1 text-xs text-[var(--color-text-muted)]`}>
+                        {t("webAccess.bootstrapTokenHint")}
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+
+                <div className="space-y-3">
+                  <label
+                    className={`flex items-start gap-3 rounded-lg border px-3 py-3 border-[var(--glass-border-subtle)] bg-[var(--glass-panel-bg)]`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={!hasAdminToken || isAdmin}
+                      onChange={(e) => setIsAdmin(e.target.checked)}
+                      disabled={!hasAdminToken}
+                      className="mt-1"
+                    />
+                    <div>
+                      <div className={`text-sm font-medium text-[var(--color-text-primary)]`}>
+                        {t("webAccess.adminTokenLabel")}
+                      </div>
+                      <div className={`mt-1 text-xs text-[var(--color-text-muted)]`}>
+                        {!hasAdminToken
+                          ? t("webAccess.firstTokenAdminHint")
+                          : t("webAccess.adminTokenHint")}
+                      </div>
+                    </div>
+                  </label>
+                </div>
+              </div>
+
+              {hasAdminToken && !isAdmin ? (
+                <div
+                  className={`mt-4 rounded-lg border p-3 border-[var(--glass-border-subtle)] bg-[var(--glass-panel-bg)]`}
+                >
+                  <div className="flex flex-col gap-1">
+                    <div className={`text-sm font-medium text-[var(--color-text-primary)]`}>
+                      {t("webAccess.groupScopeTitle")}
+                    </div>
+                    <div className={`text-xs text-[var(--color-text-muted)]`}>
+                      {t("webAccess.scopedTokenGroupsHint")}
+                    </div>
+                  </div>
+                  <div className="mt-3 max-h-44 overflow-y-auto scrollbar-subtle space-y-2 pr-1">
+                    {groups.length === 0 ? (
+                      <div className={`text-xs text-[var(--color-text-muted)]`}>
+                        {t("webAccess.noGroups")}
+                      </div>
+                    ) : (
+                      groups.map((group) => {
+                        const groupId = group.group_id;
+                        return (
+                          <label key={groupId} className="flex items-center gap-2 text-sm">
+                            <input
+                              type="checkbox"
+                              checked={selectedGroups.has(groupId)}
+                              onChange={(e) => {
+                                setSelectedGroups((prev) => {
+                                  const next = new Set(prev);
+                                  if (e.target.checked) next.add(groupId);
+                                  else next.delete(groupId);
+                                  return next;
+                                });
+                              }}
+                            />
+                            <span className="text-[var(--color-text-primary)]">
+                              {group.title || groupId}
+                            </span>
+                          </label>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+              ) : null}
+
+              {createError && (
+                <div
+                  className={`mt-3 text-xs text-red-600 dark:text-red-400`}
+                  data-status-tone="error"
+                >
+                  {createError}
+                </div>
+              )}
+            </div>
+            <div className={settingsDialogFooterClass}>
+              <button
+                type="button"
+                onClick={() => void handleCreateAccessToken()}
+                disabled={createBusy}
+                className={primaryButtonClass(createBusy)}
+              >
+                {createBusy ? t("webAccess.creating") : t("webAccess.createAccessToken")}
+              </button>
+              <button
+                type="button"
+                onClick={() => closeCreateDialog()}
+                className={secondaryButtonClass()}
+              >
+                {t("webAccess.cancel")}
+              </button>
+            </div>
+          </>
+        )}
       </div>
-    ) : null;
+    </div>
+  ) : null;
 
   const restartRequiredDialog = restartDialog ? (
-    <div className="fixed inset-0 z-[1000] flex items-center justify-center p-4 sm:p-6 animate-fade-in">
+    <div className="fixed inset-0 z-[1000] flex items-center justify-center p-4 sm:p-6">
       <button
+        ref={restartScrimRef}
         type="button"
         aria-label={t("webAccess.close")}
         onClick={closeRestartDialog}
@@ -1269,12 +1274,7 @@ export function WebAccessTab({
         </div>
 
         <div className={`${settingsDialogBodyClass} space-y-5`}>
-          <div
-            className="rounded-xl border border-amber-500/30 bg-amber-500/12 px-4 py-3 text-xs leading-6 text-[var(--color-text-secondary)]"
-            data-status-tone="warning"
-          >
-            {t("webAccess.restartDialogWhy")}
-          </div>
+          <SettingsNotice tone="warning">{t("webAccess.restartDialogWhy")}</SettingsNotice>
 
           <div className="grid gap-3 lg:grid-cols-2">
             <div className="rounded-xl border border-[var(--glass-border-subtle)] bg-[var(--glass-panel-bg)] p-4">
@@ -1428,17 +1428,13 @@ export function WebAccessTab({
 
         {(error || hint) && (
           <div className={settingsWorkspaceBodyClass}>
-            <div
+            <SettingsNotice
+              tone={error ? "error" : "info"}
               role={error ? "alert" : "status"}
-              data-status-tone={error ? "error" : "ok"}
-              className={`rounded-lg border px-3 py-2 text-xs ${
-                error
-                  ? "border-red-500/30 bg-red-500/15 text-red-600 dark:text-red-400"
-                  : "border-emerald-500/30 bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
-              }`}
+              className="break-words"
             >
               {error || hint}
-            </div>
+            </SettingsNotice>
           </div>
         )}
       </div>
@@ -1458,10 +1454,14 @@ export function WebAccessTab({
                 </p>
               </div>
               <span className="flex shrink-0 items-center gap-2">
-                <span
-                  className={`rounded-full border px-2.5 py-1 text-xs ${statusChipClass(isDark, accessSummary.tone)}`}
-                  data-status-tone={lcdStatusTone(accessSummary.tone)}
-                >
+                <span className="inline-flex items-center gap-1 text-xs" data-status-label>
+                  {statusDotTone(accessSummary.tone) ? (
+                    <span
+                      aria-hidden="true"
+                      data-status-dot={statusDotTone(accessSummary.tone)}
+                      className="h-1.5 w-1.5 flex-none rounded-full"
+                    />
+                  ) : null}
                   {accessSummary.label}
                 </span>
               </span>
@@ -1481,15 +1481,10 @@ export function WebAccessTab({
                   </div>
                 ) : null}
                 {!canAccessGlobalSettings ? (
-                  <div
-                    className="rounded-lg border border-amber-500/30 bg-amber-500/15 p-6 text-sm text-amber-600 dark:text-amber-400"
-                    data-status-tone="warning"
-                  >
+                  <SettingsNotice tone="warning">
                     <div className="font-medium">{t("webAccess.managementLockedTitle")}</div>
-                    <div className="mt-2 text-xs leading-6">
-                      {t("webAccess.managementLockedHint")}
-                    </div>
-                  </div>
+                    <div className="mt-1">{t("webAccess.managementLockedHint")}</div>
+                  </SettingsNotice>
                 ) : busy && accessTokens.length === 0 ? (
                   <p role="status" className="py-4 text-sm text-[var(--color-text-muted)]">
                     {t("common:loading")}
@@ -1524,17 +1519,12 @@ export function WebAccessTab({
                                 <div className="text-sm font-semibold text-[var(--color-text-primary)]">
                                   {token.user_id}
                                 </div>
-                                <span
-                                  className={`rounded-full border px-2 py-0.5 text-xs ${statusChipClass(isDark, token.is_admin ? "good" : "neutral")}`}
-                                  data-status-tone={token.is_admin ? "ok" : undefined}
-                                >
+                                <span className="text-xs" data-status-label>
                                   {token.is_admin
                                     ? t("webAccess.adminBadge")
                                     : t("webAccess.scopedBadge")}
                                 </span>
-                                <span
-                                  className={`rounded-full border px-2 py-0.5 text-xs ${statusChipClass(isDark, "neutral")}`}
-                                >
+                                <span className="font-mono text-xs text-[var(--color-text-muted)]">
                                   {token.token_preview || "****"}
                                 </span>
                               </div>
@@ -1582,7 +1572,7 @@ export function WebAccessTab({
                                   );
                                 }}
                                 disabled={!tokenId || deleteBusyTokenId === tokenId}
-                                className="inline-flex min-h-[36px] items-center justify-center rounded-xl border border-rose-500/30 bg-rose-500/12 px-3 py-1.5 text-xs font-medium text-rose-600 transition-colors hover:bg-rose-500/18 disabled:opacity-50 dark:text-rose-300"
+                                className={dangerButtonClass("sm")}
                                 data-status-tone="error"
                               >
                                 {t("webAccess.delete")}
@@ -1591,22 +1581,16 @@ export function WebAccessTab({
                           </div>
 
                           {pendingDeleteTokenId === tokenId && (
-                            <div
-                              className="mt-3 rounded-lg border border-red-500/30 bg-red-500/15 p-3"
-                              data-status-tone="error"
-                            >
-                              <div
-                                className="text-xs text-red-600 dark:text-red-400"
-                                data-status-tone="error"
-                              >
+                            <div className="mt-3 rounded-lg border border-[var(--glass-border-subtle)] p-3">
+                              <SettingsNotice tone="error" role={null}>
                                 {t("webAccess.deleteConfirm")}
-                              </div>
+                              </SettingsNotice>
                               <div className="mt-3 flex flex-wrap gap-2">
                                 <button
                                   type="button"
                                   onClick={() => void handleDeleteAccessToken(tokenId)}
                                   disabled={deleteBusyTokenId === tokenId}
-                                  className="inline-flex min-h-[36px] items-center justify-center rounded-xl border border-rose-600 bg-rose-600 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-rose-700 disabled:opacity-50"
+                                  className={dangerButtonClass("sm")}
                                   data-status-tone="error"
                                 >
                                   {deleteBusyTokenId === tokenId
@@ -1700,10 +1684,14 @@ export function WebAccessTab({
             <div className="text-xs uppercase tracking-wide text-[var(--color-text-muted)]">
               {t("webAccess.cards.reachability")}
             </div>
-            <div
-              className={`mt-2 inline-flex rounded-full border px-2.5 py-1 text-xs ${statusChipClass(isDark, reachabilitySummary.tone)}`}
-              data-status-tone={lcdStatusTone(reachabilitySummary.tone)}
-            >
+            <div className="mt-2 inline-flex items-center gap-1 text-xs" data-status-label>
+              {statusDotTone(reachabilitySummary.tone) ? (
+                <span
+                  aria-hidden="true"
+                  data-status-dot={statusDotTone(reachabilitySummary.tone)}
+                  className="h-1.5 w-1.5 flex-none rounded-full"
+                />
+              ) : null}
               {reachabilitySummary.label}
             </div>
             <div className="mt-3 text-sm leading-6 text-[var(--color-text-secondary)]">
@@ -1715,10 +1703,14 @@ export function WebAccessTab({
             <div className="text-xs uppercase tracking-wide text-[var(--color-text-muted)]">
               {t("webAccess.cards.accessControl")}
             </div>
-            <div
-              className={`mt-2 inline-flex rounded-full border px-2.5 py-1 text-xs ${statusChipClass(isDark, accessSummary.tone)}`}
-              data-status-tone={lcdStatusTone(accessSummary.tone)}
-            >
+            <div className="mt-2 inline-flex items-center gap-1 text-xs" data-status-label>
+              {statusDotTone(accessSummary.tone) ? (
+                <span
+                  aria-hidden="true"
+                  data-status-dot={statusDotTone(accessSummary.tone)}
+                  className="h-1.5 w-1.5 flex-none rounded-full"
+                />
+              ) : null}
               {accessSummary.label}
             </div>
             <div className="mt-3 text-sm leading-6 text-[var(--color-text-secondary)]">
@@ -1888,23 +1880,14 @@ export function WebAccessTab({
                     {t(`webAccess.goals.${accessGoal}.editorHint`)}
                   </div>
                 </div>
-                <div
-                  className={`inline-flex rounded-full border px-2.5 py-1 text-xs ${statusChipClass(
-                    isDark,
-                    accessGoal === "public"
-                      ? publicAccessTokenConfigured
-                        ? "good"
-                        : "warn"
-                      : "neutral",
-                  )}`}
-                  data-status-tone={
-                    accessGoal === "public"
-                      ? publicAccessTokenConfigured
-                        ? "ok"
-                        : "warning"
-                      : undefined
-                  }
-                >
+                <div className="inline-flex items-center gap-1 text-xs" data-status-label>
+                  {accessGoal === "public" && !publicAccessTokenConfigured ? (
+                    <span
+                      aria-hidden="true"
+                      data-status-dot="attention"
+                      className="h-1.5 w-1.5 flex-none rounded-full"
+                    />
+                  ) : null}
                   {accessGoal === "public"
                     ? publicAccessTokenConfigured
                       ? t("webAccess.publicTokenProtectedBadge")
@@ -1978,13 +1961,10 @@ export function WebAccessTab({
                     </div>
                   ) : null}
                   {runningInWsl ? (
-                    <div
-                      className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/12 px-3 py-3 text-xs leading-6 text-amber-700 dark:text-amber-300"
-                      data-status-tone="warning"
-                    >
+                    <SettingsNotice tone="warning" className="mt-3">
                       <div className="font-medium">{t("webAccess.wslHintTitle")}</div>
                       <div className="mt-1">{t("webAccess.wslHintBody")}</div>
-                    </div>
+                    </SettingsNotice>
                   ) : null}
                 </>
               ) : null}
@@ -2009,39 +1989,21 @@ export function WebAccessTab({
                       {t("webAccess.goalPublicUrlHint")}
                     </div>
                   </div>
-                  <div
-                    className={`mt-3 rounded-lg border px-3 py-3 ${
-                      publicAccessTokenConfigured
-                        ? "border-emerald-500/30 bg-emerald-500/12"
-                        : "border-amber-500/30 bg-amber-500/12"
-                    }`}
-                    data-status-tone={publicAccessTokenConfigured ? "ok" : "warning"}
+                  <SettingsNotice
+                    tone={publicAccessTokenConfigured ? "info" : "warning"}
+                    className="mt-3"
                   >
-                    <div
-                      className={`text-sm font-medium ${
-                        publicAccessTokenConfigured
-                          ? "text-emerald-700 dark:text-emerald-300"
-                          : "text-amber-700 dark:text-amber-300"
-                      }`}
-                      data-status-tone={publicAccessTokenConfigured ? "ok" : "warning"}
-                    >
+                    <div className="font-medium">
                       {publicAccessTokenConfigured
                         ? t("webAccess.publicTokenProtectedTitle")
                         : t("webAccess.publicTokenRequiredTitle")}
                     </div>
-                    <div
-                      className={`mt-1 text-xs leading-6 ${
-                        publicAccessTokenConfigured
-                          ? "text-emerald-700 dark:text-emerald-300"
-                          : "text-amber-700 dark:text-amber-300"
-                      }`}
-                      data-status-tone={publicAccessTokenConfigured ? "ok" : "warning"}
-                    >
+                    <div className="mt-1">
                       {publicAccessTokenConfigured
                         ? t("webAccess.publicTokenProtectedHint")
                         : t("webAccess.publicTokenRequiredHint")}
                     </div>
-                  </div>
+                  </SettingsNotice>
                 </>
               ) : null}
             </div>
@@ -2175,13 +2137,10 @@ export function WebAccessTab({
                 ) : null}
 
                 {lastApplyError ? (
-                  <div
-                    className="mt-4 rounded-lg border border-amber-500/30 bg-amber-500/12 px-3 py-3 text-xs leading-6 text-amber-700 dark:text-amber-300"
-                    data-status-tone="warning"
-                  >
+                  <SettingsNotice tone="warning" className="mt-4">
                     <div className="font-medium">{t("webAccess.lastApplyErrorTitle")}</div>
                     <div className="mt-1 break-words">{lastApplyError}</div>
-                  </div>
+                  </SettingsNotice>
                 ) : null}
 
                 <div className="mt-4 grid gap-3 lg:grid-cols-[minmax(0,1fr)_300px]">

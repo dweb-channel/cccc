@@ -2,10 +2,13 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from "react"
 import { useTranslation } from "react-i18next";
 import { SettingsPage } from "./SettingsKit";
 import { VoiceAudioSettings } from "../../../features/voice/VoiceAudioSettings";
+import { useVoiceAudioDevices } from "../../../features/voice/useVoiceAudioDevices";
 import { CodexVoiceSettingsPanel } from "../../../features/codexVoice/CodexVoiceSettingsPanel";
 import type { CodexVoiceShellState } from "../../../features/codexVoice/useCodexVoiceShell";
 import { VoiceSecretarySettings } from "./VoiceSecretarySettings";
 import { useVoiceSecretarySettings } from "./useVoiceSecretarySettings";
+import { Button } from "../../ui/button";
+import { UnderlineTabs } from "../../ui/underline-tabs";
 
 export function VoiceSettingsTab({
   isActive,
@@ -31,14 +34,16 @@ export function VoiceSettingsTab({
 }) {
   const { t } = useTranslation("settings");
   const form = useVoiceSecretarySettings(isActive);
+  const devices = useVoiceAudioDevices(isActive);
   const featureTabs = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!isActive || !featureRequest || audioRequest || analystRequest) return;
     featureTabs.current?.scrollIntoView({ block: "start" });
-    featureTabs.current
-      ?.querySelector<HTMLButtonElement>('[aria-selected="true"]')
-      ?.focus({ preventScroll: true });
-  }, [isActive, featureRequest, audioRequest, analystRequest, section]);
+    const selected =
+      featureTabs.current?.querySelector<HTMLButtonElement>('[aria-selected="true"]');
+    if (selected && initialFocusRef) initialFocusRef.current = selected;
+    selected?.focus({ preventScroll: true });
+  }, [isActive, featureRequest, audioRequest, analystRequest, section, initialFocusRef]);
   const [profileEditing, setProfileEditing] = useState(false);
   const [asrEditing, setAsrEditing] = useState({ dirty: false, busy: false });
   const [modelsBusy, setModelsBusy] = useState(false);
@@ -82,51 +87,40 @@ export function VoiceSettingsTab({
   }, [onBeforeLeaveChange, beforeLeave]);
   return (
     <div data-voice-settings>
-      <SettingsPage title={t("voiceSettings.title")} description={t("voiceSettings.scopeHint")}>
+      <SettingsPage
+        title={t("voiceSettings.title")}
+        description={t("voiceSettings.scopeHint")}
+        actions={
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => {
+              void devices.refresh();
+              if (section === "secretary" && !form.editingDisabled) void form.load();
+            }}
+          >
+            {t("voiceSettings.refresh")}
+          </Button>
+        }
+      >
         <VoiceAudioSettings
           active={isActive}
+          devices={devices}
           focusRequest={audioRequest}
           initialFocusRef={initialFocusRef}
         />
-        <div
-          ref={featureTabs}
-          role="tablist"
-          aria-label={t("voiceSettings.title")}
-          className="flex border-b border-[var(--glass-border-subtle)]"
-        >
-          {(["secretary", "realtime"] as const).map((part, index, parts) => (
-            <button
-              key={part}
-              type="button"
-              role="tab"
-              ref={(node) => {
-                if (node && initialFocusRef && featureRequest && !audioRequest && section === part)
-                  initialFocusRef.current = node;
-              }}
-              id={`voice-settings-${part}-tab`}
-              aria-controls={`voice-settings-${part}-panel`}
-              aria-selected={section === part}
-              tabIndex={section === part ? 0 : -1}
-              className={`min-w-0 flex-1 border-b-2 px-2 py-3 text-sm font-medium sm:flex-none sm:px-5 ${section === part ? "border-[var(--color-accent-primary)]" : "border-transparent text-[var(--color-text-muted)]"}`}
-              onClick={() => onSectionChange(part)}
-              onKeyDown={(event) => {
-                const next =
-                  event.key === "Home"
-                    ? 0
-                    : event.key === "End"
-                      ? 1
-                      : ["ArrowRight", "ArrowLeft"].includes(event.key)
-                        ? (index + 1) % 2
-                        : undefined;
-                if (next === undefined) return;
-                event.preventDefault();
-                onSectionChange(parts[next]);
-                document.getElementById(`voice-settings-${parts[next]}-tab`)?.focus();
-              }}
-            >
-              {t(`voiceSettings.${part}`)}
-            </button>
-          ))}
+        <div ref={featureTabs}>
+          <UnderlineTabs
+            ariaLabel={t("voiceSettings.title")}
+            idBase="voice-settings"
+            tabs={(["secretary", "realtime"] as const).map((part) => ({
+              id: part,
+              label: t(`voiceSettings.${part}`),
+              panelId: `voice-settings-${part}-panel`,
+            }))}
+            activeId={section}
+            onChange={(id) => onSectionChange(id as "secretary" | "realtime")}
+          />
         </div>
         <VoiceSecretarySettings
           active={isActive && section === "secretary"}
@@ -141,7 +135,7 @@ export function VoiceSettingsTab({
           id="voice-settings-realtime-panel"
           role="tabpanel"
           hidden={section !== "realtime"}
-          aria-labelledby="voice-settings-realtime-tab"
+          aria-labelledby="voice-settings-tab-realtime"
         >
           <p className="mb-3 text-xs leading-5 text-[var(--color-text-muted)]">
             {t("voiceSettings.realtimeHint")}

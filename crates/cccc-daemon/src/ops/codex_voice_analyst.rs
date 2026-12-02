@@ -80,6 +80,62 @@ pub fn hermes_setup_required(error: &io::Error) -> bool {
     hermes_setup(error).is_some()
 }
 
+/// An observed provider authentication refusal before an ACP session is admitted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AcpAuthenticationRequired {
+    QoderSignIn,
+    VibeCredentials,
+}
+
+impl AcpAuthenticationRequired {
+    pub const fn runtime(self) -> ActorRuntime {
+        match self {
+            Self::QoderSignIn => ActorRuntime::Qoder,
+            Self::VibeCredentials => ActorRuntime::Vibe,
+        }
+    }
+
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::QoderSignIn => "qoder_login_required",
+            Self::VibeCredentials => "vibe_credentials_required",
+        }
+    }
+
+    pub const fn guidance(self) -> &'static str {
+        match self {
+            Self::QoderSignIn => {
+                "Sign in to Qoder on the CCCC host with `qoder login` (or `qodercli login` when using that command), then start it again."
+            }
+            Self::VibeCredentials => {
+                "On the CCCC host, run `vibe-acp --setup` or set `MISTRAL_API_KEY` in Vibe's environment, then start it again."
+            }
+        }
+    }
+
+    pub fn from_code(code: &str) -> Option<Self> {
+        [Self::QoderSignIn, Self::VibeCredentials]
+            .into_iter()
+            .find(|reason| reason.code() == code)
+    }
+
+    pub fn from_io(error: &io::Error) -> Option<Self> {
+        error.get_ref()?.downcast_ref::<Self>().copied()
+    }
+
+    pub(crate) fn into_io(self) -> io::Error {
+        io::Error::new(io::ErrorKind::PermissionDenied, self)
+    }
+}
+
+impl std::fmt::Display for AcpAuthenticationRequired {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.guidance())
+    }
+}
+
+impl std::error::Error for AcpAuthenticationRequired {}
+
 #[cfg(test)]
 pub(crate) fn claude_workspace_refusal(
     detail: &str,
@@ -118,6 +174,8 @@ pub struct LaunchConfig {
     pub command: Vec<String>,
     pub environment: BTreeMap<String, String>,
     pub resume_thread_id: Option<String>,
+    /// The separately recorded cwd spelling for a saved Grok thread.
+    pub grok_resume_workspace_path: Option<Value>,
 }
 
 #[derive(Debug, Clone)]
@@ -153,6 +211,7 @@ impl LaunchConfig {
             command: Vec::new(),
             environment: BTreeMap::new(),
             resume_thread_id: None,
+            grok_resume_workspace_path: None,
         }
     }
 }

@@ -115,9 +115,12 @@ impl Projection {
         // Discover historical references before reducing their source records.
         // Both passes use the same identities and byte bounds, with no writer
         // lock. Only the rotating active file needs a pinned descriptor.
+        let mut position = 0;
         snapshot.visit(&[], |event, _| {
             result.notices.remember_references(&event);
             result.deliveries.remember_references(&event);
+            result.deliveries.foreman_tenures.note(&event, position);
+            position += 1;
             ControlFlow::Continue(())
         })?;
         result.offsets = snapshot.visit(&[], |event, location| {
@@ -577,6 +580,20 @@ pub(super) fn delivery_states(
                     .map(|state| (actor.clone(), state))
             })
             .collect())
+    })
+}
+
+pub(super) fn foreman_delivery_closed_elsewhere(
+    home: &HomeLayout,
+    group: &GroupDoc,
+    actor: &str,
+    source: &str,
+) -> io::Result<bool> {
+    let state = load(home, &group.group_id)?;
+    with_projection(home, group, &[], &state, |projection, _| {
+        Ok(projection
+            .deliveries
+            .foreman_closed_elsewhere(actor, source))
     })
 }
 

@@ -1563,6 +1563,8 @@ export async function startGroup(groupId: string) {
   clearGroupsReadRequest();
   return apiJson<{
     group: GroupDoc;
+    /** Enabled members skipped because their configured runtime has retired. */
+    skipped_retired_actor_ids?: string[];
     /** Each member whose start began a new conversation instead of its saved one. */
     runtime_sessions_replaced?: Array<{
       actor_id: string;
@@ -1580,6 +1582,20 @@ export async function stopGroup(groupId: string) {
     `/api/v1/groups/${encodeURIComponent(groupId)}/stop?by=user`,
     { method: "POST" },
   );
+}
+
+/** Makes a visible member the Foreman; the daemon accepts it only while the whole Group is stopped. */
+export async function setGroupForeman(groupId: string, actorId: string) {
+  clearActorsReadOnlyRequest(groupId);
+  return apiJson<{
+    group_id: string;
+    previous_foreman_id: string;
+    foreman_id: string;
+    changed: boolean;
+  }>(`/api/v1/groups/${encodeURIComponent(groupId)}/foreman`, {
+    method: "POST",
+    body: JSON.stringify({ actor_id: actorId }),
+  });
 }
 
 export async function setGroupState(groupId: string, state: "active" | "idle" | "paused") {

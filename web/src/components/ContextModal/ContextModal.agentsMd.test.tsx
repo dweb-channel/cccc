@@ -157,8 +157,14 @@ describe("ContextModal AGENTS.md loading and ownership", () => {
       result: { exists: true, path: "/a/AGENTS.md", content: "Repository rules" },
     });
     await renderModal();
-    const tabs = [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
-    expect(host.querySelectorAll('[role="tablist"]')).toHaveLength(1);
+    const tabs = [...host.querySelectorAll<HTMLButtonElement>('[data-context-tabs] [role="tab"]')];
+    expect(host.querySelectorAll('[role="tablist"]')).toHaveLength(2);
+    // Tasks and Backlog are a second, underlined tab list inside the Tasks section.
+    expect(
+      [...host.querySelectorAll('[role="tabpanel"] [data-underline-tabs] [role="tab"]')].map(
+        (tab) => tab.textContent,
+      ),
+    ).toEqual(["Task board", "Backlog"]);
     expect(tabs.map((tab) => tab.textContent)).toEqual([
       "Tasks",
       "AGENTS.md",
@@ -203,22 +209,57 @@ describe("ContextModal AGENTS.md loading and ownership", () => {
 
   it("moves focus with arrows without activating or fetching another section", async () => {
     await renderModal();
-    const tabs = [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+    const tabs = [...host.querySelectorAll<HTMLButtonElement>('[data-context-tabs] [role="tab"]')];
+    // The shared strip moves focus on the next frame.
+    const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
     tabs[0].focus();
-    await act(async () =>
-      tabs[0].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })),
-    );
+    await act(async () => {
+      tabs[0].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+      await nextFrame();
+    });
     expect(document.activeElement).toBe(tabs[1]);
     expect(tabs[0].getAttribute("aria-selected")).toBe("true");
     expect(mocks.apiJson).not.toHaveBeenCalled();
-    await act(async () =>
-      tabs[1].dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true })),
-    );
+    await act(async () => {
+      tabs[1].dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true }));
+      await nextFrame();
+    });
     expect(document.activeElement).toBe(tabs[3]);
-    await act(async () =>
-      tabs[3].dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true })),
-    );
+    await act(async () => {
+      tabs[3].dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true }));
+      await nextFrame();
+    });
     expect(document.activeElement).toBe(tabs[0]);
+  });
+
+  it("collapses the expanded AGENTS.md editor from the dark area and keeps the draft", async () => {
+    mocks.apiJson.mockResolvedValue({
+      ok: true,
+      result: { exists: true, path: "/a/AGENTS.md", content: "Saved rules" },
+    });
+    await renderModal();
+    await clickButton("Edit");
+    await clickTab("AGENTS.md");
+    await clickButton("Edit");
+    await changeText(
+      host.querySelector<HTMLTextAreaElement>('textarea[aria-label="AGENTS.md"]')!,
+      "Unsaved repository rules",
+    );
+    await clickButton("Expand");
+    const expanded = () =>
+      [...document.querySelectorAll<HTMLElement>('[role="dialog"]')].find(
+        (el) => el.getAttribute("aria-label") === "AGENTS.md",
+      );
+    expect(expanded()).toBeDefined();
+    await act(async () => {
+      expanded()!
+        .querySelector(".glass-overlay")!
+        .dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    });
+    expect(expanded()).toBeUndefined();
+    expect(host.querySelector<HTMLTextAreaElement>('textarea[aria-label="AGENTS.md"]')?.value).toBe(
+      "Unsaved repository rules",
+    );
   });
 
   it("retains file and summary drafts across sections and still guards closing", async () => {
@@ -271,7 +312,9 @@ describe("ContextModal AGENTS.md loading and ownership", () => {
     expect(host.textContent).toContain("Existing repository instructions");
     expect(host.textContent).toContain("/a/AGENTS.md");
     expect(host.textContent).toContain("saving does not reload running sessions");
-    expect(host.textContent).not.toContain("No AGENTS.md in this workspace.");
+    expect(host.textContent).not.toContain(
+      "This workspace has no repository instructions file yet.",
+    );
   });
 
   it.each([false, true])(
@@ -284,9 +327,12 @@ describe("ContextModal AGENTS.md loading and ownership", () => {
       await renderModal();
       await clickButton("AGENTS.md");
       expect(host.textContent).toContain(
-        exists ? "AGENTS.md is empty." : "No AGENTS.md in this workspace.",
+        exists
+          ? "Add repository instructions to this empty file."
+          : "This workspace has no repository instructions file yet.",
       );
       await clickButton(exists ? "Edit" : "Create");
+      expect(host.textContent).toContain("saving does not reload running sessions");
       const editor = host.querySelector<HTMLTextAreaElement>('textarea[aria-label="AGENTS.md"]')!;
       expect(editor.value).toBe("");
       await act(async () => {
@@ -498,8 +544,7 @@ describe("ContextModal AGENTS.md loading and ownership", () => {
   });
 
   it("explains a group without a project folder once, without the raw error or a retry loop", async () => {
-    const noFolder =
-      "This group has no project folder yet, so it has no AGENTS.md. Attach a project folder to create one.";
+    const noFolder = "Attach a project folder before creating its repository instructions file.";
     const calls: string[] = [];
     mocks.apiJson.mockImplementation(async (path: string) => {
       calls.push(path);
@@ -517,10 +562,15 @@ describe("ContextModal AGENTS.md loading and ownership", () => {
     expect(calls).toHaveLength(1);
     expect(panel().textContent).toContain(noFolder);
     expect(panel().textContent).not.toContain("group has no scope");
-    expect(panel().textContent).not.toContain("No AGENTS.md in this workspace.");
+    expect(panel().textContent).not.toContain(
+      "This workspace has no repository instructions file yet.",
+    );
     expect(
       [...panel().querySelectorAll("button")].map((button) => button.textContent),
     ).not.toContain("Create");
+    expect(
+      [...panel().querySelectorAll("button")].map((button) => button.textContent),
+    ).not.toContain("Expand");
     // Coming back to the tab checks again, as after any failed read.
     await clickTab("Tasks");
     await clickTab("AGENTS.md");
@@ -543,6 +593,6 @@ describe("ContextModal AGENTS.md loading and ownership", () => {
     await clickTab("AGENTS.md");
     const panel = host.querySelector('[role="tabpanel"]:not([hidden])')!;
     expect(panel.textContent).toContain("Permission denied");
-    expect(panel.textContent).not.toContain("This group has no project folder yet");
+    expect(panel.textContent).not.toContain("Attach a project folder");
   });
 });

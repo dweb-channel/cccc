@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { UnderlineTabs } from "../ui/underline-tabs";
 import { useTranslation } from "react-i18next";
 import {
   CodexVoiceAnalystPane,
@@ -40,6 +41,7 @@ import { useUnattendedStore } from "../../stores/useUnattendedStore";
 import { ModalFrame } from "./ModalFrame";
 import { useChatObscuringView } from "../../hooks/useChatObscuringView";
 import { ProcessRecoveryDialog } from "./ProcessRecoveryDialog";
+import { SettingsNotice } from "./settings/SettingsKit";
 import { VoiceProviderSelect } from "../../features/codexVoice/VoiceProviderSelect";
 import { SpeakingVoiceSelect } from "../../features/codexVoice/SpeakingVoiceSelect";
 
@@ -56,6 +58,8 @@ type Props = {
 type MobilePane = "conversation" | "analyst";
 const VOICE_CONSOLE_SPLIT_MEDIA_QUERY = "(min-width: 1024px)";
 const IN_CALL_PHASES = new Set(["listening", "responding", "speaking", "analysing"]);
+const NOTICE_ROW_CLASS =
+  "flex flex-none flex-wrap items-center justify-between gap-3 border-b border-[var(--glass-border-subtle)] px-5 py-2.5 sm:px-6";
 
 function analystResultSignature(analyst: CodexVoiceSessionController["analyst"]): string {
   if (!analyst) return "";
@@ -287,13 +291,16 @@ export function CodexVoiceAnalystModal({
       modalRef={modalRef}
       title={
         <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+          {/* Same title scale as the other dialogs: title in the base size, its context
+              line one step smaller. The head uses the sidebar entry's size; its pixel
+              grid only comes in whole sizes (16 or 32). */}
           <ChetHead
-            size={16}
+            size={32}
             working={chet.working || controller.analystWorking}
             className="self-center"
           />
-          <h2 className="text-sm font-semibold text-[var(--color-text-primary)]">Chet</h2>
-          <span className="truncate text-xs text-[var(--color-text-muted)]">
+          <h2 className="text-base font-semibold text-[var(--color-text-primary)]">Chet</h2>
+          <span className="truncate text-sm text-[var(--color-text-secondary)]">
             {t("chet.subtitle")}
           </span>
           <span className="sr-only" aria-live="polite" aria-atomic="true">
@@ -338,13 +345,10 @@ export function CodexVoiceAnalystModal({
     >
       <div className="relative flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto">
         {controller.refreshError && !controller.owned ? (
-          <div
-            data-codex-voice-status-read
-            data-status-tone="warning"
-            className="flex flex-none flex-wrap items-center justify-between gap-3 border-b border-amber-400/25 bg-amber-400/8 px-5 py-2.5 text-sm text-amber-700 dark:text-amber-300 sm:px-6"
-            role="status"
-          >
-            <span className="min-w-0 flex-1 break-words">{controller.refreshError}</span>
+          <div data-codex-voice-status-read className={NOTICE_ROW_CLASS} role="status">
+            <SettingsNotice tone="warning" className="flex-1 basis-60 break-words">
+              {controller.refreshError}
+            </SettingsNotice>
             <Button
               type="button"
               variant="ghost"
@@ -358,13 +362,11 @@ export function CodexVoiceAnalystModal({
           </div>
         ) : null}
         {controller.error ? (
-          <div
-            data-status-tone="error"
-            className="flex flex-none flex-wrap items-center justify-between gap-3 border-b border-rose-400/25 bg-rose-500/8 px-5 py-2.5 text-sm text-rose-500 sm:px-6"
-            role="alert"
-          >
-            <span className="min-w-0 flex-1 break-words">{controller.error}</span>
-            <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <div className={NOTICE_ROW_CLASS} role="alert">
+            <SettingsNotice tone="error" role={null} className="flex-1 basis-60 break-words">
+              {controller.error}
+            </SettingsNotice>
+            <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">
               {callBlocked && analystProblem && !showReadiness && (
                 <Button type="button" variant="secondary" size="sm" onClick={openProblemSettings}>
                   {t("codexVoiceOpenSettings")}
@@ -395,11 +397,10 @@ export function CodexVoiceAnalystModal({
         ) : null}
 
         {controller.playbackBlocked && controller.owned ? (
-          <div
-            data-status-tone="warning"
-            className="flex flex-none items-center justify-between gap-3 border-b border-amber-400/25 bg-amber-400/8 px-5 py-2.5 text-sm text-[var(--color-text-secondary)] sm:px-6"
-          >
-            <span>{t("codexVoicePlaybackBlocked")}</span>
+          <div className={NOTICE_ROW_CLASS}>
+            <SettingsNotice tone="warning" className="flex-1 basis-60">
+              {t("codexVoicePlaybackBlocked")}
+            </SettingsNotice>
             <Button
               type="button"
               variant="ghost"
@@ -416,8 +417,7 @@ export function CodexVoiceAnalystModal({
         {showReadiness ? (
           <div
             data-codex-voice-readiness
-            data-status-tone="warning"
-            className="flex flex-none flex-wrap items-start gap-x-4 gap-y-2 border-b border-amber-400/25 bg-amber-400/8 px-4 py-2.5 text-sm sm:px-6"
+            className="flex flex-none flex-wrap items-start gap-x-4 gap-y-2 border-b border-[var(--glass-border-subtle)] px-4 py-2.5 text-sm sm:px-6"
           >
             <ChetReadinessRows
               readiness={controller.readiness}
@@ -447,48 +447,45 @@ export function CodexVoiceAnalystModal({
         ) : null}
 
         {controller.notificationPaused && controller.isEngaged ? (
-          <p
-            role="status"
-            data-status-tone="warning"
-            className="border-b border-amber-400/25 bg-amber-400/8 px-5 py-3 text-sm text-amber-700 dark:text-amber-300"
-          >
-            {t("voicePreferences.paused")}
-          </p>
+          <div role="status" className={NOTICE_ROW_CLASS}>
+            <SettingsNotice tone="warning">{t("voicePreferences.paused")}</SettingsNotice>
+          </div>
         ) : null}
         <div className="flex min-h-0 flex-1 flex-col" data-codex-voice-console="true">
-          <div
-            data-voice-pane-switch
-            className="flex flex-none border-b border-[var(--glass-border-subtle)] lg:hidden"
-          >
-            {(["conversation", "analyst"] as const).map((pane) => {
-              const label = t(pane === "conversation" ? "chet.conversation" : "chet.activity");
+          <UnderlineTabs
+            className="flex-none lg:hidden"
+            ariaLabel="Chet"
+            fill
+            tabs={(["conversation", "analyst"] as const).map((pane) => {
               const marked = pane === "analyst" && analystNeedsLook && mobilePane !== "analyst";
-              return (
-                <button
-                  key={pane}
-                  type="button"
-                  aria-pressed={mobilePane === pane}
-                  aria-label={marked ? `${label} · ${t("codexVoiceAnalystHasUpdates")}` : undefined}
-                  className={`inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 border-b-2 px-4 py-2.5 text-xs font-medium transition-colors ${
-                    mobilePane === pane
-                      ? "border-[var(--color-accent-primary)] text-[var(--color-text-primary)]"
-                      : "border-transparent text-[var(--color-text-muted)]"
-                  }`}
-                  onClick={() => setMobilePane(pane)}
-                >
-                  {label}
-                  {marked ? (
-                    <span
-                      data-codex-voice-analyst-dot
-                      data-status-dot="attention"
-                      className="h-1.5 w-1.5 rounded-full bg-amber-500"
-                      aria-hidden="true"
-                    />
-                  ) : null}
-                </button>
-              );
+              return {
+                id: pane,
+                // The panes keep the ids the split layout already points at.
+                panelId:
+                  pane === "conversation"
+                    ? "codex-voice-conversation-pane"
+                    : "codex-voice-analyst-pane",
+                label: (
+                  <span className="inline-flex items-center justify-center gap-1.5">
+                    {t(pane === "conversation" ? "chet.conversation" : "chet.activity")}
+                    {marked ? (
+                      <>
+                        <span
+                          data-codex-voice-analyst-dot
+                          data-status-dot="attention"
+                          className="h-1.5 w-1.5 rounded-full bg-amber-500"
+                          aria-hidden="true"
+                        />
+                        <span className="sr-only"> · {t("codexVoiceAnalystHasUpdates")}</span>
+                      </>
+                    ) : null}
+                  </span>
+                ),
+              };
             })}
-          </div>
+            activeId={mobilePane}
+            onChange={(pane) => setMobilePane(pane as typeof mobilePane)}
+          />
 
           <CodexVoiceSplitLayout
             enabled={splitLayout && analystExpanded}

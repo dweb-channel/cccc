@@ -9,6 +9,7 @@ import { SegmentedChoice } from "../../ui/segmented-choice";
 import { dangerButtonClass, secondaryButtonClass } from "./types";
 import {
   SettingsCard,
+  SettingsNotice,
   SettingsNumberInput,
   SettingsPage,
   SettingsRow,
@@ -35,6 +36,8 @@ interface DeveloperTabProps {
   assistantRuntimeVisibility: RuntimeVisibilityMode;
   setAssistantRuntimeVisibility: (v: RuntimeVisibilityMode) => void;
   obsBusy: boolean;
+  /** The fields differ from the saved values, or those are not known yet. */
+  observabilityDirty: boolean;
   onSaveObservability: () => void;
   // Debug snapshot
   debugSnapshot: string;
@@ -85,6 +88,7 @@ export function DeveloperTab({
   assistantRuntimeVisibility,
   setAssistantRuntimeVisibility,
   obsBusy,
+  observabilityDirty,
   onSaveObservability,
   debugSnapshot,
   debugSnapshotErr,
@@ -132,8 +136,10 @@ export function DeveloperTab({
     logLines: useId(),
   };
   const ghost = secondaryButtonClass("sm");
-  const visibilityOptions = (order: RuntimeVisibilityMode[]) =>
-    order.map((value) => ({ value, label: t(`developer.${value}`) }));
+  const visibilityOptions = (["visible", "hidden"] as const).map((value) => ({
+    value,
+    label: t(`developer.${value}`),
+  }));
   const output = (text: string, extraClass = "") => (
     <pre
       className={`m-0 min-h-[100px] overflow-auto rounded-[10px] bg-zinc-900 p-3.5 font-mono text-xs leading-6 whitespace-pre text-zinc-200 ${extraClass}`}
@@ -162,24 +168,21 @@ export function DeveloperTab({
   return (
     <SettingsPage
       title={t("developer.title")}
-      description={
-        <>
-          {t("developer.description")}{" "}
-          <span className="text-amber-700 dark:text-amber-300" data-status-tone="warning">
-            <strong className="font-medium">{warningTitle}</strong>
-            {warningTitle.endsWith("：") ? "" : " "}
-            {t("developer.warningText")}
-          </span>
-        </>
-      }
+      description={t("developer.description")}
       footer={
         <SettingsSaveBar
           label={t("developer.saveDeveloperSettings")}
           busy={obsBusy}
+          disabled={!observabilityDirty}
           onSave={onSaveObservability}
         />
       }
     >
+      <SettingsNotice tone="warning">
+        <strong className="font-medium">{warningTitle}</strong>
+        {warningTitle.endsWith("：") ? "" : " "}
+        {t("developer.warningText")}
+      </SettingsNotice>
       <SettingsCard
         title={t("developer.runtimeInfoTitle")}
         description={t("developer.runtimeInfoHint")}
@@ -235,14 +238,17 @@ export function DeveloperTab({
           ? (["webSource", "daemonSource", "webAssets", "servedEntry", "loadedEntry"] as const).map(
               (key) => (
                 <SettingsRow key={key} label={t(`developer.${key}`)}>
-                  <span className="inline-flex items-center font-mono text-xs break-all text-[var(--color-text-secondary)]">
+                  <span
+                    className="min-w-0 max-w-full truncate font-mono text-xs text-[var(--color-text-secondary)]"
+                    title={runtimeBuildInfo[key]}
+                  >
                     {runtimeBuildInfo[key] || "—"}
                   </span>
                 </SettingsRow>
               ),
             )
           : null}
-        {runtimeInfoErr ? <div className="px-5 py-3">{note(runtimeInfoErr, "error")}</div> : null}
+        {runtimeInfoErr ? <div className="py-3">{note(runtimeInfoErr, "error")}</div> : null}
       </SettingsCard>
 
       <SettingsCard>
@@ -269,10 +275,11 @@ export function DeveloperTab({
           labelId={ids.peerRuntime}
         >
           <SegmentedChoice
+            kind="value"
             fill={false}
             labelledBy={ids.peerRuntime}
             value={peerRuntimeVisibility}
-            options={visibilityOptions(["visible", "hidden"])}
+            options={visibilityOptions}
             onChange={setPeerRuntimeVisibility}
           />
         </SettingsRow>
@@ -282,10 +289,11 @@ export function DeveloperTab({
           labelId={ids.assistantRuntime}
         >
           <SegmentedChoice
+            kind="value"
             fill={false}
             labelledBy={ids.assistantRuntime}
             value={assistantRuntimeVisibility}
-            options={visibilityOptions(["hidden", "visible"])}
+            options={visibilityOptions}
             onChange={setAssistantRuntimeVisibility}
           />
         </SettingsRow>
@@ -347,7 +355,7 @@ export function DeveloperTab({
           </>
         }
       >
-        <div className="flex flex-col gap-2 px-5 py-4">
+        <div className="flex min-w-0 flex-col gap-2 py-4">
           {!groupId ? note(t("developer.openFromGroup")) : null}
           {debugSnapshotErr ? note(debugSnapshotErr, "error") : null}
           {output(debugSnapshot)}
@@ -370,6 +378,7 @@ export function DeveloperTab({
       >
         <SettingsRow label={t("developer.component")} labelId={ids.logComponent}>
           <SegmentedChoice
+            kind="value"
             fill={false}
             labelledBy={ids.logComponent}
             value={logComponent}
@@ -391,7 +400,7 @@ export function DeveloperTab({
             onChange={(value) => setLogLines(value || 200)}
           />
         </SettingsRow>
-        <div className="flex flex-col gap-2 px-5 py-4">
+        <div className="flex min-w-0 flex-col gap-2 py-4">
           {logComponent === "im" && !groupId ? note(t("developer.imLogsRequireGroup")) : null}
           {logErr ? note(logErr, "error") : null}
           {output(logText, "max-h-[260px]")}
@@ -400,7 +409,7 @@ export function DeveloperTab({
 
       <SettingsCard
         tone="danger"
-        title={t("developer.clearTruncate")}
+        title={t("developer.clearTruncateTitle")}
         actions={
           <button
             type="button"

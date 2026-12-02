@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import * as api from "../../../services/api";
+import { useCopyFeedback } from "../../../hooks/useCopyFeedback";
 import { useModalA11y } from "../../../hooks/useModalA11y";
 import type { Actor } from "../../../types";
 import {
@@ -9,7 +10,9 @@ import {
   type HelpChangedBlock,
   type ParsedHelpMarkdown,
 } from "../../../utils/helpMarkdown";
+import { CopyIcon } from "../../Icons";
 import { BodyPortal } from "../../ui/BodyPortal";
+import { IconButton } from "../../ui/icon-button";
 import { SegmentedChoice } from "../../ui/segmented-choice";
 import {
   cardClass,
@@ -19,6 +22,7 @@ import {
   settingsDialogPanelClass,
 } from "./types";
 import { SettingsCard, SettingsPage, SettingsRow } from "./SettingsKit";
+import { useScrimEntry } from "../../ui/useScrimEntry";
 
 type PromptKind = "preamble" | "help";
 type PromptInfo = api.GroupPromptInfo;
@@ -52,12 +56,16 @@ function uniqueChangedBlocks(blocks: HelpChangedBlock[]): HelpChangedBlock[] {
 
 export function GuidanceTab({ isDark, groupId }: { isDark: boolean; groupId?: string }) {
   const { t } = useTranslation("settings");
+  const copyWithFeedback = useCopyFeedback();
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [hint, setHint] = useState("");
   const [prompts, setPrompts] = useState<Record<PromptKind, PromptInfo> | null>(null);
+  // What the daemon last returned for each prompt: Save and Discard act only on a change.
+  const [savedContent, setSavedContent] = useState<Record<PromptKind, string> | null>(null);
   const [actors, setActors] = useState<Actor[]>([]);
   const [expandedKind, setExpandedKind] = useState<PromptKind | null>(null);
+  const expandedScrimRef = useScrimEntry<HTMLDivElement>(expandedKind !== null);
   const [helpViewMode, setHelpViewMode] = useState<HelpViewMode>("structured");
   const [helpStructured, setHelpStructured] = useState<ParsedHelpMarkdown>(EMPTY_HELP);
   const [helpTouchedRaw, setHelpTouchedRaw] = useState(false);
@@ -129,6 +137,7 @@ export function GuidanceTab({ isDark, groupId }: { isDark: boolean; groupId?: st
       }
       const nextActors = actorsResp.ok ? actorsResp.result?.actors || [] : [];
       setPrompts({ preamble: p, help: h });
+      setSavedContent({ preamble: String(p.content || ""), help: String(h.content || "") });
       setActors(nextActors);
       syncHelpState(String(h.content || ""));
       setHelpTouchedRaw(false);
@@ -148,6 +157,7 @@ export function GuidanceTab({ isDark, groupId }: { isDark: boolean; groupId?: st
   useEffect(() => {
     const visit = groupVisit.current;
     setPrompts(null);
+    setSavedContent(null);
     setActors([]);
     setHelpStructured(EMPTY_HELP);
     setHelpTouchedRaw(false);
@@ -217,6 +227,9 @@ export function GuidanceTab({ isDark, groupId }: { isDark: boolean; groupId?: st
   const acceptSavedPrompt = (kind: PromptKind, saved: PromptInfo, submitted: string) => {
     if (liveDraft.current.groupId !== groupId) return;
     const editedWhileSaving = liveDraft.current.prompts?.[kind].content !== submitted;
+    setSavedContent((current) =>
+      current ? { ...current, [kind]: String(saved.content || "") } : current,
+    );
     setPrompts((current) =>
       current
         ? {
@@ -279,11 +292,21 @@ export function GuidanceTab({ isDark, groupId }: { isDark: boolean; groupId?: st
     }
   };
 
-  const resetPrompt = async (kind: PromptKind) => {
+  const focusPromptEditor = (button: HTMLButtonElement) => {
+    if (document.activeElement === button) {
+      button
+        .closest("[data-settings-card]")
+        ?.querySelector("textarea")
+        ?.focus({ preventScroll: true });
+    }
+  };
+
+  const resetPrompt = async (kind: PromptKind, button: HTMLButtonElement) => {
     if (!groupId || !prompts) return;
     const filename = prompts[kind]?.filename || kind;
     const ok = window.confirm(t("automation.resetGuidanceConfirm", { kind, filename }));
     if (!ok) return;
+    focusPromptEditor(button);
     const isCurrent = beginOperation();
     try {
       const resp = await api.resetGroupPrompt(groupId, kind);
@@ -321,28 +344,59 @@ export function GuidanceTab({ isDark, groupId }: { isDark: boolean; groupId?: st
   const renderSourceRow = (kind: PromptKind) => {
     const source = kind === "help" ? helpSource : preambleSource;
     const path = kind === "help" ? help?.path : preamble?.path;
+    const nameStart = path ? Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\")) + 1 : 0;
     return (
-      <SettingsRow
-        label={t("common:status")}
-        help={path ? <span className="font-mono break-all">{path}</span> : undefined}
-      >
-        <span
-          className={`inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-medium ${
-            source === "home"
-              ? "border-[var(--color-text-primary)]/20 text-[var(--color-text-primary)]"
-              : "border-[var(--glass-border-subtle)] bg-[var(--glass-tab-bg)] text-[var(--color-text-secondary)]"
-          }`}
-          data-guidance-source={source}
-        >
+      <SettingsRow label={t("common:status")}>
+        <span className="text-xs" data-guidance-source={source} data-status-label>
           {source === "home" ? t("guidance.overrideBadge") : t("guidance.builtinBadge")}
         </span>
+        {path ? (
+          <span className="flex min-w-0 flex-1 items-center gap-1 text-xs text-[var(--color-text-muted)]">
+            <span className="flex min-w-0 font-mono" title={path}>
+              {nameStart > 0 && (
+                <span className="min-w-0 truncate">{path.slice(0, nameStart)}</span>
+              )}
+              <span className="min-w-0 max-w-full shrink-0 truncate">{path.slice(nameStart)}</span>
+            </span>
+            <IconButton
+              type="button"
+              variant="ghost"
+              size="touch"
+              label={t("common:copy")}
+              onClick={() =>
+                void copyWithFeedback(path, {
+                  successMessage: t("common:copied"),
+                  errorMessage: t("common:copyFailed"),
+                })
+              }
+            >
+              <CopyIcon size={14} />
+            </IconButton>
+          </span>
+        ) : null}
       </SettingsRow>
     );
   };
 
+  const promptDirty = (kind: PromptKind) =>
+    Boolean(prompts && savedContent && (prompts[kind].content || "") !== savedContent[kind]);
+
+  // Put back this prompt's saved text; the other prompt keeps its draft.
+  const discardPrompt = (kind: PromptKind) => {
+    if (!savedContent) return;
+    if (kind === "help") {
+      setPromptContent("help", savedContent.help);
+      syncHelpState(savedContent.help);
+      setHelpTouchedRaw(false);
+      setHelpChangedBlocks([]);
+      return;
+    }
+    setPromptContent(kind, savedContent[kind]);
+  };
+
   const renderPromptActions = (kind: PromptKind, expanded: boolean) => {
     const source = kind === "help" ? helpSource : preambleSource;
-    const handleSave = kind === "help" ? () => void saveHelp() : () => void savePrompt("preamble");
+    const dirty = promptDirty(kind);
     return (
       <>
         {!expanded ? (
@@ -353,35 +407,47 @@ export function GuidanceTab({ isDark, groupId }: { isDark: boolean; groupId?: st
             disabled={busy}
             title={t("guidance.expandTitle")}
           >
-            {t("guidance.expand")}
+            <span>{t("guidance.expand")}</span>
           </button>
         ) : null}
-        <button
-          type="button"
-          className={secondaryButtonClass("sm")}
-          onClick={() => void resetPrompt(kind)}
-          disabled={busy || source !== "home"}
-          title={source === "home" ? t("guidance.resetHint") : t("guidance.noOverride")}
-        >
-          {t("common:reset")}
-        </button>
-        <button
-          type="button"
-          className={secondaryButtonClass("sm")}
-          onClick={() => void load()}
-          disabled={busy}
-          title={t("guidance.discardChanges")}
-        >
-          {t("guidance.discardChanges")}
-        </button>
-        <button
-          type="button"
-          className={primaryButtonClass(busy)}
-          onClick={handleSave}
-          disabled={busy}
-        >
-          {t("common:save")}
-        </button>
+        {source === "home" ? (
+          <button
+            type="button"
+            className={secondaryButtonClass("sm")}
+            onClick={(event) => void resetPrompt(kind, event.currentTarget)}
+            disabled={busy}
+            title={t("guidance.resetHint")}
+          >
+            {t("common:reset")}
+          </button>
+        ) : null}
+        {dirty ? (
+          <>
+            <button
+              type="button"
+              className={secondaryButtonClass("sm")}
+              onClick={(event) => {
+                focusPromptEditor(event.currentTarget);
+                discardPrompt(kind);
+              }}
+              disabled={busy}
+            >
+              {t("guidance.discardChanges")}
+            </button>
+            <button
+              type="button"
+              className={primaryButtonClass(busy)}
+              onClick={(event) => {
+                focusPromptEditor(event.currentTarget);
+                if (kind === "help") void saveHelp();
+                else void savePrompt(kind);
+              }}
+              disabled={busy}
+            >
+              {t("common:save")}
+            </button>
+          </>
+        ) : null}
       </>
     );
   };
@@ -511,6 +577,7 @@ export function GuidanceTab({ isDark, groupId }: { isDark: boolean; groupId?: st
     <div className="flex min-w-0 flex-col items-start gap-1.5">
       <span className={captionClass}>{caption}</span>
       <SegmentedChoice
+        kind="value"
         fill={false}
         ariaLabel={caption}
         value={selectedHelpScope}
@@ -536,6 +603,7 @@ export function GuidanceTab({ isDark, groupId }: { isDark: boolean; groupId?: st
         labelId={idFor("helpMode", expanded)}
       >
         <SegmentedChoice
+          kind="value"
           fill={false}
           labelledBy={idFor("helpMode", expanded)}
           value={helpViewMode}
@@ -553,7 +621,7 @@ export function GuidanceTab({ isDark, groupId }: { isDark: boolean; groupId?: st
             <>
               {selectedHelpScopeItem.hint}
               {selectedHelpScopeItem.roleLabel ? (
-                <span className="ml-2 inline-flex rounded-full border border-[var(--glass-border-subtle)] bg-[var(--glass-tab-bg)] px-1.5 text-[10px] text-[var(--color-text-secondary)]">
+                <span className="ml-2 text-[10px]" data-status-label>
                   {selectedHelpScopeItem.roleLabel}
                 </span>
               ) : null}
@@ -647,17 +715,20 @@ export function GuidanceTab({ isDark, groupId }: { isDark: boolean; groupId?: st
           <div
             ref={expandedModalRef}
             key={expandedKind}
-            className="fixed inset-0 z-[1000] animate-fade-in"
+            className="fixed inset-0 z-[1000]"
             role="dialog"
             aria-modal="true"
             aria-label={t(
               expandedKind === "help" ? "guidance.helpTitle" : "guidance.preambleTitle",
             )}
-            onPointerDown={(e) => {
-              if (e.target === e.currentTarget) setExpandedKind(null);
-            }}
           >
-            <div className="absolute inset-0 glass-overlay" />
+            {/* The prompt drafts live in this tab, so collapsing from the dark area keeps them. */}
+            <div
+              ref={expandedScrimRef}
+              className="absolute inset-0 glass-overlay"
+              onPointerDown={() => setExpandedKind(null)}
+              aria-hidden="true"
+            />
             <div className={settingsDialogPanelClass("xl")}>
               <div className="flex shrink-0 justify-end border-b border-[var(--glass-border-subtle)] px-3 py-2 sm:px-4 sm:py-3">
                 <button

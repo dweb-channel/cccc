@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => ({
   error: vi.fn(),
   access: true,
   settingsOpen: false,
+  connectionFailed: false,
   groupDoc: null as GroupDoc | null,
 }));
 vi.mock("react-i18next", () => ({
@@ -55,6 +56,7 @@ vi.mock("../hooks/useActorDisplayState", () => ({
 vi.mock("./agentTerminal/useAgentTerminalConnection", () => ({
   useAgentTerminalConnection: () => ({
     connectionStatus: "disconnected",
+    connectionFailed: mocks.connectionFailed,
     terminalReady: false,
     terminalWritable: false,
     canSendInput: () => false,
@@ -110,6 +112,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.access = true;
   mocks.settingsOpen = false;
+  mocks.connectionFailed = false;
   mocks.groupDoc = { group_id: "g_dot", state: "active" };
   vi.useFakeTimers();
   mocks.load.mockResolvedValue(dotsState());
@@ -167,6 +170,44 @@ async function render(
     ),
   );
 }
+
+it("marks the central reconnect control as the terminal's primary recovery action", async () => {
+  const running: Actor = {
+    id: "claude",
+    title: "Claude",
+    runtime: "claude",
+    runner_effective: "pty",
+    enabled: true,
+    running: true,
+    runtime_state_source: "terminal",
+  };
+  mocks.connectionFailed = true;
+  await render(false, running, "g_reconnect");
+  const actions = [...host.querySelectorAll<HTMLButtonElement>("[data-terminal-primary-action]")];
+  expect(actions).toHaveLength(1);
+  expect(actions[0].textContent).toContain("reconnect");
+});
+
+it.each(["pty", "headless"] as const)(
+  "offers one launch action in the expanded view for a stopped %s member",
+  async (runner) => {
+    const stopped: Actor = {
+      id: "claude",
+      runtime: "claude",
+      runner_effective: runner,
+      enabled: true,
+      running: false,
+    };
+    await render(false, stopped);
+    const launch = host.querySelectorAll<HTMLButtonElement>(
+      'button[aria-label="launchAgentLabel"]',
+    );
+    expect(launch).toHaveLength(1);
+    expect(launch[0].hasAttribute("data-terminal-primary-action")).toBe(runner === "pty");
+    await act(async () => launch[0].click());
+    expect(mocks.launch).toHaveBeenCalledTimes(1);
+  },
+);
 
 it("keeps confirmation visible after Actor refresh without adding read-only controls", async () => {
   const waiting: Actor = {
@@ -256,6 +297,9 @@ it("shows a terminal's startup wait only after the delay and releases that termi
   expect(mocks.refresh).toHaveBeenCalledWith("g_startup");
   expect(mocks.error).not.toHaveBeenCalled();
   expect(mocks.launch).not.toHaveBeenCalled();
+  // A retired runtime takes no new work, so CCCC offers no release into it.
+  await render(true, { ...waiting, runtime_retired: true }, "g_startup", false, false);
+  expect(host.querySelector("[data-runtime-confirmation]")).toBeNull();
   // A read-only viewer sees the state but gets no control.
   await render(true, waiting, "g_startup", true, false);
   expect(host.querySelector("[data-runtime-confirmation]")).toBeNull();
@@ -266,10 +310,27 @@ it("shows a terminal's startup wait only after the delay and releases that termi
   expect(host.textContent).not.toContain("runtimeStartupInputPending");
 });
 
+it("explains a retired runtime above a stopped ACP member's history", async () => {
+  const retired: Actor = {
+    id: "old",
+    title: "Old",
+    runtime: "cursor",
+    runtime_mode: "acp",
+    runner_effective: "headless",
+    enabled: true,
+    running: false,
+    runtime_retired: true,
+  };
+  await render(false, retired, "g_retired");
+  const notice = host.querySelector('[data-settings-notice="warning"]');
+  expect(notice?.textContent).toContain("runtime_retired");
+  expect(notice?.getAttribute("role")).toBe("status");
+});
+
 it("reports a replaced terminal instead of releasing input into it", async () => {
   const waiting: Actor = {
-    id: "cursor",
-    runtime: "cursor",
+    id: "kimi",
+    runtime: "kimi",
     runner_effective: "pty",
     running: true,
     runtime_state_source: "terminal",

@@ -22,6 +22,10 @@ import { classNames } from "../../utils/classNames";
 import { hasManagedRuntimeOutput } from "../../utils/headlessRuntimeSupport";
 import { nativeSessionStatusKey } from "../../utils/nativeSessionStatus";
 import { runtimeConfirmationKeys } from "../../utils/runtimeConfirmationKeys";
+import {
+  getTerminalProgramReport,
+  terminalProgramStatusLabelKey,
+} from "../../utils/terminalProgramStatus";
 import { UNOBSERVABLE_WORKING_STATE } from "../../utils/terminalWorkingState";
 import type { LiveWorkCard } from "./liveWorkCards";
 import { RuntimeDockTicker } from "./RuntimeDockTicker";
@@ -265,20 +269,33 @@ function RuntimeDockActorButtonView({
   const nativeStatusKey = item.actor.external_session_id
     ? nativeSessionStatusKey(item.actor, groupState)
     : null;
-  const confirmationKeys = runtimeConfirmationKeys(item.actor.runtime);
-  const statusLabel = item.actor.runtime_confirmation_required
-    ? t(`actors:${confirmationKeys.pending}`)
-    : startupWaiting
-      ? t("actors:runtimeStartupInputPending")
-      : item.actor.runtime_confirmation_paused === true
-        ? t(`actors:${confirmationKeys.paused}`)
-        : nativeStatusKey
-          ? t(nativeStatusKey.includes(":") ? nativeStatusKey : `actors:${nativeStatusKey}`)
-          : item.liveWorkCard && !useRuntimeStatus
-            ? getLiveWorkBadgeLabel(item.liveWorkCard, (key, options) => t(`chat:${key}`, options))
-            : getRuntimeStatusLabel(isRunning, workingState, (key, options) =>
-                t(key === "error" ? "common:error" : `actors:${key}`, options),
-              );
+  const confirmationKeys = runtimeConfirmationKeys(
+    item.actor.runtime,
+    item.actor.runtime_confirmation_pause_reason,
+  );
+  const terminalReport = getTerminalProgramReport(item.actor);
+  const statusLabel = (() => {
+    if (item.actor.runtime_retired) return t("actors:runtimeDetection.retired");
+    if (item.actor.runtime_confirmation_required) return t(`actors:${confirmationKeys.pending}`);
+    if (startupWaiting) {
+      const wait = t("actors:runtimeStartupInputPending");
+      return terminalReport?.state === "blocked"
+        ? `${wait}\n${t(`actors:${terminalProgramStatusLabelKey(terminalReport)}`)}`
+        : wait;
+    }
+    if (item.actor.runtime_confirmation_paused === true)
+      return t(`actors:${confirmationKeys.paused}`);
+    if (nativeStatusKey) {
+      return t(nativeStatusKey.includes(":") ? nativeStatusKey : `actors:${nativeStatusKey}`);
+    }
+    if (terminalReport) return t(`actors:${terminalProgramStatusLabelKey(terminalReport)}`);
+    if (item.liveWorkCard && !useRuntimeStatus) {
+      return getLiveWorkBadgeLabel(item.liveWorkCard, (key, options) => t(`chat:${key}`, options));
+    }
+    return getRuntimeStatusLabel(isRunning, workingState, (key, options) =>
+      t(key === "error" ? "common:error" : `actors:${key}`, options),
+    );
+  })();
   // When the daemon could not observe the agent, its diagnostic names the next step.
   const observationError = String(item.actor.runtime_observation_error || "").trim();
   const queuedCount = Math.max(0, Number(item.webModelQueuedCount || 0));
@@ -451,6 +468,7 @@ function RuntimeDockActorButtonView({
                 aria-hidden="true"
                 title={queuedLabel}
                 data-dock-badge="queue"
+                data-press-static
               >
                 {queuedCount > 99 ? "99+" : queuedCount}
               </span>
@@ -467,6 +485,7 @@ function RuntimeDockActorButtonView({
                 aria-hidden="true"
                 title={mailLabel}
                 data-dock-badge="mail"
+                data-press-static
               >
                 <LcdIcon
                   icon={Mail}
@@ -589,8 +608,7 @@ export function RuntimeDock({
         type="button"
         onClick={onAddAgent}
         className={classNames(
-          "group/add-agent pointer-events-auto relative flex h-[50px] w-[50px] flex-shrink-0 items-center justify-center rounded-full shadow-[0_14px_34px_-30px_rgba(15,23,42,0.52)] transition-all duration-200 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgb(143,163,187)]/35 active:scale-[0.97]",
-          "bg-transparent hover:scale-[1.02]",
+          "group/add-agent pointer-events-auto relative flex h-[50px] w-[50px] flex-shrink-0 items-center justify-center rounded-full bg-transparent shadow-[0_14px_34px_-30px_rgba(15,23,42,0.52)] transition-all duration-200 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgb(143,163,187)]/35",
           isSmallScreen && "mb-1",
         )}
         aria-label={t("addAgent", { defaultValue: "Add an agent" })}
@@ -614,12 +632,12 @@ export function RuntimeDock({
     ) : null;
 
   return (
-    <div className="pointer-events-none relative z-30 px-3 md:px-4 md:pt-2.5">
+    <div className="pointer-events-none relative z-30 md:px-4 md:pt-2.5">
       <div className="mx-auto flex w-full max-w-[1400px] justify-center">
         <div
           className={classNames(
-            "group/runtime-dock pointer-events-none relative flex justify-center",
-            isSmallScreen ? "w-full max-w-[calc(100vw-2.5rem)] flex-col items-center" : "",
+            "pointer-events-none relative flex justify-center",
+            isSmallScreen ? "w-full min-w-0 flex-col items-center" : "",
           )}
         >
           <RuntimeDockTicker
@@ -628,7 +646,7 @@ export function RuntimeDock({
             entries={tickerEntries}
             suppressed={Boolean(activeRuntimeActorId)}
           />
-          <div className="flex min-w-0 max-w-full items-end gap-2">
+          <div className="flex min-w-0 max-w-full items-end gap-2" data-dock-plate>
             <div
               className={classNames(
                 "pointer-events-auto flex min-w-0 items-end gap-2",
@@ -858,6 +876,7 @@ function RuntimeDockMemberRow({
   return (
     <div
       className="lcd-members pointer-events-none"
+      data-dock-plate
       role="group"
       aria-label={t("runtimeDockMembers")}
     >

@@ -124,23 +124,6 @@ mod tests {
         chunks: VecDeque<Vec<u8>>,
     }
 
-    /// Yields its chunks, then holds the stream open until released.
-    struct ChunksThenHold {
-        chunks: VecDeque<Vec<u8>>,
-        release: std::sync::mpsc::Receiver<()>,
-    }
-
-    impl Read for ChunksThenHold {
-        fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
-            let Some(chunk) = self.chunks.pop_front() else {
-                let _ = self.release.recv();
-                return Ok(0);
-            };
-            buffer[..chunk.len()].copy_from_slice(&chunk);
-            Ok(chunk.len())
-        }
-    }
-
     struct RecordingWriter {
         bytes: Arc<Mutex<Vec<u8>>>,
         fail: bool,
@@ -258,31 +241,10 @@ mod tests {
         let reader = OutputReader::start(
             "terminal-response-reader".into(),
             Box::new(ChunkReader {
-                chunks: VecDeque::from([b"\x1b[5;10H\x1b[6".to_vec(), b"n".to_vec()]),
-            }),
-            history,
-            shared_writer(&written, false),
-            Arc::new(Mutex::new(())),
-        )
-        .expect("reader");
-
-        assert!(reader.finish().expect("finish"));
-        assert_eq!(*written.lock().expect("written"), b"\x1b[5;10R");
-    }
-
-    #[test]
-    fn program_status_query_is_answered_and_reports_are_recorded() {
-        let history = SessionHistory::new(None).expect("history");
-        let written = Arc::new(Mutex::new(Vec::new()));
-        let (release, released) = std::sync::mpsc::channel();
-        let reader = OutputReader::start(
-            "program-status-reader".into(),
-            Box::new(ChunksThenHold {
-                release: released,
                 chunks: VecDeque::from([
-                    b"\x1b]7501;".to_vec(),
-                    b"?\x1b\\\x1b]7501;state=blocked:kind=question".to_vec(),
-                    b":app=claude-code\x07".to_vec(),
+                    b"\x1b[5;10H\x1b[6".to_vec(),
+                    b"n\x1b]7501;?\x1b".to_vec(),
+                    b"\\\x1b]7501;state=blocked:kind=auth\x07".to_vec(),
                 ]),
             }),
             history.clone(),
@@ -291,26 +253,21 @@ mod tests {
         )
         .expect("reader");
 
-        let deadline = Instant::now() + Duration::from_secs(1);
-        let status = loop {
-            if let Some(status) = history.program_status().expect("status") {
-                break status;
-            }
-            assert!(Instant::now() < deadline, "report not recorded");
-            std::thread::yield_now();
-        };
-        assert_eq!(status.state, crate::ProgramState::Blocked);
-        assert_eq!(status.kind, Some(crate::ProgramBlockedKind::Question));
-        assert_eq!(status.app.as_deref(), Some("claude-code"));
-
-        release.send(()).expect("release");
         assert!(reader.finish().expect("finish"));
         assert_eq!(
             *written.lock().expect("written"),
-            b"\x1b]7501;?:states=idle,working,done,blocked,error:kinds=permission,question,auth\x1b\\"
+            [
+                b"\x1b[5;10R".as_slice(),
+                crate::terminal_program_status::QUERY_REPLY,
+            ]
+            .concat(),
         );
-        // The launch ended with its output: its program no longer reports.
-        assert_eq!(history.program_status().expect("status"), None);
+        let observation = history.observe_program_status();
+        assert_eq!(observation.report, None);
+        assert_eq!(
+            observation.revision, 2,
+            "the report is published and then cleared at EOF"
+        );
     }
 
     #[test]

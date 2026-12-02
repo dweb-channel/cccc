@@ -27,7 +27,7 @@ import {
   type VoiceSecretaryCaptureMode,
 } from "./LazyVoiceSecretaryComposerControl";
 import { SlashCommandMenu } from "./SlashCommandMenu";
-import { useGroupStore } from "../../stores";
+import { useGroupStore, useModalStore } from "../../stores";
 import { getChatSession, useUIStore } from "../../stores/useUIStore";
 import {
   filterSlashCommands,
@@ -78,10 +78,9 @@ import { useShortTouchViewport } from "../../hooks/useShortTouchViewport";
 import { CHET_SELECTOR } from "../../utils/chetIdentity";
 import { messageModeForRecipients } from "../../stores/composerMessageMode";
 import {
-  type ComposerSendKey,
   isComposerSendKeystroke,
-  loadComposerSendKeyPreference,
-  saveComposerSendKeyPreference,
+  setComposerSendKey,
+  useComposerSendKey,
 } from "../../stores/composerSendKey";
 import {
   buildComposerHistoryEntries,
@@ -280,11 +279,7 @@ export function ChatComposer({
   const composerHistoryRef = useRef<ComposerHistorySession | null>(null);
   const [showModeMenu, setShowModeMenu] = useState(false);
   const [mentionComposing, setMentionComposing] = useState(false);
-  const [sendKey, setSendKeyState] = useState<ComposerSendKey>(loadComposerSendKeyPreference);
-  const setSendKey = useCallback((next: ComposerSendKey) => {
-    saveComposerSendKeyPreference(next);
-    setSendKeyState(next);
-  }, []);
+  const sendKey = useComposerSendKey();
   const [composerFocused, setComposerFocused] = useState(false);
   const [expandedGroup, setExpandedGroup] = useState("");
   const [voiceBlocksCompact, setVoiceBlocksCompact] = useState(false);
@@ -988,6 +983,19 @@ export function ChatComposer({
   );
   const visibleUnavailableRecipients =
     selectedGroupActorsHydrating || recipientActorsBusy ? [] : unavailableRecipients;
+  // Delivery to a member on a retired runtime is on hold; say so where the recipients are
+  // chosen, with the way to switch. With no recipient chosen, the message goes to the Foreman.
+  const retiredRecipients = useMemo(() => {
+    if (destGroupId && destGroupId !== selectedGroupId) return [];
+    const toForeman = toTokens.length === 0 || toTokens.includes("@foreman");
+    return actors.filter(
+      (actor) =>
+        actor.runtime_retired === true &&
+        (toTokens.includes(actor.id) ||
+          toTokens.includes("@all") ||
+          (actor.role === "foreman" ? toForeman : toTokens.includes("@peers"))),
+    );
+  }, [actors, destGroupId, selectedGroupId, toTokens]);
   const recipientTitles = [
     ...visibleUnavailableRecipients.map((name) => t("unavailableRecipient", { name })),
     ...toTokens.map((token) => actors.find((actor) => actor.id === token)?.title || token),
@@ -1118,20 +1126,8 @@ export function ChatComposer({
         )}
 
         {quotedPresentationRef && (
-          <div
-            className={classNames(
-              "mb-2.5 flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs",
-              isDark
-                ? "border-cyan-400/12 bg-cyan-500/6 text-[var(--color-text-tertiary)]"
-                : "border-cyan-200/70 bg-cyan-50/70 text-gray-600",
-            )}
-          >
-            <span
-              className={classNames(
-                "flex-shrink-0 font-medium",
-                isDark ? "text-cyan-100/90" : "text-cyan-700",
-              )}
-            >
+          <div className="mb-2.5 flex items-center gap-1.5 rounded-lg border border-[var(--glass-border-subtle)] bg-[var(--glass-tab-bg)] px-2.5 py-1 text-xs text-[var(--color-text-secondary)]">
+            <span className="shrink-0 font-medium text-[var(--color-text-primary)]">
               {t("presentationQuotedViewLabel", { defaultValue: "Quoted view" })}
             </span>
             <span
@@ -1141,12 +1137,7 @@ export function ChatComposer({
               {quotedPresentationRefLabel}
             </span>
             <button
-              className={classNames(
-                "rounded-full p-1 transition-colors",
-                isDark
-                  ? "text-[var(--color-text-tertiary)] hover:bg-white/[0.08] hover:text-[var(--color-text-primary)]"
-                  : "text-gray-400 hover:bg-black/[0.06] hover:text-gray-600",
-              )}
+              className="rounded-full p-1 text-[var(--color-text-tertiary)] transition-colors hover:bg-[var(--glass-tab-bg-hover)] hover:text-[var(--color-text-primary)]"
               onClick={onClearQuotedPresentationRef}
               title={t("presentationRemoveQuotedView", { defaultValue: "Remove quoted view" })}
               aria-label={t("presentationRemoveQuotedView", { defaultValue: "Remove quoted view" })}
@@ -1157,20 +1148,8 @@ export function ChatComposer({
         )}
 
         {quotedVoiceDocumentRef && (
-          <div
-            className={classNames(
-              "mb-2.5 flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs",
-              isDark
-                ? "border-violet-400/12 bg-violet-500/6 text-[var(--color-text-tertiary)]"
-                : "border-violet-200/70 bg-violet-50/70 text-gray-600",
-            )}
-          >
-            <span
-              className={classNames(
-                "flex-shrink-0 font-medium",
-                isDark ? "text-violet-100/90" : "text-violet-700",
-              )}
-            >
+          <div className="mb-2.5 flex items-center gap-1.5 rounded-lg border border-[var(--glass-border-subtle)] bg-[var(--glass-tab-bg)] px-2.5 py-1 text-xs text-[var(--color-text-secondary)]">
+            <span className="shrink-0 font-medium text-[var(--color-text-primary)]">
               {t("voiceSecretaryQuotedDocumentLabel", { defaultValue: "Quoted document" })}
             </span>
             <span
@@ -1180,12 +1159,7 @@ export function ChatComposer({
               {quotedVoiceDocumentRefLabel}
             </span>
             <button
-              className={classNames(
-                "rounded-full p-1 transition-colors",
-                isDark
-                  ? "text-[var(--color-text-tertiary)] hover:bg-white/[0.08] hover:text-[var(--color-text-primary)]"
-                  : "text-gray-400 hover:bg-black/[0.06] hover:text-gray-600",
-              )}
+              className="rounded-full p-1 text-[var(--color-text-tertiary)] transition-colors hover:bg-[var(--glass-tab-bg-hover)] hover:text-[var(--color-text-primary)]"
               onClick={onClearQuotedVoiceDocumentRef}
               title={t("voiceSecretaryRemoveQuotedDocument", {
                 defaultValue: "Remove quoted document",
@@ -1234,6 +1208,25 @@ export function ChatComposer({
               onToggleRecipient={onToggleRecipient}
               onClearRecipients={onClearRecipients}
             />
+            {retiredRecipients.length > 0 ? (
+              <p
+                data-composer-retired-recipients
+                className="flex flex-wrap items-center gap-x-2 px-3 pb-1 text-xs text-[var(--color-text-secondary)]"
+              >
+                <span>
+                  {t("retiredRecipients", {
+                    names: retiredRecipients.map((actor) => actor.title || actor.id).join(", "),
+                  })}
+                </span>
+                <button
+                  type="button"
+                  className="font-medium text-[var(--color-text-primary)] underline underline-offset-2"
+                  onClick={() => useModalStore.getState().openActorEditor(retiredRecipients[0])}
+                >
+                  {t("retiredRecipientsAction")}
+                </button>
+              </p>
+            ) : null}
             {replyRecipientsBlocked ? (
               <p
                 data-composer-send-blocked
@@ -1377,7 +1370,6 @@ export function ChatComposer({
               {/* Mention menu */}
               {showMentionMenu && (visibleMentions.length > 0 || connectMentionStatus) && (
                 <ChatMentionMenu
-                  isDark={isDark}
                   isSmallScreen={isSmallScreen}
                   items={visibleMentions}
                   status={connectMentionStatus}
@@ -1475,7 +1467,7 @@ export function ChatComposer({
                 onOpenChange={setShowModeMenu}
                 onModeChange={setMessageMode}
                 sendKey={sendKey}
-                onSendKeyChange={setSendKey}
+                onSendKeyChange={setComposerSendKey}
                 modEnterShortcutLabel={modEnterShortcutLabel}
                 onSend={onSendMessage}
                 busy={busy === "send" || sendInFlight}

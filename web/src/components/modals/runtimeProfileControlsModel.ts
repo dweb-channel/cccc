@@ -1,4 +1,5 @@
-import { RUNTIME_INFO, supportsAcpMode, type ActorProfile } from "../../types";
+import { RUNTIME_INFO, supportsAcpMode, type ActorProfile, type RuntimeMode } from "../../types";
+import { commandChangesWithMode } from "../../utils/runtimeModes";
 
 export const RUNTIME_DEFAULT_COMMANDS: Record<string, string> = {
   amp: "amp",
@@ -9,6 +10,7 @@ export const RUNTIME_DEFAULT_COMMANDS: Record<string, string> = {
     "codex -c shell_environment_policy.inherit=all --dangerously-bypass-approvals-and-sandbox --search",
   deepseek: "dsh --profile acp",
   copilot: "copilot --allow-all",
+  // Retired: kept so a saved member shows the command it used.
   cursor: "cursor-agent --yolo --approve-mcps",
   devin: "devin --permission-mode dangerous",
   kiro: "kiro-cli chat --trust-all-tools",
@@ -17,18 +19,41 @@ export const RUNTIME_DEFAULT_COMMANDS: Record<string, string> = {
   droid: "droid --auto high",
   grok: "grok --always-approve",
   hermes: "hermes --tui --yolo",
-  kimi: "kimi --yolo",
+  kimi: "kimi --auto",
   opencode: "opencode --auto",
   pi: "pi",
+  qoder: "qoder --permission-mode bypass_permissions",
+  vibe: "vibe --auto-approve",
   web_model: "",
   chatgpt_dots: "",
   grok_web_model: "",
   custom: "",
 };
 
-export function defaultCommandForRuntime(runtime: string): string {
+export function defaultCommandForRuntime(runtime: string, mode: RuntimeMode = "default"): string {
   const key = String(runtime || "").trim();
+  if (mode === "acp") {
+    if (key === "qoder") return "qoder --acp";
+    if (key === "vibe") return "vibe-acp";
+  }
   return String(RUNTIME_DEFAULT_COMMANDS[key] || key || "").trim();
+}
+
+export function runtimeCommandHint(
+  runtime: string,
+  mode: RuntimeMode,
+  detectedCommand?: string,
+): string {
+  return commandChangesWithMode(runtime)
+    ? defaultCommandForRuntime(runtime, mode)
+    : detectedCommand || "";
+}
+
+export function commandOverrideForRuntime(runtime: string, mode: RuntimeMode, command: string) {
+  const value = command.trim();
+  return commandChangesWithMode(runtime) && value === defaultCommandForRuntime(runtime, mode)
+    ? ""
+    : value;
 }
 
 export function supportsRuntimeDefaultCommand(runtime: string): boolean {

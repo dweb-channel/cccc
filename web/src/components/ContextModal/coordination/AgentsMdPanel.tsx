@@ -1,5 +1,6 @@
 import type { AgentsMdInfo } from "../../../types";
 import { LazyMarkdownRenderer } from "../../LazyMarkdownRenderer";
+import { SettingsNotice } from "../../modals/settings/SettingsKit";
 import { classNames } from "../../../utils/classNames";
 import type { ContextTranslator } from "../model";
 import type { ContextModalUi } from "../ui";
@@ -50,6 +51,7 @@ export function AgentsMdPanel({
   onNotifyAgentsChange,
   onSaveAgentsMd,
 }: AgentsMdPanelProps) {
+  const hasContent = Boolean(agentsMd?.exists && agentsMd.content);
   const shellClass = expanded ? "flex h-full min-h-0 flex-col" : "min-w-0";
   const contentClass = expanded ? "mt-4 min-h-0 flex flex-1 flex-col" : "mt-4";
   const textAreaClass = classNames(
@@ -68,12 +70,14 @@ export function AgentsMdPanel({
           <div className={classNames("text-sm font-semibold", "text-[var(--color-text-primary)]")}>
             {tr("context.agentsMd", "AGENTS.md")}
           </div>
-          <div className={classNames("mt-1 break-all text-xs", ui.mutedTextClass)}>
-            {agentsMdBusy ? tr("common:loading", "Loading…") : agentsMdPathLabel}
-          </div>
+          {agentsMdBusy || agentsMd?.exists || editingAgentsMd ? (
+            <div className={classNames("mt-1 break-all text-xs", ui.mutedTextClass)}>
+              {agentsMdBusy ? tr("common:loading", "Loading…") : agentsMdPathLabel}
+            </div>
+          ) : null}
         </div>
         <div className="flex flex-wrap items-center justify-end gap-2">
-          {!expanded ? (
+          {!expanded && (hasContent || editingAgentsMd) ? (
             <button
               type="button"
               onClick={onExpand}
@@ -93,7 +97,7 @@ export function AgentsMdPanel({
               {tr("context.cancel", "Cancel")}
             </button>
           ) : null}
-          {agentsMdNoScope ? null : (
+          {!agentsMdNoScope ? (
             <button type="button" onClick={onEditAgentsMd} className={ui.buttonPrimaryClass}>
               {editingAgentsMd
                 ? tr("context.editing", "Editing")
@@ -101,45 +105,28 @@ export function AgentsMdPanel({
                   ? tr("context.editButton", "Edit")
                   : tr("context.createButton", "Create")}
             </button>
-          )}
+          ) : null}
         </div>
       </div>
-      <p className={classNames("mt-3 text-xs", ui.mutedTextClass)}>
-        {tr(
-          "context.agentsMdHint",
-          "Repository instructions in the current workspace. Each runtime controls loading and precedence; saving does not reload running sessions.",
-        )}
-      </p>
-      {agentsMdError ? (
-        <div
-          className={classNames(
-            "mt-3 rounded-lg border px-3 py-2 text-sm",
-            "border-rose-500/30 bg-rose-500/15 text-rose-600 dark:text-rose-400",
+      {editingAgentsMd || hasContent ? (
+        <p className={classNames("mt-3 text-xs", ui.mutedTextClass)}>
+          {tr(
+            "context.agentsMdHint",
+            "Repository instructions in the current workspace. Each runtime controls loading and precedence; saving does not reload running sessions.",
           )}
-        >
+        </p>
+      ) : null}
+      {agentsMdError ? (
+        <SettingsNotice tone="error" role={null} className="mt-3 break-words">
           {agentsMdError}
-        </div>
+        </SettingsNotice>
       ) : null}
       {notifyError ? (
-        <div
-          className={classNames(
-            "mt-3 rounded-lg border px-3 py-2 text-sm",
-            "border-rose-500/30 bg-rose-500/15 text-rose-600 dark:text-rose-400",
-          )}
-        >
+        <SettingsNotice tone="error" role={null} className="mt-3 break-words">
           {notifyError}
-        </div>
+        </SettingsNotice>
       ) : null}
-      {agentsMdNotice ? (
-        <div
-          className={classNames(
-            "mt-3 rounded-lg border px-3 py-2 text-sm",
-            "border-emerald-500/30 bg-emerald-500/15 text-emerald-600 dark:text-emerald-400",
-          )}
-        >
-          {agentsMdNotice}
-        </div>
-      ) : null}
+      {agentsMdNotice ? <SettingsNotice className="mt-3">{agentsMdNotice}</SettingsNotice> : null}
       <div className={contentClass}>
         {editingAgentsMd ? (
           <>
@@ -197,23 +184,21 @@ export function AgentsMdPanel({
               }
             />
           </div>
-        ) : (
-          <div
-            className={classNames(
-              "rounded-xl border border-dashed px-3 py-4 text-sm",
-              "border-[var(--glass-border-subtle)] text-[var(--color-text-muted)]",
-            )}
-          >
+        ) : !agentsMdBusy && !agentsMdError && (agentsMdNoScope || agentsMd) ? (
+          <p className={classNames("text-sm", ui.mutedTextClass)}>
             {agentsMdNoScope
               ? tr(
                   "context.agentsMdNoScope",
-                  "This group has no project folder yet, so it has no AGENTS.md. Attach a project folder to create one.",
+                  "Attach a project folder before creating its repository instructions file.",
                 )
               : agentsMd?.exists
-                ? tr("context.emptyAgentsMd", "AGENTS.md is empty.")
-                : tr("context.noAgentsMd", "No AGENTS.md in this workspace.")}
-          </div>
-        )}
+                ? tr("context.emptyAgentsMd", "Add repository instructions to this empty file.")
+                : tr(
+                    "context.noAgentsMd",
+                    "This workspace has no repository instructions file yet.",
+                  )}
+          </p>
+        ) : null}
       </div>
     </section>
   );

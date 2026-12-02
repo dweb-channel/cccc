@@ -16,6 +16,8 @@
   "daemonVersionMismatchDetail": "Web server: {{webVersion}}; daemon: {{daemonVersion}}. If a feature fails, finish current work, check the installations, then restart the daemon and Web from the same installation. Remote users should contact an administrator.",
   "daemonVersionMismatchDismiss": "Dismiss version notice",
   "webUpdateAvailable": "The page on the server has changed.",
+  "releaseUpdateAvailable": "CCCC {{version}} is available.",
+  "releaseUpdateView": "View update",
   "webUpdateReload": "Refresh page",
   "webUpdateLater": "Later",
   "webUpdateReloadConfirm": "Refreshing may discard unsaved changes on this page. Continue?",
@@ -51,8 +53,7 @@
   "disconnected": "Disconnected",
   "dismissError": "Dismiss error",
   "commandError": {
-    "antigravityAcpLogin": "Antigravity's ACP mode is not signed in yet. Run this command in a terminal on the computer that runs CCCC, finish the sign-in in the browser it opens, then try again.",
-    "generic": "This needs a command first. Run it in a terminal on the computer that runs CCCC, then try again.",
+    "antigravityAcpLogin": "Antigravity's ACP session could not be opened. If it needs signing in, run this command in a terminal on the computer that runs CCCC, complete the sign-in, then try again.",
     "copy": "Copy command",
     "copied": "Copied",
     "copyFailed": "Copy failed",
@@ -311,6 +312,7 @@
     "savedPrivateAddressMissing": "This saved private IP is absent from the current network interfaces. Choose Change to use another address, or keep it if the other computer can reach it through a VPN or forwarding."
   },
   "groupRun": {
+    "retiredSkipped": "Not started: {{names}}. Cursor CLI has been retired; choose another runtime in each member’s settings.",
     "control": "Run controls · {{group}} · {{state}}",
     "start": "Start Group",
     "resume": "Resume running",
@@ -388,7 +390,6 @@
     "thisDevice": "This computer",
     "ready": "Ready to receive",
     "newSessionTab": "New session",
-    "existingSessionsTab": "Add existing sessions",
     "otherComputers": "Other computers",
     "selectedCountByComputer": "Selected {{count}} (this computer {{localCount}} · other computers {{remoteCount}})",
     "existingSessionsEntryHint": "Already have a running session? Switch to Add existing sessions to choose one from this computer or a paired computer.",

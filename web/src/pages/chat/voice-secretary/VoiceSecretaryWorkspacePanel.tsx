@@ -1,8 +1,9 @@
 import type { TFunction } from "i18next";
 import { VoiceLiveTranscript } from "./VoiceLiveTranscript";
 import type { VoiceTranscriptPreview } from "./voiceStreamModel";
-import { useMemo, type ReactNode } from "react";
+import { useId, useMemo, type ReactNode } from "react";
 import { MarkdownDocumentSurface } from "../../../components/document/MarkdownDocumentSurface";
+import { SettingsNotice } from "../../../components/modals/settings/SettingsKit";
 import {
   DownloadIcon,
   FileTextIcon,
@@ -11,6 +12,7 @@ import {
   MoreIcon,
 } from "../../../components/Icons";
 import { Popover, PopoverContent, PopoverTrigger } from "../../../components/ui/popover";
+import { UnderlineTabs } from "../../../components/ui/underline-tabs";
 import { classNames } from "../../../utils/classNames";
 import {
   isDisplayableFinalVoiceTranscriptItem,
@@ -98,6 +100,10 @@ export function VoiceSecretaryWorkspacePanel({
   formatFullTime,
   normalizeTranscriptText,
 }: VoiceSecretaryWorkspacePanelProps) {
+  // Whichever view is shown is the content of the view tabs; each view still mounts alone.
+  const viewIdBase = useId();
+  const viewPanelId = `${viewIdBase}-panel`;
+  const viewTabId = `${viewIdBase}-tab-${view}`;
   const processingRows = useMemo(
     () => transcriptItems.filter((item) => item.processingPhase === "separating_speakers"),
     [transcriptItems],
@@ -204,36 +210,30 @@ export function VoiceSecretaryWorkspacePanel({
           data-voice-document-actions
           className="flex shrink-0 flex-wrap items-center justify-end gap-1"
         >
-          <div
-            data-voice-document-views
-            role="group"
-            aria-label={t("voiceSecretaryWorkspaceViewSelector", {
+          {/* The views swap the workspace's content, so they are tabs; Edit beside them is
+              an action and stays a key. */}
+          <UnderlineTabs
+            ariaLabel={t("voiceSecretaryWorkspaceViewSelector", {
               defaultValue: "Voice Secretary workspace view",
             })}
-            className="mr-1 inline-flex items-center gap-0.5"
-          >
-            {(["document", "transcript"] as VoiceWorkspaceView[]).map((nextView) => {
-              const active = view === nextView;
-              return (
-                <button
-                  key={nextView}
-                  type="button"
-                  className={classNames(
-                    "min-h-8 rounded-lg px-2.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-[var(--color-border-focus)]",
-                    active
-                      ? "bg-[var(--color-bg-tertiary)] text-[var(--color-text-primary)]"
-                      : "text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)]",
-                  )}
-                  onClick={() => onChangeView(nextView)}
-                  aria-pressed={active}
-                >
-                  {nextView === "document"
-                    ? t("voiceSecretaryWorkspaceViewDocument", { defaultValue: "Document" })
-                    : t("voiceSecretaryWorkspaceViewTranscript", { defaultValue: "Transcript" })}
-                </button>
-              );
-            })}
-          </div>
+            idBase={viewIdBase}
+            tabs={[
+              {
+                id: "document",
+                label: t("voiceSecretaryWorkspaceViewDocument", { defaultValue: "Document" }),
+                panelId: viewPanelId,
+              },
+              {
+                id: "transcript",
+                label: t("voiceSecretaryWorkspaceViewTranscript", { defaultValue: "Transcript" }),
+                panelId: viewPanelId,
+              },
+            ]}
+            activeId={view}
+            onChange={(id) => onChangeView(id === "transcript" ? "transcript" : "document")}
+            showDivider={false}
+            className="mr-1"
+          />
           {view === "document" &&
           documentConflict !== "unavailable" &&
           (documentRemoteChanged || documentError) ? (
@@ -370,16 +370,10 @@ export function VoiceSecretaryWorkspacePanel({
 
       {view === "document" && documentConflict ? (
         <div
-          data-status-tone="warning"
           role="alert"
-          className={classNames(
-            "mt-3 flex flex-wrap items-center gap-2 rounded-lg border p-2 text-sm",
-            isDark
-              ? "border-amber-300/25 bg-amber-400/10 text-amber-100"
-              : "border-amber-200 bg-amber-50 text-amber-900",
-          )}
+          className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-[var(--glass-border-subtle)] p-2"
         >
-          <span className="min-w-0 flex-1">
+          <SettingsNotice tone="warning" className="flex-1 basis-60">
             {t(
               documentConflict === "unavailable"
                 ? "voiceSecretaryDocumentUnavailableDraft"
@@ -389,7 +383,7 @@ export function VoiceSecretaryWorkspacePanel({
                     ? "voiceSecretaryDocumentMissingConflict"
                     : "voiceSecretaryDocumentContentConflict",
             )}
-          </span>
+          </SettingsNotice>
           {documentConflict === "content" ? (
             <button
               type="button"
@@ -407,6 +401,9 @@ export function VoiceSecretaryWorkspacePanel({
       {view === "document" && documentEmpty ? (
         <div
           data-voice-document-empty
+          role="tabpanel"
+          id={viewPanelId}
+          aria-labelledby={viewTabId}
           className="voice-document-content flex min-h-0 flex-1 flex-col items-center justify-center px-6 py-10 text-center"
         >
           <FileTextIcon
@@ -424,6 +421,8 @@ export function VoiceSecretaryWorkspacePanel({
       ) : view === "document" ? (
         <MarkdownDocumentSurface
           bare
+          panelId={viewPanelId}
+          panelLabelledBy={viewTabId}
           className="voice-document-content mt-3 min-h-0 flex-1 overflow-auto scrollbar-subtle"
           content={documentDraft}
           editValue={documentDraft}
@@ -445,7 +444,12 @@ export function VoiceSecretaryWorkspacePanel({
           onEditValueChange={onEditDocumentChange}
         />
       ) : (
-        <div className="voice-document-content mt-3 min-h-0 flex-1 space-y-2 overflow-y-auto scrollbar-subtle pr-1 [scrollbar-gutter:stable]">
+        <div
+          role="tabpanel"
+          id={viewPanelId}
+          aria-labelledby={viewTabId}
+          className="voice-document-content mt-3 min-h-0 flex-1 space-y-2 overflow-y-auto scrollbar-subtle pr-1 [scrollbar-gutter:stable]"
+        >
           {recording ? (
             <VoiceTranscriptRecordingIndicator
               compact
@@ -463,22 +467,14 @@ export function VoiceSecretaryWorkspacePanel({
             />
           ) : null}
           {!recording && !processingRows.length && failedRows.length ? (
-            <div
-              data-status-tone="error"
-              className={classNames(
-                "rounded-2xl border px-3 py-2.5 text-sm",
-                isDark
-                  ? "border-red-300/20 bg-red-300/10 text-red-100"
-                  : "border-red-200 bg-red-50 text-red-800",
-              )}
-            >
+            <SettingsNotice tone="error" role={null} className="break-words">
               {normalizeTranscriptText(
                 failedRows[0]?.text ||
                   t("voiceSecretaryTranscriptFinalFailed", {
                     defaultValue: "Final audio analysis failed.",
                   }),
               )}
-            </div>
+            </SettingsNotice>
           ) : null}
           <VoiceLiveTranscript
             preview={livePreview}

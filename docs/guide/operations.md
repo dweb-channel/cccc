@@ -168,6 +168,18 @@ reattach the agents.
   and confirm the managed agents exited before replacing it. An older version
   can start a second copy of an agent that is still running.
 
+Versions before 0.4.63 do not recognize the Qoder CLI (`qoder`) and Mistral
+Vibe (`vibe`) runtimes. Before returning to such a version, use the newer
+executable to switch these to a runtime the older version knows:
+- every agent set to Qoder or Vibe;
+- Chet, if set to Qoder or Vibe;
+- the Voice Secretary, if set to Qoder.
+
+This includes a runtime chosen through a Runtime Profile. Otherwise the older
+version cannot read the Group of such an agent, cannot read the instance
+settings that hold Chet and the Voice Secretary, and cannot resolve a Profile
+that names either runtime. Groups and history are kept.
+
 ### Restarting CCCC without checking for a release
 
 On Linux and macOS, when the CCCC host started its own daemon, open
@@ -257,9 +269,11 @@ cccc update
 ```
 
 To update from CCCC itself, open **Settings > This instance > Update** in the Web, or
-type `/update` in the terminal interface that `cccc` starts. CCCC looks for a newer
-release only when asked. It shows the installed and latest versions with a link to the
-release notes, and says so when the check fails. On Linux and Apple Silicon Macs,
+type `/update` in the terminal interface that `cccc` starts. Official builds
+serving the normal Web interface check for releases about once a day. You can
+turn off scheduled checks in the Web's Update settings. A manual check shows
+the installed and latest versions with a link to the release notes, or reports
+that the check failed. On Linux and Apple Silicon Macs,
 when the website installer installed CCCC and the `cccc` or `cccc web` that
 serves this Web also started its daemon, select **Update now** in the Web and
 choose how to handle your agents.

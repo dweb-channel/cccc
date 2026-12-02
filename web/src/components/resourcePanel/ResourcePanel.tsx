@@ -47,6 +47,7 @@ import { WorkspaceEntryMenu } from "../workspace/WorkspaceEntryMenu";
 import { WorkspaceViewer } from "../workspace/WorkspaceViewer";
 import type { WorkspaceFilesController } from "../workspace/useWorkspaceFiles";
 import { ClosedEntryRow, ResourceTabsList } from "./ResourceTabsList";
+import { resourceSource } from "./resourceSource";
 import { resourceTabIcon } from "./resourceTabIcon";
 import { SplitDivider, SplitPaneHeader } from "./ResourceSplit";
 import {
@@ -81,13 +82,7 @@ const PresentationResourceView = lazy(() =>
   })),
 );
 
-/**
- * Every key in the panel's bar has one height; a key with a word or a count grows sideways.
- * Built without the shared button sizes: the larger of two heights wins in the stylesheet, so a
- * smaller one added after a size never applies.
- */
-const barKey =
-  "inline-flex h-8 min-w-8 shrink-0 items-center justify-center gap-1 rounded-md border border-transparent px-1.5 text-xs font-medium tabular-nums text-[var(--color-text-secondary)] transition-colors hover:bg-[var(--glass-tab-bg-hover)] hover:text-[var(--color-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-border-focus)] pointer-coarse:h-10 pointer-coarse:min-w-10";
+const barTextKey = `${toolbarTextKey} shrink-0 tabular-nums`;
 /**
  * Keeps the panel on top of whichever area it is docked to.
  *
@@ -240,6 +235,7 @@ export function ResourcePanel({
   onEmptied?: () => void;
 }) {
   const { t, i18n } = useTranslation("chat");
+  const language = i18n.resolvedLanguage || i18n.language;
   const panel = useGroupResourcePanel(groupId);
   const tabs = panel.tabs;
   // A slot's own tab is named after the slot's current card, so the strip, All, the tiles and the
@@ -441,9 +437,8 @@ export function ResourcePanel({
     return kept;
   }, [panel.activeKey, tabs, recentAttachments, split]);
 
-  // The tab strip manages what is open; stepping through a message's attachments belongs to the
-  // full-screen reader. An attachment shown alone opens there from the maximize key, with the
-  // message's list, and the panel comes back as it was, the same tab in front.
+  // The full-screen reader shows the message's complete attachment list. Its maximize key
+  // opens that list, and closing it returns to this panel with the same tab in front.
   const fullScreen =
     !phone && !maximized && !split && active?.kind === "attachment" ? active : null;
   const viewFullScreen = () => {
@@ -465,9 +460,14 @@ export function ResourcePanel({
   // Under the reader the panel is out of sight: its video pauses rather than play on unseen.
   const underReader = useAttachmentPreviewStore((state) => state.viewing?.panelGroupId === groupId);
 
+  const [passiveVideoKey, setPassiveVideoKey] = useState<string | null>(null);
+  if (passiveVideoKey !== null && passiveVideoKey !== panel.activeKey) setPassiveVideoKey(null);
   const select = useCallback(
-    (tab: ResourceTab) => {
+    (tab: ResourceTab, playVideo = true) => {
       setPending(null);
+      setPassiveVideoKey(
+        !playVideo && tab.kind === "attachment" && tab.media === "video" ? tab.key : null,
+      );
       activate(groupId, tab.key);
       // Workspace tabs share the one editor; its draft map keeps unsaved text per path. A tab
       // from another scope is never opened against the current one. The split view reads its
@@ -477,6 +477,21 @@ export function ResourcePanel({
     },
     [activate, files, groupId, split],
   );
+  // A fitted image can step between its message's open tabs in strip order. The split view
+  // keeps both sides where the reader chose them.
+  const attachmentTabs =
+    shown && !phone && !split && !underReader && active?.kind === "attachment"
+      ? tabs.filter((tab) => tab.kind === "attachment" && tab.messageKey === active.messageKey)
+      : [];
+  const stepOpenAttachment = (delta: -1 | 1) => {
+    const index = attachmentTabs.findIndex((tab) => tab.key === panel.activeKey);
+    const target = index >= 0 ? attachmentTabs[index + delta] : undefined;
+    if (!target) return;
+    select(target, false);
+    requestAnimationFrame(() =>
+      strip.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus(),
+    );
+  };
 
   // A file keeps its unsaved edits even after the Group's active folder changes, so a tab from
   // another folder is still asked about before it closes.
@@ -702,11 +717,15 @@ export function ResourcePanel({
     ? `${hideLabel} · ${t("workView.unread", { count: unread })}`
     : hideLabel;
 
+  const attachmentLabel =
+    active?.kind === "attachment" && active.sender
+      ? `${active.title} · ${active.sender}`
+      : active?.title;
   const toolbar =
     active?.kind === "attachment" ? (
-      <div className="flex h-9 max-sm:h-12 pointer-coarse:h-12 shrink-0 items-center gap-1 border-b border-[var(--glass-border-subtle)] px-2 text-xs text-[var(--color-text-tertiary)]">
-        <span className="min-w-0 flex-1 truncate" title={active.title}>
-          {active.sender ? `${active.title} · ${active.sender}` : active.title}
+      <div className="flex shrink-0 flex-wrap items-center gap-1 border-b border-[var(--glass-border-subtle)] px-2 py-1 text-xs text-[var(--color-text-tertiary)]">
+        <span className="min-w-0 flex-1 basis-24 truncate" title={attachmentLabel}>
+          {attachmentLabel}
         </span>
         {active.eventId ? (
           <button
@@ -762,7 +781,7 @@ export function ResourcePanel({
       data-maximized={maximized || undefined}
     >
       <div
-        className="flex h-10 pointer-coarse:h-12 shrink-0 items-stretch border-b border-[var(--glass-border-subtle)]"
+        className="flex min-h-11 pointer-coarse:min-h-12 shrink-0 items-stretch border-b border-[var(--glass-border-subtle)]"
         // Esc belongs to the panel only from its own bar; editors and viewers keep theirs. It
         // leaves the side-by-side view first, then restores a maximized panel, then collapses it.
         onKeyDown={(event) => {
@@ -778,7 +797,7 @@ export function ResourcePanel({
           <button
             type="button"
             // A key like the bar's others, the same height, not a taller segment.
-            className={`${barKey} mx-1 self-center px-2`}
+            className={`${barTextKey} mx-1 self-center`}
             onClick={collapse}
             title={t("resourcePanel.hide")}
             data-resource-collapse
@@ -815,7 +834,12 @@ export function ResourcePanel({
                     ? "bg-[var(--glass-tab-bg-active)] font-semibold text-[var(--color-text-primary)] shadow-[inset_0_-2px_0_var(--color-text-primary)]"
                     : "text-[var(--color-text-secondary)] hover:bg-[var(--glass-tab-bg)]",
                 )}
-                title={tab.kind === "workspace" ? tab.path : tab.title}
+                // Two files of the same name from different messages are told apart on hover.
+                title={
+                  tab.kind === "workspace"
+                    ? tab.path
+                    : `${tab.title}\n${resourceSource(tab, t, language)}`
+                }
                 onAuxClick={(event) => {
                   if (event.button !== 1) return;
                   event.preventDefault();
@@ -878,7 +902,7 @@ export function ResourcePanel({
                 </button>
                 <button
                   type="button"
-                  className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded opacity-60 hover:bg-[var(--glass-tab-bg)] hover:opacity-100"
+                  className="toolbar-icon-key inline-flex h-6 w-6 shrink-0 items-center justify-center rounded border border-transparent max-sm:h-11 max-sm:w-11"
                   aria-label={t("resourcePanel.closeTab", { name: tab.title })}
                   title={t("resourcePanel.closeTab", { name: tab.title })}
                   onClick={() => close([tab.key])}
@@ -896,7 +920,7 @@ export function ResourcePanel({
                 <button
                   ref={listAnchor}
                   type="button"
-                  className={`${barKey} px-2`}
+                  className={barTextKey}
                   onClick={() => setListOpen((value) => !value)}
                   aria-expanded={listOpen}
                   aria-haspopup="listbox"
@@ -932,7 +956,7 @@ export function ResourcePanel({
           {tabs.length ? (
             <button
               type="button"
-              className={barKey}
+              className={toolbarIconKey}
               aria-label={t(split ? "resourcePanel.unsplit" : "resourcePanel.split")}
               title={t(split ? "resourcePanel.unsplit" : "resourcePanel.split")}
               aria-pressed={!!split}
@@ -951,7 +975,7 @@ export function ResourcePanel({
               {fullScreen ? (
                 <button
                   type="button"
-                  className={barKey}
+                  className={toolbarIconKey}
                   aria-label={t("resourcePanel.viewFullScreen")}
                   title={t("resourcePanel.viewFullScreen")}
                   onClick={viewFullScreen}
@@ -963,7 +987,7 @@ export function ResourcePanel({
               ) : empty ? null : (
                 <button
                   type="button"
-                  className={barKey}
+                  className={toolbarIconKey}
                   aria-label={t(maximized ? "resourcePanel.restore" : "resourcePanel.maximize")}
                   title={t(maximized ? "resourcePanel.restore" : "resourcePanel.maximize")}
                   aria-pressed={maximized}
@@ -977,7 +1001,7 @@ export function ResourcePanel({
               {!maximized && !empty ? (
                 <button
                   type="button"
-                  className={barKey}
+                  className={toolbarIconKey}
                   aria-label={t(
                     dock === "right" ? "resourcePanel.moveLeft" : "resourcePanel.moveRight",
                   )}
@@ -997,7 +1021,7 @@ export function ResourcePanel({
                   shows how many arrived, as the terminal view's switch does. */}
               <button
                 type="button"
-                className={barKey}
+                className={unreadShown ? barTextKey : toolbarIconKey}
                 aria-label={collapseLabel}
                 title={collapseLabel}
                 onClick={collapse}
@@ -1338,9 +1362,16 @@ export function ResourcePanel({
                 title={tab.title}
                 isSvg={tab.isSvg}
                 isDark={isDark}
-                active={shown && !split && tab.key === panel.activeKey}
+                active={
+                  shown && !split && tab.key === panel.activeKey && tab.key !== passiveVideoKey
+                }
                 visible={shown && front && !underReader}
                 resourceKey={tab.key}
+                onImageStep={
+                  attachmentTabs.length > 1 && tab.key === panel.activeKey
+                    ? stepOpenAttachment
+                    : undefined
+                }
                 actionsTarget={
                   !front
                     ? null

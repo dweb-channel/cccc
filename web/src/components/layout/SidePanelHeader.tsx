@@ -25,25 +25,35 @@ export function SidePanelButton({
 export function SidePanelHeader({
   title,
   subtitle,
+  headingContent,
   children,
   onClose,
   closeLabel,
 }: {
   title: string;
   subtitle?: string;
+  headingContent?: ReactNode;
   children?: ReactNode;
   onClose?: () => void;
   closeLabel: string;
 }) {
   return (
     <div
-      className="flex min-h-11 shrink-0 items-center gap-1 border-b border-[var(--glass-border-subtle)] px-2 py-1.5"
+      className={classNames(
+        "flex min-h-11 shrink-0 gap-1 border-b border-[var(--glass-border-subtle)] px-2 py-1.5",
+        // A heading with a second line (tabs over a path) keeps the keys on the first line.
+        headingContent ? "items-start [&>button]:sm:mt-0.5" : "items-center",
+      )}
       data-side-panel-header
     >
       <div className="min-w-0 flex-1 px-1">
-        <h2 className="truncate text-sm font-semibold" title={title}>
+        <h2
+          className={headingContent ? "sr-only" : "truncate text-sm font-semibold"}
+          title={headingContent ? undefined : title}
+        >
           {title}
         </h2>
+        {headingContent}
         {subtitle && (
           <p className="truncate text-xs text-[var(--color-text-tertiary)]" title={subtitle}>
             {subtitle}

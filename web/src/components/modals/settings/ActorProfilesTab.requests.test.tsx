@@ -141,6 +141,20 @@ it("distinguishes native, ACP and RPC Profiles in the management list", async ()
   expect(host.textContent).toContain("Kimi Code · ACP");
   expect(host.textContent).toContain("Pi · RPC");
 });
+it("shows how to create a first Profile and leaves search available for a nonempty library", async () => {
+  await act(async () => root.render(<ActorProfilesTab isDark={false} isActive scope="global" />));
+  const search = () => host.querySelector('input[placeholder="actorProfiles.searchPlaceholder"]');
+  const button = (label: string) =>
+    [...host.querySelectorAll("button")].find((item) => item.textContent === label);
+  expect(host.textContent).toContain("actorProfiles.empty");
+  expect(button("actorProfiles.newProfile")).toBeDefined();
+  expect(search()).toBeNull();
+
+  fixture.profiles.mockResolvedValue({ ok: true, result: { profiles: [profile("existing")] } });
+  await act(async () => button("actorProfiles.refresh")?.click());
+  expect(host.textContent).not.toContain("actorProfiles.empty");
+  expect(search()).not.toBeNull();
+});
 it.each([
   ["pi", undefined, "default"],
   ["kimi", "acp", "acp"],
@@ -312,4 +326,60 @@ it("ignores metadata from a closed editor when it is subsequently reopened as a 
   await act(async () => a.resolve(metadata("A_KEY")));
   await render(null, 2);
   expect(dialog().textContent).not.toContain("A_KEY");
+});
+
+it("closes from outside only while nothing in the editor has changed", async () => {
+  const outside = () =>
+    act(async () => {
+      dialog()
+        .querySelector(".glass-overlay")!
+        .dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    });
+  await render("A", 1);
+  await outside();
+  expect(document.querySelector('[role="dialog"]')).toBeNull();
+
+  await render("A", 2);
+  await input("DRAFT_SETTING=synthetic");
+  await outside();
+  expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+
+  // A request that replaces the open editor starts a new unchanged baseline.
+  await render("B", 3);
+  await outside();
+  expect(document.querySelector('[role="dialog"]')).toBeNull();
+
+  await render("C", 4);
+  await act(async () => {
+    const name = dialog().querySelector<HTMLInputElement>("input")!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
+      name,
+      "Renamed",
+    );
+    name.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await outside();
+  expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+});
+
+it("closes an unchanged editor from outside at once, before any request answers", async () => {
+  const outside = () =>
+    act(async () => {
+      dialog()
+        .querySelector(".glass-overlay")!
+        .dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    });
+  // A blank new editor loads nothing, so no later update recomputes the check.
+  await render(null, 1);
+  await outside();
+  expect(document.querySelector('[role="dialog"]')).toBeNull();
+
+  // A replacement whose secrets are still loading is unchanged as it opens.
+  const pending = deferred();
+  fixture.keys.mockReturnValue(pending.promise);
+  await render("A", 2);
+  await render("B", 3);
+  await outside();
+  expect(document.querySelector('[role="dialog"]')).toBeNull();
+  await act(async () => pending.resolve(metadata("LATE_KEY")));
 });

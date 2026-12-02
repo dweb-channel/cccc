@@ -1,6 +1,7 @@
-import type { SupportedRuntime } from "../types";
+import type { RETIRED_RUNTIMES, SupportedRuntime } from "../types";
 
-type RuntimeLogoRuntime = Exclude<SupportedRuntime, "custom">;
+// Members on a retired runtime keep their logo until they switch.
+type RuntimeLogoRuntime = Exclude<SupportedRuntime, "custom"> | (typeof RETIRED_RUNTIMES)[number];
 
 export const RUNTIME_LOGO_FILE_BY_RUNTIME: Partial<Record<RuntimeLogoRuntime, string>> = {
   amp: "logos/amp.png",
@@ -17,6 +18,8 @@ export const RUNTIME_LOGO_FILE_BY_RUNTIME: Partial<Record<RuntimeLogoRuntime, st
   droid: "logos/droid.png",
   grok: "logos/grok.svg",
   hermes: "logos/hermes.svg",
+  qoder: "logos/qoder.svg",
+  vibe: "logos/mistral.svg",
   kimi: "logos/kimi.png",
   opencode: "logos/opencode.svg",
   pi: "logos/pi.svg",

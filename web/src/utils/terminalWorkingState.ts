@@ -1,5 +1,7 @@
 import type { TerminalSignal } from "../stores/useTerminalSignalsStore";
+import type { TerminalProgramStatus } from "../types";
 import { getEffectiveActorRunner } from "./headlessRuntimeSupport";
+import { getTerminalProgramReport } from "./terminalProgramStatus";
 
 const MAX_TERMINAL_BUFFER_CHARS = 4000;
 const CODEX_TERMINAL_SIGNAL_WINDOW_CHARS = 1600;
@@ -214,17 +216,8 @@ export type ActorWorkingStateInput = {
   runtime_state_source?: string;
   effective_working_state?: string;
   effective_working_reason?: string;
-  effective_status_source?: string;
+  terminal_program_status?: TerminalProgramStatus;
 };
-
-/** True when a structured source (not a fallback) established the daemon's working state,
- * so terminal output heuristics must not override it. */
-export function hasObservedWorkingState(actor: { effective_status_source?: string }): boolean {
-  const source = String(actor.effective_status_source || "")
-    .trim()
-    .toLowerCase();
-  return source !== "" && source !== "none";
-}
 
 /** Display state of an agent the daemon could not observe at all, because the process that
  * holds it was unavailable. Unlike the daemon's "unknown" turn state of a running agent, it
@@ -255,13 +248,18 @@ export function getActorDisplayWorkingState(
     .toLowerCase();
   const isRunning = actor.running ?? actor.enabled ?? false;
 
+  const report = getTerminalProgramReport(actor);
+  if (report?.state) {
+    if (report.state === "blocked") return "waiting";
+    return report.state === "done" ? "idle" : report.state;
+  }
+
   if (
     !isRunning ||
     effectiveRunner === "headless" ||
     stateSource === "managed_session" ||
     stateSource === "app_server" ||
-    workingReason === "antigravity_hook" ||
-    hasObservedWorkingState(actor)
+    workingReason === "antigravity_hook"
   ) {
     return backendState;
   }

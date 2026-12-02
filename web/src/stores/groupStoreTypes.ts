@@ -117,12 +117,9 @@ export interface GroupState {
       running?: boolean;
       effective_working_state?: string;
       effective_working_reason?: string;
+      terminal_program_status?: Actor["terminal_program_status"];
       effective_working_updated_at?: string | null;
       effective_active_task_id?: string | null;
-      effective_status_source?: string;
-      effective_blocked_kind?: string | null;
-      effective_status_message?: string | null;
-      effective_progress?: number | null;
       runtime_session_status?: string | null;
       runtime_session_resume_eligible?: boolean | null;
       runtime_session_last_resume_error?: string | null;
@@ -130,6 +127,7 @@ export interface GroupState {
       usage_limits?: ActorUsageLimits | null;
     }>,
     groupId: string,
+    terminalProgramOnly?: boolean,
   ) => void;
   setGroupContext: (ctx: GroupContext | null) => void;
   setGroupSettings: (settings: GroupSettings | null) => void;

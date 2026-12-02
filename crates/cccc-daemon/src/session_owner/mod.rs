@@ -27,8 +27,6 @@ mod installer;
 mod mcp;
 #[cfg(unix)]
 mod preservation;
-#[cfg(all(test, unix))]
-mod program_status_tests;
 #[cfg(unix)]
 mod projection;
 #[cfg(unix)]

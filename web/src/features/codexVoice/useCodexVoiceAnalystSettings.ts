@@ -1,4 +1,4 @@
-import { supportsAcpMode } from "../../types";
+import { isRetiredRuntime, supportsAcpMode } from "../../types";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -17,6 +17,7 @@ import type { RuntimeConfigurationMode } from "../../components/modals/RuntimePr
 import type { CodexVoiceSessionController } from "./useCodexVoiceSessionController";
 import {
   bindVoiceAnalystProfile,
+  commandAfterRuntimeChange,
   defaultAnalystRuntimeCommand,
   emptyVoiceAnalystSettings,
   managedAnalystRuntimes,
@@ -30,6 +31,7 @@ import {
 } from "../voice/saveVoiceRuntimeProfile";
 import { saveVoiceAnalystSettingsWithConsent } from "./codexVoiceAnalystSettingsSave";
 import { codexVoiceSettingsErrorText } from "./codexVoiceControllerText";
+import { voiceRuntimeUsesAcp } from "../voice/voiceRuntimeOptions";
 
 export function useCodexVoiceAnalystSettings(
   active: boolean,
@@ -116,10 +118,22 @@ export function useCodexVoiceAnalystSettings(
     () =>
       profiles.filter(
         (profile) =>
-          managedAnalystRuntimes.has(String(profile.runtime).trim().toLowerCase()) &&
-          (!supportsAcpMode(profile.runtime) || profile.runtime_mode === "acp"),
+          (managedAnalystRuntimes.has(String(profile.runtime).trim().toLowerCase()) &&
+            (!supportsAcpMode(profile.runtime) || profile.runtime_mode === "acp")) ||
+          // The saved Profile stays visible on a retired runtime but cannot be chosen anew.
+          (isRetiredRuntime(profile.runtime) &&
+            actorProfileMatchesRef(profile, {
+              profileId: loadedSettings.profile_id,
+              profileScope: loadedSettings.profile_scope,
+              profileOwner: loadedSettings.profile_owner,
+            })),
       ),
-    [profiles],
+    [
+      profiles,
+      loadedSettings.profile_id,
+      loadedSettings.profile_scope,
+      loadedSettings.profile_owner,
+    ],
   );
   const profileIdentity = settings.profile_id
     ? actorProfileIdentityKey({
@@ -163,7 +177,10 @@ export function useCodexVoiceAnalystSettings(
       return;
     }
     setSettings((current) =>
-      bindVoiceAnalystProfile(current, selectedProfile || compatibleProfiles[0]),
+      bindVoiceAnalystProfile(
+        current,
+        selectedProfile || compatibleProfiles.find((profile) => !isRetiredRuntime(profile.runtime)),
+      ),
     );
   };
 
@@ -223,7 +240,8 @@ export function useCodexVoiceAnalystSettings(
       },
       analystBusy,
       identityConfirmationRequired:
-        changesAnalystIdentity && Boolean(controller.analyst?.tui_ready),
+        changesAnalystIdentity &&
+        Boolean(controller.analyst?.tui_ready || controller.analyst?.structured),
       confirm: (message) => window.confirm(message),
       discardConfirmation: t("codexVoiceAnalystSettingsDiscardConfirm"),
       identityConfirmation: t("codexVoiceAnalystIdentityChangeConfirm"),
@@ -259,19 +277,12 @@ export function useCodexVoiceAnalystSettings(
   };
   const setRuntime = (runtime: string) => {
     if (!managedAnalystRuntimes.has(runtime)) return;
-    setSettings((current) => {
-      const previousDefault = defaultAnalystRuntimeCommand(current.runtime);
-      const command =
-        !current.command.trim() || current.command.trim() === previousDefault
-          ? ""
-          : current.command;
-      return {
-        ...current,
-        runtime,
-        command,
-        runtime_mode: supportsAcpMode(runtime) ? "acp" : undefined,
-      };
-    });
+    setSettings((current) => ({
+      ...current,
+      runtime,
+      command: commandAfterRuntimeChange(current),
+      runtime_mode: voiceRuntimeUsesAcp(runtime) ? "acp" : undefined,
+    }));
     setSaved("");
     setError("");
   };

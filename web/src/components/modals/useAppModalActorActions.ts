@@ -37,7 +37,7 @@ import {
   applyActorSecretSaveChanges,
   type ActorSecretSaveChanges,
 } from "./actorSecretManagerModel";
-import { formatRuntimeCommand } from "./runtimeProfileControlsModel";
+import { commandOverrideForRuntime, formatRuntimeCommand } from "./runtimeProfileControlsModel";
 import { revealRuntimeConfirmation } from "../../hooks/runtimeConfirmation";
 import { noticeRuntimeSessionReplaced } from "../../hooks/runtimeSessionReplacedNotice";
 
@@ -311,9 +311,12 @@ export function useAppModalActorActions(args: {
     if (grokBotUrl !== undefined && !isGrokBotUrl(grokBotUrl)) {
       throw new Error(t("settings:grokActor.invalidUrl"));
     }
+    const nextRuntimeMode = supportsAcpMode(nextRuntime)
+      ? payload.runtimeMode || "default"
+      : "default";
     const nextCommand = isWebModelRuntime(nextRuntime)
       ? currentCommand
-      : String(editActorCommand || "").trim();
+      : commandOverrideForRuntime(nextRuntime, nextRuntimeMode, editActorCommand);
     const nextTitle = String(editActorTitle || "").trim();
     const currentDefaultScopeKey = savedActor.default_scope_key || "";
     const nextDefaultScopeKey = savedActor.external_session_id
@@ -324,9 +327,6 @@ export function useAppModalActorActions(args: {
       ? normalizeCapabilityIdList(payload.capabilityAutoload)
       : [];
 
-    const nextRuntimeMode = supportsAcpMode(nextRuntime)
-      ? payload.runtimeMode || "default"
-      : "default";
     const runtimeModeChanged =
       mode === "custom" && nextRuntimeMode !== (savedActor.runtime_mode || "default");
     const runtimeChanged =
@@ -740,6 +740,26 @@ export function useAppModalActorActions(args: {
     }
   };
 
+  // The daemon accepts this only while the whole Group is stopped. The open draft is kept;
+  // only the role shown in the editor changes, and the member order comes from the refresh.
+  const handleSetEditActorForeman = async () => {
+    if (!selectedGroupId || !editingActor) return;
+    const groupId = selectedGroupId;
+    const actor = editingActor;
+    const visit = editActorVisitRef.current;
+    const isCurrentEdit = () =>
+      editActorVisitRef.current === visit && useGroupStore.getState().selectedGroupId === groupId;
+    setBusy("actor-update");
+    try {
+      const response = await api.setGroupForeman(groupId, actor.id);
+      if (!response.ok) throw new Error(formatDaemonError(response.error));
+      if (isCurrentEdit()) setEditingActor({ ...actor, role: "foreman" });
+      await refreshActors(groupId);
+    } finally {
+      if (useUIStore.getState().busy === "actor-update") setBusy("");
+    }
+  };
+
   useEffect(() => {
     if (!editingActorId || !selectedGroupId) return;
     void loadEditingActorNotes(selectedGroupId, editingActorId);
@@ -788,12 +808,12 @@ export function useAppModalActorActions(args: {
       editProfileSaveRef.current = null;
     }
     const profileRuntime = savedActor ? String(editingActor.runtime || "codex") : editActorRuntime;
-    const profileCommand = savedActor
-      ? formatRuntimeCommand(editingActor.command)
-      : editActorCommand;
     const profileMode = savedActor
       ? editingActor.runtime_mode || "default"
       : runtimeMode || "default";
+    const profileCommand = savedActor
+      ? formatRuntimeCommand(editingActor.command)
+      : commandOverrideForRuntime(profileRuntime, profileMode, editActorCommand);
     const profileCapabilities = savedActor
       ? editingActor.capability_autoload || []
       : parseCapabilityIdInput(editActorCapabilityAutoloadText);
@@ -811,7 +831,7 @@ export function useAppModalActorActions(args: {
           name: name.trim(),
           runtime: profileRuntime,
           ...(supportsAcpMode(profileRuntime) ? { runtime_mode: profileMode } : {}),
-          command: isWebModelRuntime(profileRuntime) ? "" : profileCommand.trim(),
+          command: isWebModelRuntime(profileRuntime) ? "" : profileCommand,
           submit: String(editingActor.submit || "enter"),
           env: {},
           capability_defaults: {
@@ -1188,6 +1208,7 @@ export function useAppModalActorActions(args: {
     handleSaveEditActorOnly,
     handleSaveEditActorAndRestart,
     handleSaveEditActorBasics,
+    handleSetEditActorForeman,
     handleSaveEditActorAsProfile,
     handleAddActor,
     handleSaveNewActorAsProfile,

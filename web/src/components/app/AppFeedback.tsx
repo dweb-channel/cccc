@@ -50,13 +50,7 @@ function CommandErrorBody({ error, original }: { error: CommandError; original: 
   };
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-2" data-command-error={error.kind}>
-      <p className="leading-6">
-        {t(
-          error.kind === "antigravity_acp_login"
-            ? "commandError.antigravityAcpLogin"
-            : "commandError.generic",
-        )}
-      </p>
+      <p className="leading-6">{t("commandError.antigravityAcpLogin")}</p>
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <code className="min-w-0 flex-1 basis-64 rounded-lg bg-[var(--glass-tab-bg)] px-3 py-2 font-mono text-xs break-words text-[var(--color-text-primary)]">
           {error.command}
@@ -133,7 +127,7 @@ export function AppFeedback({
             onClick={dismissError}
             aria-label={t("layout:dismissError")}
           >
-            ×
+            <span aria-hidden="true">×</span>
           </button>
         </div>
       ) : null}
@@ -151,7 +145,7 @@ export function AppFeedback({
               onClick={handleNoticeAction}
               data-lcd-key
             >
-              {notice.actionLabel}
+              <span className="inline-block">{notice.actionLabel}</span>
             </button>
           ) : null}
           <button
@@ -160,7 +154,7 @@ export function AppFeedback({
             onClick={dismissNotice}
             aria-label={t("common:dismiss")}
           >
-            ×
+            <span aria-hidden="true">×</span>
           </button>
         </div>
       ) : null}

@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => {
       state.forced = false;
     }),
     scroll: vi.fn(),
+    scheduleFollow: vi.fn(),
     shouldForce: () => state.forced,
     noop: () => {},
     active: { current: null },
@@ -59,7 +60,7 @@ vi.mock("./virtualMessageList/useForcedBottomFollow", () => ({
   useForcedBottomFollow: () => ({
     cancelPendingBottomScroll: mocks.cancel,
     cancelScheduledScroll: mocks.noop,
-    scheduleForceStickToBottom: mocks.noop,
+    scheduleForceStickToBottom: mocks.scheduleFollow,
     shouldForceStickToBottom: mocks.shouldForce,
   }),
   useForcedBottomFollowKeyboardCancel: () => mocks.noop,
@@ -129,6 +130,7 @@ beforeEach(() => {
   mocks.state.forced = true;
   mocks.cancel.mockClear();
   mocks.scroll.mockClear();
+  mocks.scheduleFollow.mockClear();
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -271,7 +273,7 @@ it("keeps the latest action outside the log and reports capped unread messages",
   expect(button.getAttribute("aria-label")).toBe("Back to latest · 99+ new messages");
   expect(button.title).toBe("Back to latest · 99+ new messages");
   await act(async () => button.click());
-  expect(mocks.scroll).toHaveBeenCalledWith({ force: true });
+  expect(mocks.scheduleFollow).toHaveBeenCalledOnce();
   expect(input.onScrollButtonClick).toHaveBeenCalledOnce();
   await act(async () => root.render(<VirtualMessageList {...input} showScrollButton={false} />));
   expect(host.querySelector("[data-scroll-latest]")).toBeNull();
@@ -283,22 +285,35 @@ it("hands a context's latest button to its owner instead of loading a page", asy
   logHeights(1000);
   const input = props();
   const onReachedContextEnd = vi.fn();
-  await act(async () =>
-    root.render(
-      <VirtualMessageList {...input} contextWindow onReachedContextEnd={onReachedContextEnd} />,
-    ),
-  );
-  mocks.scroll.mockClear();
-  const button = host.querySelector<HTMLButtonElement>("[data-scroll-latest]")!;
-  const log = host.querySelector<HTMLElement>('[role="log"]')!;
-  await act(async () => button.focus());
-  await act(async () =>
-    button.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 })),
-  );
-  expect(document.activeElement).toBe(log);
-  expect(input.onScrollButtonClick).toHaveBeenCalledOnce();
-  expect(mocks.scroll).not.toHaveBeenCalled();
-  expect(onReachedContextEnd).not.toHaveBeenCalled();
+  const bottomRow = document.createElement("div");
+  document.body.append(bottomRow);
+  try {
+    await act(async () =>
+      root.render(
+        <VirtualMessageList
+          {...input}
+          contextWindow
+          scrollLatestHost={bottomRow}
+          onReachedContextEnd={onReachedContextEnd}
+        />,
+      ),
+    );
+    mocks.scroll.mockClear();
+    const button = bottomRow.querySelector<HTMLButtonElement>("[data-scroll-latest]")!;
+    const log = host.querySelector<HTMLElement>('[role="log"]')!;
+    expect(host.contains(button)).toBe(false);
+    await act(async () => button.focus());
+    await act(async () =>
+      button.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 })),
+    );
+    expect(document.activeElement).toBe(log);
+    expect(input.onScrollButtonClick).toHaveBeenCalledOnce();
+    expect(mocks.scroll).not.toHaveBeenCalled();
+    expect(mocks.scheduleFollow).not.toHaveBeenCalled();
+    expect(onReachedContextEnd).not.toHaveBeenCalled();
+  } finally {
+    bottomRow.remove();
+  }
 });
 
 it("saves no place for a view that was only looked at, and saves its view once acted in", async () => {
@@ -404,15 +419,15 @@ it("returns keyboard focus to the log before forcing the latest position", async
   const log = host.querySelector<HTMLElement>('[role="log"]')!;
   await act(async () => button.focus());
   mocks.cancel.mockClear();
-  mocks.scroll.mockClear();
+  mocks.scheduleFollow.mockClear();
   mocks.state.forced = true;
 
   await act(async () => button.click());
   expect(document.activeElement).toBe(log);
   expect(mocks.cancel).toHaveBeenCalled();
-  expect(mocks.scroll).toHaveBeenCalledWith({ force: true });
+  expect(mocks.scheduleFollow).toHaveBeenCalledOnce();
   expect(mocks.cancel.mock.invocationCallOrder[0]).toBeLessThan(
-    mocks.scroll.mock.invocationCallOrder[0],
+    mocks.scheduleFollow.mock.invocationCallOrder[0],
   );
 
   await act(async () => root.render(<VirtualMessageList {...input} showScrollButton={false} />));

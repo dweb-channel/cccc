@@ -209,10 +209,16 @@ with its draft, recipients and attachments, when you switch back to messages.
 Each Group remembers its view and terminal page in this browser, including after a page reload. Message drafts and
 the message reading position survive switching between views.
 
-The terminal view shows up to two agents per page, side by side at the full height, in the
-Group's existing order. Narrow areas show one agent per page. Page arrows appear only when there is more than one page, in the
-Group header or the single agent title bar on mobile. The arrows have 44-pixel targets, with a
-visible page count and disabled endpoints. On touchscreens, swipe horizontally on the agent
+The terminal view shows up to four agents per page, in the Group's existing order: a 2×2 grid
+when the work area is at least 1121 pixels wide and 721 pixels tall, two side by side when it is
+wide enough but shorter, and one agent per page in narrow areas. On a desktop Group with at least
+two agents, the layout button beside the view switch caps a page at that automatic layout (up
+to four), two side by side or one agent. The button shows the layout available in the current
+window. A work area too small for the choice shows fewer agents, and the menu says how many fit;
+a Group with fewer agents than the choice does not count. This browser remembers the choice for
+every Group. Page arrows appear only when there is more than one page, in the Group header or
+the single agent title bar on mobile. The pager shows the page count and disables the arrow at
+either end. On touchscreens, swipe horizontally on the agent
 title area to page; buttons, vertical gestures and the terminal body keep their own behavior.
 Resizing keeps the focused agent visible,
 or preserves the first visible agent when no terminal has focus. Removing agents displays a
@@ -278,7 +284,7 @@ independent of these brief progress previews. The same rules apply to every mana
 
 Files and Presentation share one resizable sidebar with matching header controls. Each Group remembers its expanded width and Presentation density. Files always opens at the expanded width; its file draft survives switching to Presentation and back.
 
-Presentation keeps four fixed slots. New Groups open a compact button rail by default. Open a filled slot to read it in the resource panel; empty slots open the pin flow. The expanded overview uses image thumbnails and compact titled entries for other resources, without starting interactive browser/PDF sessions or clearing update indicators.
+Presentation keeps four fixed slots. New Groups open a compact button rail by default. The rail lists filled slots; open one to read it in the resource panel. Its plus entry opens the pin form for the first empty slot, and while a slot is open, its slot list offers every empty slot. The expanded overview uses image thumbnails and compact titled entries for other resources, without starting interactive browser/PDF sessions or clearing update indicators.
 
 Collapse returns to the compact rail; closing the sidebar only hides it and keeps its contents. Dragging to the minimum width also returns to compact slots. The divider supports arrow keys, and Enter toggles density.
 
@@ -405,6 +411,14 @@ UI shares them, on any browser or device, and each page reads them again when th
 page becomes visible. A read-only exhibit neither shows nor changes them, and agents do not receive
 them in messages or tools. A Group keeps up to 100 pins. When a pinned message can no longer be
 read, the tab says so and offers to remove its pin.
+
+**Attachments** lists the Group's messages that carry files or images, newest first, across its
+whole history. Each row shows the sender and recipients, the time, the first two lines of the text,
+and the thumbnails and file cards; a thumbnail opens the same preview as in the chat. **Show in
+chat** opens the message among its neighbours, and coming back returns the list to the row you
+left. The sender filter applies here too, scrolling down loads older messages, and a message with
+attachments that arrives while the tab is open appears at the top. A read-only exhibit does not
+offer the tab.
 
 **Tasks in messages.** A task ID written in a message, such as `T98`, is highlighted when the
 task exists in this Group; pointing at it shows the task's title and status, and clicking it opens
@@ -803,11 +817,12 @@ the divider to adjust the pane widths; focus it and use Left/Right or Home/End f
 Double-click the divider to restore the default ratio. This browser remembers the chosen ratio,
 while both panes retain a readable minimum width. Resizing does not reconnect the terminal. On narrow screens,
 **Conversation** and **Activity** switch between the two panes.
-Settings replace the console body inside the same panel; call controls stay available.
-**Back to conversation** or Escape returns to the console without disconnecting its terminal.
-Chet settings drafts survive tab changes and panel minimization until explicitly saved or discarded.
+Chet's gear opens **Settings → Voice → Chet** on its **Runtime** tab. A call warning opens
+**Call preferences** when only the call is affected, and **Runtime** when Chet itself is not ready.
+Runtime drafts survive tab changes and closing Settings until explicitly saved or discarded.
 The minimize control keeps the call running; **Stop voice** ends live audio.
-Its settings tabs are **Call preferences**, **Message notifications**, and **Runtime**.
+Its settings tabs are **Call preferences**, **Call announcements**, and **Runtime**. The first two
+apply only to voice calls; **Runtime** is what runs Chet for typed and spoken requests alike.
 Microphone and supported speaker choices are shared with Voice Secretary in the global audio section.
 Call preferences contain the voice service and speaking voice, alongside response detail
 (concise / standard / detailed) and speaking style (natural / direct / patient). Expression defaults
@@ -845,9 +860,9 @@ conversation language. A saved choice is preserved until the
 host catalog confirms it is unavailable. Account eligibility, service availability and subscription
 limits remain provider-owned; CCCC does not promise free or unlimited voice usage.
 
-#### Message notifications and source links
+#### Call announcements and source links
 
-Notifications are off for every Group by default. In **Message notifications**, choose **To user**
+Notifications are off for every Group by default. In **Call announcements**, choose **To user**
 or **All chat messages** for the Groups you want to hear from; enabling a scope starts at the
 current ledger boundary, not old history. Explicit replies to work requested through Voice are
 followed independently of subscriptions. Both acknowledgements and later replies are retained,
@@ -971,7 +986,7 @@ console to mute the microphone, resume browser-blocked playback, or stop the cal
 Chet uses the configured Runtime under the same local user authority as CCCC. Its
 authentication and model provider are independent from the Realtime login: the default launch
 inherits the normal Codex configuration, while Custom or Runtime Profile settings can select Codex,
-Claude Code, Grok, OpenCode, Kilo, or official ACP for Antigravity, Copilot, Devin and Cursor,
+Claude Code, Grok, OpenCode, Kilo, or official ACP for Antigravity, Copilot and Devin,
 and configure that runtime's provider home, model provider, or API key without
 changing the Realtime credential path. The two sides exchange only
 delegations, progress, and results through the CCCC controller. The Runtime's actual permission

@@ -15,6 +15,7 @@ import { replyObligationActor } from "../utils/crossInstanceMessages";
 import { CHET_PRINCIPAL, isChetAnswer } from "../utils/chetIdentity";
 import { unobservableGroupRuntime } from "../utils/groupStatus";
 import { isRuntimeUnobservable } from "../utils/terminalWorkingState";
+import { preferLaterTerminalReport } from "../utils/terminalProgramStatus";
 import type {
   Actor,
   ChatMessageData,
@@ -414,9 +415,13 @@ export function scheduleDeferredUnreadRefresh(groupId: string, task: () => void)
   deferredUnreadRefreshTimers.set(gid, timer);
 }
 
-export function mergeActorUnreadCounts(nextActors: Actor[], previousActors: Actor[]): Actor[] {
+export function mergeActorUnreadCounts(
+  nextActors: Actor[],
+  previousActors: Actor[],
+  actorsAtReadStart?: Actor[],
+): Actor[] {
   if (!nextActors.length || !previousActors.length)
-    return reuseEqualActors(nextActors, previousActors);
+    return reuseEqualActors(nextActors, previousActors, actorsAtReadStart);
   const unreadByActorId = new Map(
     previousActors
       .filter((actor) => typeof actor?.unread_count === "number")
@@ -429,7 +434,7 @@ export function mergeActorUnreadCounts(nextActors: Actor[], previousActors: Acto
     if (!actorId || !unreadByActorId.has(actorId)) return actor;
     return { ...actor, unread_count: unreadByActorId.get(actorId) ?? 0 };
   });
-  return reuseEqualActors(merged, previousActors);
+  return reuseEqualActors(merged, previousActors, actorsAtReadStart);
 }
 
 function actorValueFingerprint(value: unknown): string {
@@ -460,11 +465,51 @@ function actorShallowEqual(a: Actor, b: Actor): boolean {
   return true;
 }
 
-export function reuseEqualActors(nextActors: Actor[], previousActors: Actor[]): Actor[] {
+function mergeTerminalReports(
+  nextActors: Actor[],
+  previousActors: Actor[],
+  actorsAtReadStart?: Actor[],
+): Actor[] {
+  const byId = new Map(previousActors.map((actor) => [actor.id, actor]));
+  const atReadStart =
+    actorsAtReadStart && new Map(actorsAtReadStart.map((actor) => [actor.id, actor]));
+  return nextActors.map((actor) => {
+    const previous = byId.get(actor.id);
+    if (
+      !previous ||
+      previous.created_at !== actor.created_at ||
+      previous.generation !== actor.generation
+    )
+      return actor;
+    const incomingReport = actor.terminal_program_status;
+    const previousReport = previous.terminal_program_status;
+    const startedWith = atReadStart?.get(actor.id)?.terminal_program_status?.session_started_at;
+    // A read still in flight after the PTY changes may return an abandoned session.
+    const report =
+      atReadStart &&
+      startedWith !== previousReport?.session_started_at &&
+      incomingReport?.session_started_at !== previousReport?.session_started_at
+        ? previousReport
+        : preferLaterTerminalReport(incomingReport, previousReport);
+    return report === incomingReport ? actor : { ...actor, terminal_program_status: report };
+  });
+}
+
+export function reuseEqualActors(
+  nextActors: Actor[],
+  previousActors: Actor[],
+  actorsAtReadStart?: Actor[],
+): Actor[] {
   if (nextActors === previousActors) return previousActors;
-  if (nextActors.length !== previousActors.length) return nextActors;
-  for (let index = 0; index < nextActors.length; index += 1) {
-    if (!actorShallowEqual(nextActors[index], previousActors[index])) return nextActors;
+  const reportsPresent =
+    nextActors.some((actor) => actor.terminal_program_status) ||
+    (actorsAtReadStart && previousActors.some((actor) => actor.terminal_program_status));
+  const merged = reportsPresent
+    ? mergeTerminalReports(nextActors, previousActors, actorsAtReadStart)
+    : nextActors;
+  if (merged.length !== previousActors.length) return merged;
+  for (let index = 0; index < merged.length; index += 1) {
+    if (!actorShallowEqual(merged[index], previousActors[index])) return merged;
   }
   return previousActors;
 }
@@ -1031,6 +1076,7 @@ export type ObligationStatusPatch = {
   cancelReason?: string;
   deliveryState?: string;
   deliveryReason?: string;
+  deliveryReasonCode?: string;
   deliveryEvidence?: string;
   waitingReason?: string;
 };
@@ -1069,6 +1115,8 @@ export function updateObligationAtIndex(
     if (patch.deliveryState !== undefined) {
       updated.delivery_state = patch.deliveryState;
       updated.delivery_reason = patch.deliveryReason;
+      // A later receipt without a code clears the earlier one.
+      updated.delivery_reason_code = patch.deliveryReasonCode;
       updated.delivery_evidence = patch.deliveryEvidence;
       updated.waiting_reason =
         patch.waitingReason === "not_submitted" &&
@@ -1083,6 +1131,7 @@ export function updateObligationAtIndex(
     if (
       updated.delivery_state === previous.delivery_state &&
       (updated.delivery_reason || "") === (previous.delivery_reason || "") &&
+      (updated.delivery_reason_code || "") === (previous.delivery_reason_code || "") &&
       (updated.delivery_evidence || "") === (previous.delivery_evidence || "") &&
       (updated.waiting_reason || "") === (previous.waiting_reason || "") &&
       updated.replied === previous.replied &&

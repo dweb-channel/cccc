@@ -93,17 +93,13 @@ const renderGroup = (groupId: string) =>
 it("gives each prompt card its own actions and resets only a saved override", async () => {
   await mount();
   const [preambleCard, helpCard] = cards();
-  for (const card of [preambleCard, helpCard]) {
+  const actionLabels = (card: Element) => {
     const header = card.querySelector("h3")!.parentElement!.parentElement!;
-    expect([...header.querySelectorAll("button")].map((b) => b.textContent)).toEqual([
-      "guidance.expand",
-      "common:reset",
-      "guidance.discardChanges",
-      "common:save",
-    ]);
-  }
+    return [...header.querySelectorAll("button")].map((b) => b.textContent);
+  };
   // The builtin preamble has no override file to delete; the help override does.
-  expect(button("common:reset", preambleCard).disabled).toBe(true);
+  expect(actionLabels(preambleCard)).toEqual(["guidance.expand"]);
+  expect(actionLabels(helpCard)).toEqual(["guidance.expand", "common:reset"]);
   expect(button("common:reset", helpCard).disabled).toBe(false);
   expect(preambleCard.textContent).toContain("/scope/preamble.md");
 
@@ -114,6 +110,40 @@ it("gives each prompt card its own actions and resets only a saved override", as
   await act(async () => button("common:reset", helpCard).click());
   expect(window.confirm).toHaveBeenCalledWith("automation.resetGuidanceConfirm");
   expect(api.resetGroupPrompt).not.toHaveBeenCalled();
+});
+
+it("shows Save and Discard only for a changed prompt and discards just that prompt", async () => {
+  await mount();
+  const [preambleCard, helpCard] = cards();
+  for (const card of [preambleCard, helpCard]) {
+    expect(button("common:save", card)).toBeUndefined();
+    expect(button("guidance.discardChanges", card)).toBeUndefined();
+  }
+  const preamble = preambleCard.querySelector("textarea")!;
+  const saved = preamble.value;
+  await type(preamble, "Draft preamble");
+  expect(button("common:save", preambleCard).disabled).toBe(false);
+  expect(button("guidance.discardChanges", preambleCard).disabled).toBe(false);
+  expect(button("common:save", helpCard)).toBeUndefined();
+  const discard = button("guidance.discardChanges", preambleCard);
+  await act(async () => {
+    discard.focus();
+    discard.click();
+  });
+  expect(preambleCard.querySelector("textarea")!.value).toBe(saved);
+  expect(document.activeElement).toBe(preamble);
+  expect(button("common:save", preambleCard)).toBeUndefined();
+  expect(api.fetchGroupPrompts).toHaveBeenCalledTimes(1);
+});
+
+it("copies the full displayed prompt path", async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  vi.stubGlobal("navigator", { clipboard: { writeText } });
+  await mount();
+  const copy = cards()[0].querySelector<HTMLButtonElement>('button[aria-label="common:copy"]');
+  expect(copy).not.toBeNull();
+  await act(async () => copy!.click());
+  expect(writeText).toHaveBeenCalledWith("/scope/preamble.md");
 });
 
 it("edits help by scope with one-tap choices and saves only the changed block", async () => {
@@ -165,6 +195,25 @@ it("gives the expanded editor its own ids so its labels reach the dialog's contr
   }
 });
 
+it("collapses the expanded editor from the dark area around it and keeps its draft", async () => {
+  await mount();
+  await type(host.querySelectorAll("textarea")[0], "Edited preamble");
+  await act(async () => button("guidance.expand", cards()[0]).click());
+  const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
+  // A press inside the editor leaves it open; the scrim around it collapses it.
+  await act(async () => {
+    dialog.querySelector("textarea")!.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+  });
+  expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+  await act(async () => {
+    dialog
+      .querySelector(".glass-overlay")!
+      .dispatchEvent(new Event("pointerdown", { bubbles: true }));
+  });
+  expect(document.querySelector('[role="dialog"]')).toBeNull();
+  expect(host.querySelectorAll("textarea")[0].value).toBe("Edited preamble");
+});
+
 it("does not let a late Group A read replace Group B guidance or become its saved content", async () => {
   const oldRead = deferred<ReturnType<typeof groupPrompts>>();
   api.fetchGroupPrompts.mockImplementation((group: string) =>
@@ -175,8 +224,11 @@ it("does not let a late Group A read replace Group B guidance or become its save
   expect(host.querySelectorAll("textarea")[0].value).toBe("B preamble");
   await act(async () => oldRead.resolve(groupPrompts("A")));
   expect(host.querySelectorAll("textarea")[0].value).toBe("B preamble");
+  // B's text is still its saved text, so the late A read did not become the baseline.
+  expect(button("common:save", cards()[0])).toBeUndefined();
+  await type(host.querySelectorAll("textarea")[0], "B preamble edited");
   await act(async () => button("common:save", cards()[0]).click());
-  expect(api.updateGroupPrompt).toHaveBeenCalledWith("B", "preamble", "B preamble");
+  expect(api.updateGroupPrompt).toHaveBeenCalledWith("B", "preamble", "B preamble edited");
 });
 
 it("clears previous Group guidance while the next Group read is pending", async () => {
@@ -188,7 +240,7 @@ it("clears previous Group guidance while the next Group read is pending", async 
   await type(host.querySelectorAll("textarea")[0], "Unsaved A draft");
   await renderGroup("B");
   expect(host.querySelectorAll("textarea")[0].value).toBe("");
-  expect(button("common:save", cards()[0]).disabled).toBe(true);
+  expect(button("common:save", cards()[0])).toBeUndefined();
   await act(async () => nextRead.resolve(groupPrompts("B")));
   expect(host.querySelectorAll("textarea")[0].value).toBe("B preamble");
 });
@@ -206,13 +258,19 @@ it.each(["read", "save"] as const)(
     });
     api.updateGroupPrompt.mockImplementation(() => oldOperation.promise);
     await renderGroup("A");
-    if (operation === "save") await act(async () => button("common:save", cards()[0]).click());
+    if (operation === "save") {
+      await type(host.querySelectorAll("textarea")[0], "A edited");
+      await act(async () => button("common:save", cards()[0]).click());
+    }
     await renderGroup("B");
     await act(async () => oldOperation.resolve({ ok: false, error: { message: "Old A failure" } }));
     expect(host.querySelector('[role="alert"]')).toBeNull();
-    expect(button("common:save", cards()[0]).disabled).toBe(true);
+    expect(button("guidance.expand", cards()[0]).disabled).toBe(true);
+    expect(button("common:save", cards()[0])).toBeUndefined();
     await act(async () => nextRead.resolve(groupPrompts("B")));
     expect(host.querySelectorAll("textarea")[0].value).toBe("B preamble");
-    expect(button("common:save", cards()[0]).disabled).toBe(false);
+    // B is no longer busy; Save waits for a change.
+    expect(button("guidance.expand", cards()[0]).disabled).toBe(false);
+    expect(button("common:save", cards()[0])).toBeUndefined();
   },
 );

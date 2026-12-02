@@ -5,6 +5,7 @@ import {
   useTaskView,
 } from "../features/taskView/taskViewStore";
 import { chatSetupRequirements, projectScopeRoot } from "./chat/chatSetupRequirements";
+import { getSelectedGroupStatus } from "../utils/groupStatus";
 import { clearOpenedMessageFromUrl } from "./chat/chatTabBasics";
 import { sentMessageShowsInTaskView } from "../features/taskView/taskSendVisibility";
 import { useTaskViewPrefill } from "../features/taskView/useTaskViewPrefill";
@@ -25,10 +26,14 @@ import {
   isComposerGroupSettled,
   normalizeReplyMessageMode,
 } from "../stores/useComposerStore";
-import { CHAT_SCROLL_SNAPSHOT_COORDINATE_VERSION, getChatSession } from "../stores/useUIStore";
+import {
+  CHAT_SCROLL_SNAPSHOT_COORDINATE_VERSION,
+  type ChatScrollSnapshot,
+  getChatSession,
+} from "../stores/useUIStore";
 import { useChatOutboxStore, selectOutboxEntries } from "../stores/chatOutboxStore";
 import { beginPendingPageWork } from "../stores/usePendingPageWork";
-import type { Actor, LedgerEvent, MessageRef } from "../types";
+import type { Actor, GroupRuntimeStatus, LedgerEvent, MessageRef } from "../types";
 import { formatSendMessageError } from "../utils/chatSend";
 import { CHET_SELECTOR, chetGeneration } from "../utils/chetIdentity";
 import { messageModeForRecipients } from "../stores/composerMessageMode";
@@ -93,6 +98,10 @@ import { useShallow } from "zustand/react/shallow";
 interface UseChatTabOptions {
   selectedGroupId: string;
   selectedGroupRunning: boolean | null;
+  /** The selected Group's runtime as the top bar reads it. */
+  selectedGroupRuntimeStatus?: GroupRuntimeStatus | null;
+  /** False while the selected Group's members or their running state are still loading. */
+  selectedGroupActorsSettled?: boolean;
   actors: Actor[];
   recipientActors: Actor[];
   showMentionMenu?: boolean;
@@ -114,6 +123,8 @@ interface UseChatTabOptions {
 export function useChatTab({
   selectedGroupId,
   selectedGroupRunning,
+  selectedGroupRuntimeStatus = null,
+  selectedGroupActorsSettled = true,
   actors,
   recipientActors,
   showMentionMenu = false,
@@ -220,6 +231,7 @@ export function useChatTab({
   const chatFilter = shownChatFilter(storedChatFilter, {
     waiting: waitingTabOffered && showPendingPrompts,
     pinned: pinnedTabOffered,
+    attachments: !webReadOnly,
   });
   const senders = chatSenderFilter;
   const taskView = useTaskView(selectedGroupId);
@@ -473,11 +485,24 @@ export function useChatTab({
 
   // Selected group running state
   // Setup checklist conditions
-  const { needsScope, needsActors, needsStart, showSetupCard } = chatSetupRequirements(
+  const selectedGroupStatusKey =
+    selectedGroupId && selectedGroupActorsSettled
+      ? getSelectedGroupStatus(selectedGroupRunning, selectedGroupRuntimeStatus, groupDoc?.state)
+          .key
+      : null;
+  const {
+    needsScope,
+    needsActors,
+    needsStart,
+    needsNativeResume,
+    nativeResumeActorId,
+    showSetupCard,
+  } = chatSetupRequirements(
     selectedGroupId,
     projectRoot,
     actors,
     selectedGroupRunning,
+    selectedGroupStatusKey,
   );
   const dispatchSlashSkillMessage = useSlashSkillDispatch({
     selectedGroupId,
@@ -563,6 +588,7 @@ export function useChatTab({
     pendingActive,
     pendingEmpty,
     pinnedActive,
+    attachmentsActive,
     pinnedError,
     pinnedUnavailable,
     retryPinned,
@@ -826,6 +852,7 @@ export function useChatTab({
       shownChatFilter(session.chatFilter, {
         waiting: waitingTabOffered && ui.showPendingPrompts,
         pinned: pinnedTabOffered,
+        attachments: !webReadOnly,
       }) !== "all" ||
       session.chatSenderFilter.length ||
       !bucket.events.some((event) => event.id === chatWindow.centerEventId) ||
@@ -850,6 +877,7 @@ export function useChatTab({
     selectedGroupId,
     senders.length,
     pinnedTabOffered,
+    webReadOnly,
     waitingTabOffered,
   ]);
 
@@ -877,6 +905,7 @@ export function useChatTab({
       shownChatFilter(session.chatFilter, {
         waiting: waitingTabOffered && ui.showPendingPrompts,
         pinned: pinnedTabOffered,
+        attachments: !webReadOnly,
       }) !== "all" ||
       session.chatSenderFilter.length ||
       !bucket.events.some((event) => event.id === chatWindow.centerEventId) ||
@@ -906,6 +935,7 @@ export function useChatTab({
     scrollRef,
     selectedGroupId,
     pinnedTabOffered,
+    webReadOnly,
     waitingTabOffered,
   ]);
   const onContextReady =
@@ -964,6 +994,36 @@ export function useChatTab({
     },
     [chatWindow, exitChatWindow, inChatWindow, scrollRef, selectedGroupId, setChatScrollSnapshot],
   );
+  // Leaving search puts the reader back in the view and at the place saved when search opened,
+  // whatever opening its results did to the list. The list being left saves its own place as
+  // it unmounts, so the restored place is written again after that.
+  const pendingChatPlaceRef = useRef<{ groupId: string; place: ChatScrollSnapshot } | null>(null);
+  const restoreChatPlace = useCallback(
+    (snapshot: ChatScrollSnapshot | null) => {
+      if (!selectedGroupId) return;
+      const place: ChatScrollSnapshot = {
+        ...(snapshot ?? {
+          coordinateVersion: CHAT_SCROLL_SNAPSHOT_COORDINATE_VERSION,
+          mode: "follow",
+          anchorId: "",
+          offsetPx: 0,
+        }),
+        updatedAt: Date.now(),
+      };
+      setChatScrollSnapshot(selectedGroupId, place);
+      pendingChatPlaceRef.current = { groupId: selectedGroupId, place };
+      setLiveJump(null);
+      if (inChatWindow) exitChatWindow();
+    },
+    [exitChatWindow, inChatWindow, selectedGroupId, setChatScrollSnapshot],
+  );
+  useLayoutEffect(() => {
+    const pending = pendingChatPlaceRef.current;
+    if (!pending) return;
+    pendingChatPlaceRef.current = null;
+    if (useGroupStore.getState().selectedGroupId === pending.groupId)
+      setChatScrollSnapshot(pending.groupId, pending.place);
+  });
   const handleScrollButtonForView = useCallback(() => {
     if (inChatWindow) return void returnToLatest();
     handleScrollButtonClick();
@@ -1004,6 +1064,7 @@ export function useChatTab({
         shownChatFilter(session.chatFilter, {
           waiting: waitingTabOffered && ui.showPendingPrompts,
           pinned: pinnedTabOffered,
+          attachments: !webReadOnly,
         }) !== "all" ||
         session.chatSenderFilter.length ||
         !contextTailInLive ||
@@ -1045,6 +1106,7 @@ export function useChatTab({
       scrollRef,
       selectedGroupId,
       pinnedTabOffered,
+      webReadOnly,
       waitingTabOffered,
     ],
   );
@@ -1392,6 +1454,7 @@ export function useChatTab({
       const currentFilter = shownChatFilter(currentSession.chatFilter, {
         waiting: waitingTabOffered && ui.showPendingPrompts,
         pinned: pinnedTabOffered,
+        attachments: !webReadOnly,
       });
       // A reply may have answered the last request, so recount now rather than at the next poll.
       if (currentFilter === "pending_user") refreshPending?.();
@@ -1469,6 +1532,7 @@ export function useChatTab({
     chatAtBottomRef,
     chatViewKey,
     pinnedTabOffered,
+    webReadOnly,
     waitingTabOffered,
     refreshPending,
   ]);
@@ -1492,6 +1556,9 @@ export function useChatTab({
     retryPendingPage,
     pendingActive,
     pinnedActive,
+    attachmentsActive,
+    // The loaded conversation, from which the Attachments list takes messages as they arrive.
+    loadedEvents: events,
     pinnedError,
     pinnedUnavailable,
     retryPinned,
@@ -1521,7 +1588,7 @@ export function useChatTab({
       ? undefined
       : pendingActive
         ? loadPendingPage
-        : inChatWindow || pinnedActive
+        : inChatWindow || pinnedActive || attachmentsActive
           ? undefined
           : senders.length > 0
             ? loadSenderHistory
@@ -1543,6 +1610,8 @@ export function useChatTab({
     needsScope,
     needsActors,
     needsStart,
+    needsNativeResume,
+    nativeResumeActorId,
     hasForeman,
 
     // Composer state
@@ -1592,6 +1661,7 @@ export function useChatTab({
     openSourceMessage,
     exitChatWindow,
     returnToLatest,
+    restoreChatPlace,
     handleScrollButtonClick: handleScrollButtonForView,
     handleScrollChange,
     onContextReady,

@@ -20,6 +20,8 @@ interface TranscriptTabProps {
   // Policy settings
   terminalVisibility: "off" | "foreman" | "all";
   setTerminalVisibility: (v: "off" | "foreman" | "all") => void;
+  /** The visibility differs from the saved Group settings. */
+  transcriptDirty: boolean;
   onSaveTranscriptSettings: () => void;
   // Tail viewer
   tailActorId: string;
@@ -46,6 +48,7 @@ export function TranscriptTab({
   devActors,
   terminalVisibility,
   setTerminalVisibility,
+  transcriptDirty,
   onSaveTranscriptSettings,
   tailActorId,
   setTailActorId,
@@ -76,6 +79,7 @@ export function TranscriptTab({
         <SettingsSaveBar
           label={t("transcript.saveTranscript")}
           busy={busy}
+          disabled={!transcriptDirty}
           onSave={onSaveTranscriptSettings}
         />
       }
@@ -130,7 +134,7 @@ export function TranscriptTab({
           </>
         }
       >
-        <div className="flex flex-col gap-3 px-5 py-4">
+        <div className="flex min-w-0 flex-col gap-3 py-4">
           <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
             {/* 13rem when there is room; narrower when the card is (large text, phones). */}
             <div className="flex min-w-0 max-w-full items-center gap-2 text-[13px]">
@@ -207,7 +211,7 @@ export function TranscriptTab({
 
       <SettingsCard
         tone="danger"
-        title={t("transcript.clearTruncate")}
+        title={t("transcript.clearTruncateTitle")}
         actions={
           <button
             type="button"

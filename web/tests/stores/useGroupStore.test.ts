@@ -1,5 +1,5 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import type { LedgerEvent } from "../../src/types";
+import type { Actor, LedgerEvent, TerminalProgramStatus } from "../../src/types";
 
 vi.mock("../../src/services/api", () => ({
   fetchActors: vi.fn(),
@@ -718,38 +718,102 @@ describe("useGroupStore actors fetch policy", () => {
     ]);
   });
 
-  it("updateActorActivity follows a blocked kind and message the agent reported", () => {
-    const reported = (kind: string | null, message: string | null) => ({
+  it("keeps the latest terminal report across a delayed list response and activity", async () => {
+    const groupId = "g-terminal-report";
+    const actor: Actor = {
       id: "peer-1",
+      created_at: "2026-09-08T10:00:00Z",
       running: true,
-      idle_seconds: null,
-      effective_working_state: "blocked",
-      effective_working_reason: "program_status",
-      effective_working_updated_at: "2026-11-30T00:00:00Z",
-      effective_active_task_id: null,
-      effective_status_source: "program_status",
-      effective_blocked_kind: kind,
-      effective_status_message: message,
-      effective_progress: null,
+      effective_working_state: "waiting",
+      effective_working_reason: "pty_running_state_unknown",
+    };
+    const waiting: TerminalProgramStatus = {
+      session_started_at: "2026-09-08T10:00:01.000002Z",
+      revision: 2,
+      state: "blocked",
+      waiting_for: "auth",
+    };
+    const earlier: TerminalProgramStatus = {
+      ...waiting,
+      revision: 1,
+      state: "working",
+      waiting_for: null,
+    };
+    useGroupStore.setState({
+      selectedGroupId: groupId,
+      actors: [{ ...actor, terminal_program_status: earlier }],
+      groupDoc: null,
     });
-    useGroupStore.setState({ actors: [{ id: "peer-1", running: true }] });
+    const current = () => useGroupStore.getState().actors[0];
+    const beginList = () => {
+      let complete!: (value: Awaited<ReturnType<typeof api.fetchActors>>) => void;
+      vi.mocked(api.fetchActors).mockReturnValueOnce(
+        new Promise((resolve) => {
+          complete = resolve;
+        }),
+      );
+      const read = useGroupStore.getState().refreshActors(groupId);
+      return async (result: Actor) => {
+        complete({ ok: true, result: { actors: [result] } });
+        await read;
+      };
+    };
 
-    useGroupStore.getState().updateActorActivity([reported("auth", "Sign in required")], "g-demo");
-    expect(useGroupStore.getState().actors[0]).toMatchObject({
-      effective_working_state: "blocked",
-      effective_status_source: "program_status",
-      effective_blocked_kind: "auth",
-      effective_status_message: "Sign in required",
-    });
-
-    // Only the kind and message change; the state and reason stay the same.
+    const firstList = beginList();
     useGroupStore
       .getState()
-      .updateActorActivity([reported("permission", "Trust this folder?")], "g-demo");
-    expect(useGroupStore.getState().actors[0]).toMatchObject({
-      effective_blocked_kind: "permission",
-      effective_status_message: "Trust this folder?",
+      .updateActorActivity([{ ...actor, terminal_program_status: waiting }], groupId);
+    await firstList({ ...actor, title: "Updated title", terminal_program_status: earlier });
+    expect(current()).toMatchObject({
+      title: "Updated title",
+      running: true,
+      effective_working_state: "waiting",
+      terminal_program_status: waiting,
     });
+
+    const cleared: TerminalProgramStatus = {
+      ...waiting,
+      revision: 3,
+      state: null,
+      waiting_for: null,
+    };
+    const update = useGroupStore.getState().updateActorActivity;
+    update(
+      [{ ...actor, terminal_program_status: cleared, effective_working_state: "working" }],
+      groupId,
+      true,
+    );
+    const clearRow = current();
+    expect(clearRow.effective_working_state).toBe("waiting");
+    update([{ ...actor, terminal_program_status: { ...cleared } }], groupId, true);
+    update([{ ...actor, terminal_program_status: waiting }], groupId, true);
+    expect(current()).toBe(clearRow);
+
+    const replacement = {
+      ...actor,
+      terminal_program_status: { ...earlier, session_started_at: "2026-09-08T10:01:01.000001Z" },
+    };
+    await beginList()(replacement);
+    update([{ ...actor, terminal_program_status: waiting }], groupId);
+    update([actor], groupId);
+    expect(current().terminal_program_status).toEqual(replacement.terminal_program_status);
+
+    const pending = beginList();
+    useGroupStore
+      .getState()
+      .updateActorActivity(
+        [{ id: actor.id, running: false, effective_working_state: "stopped" }],
+        groupId,
+      );
+    await pending(replacement);
+    update([replacement], groupId);
+    expect(current().terminal_program_status).toBeUndefined();
+
+    const slowInitial = beginList();
+    // The other actor-list path confirms a new PTY before this initial reply arrives.
+    useGroupStore.setState({ actors: [replacement] });
+    await slowInitial({ ...actor, terminal_program_status: waiting });
+    expect(current().terminal_program_status).toEqual(replacement.terminal_program_status);
   });
 
   it("updateActorActivity merges internal runtime actor state", () => {

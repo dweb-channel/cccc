@@ -27,7 +27,63 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), and versions
   in one row above the composer: the extra files stack in rows above it, each with its remove
   button in reach.
 
-## [0.4.63]
+## [0.4.64] — merged from ChesterRa/cccc
+
+### Added
+
+- **Settings → IM Bridge** has a switch, on by default, that allows `/verbose`, `/relay`, `/pause`,
+  `/resume` and `/unsubscribe` in chats; when it is off, every chat of that bridge refuses them
+  without changing anything and points to CCCC. Each authorized chat shows its forwarding choice as
+  a dropdown (**All messages** or **User only**) and a **Pause** or **Resume** button, backed by
+  `POST /api/im/pause` and `POST /api/im/chat-management`; the IM status carries
+  `allow_chat_management`.
+- An **Attachments** tab beside **Pinned** lists every message with attachments in the Group's
+  history, newest first, with previews and **Show in chat**. `ledger_search` accepts
+  `has_attachments: true`.
+- Member views show the state a terminal program reports for itself when no matching managed or
+  hook state is available, naming the terminal as the source (`terminal_program_status` on
+  `actor_list` rows and `actor.activity`; based on GitHub #244). The sign-in wait was checked end to
+  end with Antigravity CLI 1.5.20 on Linux.
+- The terminal view has a layout button that caps a page at the automatic layout, two side by side
+  or one agent.
+- When starting an Antigravity ACP session shows its sign-in error, the error stays until dismissed
+  and offers the sign-in command with a copy key (GitHub #243).
+
+### Changed
+
+- IM configuration reads (`GET /api/im/config`, `im_config`) no longer return saved literal
+  credentials and list the saved slots in `saved_secrets`. The Group projection (`group_show`,
+  `GET /api/v1/groups/{id}`, the MCP `cccc_group` tool and Group write responses) omits `im` and
+  `im_bridge`. Credentials remain in the Group's configuration under `CCCC_HOME`.
+- Saving an IM configuration keeps a credential left empty only for the same platform and
+  destination (the Mattermost site including its path, or the Feishu region); a destination change
+  needs that platform's required credentials again. From the Web, only an instance administrator
+  can set a new environment variable reference. **Settings → IM Bridge** no longer fills in saved
+  credentials.
+- The `mentions` and `to_user_only` relays no longer forward the record of a message the Group sent
+  to another Group (a `chat.message` with `dst_group_id`), and that record no longer ends a
+  bridge's processing feedback; `all` still forwards it.
+- The terminal view again fits up to four agents per page, as a 2×2 grid from a 1121 × 721 pixel
+  work area.
+- Creating a task again from the same caller with the same `client_request_id` but a different
+  title fails as `invalid_args` naming the existing task; tasks store
+  `client_request_title_sha256`.
+- `group_set_foreman` returns `runtime_retired` when assigning a new Foreman on a retired runtime;
+  keeping the current Foreman stays allowed. **Make Foreman** is disabled for such a member.
+- WebP images CCCC sends to DingTalk are converted to PNG first, recognized by their RIFF/WEBP
+  signature, with bounded conversion (GitHub #241).
+- The `cccc_message_send` description says that `dst_group_id` alone selects a Group on the same
+  instance, and the Discord guide matches the current Developer Portal.
+
+### Fixed
+
+- The **Back to latest** button no longer lands on the message scrollbar.
+- The **Allow bridge settings commands in chats** and **Check for updates automatically** switches
+  and each IM chat's **Pause** or **Resume** button keep keyboard focus while saving.
+- Save and start failures in **Settings → IM Bridge** show for every platform.
+- On phones, the controls of an IM chat row wrap instead of running past the screen edge.
+
+## [0.4.63] — dweb-channel/4c
 
 The first release published from dweb-channel/4c. Install and update from that repository.
 
@@ -61,6 +117,86 @@ The first release published from dweb-channel/4c. Install and update from that r
   recognise a pip installation or print a pip upgrade command. A copy installed from PyPI is
   reported as an installation CCCC does not own: uninstall `cccc-pair` with pip, then use the
   website installer. The installers still refuse to overwrite such a copy.
+## [0.4.63] — ChesterRa/cccc (merged into dweb-channel/4c with 0.4.64)
+
+### Added
+
+- Supported official installations check for a new release about once a day while the Web service
+  runs and show a notice in the Web (**View update**) and the terminal interface (`/update`);
+  nothing is downloaded until you choose to update. Turn the check off in **Settings → This instance
+  → Update** or with `CCCC_DISABLE_UPDATE_CHECK=1`.
+- Qoder CLI (`qoder`, 1.1.101 or newer) and Mistral Vibe (`vibe`, 3.1.5 or newer) runtimes, each in
+  its own terminal or as a managed ACP session, with the runtime's auto-approval requested by
+  default. Actor responses can carry the read-only `runtime_confirmation_pause_reason`
+  (`qoder_login_required` or `vibe_credentials_required`).
+- Search is a mode of the message area with **Today**, **Last 7 days**, **Last 30 days**, **Custom
+  dates**, **To** and **Task** filters, result navigation in the conversation and highlighted terms.
+  `ledger_search` and `ledger_window` accept `kind=messages`, also available as `cccc ledger search
+  --kind messages`.
+- **Make Foreman** in a member's settings while the Group is stopped, backed by the daemon operation
+  `group_set_foreman` and `POST /api/v1/groups/{group_id}/foreman`.
+- Failed or ambiguous `runtime.delivery` receipts may carry a stable `reason_code`, and recipients
+  in `obligation_status` may carry `delivery_reason_code`; the Web explains common failures and next
+  steps in English, Chinese and Japanese.
+- On a phone, swipe sideways over an attachment to move between the attachments of a message; on a
+  desktop, drag an image shown at fit size sideways to do the same.
+- The daemon's ping advertises `actor_avatar_update`.
+
+### Changed
+
+- Keyword search matches every whitespace-separated term as a case-insensitive substring of message
+  or notification content; field names, envelope IDs, sender and recipient metadata and quoted text
+  no longer match. Agents' `cccc_message_history` with `query` matches the same way.
+- The interface moves to a warm paper-and-ink palette with proportional type. Selections, tabs,
+  statuses and notices each use one look; desktop controls use two default sizes; Settings pages
+  read as grouped blocks. At widths of 768 px and up, the sidebar's dot texture frames the window
+  and the messages and right panel sit in it as flat sheets.
+- Adding and editing an agent share one **Run type** picker and an **Advanced** section grouped into
+  **Launch**, **Capabilities** and **Runtime Profile**; the runtime picker sorts by name. The
+  **Delivery**, **Messaging**, **Transcript** and **Developer** settings save only after a change.
+- In desktop chat, typing after a click in the message area goes to the composer. The send-key
+  choice also applies to the answer box of a reply request and to Chet's composer.
+- Skills and MCP share the capability center's **Library**; **Needs setup** appears at the top of
+  **Recommended** when an item needs attention.
+- Automation rules and snippets open inside Settings, unsaved edits are protected, and switching a
+  rule's action keeps its schedule. A repeating rule with an operational action now opens with its
+  saved schedule and a notice instead of being switched to a one-time run.
+- Local stdio MCP servers inherit a limited set of daemon variables plus the recipe's
+  `required_env`; new installations keep `{NAME}` in package arguments literally.
+- Kimi Code members using the default command start the terminal with `kimi --auto`; ACP sessions
+  follow the command's own setting.
+- A task's assignee and handoff must be a Group member or `user`. An `indexed` capability can be
+  enabled explicitly by ID; importing it does not enable it, and a dry-run import reports
+  `would_enable`.
+- After a change of Foreman, for Sends addressed only to the Foreman, a settled attempt for a
+  previous member prevents the first automatic delivery to the successor. A former Foreman's
+  catch-up skips messages that matched it only through Peers and were sent during its recorded time
+  as Foreman; a receipt of its own keeps the usual rules.
+- Chet's gear opens its **Runtime** tab, and **Message notifications** is now **Call
+  announcements**.
+
+### Removed
+
+- Cursor CLI (`cursor`) is retired: CCCC no longer discovers, sets up or launches it. Saved members,
+  Runtime Profiles and Chet or Voice Secretary settings keep their values; choosing it anew,
+  enabling such a member, starting it or delivering to it explicitly returns `runtime_retired`, and
+  `group_start` reports skipped members in `skipped_retired_actor_ids`. A Cursor process kept
+  through the update can still answer a pending request and be stopped.
+
+### Fixed
+
+- Managed Remote Access tries to reconnect after a computer restart; an old helper record that
+  points at a process number another program has taken no longer blocks it.
+- An offline Group whose members are all sessions opened in your own terminals says where those
+  sessions resume.
+- On Windows, new Grok sessions for managed members, Chet and the Voice Secretary use the ordinary
+  drive path, so Grok's own terminal can find them (GitHub #239); verified with Grok Build 1.0.96.
+- Restoring a failed send in a task view works when the composer holds only the automatic task
+  prefix.
+- The terminal interface shows **waiting for terminal** for a member stuck at its startup input
+  after the same 8-second grace period as the Web, and at once when the runtime needs a manual
+  release.
+- A headless member's raw trace names each session state in your language.
 
 ## [0.4.62]
 

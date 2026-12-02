@@ -7,6 +7,7 @@ import { secretaryReadinessIssue } from "../../features/voice/secretaryReadiness
 import type { SecretaryReadiness } from "../../services/api/voiceSecretary";
 import { VISUAL_VIEWPORT_BOX } from "../../hooks/useViewportHeight";
 import { VoiceMobileMenu } from "./voice-secretary/VoiceMobileMenu";
+import { UnderlineTabs } from "../../components/ui/underline-tabs";
 import { VoicePromptAutoRefineOption } from "./voice-secretary/VoicePromptAutoRefineOption";
 import type { VoiceSecretaryCaptureMode } from "./voice-secretary/voiceSecretaryTypes";
 import { VoiceComposerStatus } from "./voice-secretary/VoiceComposerStatus";
@@ -21,7 +22,7 @@ import {
   type VoiceAskNotice,
 } from "./voice-secretary/voiceAskStatus";
 import { queueVoiceSocketError } from "./voice-secretary/voiceSocketError";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { MouseEvent as ReactMouseEvent } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
@@ -240,6 +241,7 @@ import {
   documentContentLoadingMatches,
   documentNeedsContentLoad,
 } from "./voice-secretary/documentContentLoad";
+import { useScrimEntry } from "../../components/ui/useScrimEntry";
 export type VoiceSecretaryComposerControlProps = {
   isDark: boolean;
   selectedGroupId: string;
@@ -679,6 +681,9 @@ export function VoiceSecretaryComposerControl({
   const [pendingPromptTask, setPendingPromptTask] = useState<SecretaryTaskSummary | null>(null);
   const [promptCancelBusy, setPromptCancelBusy] = useState(false);
   const [executionOpen, setExecutionOpen] = useState(false);
+  // The document and ask views share the workspace body as their tab panel.
+  const panelViewsIdBase = useId();
+  const panelViewsPanelId = `${panelViewsIdBase}-panel`;
   const [executionTaskId, setExecutionTaskId] = useState("");
   const executionGroupLabel =
     useGroupStore(
@@ -3585,6 +3590,7 @@ export function VoiceSecretaryComposerControl({
   // stays mounted, so the existing stack can restore focus on the way back.
   const { modalRef } = useModalA11y(open, closePanel, { preserveTerminalKeys: true });
   useChatObscuringView(open && !settingsOpen);
+  const panelScrimRef = useScrimEntry<HTMLDivElement>(open && !settingsOpen);
   const previousSettingsOpenRef = useRef(settingsOpen);
   useEffect(() => {
     const closed = previousSettingsOpenRef.current && !settingsOpen;
@@ -6494,6 +6500,7 @@ export function VoiceSecretaryComposerControl({
               aria-hidden={settingsOpen || undefined}
             >
               <div
+                ref={panelScrimRef}
                 className="absolute inset-0 glass-overlay"
                 onPointerDown={(event) => {
                   if (event.target === event.currentTarget) closePanel();
@@ -6538,43 +6545,27 @@ export function VoiceSecretaryComposerControl({
                       </span>
                     </h2>
                     <div className="flex min-w-0 flex-1 items-center gap-2 max-sm:basis-full">
+                      {/* The views swap the panel's content, so they are tabs, not a switch. */}
                       {!executionOpen ? (
-                        <div
-                          data-voice-panel-views
-                          role="group"
-                          aria-label={t("voiceSecretaryPanelViews")}
-                          className={classNames(
-                            "inline-flex min-h-[38px] items-center rounded-full border p-0.5",
-                            isDark ? "border-white/10 bg-white/[0.04]" : "border-black/10 bg-white",
-                          )}
-                        >
-                          {(["document", "ask"] as const).map((view) => {
-                            const active = panelView === view;
-                            return (
-                              <button
-                                key={view}
-                                type="button"
-                                data-voice-panel-view={view}
-                                aria-pressed={active}
-                                onClick={() => setPanelView(view)}
-                                className={classNames(
-                                  "min-h-[34px] rounded-full px-3.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-[var(--color-border-focus)]",
-                                  active
-                                    ? isDark
-                                      ? "bg-white text-slate-950 shadow-sm"
-                                      : "bg-[rgb(35,36,37)] text-white shadow-sm"
-                                    : "text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-tertiary)]",
-                                )}
-                              >
-                                {t(
-                                  view === "document"
-                                    ? "voiceSecretaryPanelViewDocument"
-                                    : "voiceSecretaryPanelViewAsk",
-                                )}
-                              </button>
-                            );
-                          })}
-                        </div>
+                        <UnderlineTabs
+                          ariaLabel={t("voiceSecretaryPanelViews")}
+                          idBase={panelViewsIdBase}
+                          tabs={[
+                            {
+                              id: "document",
+                              label: t("voiceSecretaryPanelViewDocument"),
+                              panelId: panelViewsPanelId,
+                            },
+                            {
+                              id: "ask",
+                              label: t("voiceSecretaryPanelViewAsk"),
+                              panelId: panelViewsPanelId,
+                            },
+                          ]}
+                          activeId={panelView}
+                          onChange={(id) => setPanelView(id === "ask" ? "ask" : "document")}
+                          showDivider={false}
+                        />
                       ) : null}
                       <div className="ml-auto flex items-center gap-1">
                         <button
@@ -6587,7 +6578,7 @@ export function VoiceSecretaryComposerControl({
                             setExecutionTaskId("");
                             setExecutionOpen((value) => !value);
                           }}
-                          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-tertiary)] focus-visible:outline-2 focus-visible:outline-[var(--color-border-focus)]"
+                          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-2 text-xs font-medium pointer-fine:min-h-8 pointer-fine:text-[13px] text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-tertiary)] focus-visible:outline-2 focus-visible:outline-[var(--color-border-focus)]"
                         >
                           {executionOpen ? (
                             <ChevronLeftIcon size={15} aria-hidden="true" />
@@ -6653,24 +6644,25 @@ export function VoiceSecretaryComposerControl({
                   <div
                     role="status"
                     data-voice-readiness={secretaryIssue?.code}
-                    data-status-tone="warning"
-                    className={classNames(
-                      "mx-4 mt-3 flex shrink-0 flex-wrap items-center gap-2 rounded-lg border px-3 py-2 text-xs leading-5 sm:mx-5",
-                      isDark
-                        ? "border-amber-300/25 bg-amber-400/10 text-amber-100"
-                        : "border-amber-200 bg-amber-50 text-amber-900",
-                    )}
+                    className="mx-4 mt-3 flex shrink-0 flex-wrap items-center gap-2 py-1 text-xs leading-5 text-[var(--color-text-primary)] sm:mx-5"
                   >
-                    <span className="min-w-0 flex-1 break-words">
-                      <span className="font-semibold">{secretaryNotReadyReason}</span>
-                      <span className="opacity-90 max-sm:hidden">
-                        {" · "}
-                        {secretaryIssue && t(`settings:${secretaryIssue.hintKey}`)}
+                    <div className="flex min-w-0 flex-1 items-start gap-2">
+                      <span
+                        aria-hidden="true"
+                        data-status-dot="attention"
+                        className="mt-[7px] h-1.5 w-1.5 shrink-0"
+                      />
+                      <span className="min-w-0 flex-1 break-words">
+                        <span className="font-semibold">{secretaryNotReadyReason}</span>
+                        <span className="opacity-90 max-sm:hidden">
+                          {" · "}
+                          {secretaryIssue && t(`settings:${secretaryIssue.hintKey}`)}
+                        </span>
+                        {secretaryReadinessDiagnostic && !executionOpen ? (
+                          <span className="block opacity-75">{secretaryReadinessDiagnostic}</span>
+                        ) : null}
                       </span>
-                      {secretaryReadinessDiagnostic && !executionOpen ? (
-                        <span className="block opacity-75">{secretaryReadinessDiagnostic}</span>
-                      ) : null}
-                    </span>
+                    </div>
                     {canAccessGlobalSettings === true &&
                     (secretaryIssue?.action === "settings" || !executionOpen) ? (
                       <button
@@ -6707,6 +6699,11 @@ export function VoiceSecretaryComposerControl({
                   ref={workspaceScrollRef}
                   data-voice-workspace-body
                   data-voice-body-mode={executionOpen ? "execution" : panelView}
+                  role={executionOpen ? undefined : "tabpanel"}
+                  id={executionOpen ? undefined : panelViewsPanelId}
+                  aria-labelledby={
+                    executionOpen ? undefined : `${panelViewsIdBase}-tab-${panelView}`
+                  }
                   className="flex min-h-0 flex-1 flex-col overflow-hidden px-4 py-4 [overflow-anchor:none] sm:px-5 sm:py-5"
                 >
                   {executionOpen ? (
@@ -6755,7 +6752,7 @@ export function VoiceSecretaryComposerControl({
                         data-voice-document-list-toggle
                         aria-expanded={mobileDocumentListOpen}
                         onClick={() => setMobileDocumentListOpen((value) => !value)}
-                        className="mb-3 inline-flex min-h-11 shrink-0 items-center gap-1 self-start rounded-lg px-2 text-sm font-medium text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-tertiary)] focus-visible:outline-2 focus-visible:outline-[var(--color-border-focus)] lg:hidden"
+                        className="mb-3 inline-flex min-h-11 shrink-0 items-center gap-1 self-start rounded-lg px-2 text-sm font-medium pointer-fine:min-h-9 text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-tertiary)] focus-visible:outline-2 focus-visible:outline-[var(--color-border-focus)] lg:hidden"
                       >
                         {mobileDocumentListOpen ? (
                           <>
@@ -7150,7 +7147,6 @@ export function VoiceSecretaryComposerControl({
                     : isDark
                       ? "text-[var(--color-text-secondary)] hover:bg-white/10 hover:text-[var(--color-text-primary)]"
                       : "text-[var(--color-text-secondary)] hover:bg-black/5 hover:text-gray-900",
-                !controlDisabled && !actionBusy && "active:scale-[0.96]",
               )}
               onClick={(event) => void handleAssistantRowRecordClick(event)}
               disabled={
@@ -7371,10 +7367,6 @@ export function VoiceSecretaryComposerControl({
                       : isDark
                         ? "text-[var(--color-text-secondary)] hover:bg-white/10 hover:text-[var(--color-text-primary)]"
                         : "text-[var(--color-text-secondary)] hover:bg-black/5 hover:text-gray-900",
-                    !controlDisabled &&
-                      !actionBusy &&
-                      canOptimizeComposerPrompt &&
-                      "active:scale-[0.96]",
                   )}
                   onClick={(event) => handlePromptOptimizeClick(event)}
                   disabled={controlDisabled || !!actionBusy || !canOptimizeComposerPrompt}
@@ -7403,7 +7395,7 @@ export function VoiceSecretaryComposerControl({
                     }
                     aria-label={`${t("voiceSecretaryLanguage", { defaultValue: "Language" })}: ${configuredRecognitionLanguageLabel}`}
                   >
-                    {configuredRecognitionLanguageShortLabel}
+                    <span>{configuredRecognitionLanguageShortLabel}</span>
                     <ChevronDownIcon size={12} data-voice-language-chevron aria-hidden="true" />
                   </button>
                 </PopoverTrigger>
@@ -7487,7 +7479,6 @@ export function VoiceSecretaryComposerControl({
                     : isDark
                       ? "text-[var(--color-text-secondary)] hover:bg-white/10 hover:text-[var(--color-text-primary)]"
                       : "text-[var(--color-text-secondary)] hover:bg-black/5 hover:text-gray-900",
-                  !controlDisabled && "active:scale-[0.96]",
                 )}
                 onClick={() => {
                   if (open) closePanel();

@@ -9,7 +9,7 @@ import { CreateGroupDirectoryBrowser } from "../CreateGroupDirectoryBrowser";
 import { driveSuggestions } from "../createGroupDirectoryModel";
 import { useWorkspaceDirectoryPicker } from "./useWorkspaceDirectoryPicker";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "./types";
-import { SettingsCard, SettingsPage, SettingsRow } from "./SettingsKit";
+import { SettingsCard, SettingsNotice, SettingsPage, SettingsRow } from "./SettingsKit";
 
 interface CopyGroupsTabProps {
   isDark: boolean;
@@ -262,13 +262,9 @@ export function CopyGroupsTab({ groupId, groupTitle }: CopyGroupsTabProps) {
             </span>
           ) : null}
           {err ? (
-            <div
-              role="alert"
-              data-status-tone="error"
-              className="w-full rounded-lg border border-rose-500/20 bg-rose-500/10 px-3 py-2 text-rose-700 dark:text-rose-300"
-            >
+            <SettingsNotice tone="error" className="w-full break-words">
               {err}
-            </div>
+            </SettingsNotice>
           ) : null}
         </div>
       ) : null}
@@ -293,31 +289,8 @@ export function CopyGroupsTab({ groupId, groupTitle }: CopyGroupsTabProps) {
       <SettingsCard
         title={t("copyGroups.importHeading")}
         description={t("copyGroups.importDescription")}
-        actions={
-          <>
-            {canReset ? (
-              <button
-                type="button"
-                className={secondaryButtonClass("sm")}
-                disabled={busy}
-                onClick={resetImport}
-              >
-                {t("common:reset")}
-              </button>
-            ) : null}
-            <button
-              type="button"
-              className={primaryButtonClass(busy || !copyFile || !copyPreview)}
-              disabled={busy || !copyFile || !copyPreview}
-              onClick={handleImport}
-              title={!copyPreview ? t("copyGroups.pickFileFirst") : ""}
-            >
-              {t("copyGroups.importButton")}
-            </button>
-          </>
-        }
       >
-        <div className="flex min-w-0 flex-wrap items-center gap-2 px-5 py-3.5">
+        <div className="flex min-w-0 flex-wrap items-center gap-2 py-3.5">
           <input
             key={copyFile ? copyFile.name : "none"}
             id={filePickerId}
@@ -450,7 +423,7 @@ export function CopyGroupsTab({ groupId, groupTitle }: CopyGroupsTabProps) {
               />
             </SettingsRow>
 
-            <div className="grid min-w-0 gap-3 px-5 py-3.5" data-copy-groups-preview>
+            <div className="grid min-w-0 gap-3 py-3.5" data-copy-groups-preview>
               <div className="min-w-0">
                 <div className="text-[13px] font-semibold text-[var(--color-text-primary)]">
                   {String(previewData.source_title || t("copyGroups.untitled"))}
@@ -477,6 +450,27 @@ export function CopyGroupsTab({ groupId, groupTitle }: CopyGroupsTabProps) {
             </div>
           </>
         ) : null}
+        <div className="flex flex-wrap justify-end gap-2 py-3.5">
+          {canReset ? (
+            <button
+              type="button"
+              className={secondaryButtonClass()}
+              disabled={busy}
+              onClick={resetImport}
+            >
+              {t("common:reset")}
+            </button>
+          ) : null}
+          <button
+            type="button"
+            className={primaryButtonClass(busy || !copyFile || !copyPreview)}
+            disabled={busy || !copyFile || !copyPreview}
+            onClick={handleImport}
+            title={!copyPreview ? t("copyGroups.pickFileFirst") : ""}
+          >
+            {t("copyGroups.importButton")}
+          </button>
+        </div>
       </SettingsCard>
     </SettingsPage>
   );

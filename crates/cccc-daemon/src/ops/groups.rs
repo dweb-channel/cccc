@@ -40,6 +40,7 @@ pub(super) fn resolve_operation(request: &DaemonRequest) -> Option<Operation> {
         "group_delete" => Operation::new(GlobalWrite, delete),
         "group_reset" => Operation::new(Write, super::group_reset::reset),
         "group_set_state" => Operation::new(Write, set_state),
+        "group_set_foreman" => Operation::new(Write, set_foreman),
         "group_start" => Operation::new(Write, |home, request| running(home, request, true)),
         "group_stop" => Operation::new(Write, |home, request| running(home, request, false)),
         _ => return None,
@@ -664,6 +665,96 @@ fn set_state(home: &HomeLayout, request: &DaemonRequest) -> OpResult {
     object(json!({"group": group_runtime::group(home, updated)}))
 }
 
+fn set_foreman(home: &HomeLayout, request: &DaemonRequest) -> OpResult {
+    if request.args.get("by").and_then(Value::as_str) != Some("user") {
+        return Err(OpError::new(
+            "permission_denied",
+            "Only the user can set the Group Foreman",
+        ));
+    }
+    let group = load(home, request)?;
+    let actor_id = required_arg(request, "actor_id")?;
+    let target = group
+        .actors
+        .iter()
+        .position(|actor| actor.internal_kind.is_none() && actor.id == actor_id)
+        .ok_or_else(|| {
+            OpError::new(
+                "invalid_foreman_target",
+                "The Foreman must be a visible Group member",
+            )
+        })?;
+    let stopped = group.state == GroupState::Stopped
+        && crate::session_owner::read_scope(|| {
+            crate::session_owner::require_available(home, Some(&group.group_id), None).is_ok()
+                && group.actors.iter().all(|actor| {
+                    let status = super::actor_runtime_status::resolve(home, &group, actor);
+                    status.available && !status.running
+                })
+        });
+    if !stopped {
+        return Err(OpError::new(
+            "group_not_stopped",
+            "Stop the Group and wait for its members to stop before setting the Foreman",
+        ));
+    }
+    let first = group
+        .actors
+        .iter()
+        .position(|actor| actor.internal_kind.is_none())
+        .expect("the target is visible");
+    let previous_foreman_id = &group.actors[first].id;
+    let changed = first != target;
+    // A member on a retired runtime cannot start, so the Group would run without its Foreman.
+    // Keeping the current Foreman stays allowed, so such a Group can still be given another.
+    if changed
+        && let Some(retired) =
+            super::actor_runtime::retirement(home, &group.group_id, &group.actors[target])
+                .map_err(OpError::io)?
+    {
+        return Err(retired.into());
+    }
+    if changed {
+        let store = store(home)?;
+        let path = store.ledger_path(&group.group_id).map_err(OpError::io)?;
+        let mut event = Event::new("group.foreman_change", &group.group_id);
+        event.by = "user".into();
+        event.data = json!({"from":previous_foreman_id,"to":actor_id})
+            .as_object()
+            .expect("Foreman event data")
+            .clone();
+        store
+            .mutate_with_rollback(
+                &group.group_id,
+                |document| {
+                    if document.state != GroupState::Stopped || document.actors != group.actors {
+                        return Err(std::io::Error::new(
+                            std::io::ErrorKind::WouldBlock,
+                            "Group changed while checking its runtime status",
+                        ));
+                    }
+                    let actor = document.actors.remove(target);
+                    document.actors.insert(first, actor);
+                    Ok(())
+                },
+                |()| ledger::append(&path, &event),
+            )
+            .map_err(|error| {
+                if error.kind() == std::io::ErrorKind::WouldBlock {
+                    OpError::new("group_not_stopped", error.to_string())
+                } else {
+                    OpError::io(error)
+                }
+            })?;
+    }
+    object(json!({
+        "group_id":group.group_id,
+        "previous_foreman_id":previous_foreman_id,
+        "foreman_id":actor_id,
+        "changed":changed,
+    }))
+}
+
 fn running(home: &HomeLayout, request: &DaemonRequest, value: bool) -> OpResult {
     let group = load(home, request)?;
     authorize(&group, request)?;
@@ -685,20 +776,14 @@ fn running(home: &HomeLayout, request: &DaemonRequest, value: bool) -> OpResult 
     } else {
         Vec::new()
     };
-    let runtimes = if value {
+    let (runtimes, skipped_retired) = if value {
         // Scheduler requests also use by=user, so their source marker must retain
         // confirmation pauses. User controls may retry an Active or Stopped Group.
-        if actor_runtime::user_confirmation_retry(request) {
-            for actor in group.actors.iter().filter(|actor| actor.enabled) {
-                if !actor_runtime::actor_is_running(&group, actor)
-                    && !actor_runtime::hermes_setup_open(home, &group.group_id, actor)?
-                {
-                    super::local_headless::retry_confirmation(&group.group_id, &actor.id)
-                        .map_err(OpError::io)?;
-                }
-            }
-        }
-        actor_runtime::start_group(home, &group)?
+        actor_runtime::start_group(
+            home,
+            &group,
+            actor_runtime::user_confirmation_retry(request),
+        )?
     } else {
         if group.actors.iter().any(|a| a.runtime.is_web_model()) {
             cccc_core::web_model_connectors::interrupt_automatic_pairings(
@@ -709,7 +794,7 @@ fn running(home: &HomeLayout, request: &DaemonRequest, value: bool) -> OpResult 
             .map_err(OpError::io)?;
         }
         actor_delivery::shutdown_group(&group.group_id);
-        actor_runtime::stop_group(home, &group)?
+        (actor_runtime::stop_group(home, &group)?, Vec::new())
     };
     let updated = store(home)?
         .mutate(&group.group_id, |doc| {
@@ -728,6 +813,9 @@ fn running(home: &HomeLayout, request: &DaemonRequest, value: bool) -> OpResult 
         actor_delivery::dispatch_group_unread(home, &updated);
     }
     let mut result = json!({"group": group_runtime::group(home, updated), "running": value, "runtimes": runtimes});
+    if !skipped_retired.is_empty() {
+        result["skipped_retired_actor_ids"] = json!(skipped_retired);
+    }
     let replaced: Vec<Value> = replaced_before
         .iter()
         .filter_map(|(actor_id, before)| {

@@ -74,6 +74,7 @@ import { mergeObligationStatus, mergeUserRequestStatus } from "../utils/mergeLed
 import {
   localizedAnswerReceipt,
   pendingReplyView,
+  questionDisplayParts,
   recordedQuestionText,
 } from "../features/pendingReplies/model";
 import { LivePendingStatusContext } from "../features/pendingReplies/liveStatusContext";
@@ -326,9 +327,7 @@ export const MessageBubble = memo(
     const bubbleBodyText = useMemo(() => {
       if (replyView?.question) {
         if (replyView.state === "pending")
-          return [replyView.question.context, replyView.question.prompt]
-            .filter(Boolean)
-            .join("\n\n");
+          return questionDisplayParts(replyView.question).filter(Boolean).join("\n\n");
         if (replyView.state === "answered" || replyView.state === "withdrawn")
           return recordedQuestionText(replyView.question, t("pendingReply.recommended"));
       }

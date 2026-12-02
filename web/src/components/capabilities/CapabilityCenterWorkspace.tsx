@@ -7,7 +7,6 @@ import {
   Eye,
   EyeOff,
   ListChecks,
-  Plug,
   Power,
   PowerOff,
   RefreshCcw,
@@ -26,7 +25,10 @@ import * as api from "../../services/api";
 import { publishCapabilityChanged } from "../../utils/capabilityEvents";
 import { formatFullTime, formatMessageTimestamp } from "../../utils/time";
 import { HoverTooltip } from "../HoverTooltip";
+import { SettingsNotice } from "../modals/settings/SettingsKit";
 import { Button } from "../ui/button";
+import { SegmentedChoice } from "../ui/segmented-choice";
+import { UnderlineTabs } from "../ui/underline-tabs";
 import {
   Dialog,
   DialogContent,
@@ -80,7 +82,6 @@ import {
   capabilityCenterPaginationMode,
   capabilityCenterRemovalAction,
   capabilityCenterRootClass,
-  capabilityCenterSectionTypeFilter,
   capabilityCenterSourceRemovalAction,
   capabilityCenterTurnOff,
   capabilityCenterType,
@@ -94,6 +95,7 @@ import {
   summarizeCapabilityCenter,
   type CapabilityCenterSection,
   type CapabilityCenterStateFilter,
+  type CapabilityCenterTypeFilter,
 } from "./capabilityCenterModel";
 import {
   canManageSlashCommandVisibility,
@@ -117,6 +119,13 @@ const stateFilters: Array<{ id: CapabilityCenterStateFilter; label: string }> = 
   { id: "slash_hidden", label: "/ hidden" },
   { id: "blocked", label: "Blocked" },
   { id: "needs_setup", label: "Needs setup" },
+];
+
+const typeFilters: Array<{ id: CapabilityCenterTypeFilter; label: string }> = [
+  { id: "all", label: "All" },
+  { id: "skill", label: "Skills" },
+  { id: "mcp", label: "MCP" },
+  { id: "pack", label: "Packs" },
 ];
 
 const CAPABILITY_CENTER_QUERY_DEBOUNCE_MS = 200;
@@ -158,8 +167,7 @@ const sectionItems: Array<{
     label: "Recommended",
     hint: "Grouped by the work members do",
   },
-  { id: "skill", icon: BookOpen, glyph: "book-open", label: "Skills", hint: "Procedural skills" },
-  { id: "mcp", icon: Plug, glyph: "plug", label: "MCP", hint: "Tool servers" },
+  { id: "library", icon: BookOpen, glyph: "book-open", label: "Library", hint: "All capabilities" },
   { id: "sources", icon: Boxes, glyph: "package", label: "Sources", hint: "Capability origins" },
 ];
 
@@ -239,6 +247,9 @@ export function CapabilityCenterWorkspace({
   const [query, setQuery] = useState("");
   const debouncedQuery = useDebouncedValue(query.trim(), CAPABILITY_CENTER_QUERY_DEBOUNCE_MS);
   const [stateFilter, setStateFilter] = useState<CapabilityCenterStateFilter>("all");
+  const [typeFilter, setTypeFilter] = useState<CapabilityCenterTypeFilter>("all");
+  const [libraryDetailOpen, setLibraryDetailOpen] = useState(false);
+  const [libraryDetailId, setLibraryDetailId] = useState("");
   const [showSystem, setShowSystem] = useState(false);
   const [stickyItems, setStickyItems] = useState<CapabilityOverviewItem[]>([]);
   const [removedCapabilityIds, setRemovedCapabilityIds] = useState<Set<string>>(() => new Set());
@@ -269,9 +280,15 @@ export function CapabilityCenterWorkspace({
     [t],
   );
 
-  const listSection = section === "skill" || section === "mcp";
+  const localizedTypeFilters = useMemo(
+    () =>
+      typeFilters.map((item) => ({ ...item, label: t(`capabilityCenter.typeOptions.${item.id}`) })),
+    [t],
+  );
+
+  const listSection = section === "library";
   const scopedStateFilter = listSection ? stateFilter : "all";
-  const scopedTypeFilter = capabilityCenterSectionTypeFilter(section);
+  const scopedTypeFilter = listSection ? typeFilter : "all";
   const paginationMode = useMemo(
     () => capabilityCenterPaginationMode({ section, stateFilter: scopedStateFilter }),
     [section, scopedStateFilter],
@@ -311,6 +328,18 @@ export function CapabilityCenterWorkspace({
     () => (section === "recommended" ? recommendationRows(items, domains) : []),
     [domains, items, section],
   );
+  const attentionItems = useMemo(
+    () =>
+      section === "recommended"
+        ? items.filter(
+            (item) =>
+              isReleaseRecommendation(item) &&
+              capabilityCenterNeedsSetup(item) &&
+              !capabilityCenterIsBlocked(item),
+          )
+        : [],
+    [items, section],
+  );
   const recommendedSelected = useMemo(() => {
     if (section !== "recommended") return null;
     const id = items.some((item) => item.capability_id === recommendedId)
@@ -321,6 +350,7 @@ export function CapabilityCenterWorkspace({
 
   useEffect(() => {
     setRecommendedDetailOpen(false);
+    setLibraryDetailOpen(false);
   }, [section]);
 
   // The page names the Group its Group-scoped actions apply to.
@@ -409,6 +439,16 @@ export function CapabilityCenterWorkspace({
       null,
     [selectedId, visibleItems],
   );
+  const libraryDetailItem = useMemo(
+    () =>
+      matchingItems.find((item) => String(item.capability_id || "") === libraryDetailId) || null,
+    [libraryDetailId, matchingItems],
+  );
+  useEffect(() => {
+    if (libraryDetailOpen && !loading && !libraryDetailItem) setLibraryDetailOpen(false);
+  }, [libraryDetailItem, libraryDetailOpen, loading]);
+  const libraryDetailActive =
+    section === "library" && libraryDetailOpen && Boolean(libraryDetailItem);
   const pageRange = useMemo(
     () =>
       capabilityCenterPageRange({
@@ -422,11 +462,11 @@ export function CapabilityCenterWorkspace({
 
   useEffect(() => {
     setPageIndex(0);
-  }, [query, section, stateFilter]);
+  }, [query, section, stateFilter, typeFilter]);
 
   useEffect(() => {
     setStickyItems([]);
-  }, [pageIndex, pageSize, query, section, showSystem, stateFilter]);
+  }, [pageIndex, pageSize, query, section, showSystem, stateFilter, typeFilter]);
 
   const rememberStickyItem = useCallback((row: CapabilityOverviewItem) => {
     const capId = String(row.capability_id || "").trim();
@@ -808,12 +848,6 @@ export function CapabilityCenterWorkspace({
     >
       <div className={capabilityCenterFrameClass()}>
         <aside className="hidden w-[248px] shrink-0 border-r border-[var(--glass-border-subtle)] bg-[var(--glass-panel-bg)] md:flex md:flex-col">
-          <div className="border-b border-[var(--glass-border-subtle)] px-4 py-4">
-            <div className="text-sm font-semibold">{t("capabilityCenter.title")}</div>
-            <div className="mt-1 text-xs text-[var(--color-text-muted)]">
-              {t("capabilityCenter.subtitle")}
-            </div>
-          </div>
           <nav className="flex-1 space-y-1 overflow-y-auto px-2 py-3" data-capability-nav>
             {localizedSections.map((item) => {
               const Icon = item.icon;
@@ -832,7 +866,9 @@ export function CapabilityCenterWorkspace({
                 >
                   <LcdIcon icon={Icon} glyph={item.glyph} size={17} aria-hidden="true" />
                   <span className="min-w-0">
-                    <span className="block text-sm font-medium">{item.label}</span>
+                    <span className={`block text-sm ${active ? "font-semibold" : "font-medium"}`}>
+                      {item.label}
+                    </span>
                     <span className="block truncate text-[11px] text-[var(--color-text-muted)]">
                       {item.hint}
                     </span>
@@ -870,21 +906,27 @@ export function CapabilityCenterWorkspace({
               </p>
             </div>
             <div className="flex shrink-0 items-center gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="icon"
-                className="h-10 w-10 bg-[var(--glass-panel-bg)] sm:w-auto sm:px-3"
-                disabled={loading}
-                onClick={() => {
-                  setStickyItems([]);
-                  setRemovedCapabilityIds(new Set());
-                  void refresh();
-                }}
-              >
-                <LcdIcon icon={RefreshCcw} glyph="reload" size={15} aria-hidden="true" />
-                <span className="sr-only sm:not-sr-only">{t("capabilityCenter.refresh")}</span>
-              </Button>
+              <TooltipIconButton label={t("capabilityCenter.refresh")}>
+                {(referenceProps, setReference) => (
+                  <span ref={setReference} {...referenceProps}>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="iconSm"
+                      className="text-[var(--color-text-primary)]"
+                      aria-label={t("capabilityCenter.refresh")}
+                      disabled={loading}
+                      onClick={() => {
+                        setStickyItems([]);
+                        setRemovedCapabilityIds(new Set());
+                        void refresh();
+                      }}
+                    >
+                      <LcdIcon icon={RefreshCcw} glyph="reload" size={15} aria-hidden="true" />
+                    </Button>
+                  </span>
+                )}
+              </TooltipIconButton>
               {onClose ? (
                 <TooltipIconButton label={t("capabilityCenter.close")}>
                   {(referenceProps, setReference) => (
@@ -892,10 +934,10 @@ export function CapabilityCenterWorkspace({
                       <Button
                         type="button"
                         variant="outline"
-                        size="icon"
-                        className="h-10 w-10 bg-[var(--glass-panel-bg)]"
+                        size="iconSm"
                         aria-label={t("capabilityCenter.close")}
                         onClick={onClose}
+                        data-modal-close
                       >
                         <LcdIcon icon={X} glyph="close" size={17} aria-hidden="true" />
                       </Button>
@@ -906,35 +948,26 @@ export function CapabilityCenterWorkspace({
             </div>
           </header>
 
-          <nav
-            className="flex gap-2 overflow-x-auto border-b border-[var(--glass-border-subtle)] px-3 py-2 md:hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-            aria-label={t("capabilityCenter.sectionNavigation")}
-            data-capability-nav
-          >
-            {localizedSections.map((item) => {
-              const Icon = item.icon;
-              const active = section === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  className={`inline-flex min-h-[40px] shrink-0 items-center gap-2 rounded-lg border px-3 text-sm font-medium ${
-                    active
-                      ? "border-[rgba(59,130,246,0.35)] bg-[var(--glass-bg-active)] text-[var(--color-text-primary)]"
-                      : "border-[var(--glass-border-subtle)] bg-[var(--glass-panel-bg)] text-[var(--color-text-secondary)]"
-                  }`}
-                  aria-current={active ? "page" : undefined}
-                  onClick={() => setSection(item.id)}
-                >
-                  <LcdIcon icon={Icon} glyph={item.glyph} size={15} aria-hidden="true" />
-                  <span>{item.label}</span>
-                </button>
-              );
-            })}
-          </nav>
+          <div className="md:hidden" data-capability-nav>
+            <UnderlineTabs
+              ariaLabel={t("capabilityCenter.sectionNavigation")}
+              tabs={localizedSections.map((item) => ({
+                id: item.id,
+                label: item.label,
+                panelId: "capability-center-panel",
+              }))}
+              activeId={section}
+              onChange={(id) => setSection(id as CapabilityCenterSection)}
+              idBase="capability-center-sections"
+              fill
+            />
+          </div>
 
           <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_360px]">
             <section
+              id="capability-center-panel"
+              role="tabpanel"
+              aria-labelledby={`capability-center-sections-tab-${section}`}
               className={`grid min-h-0 min-w-0 overflow-hidden border-[var(--glass-border-subtle)] lg:border-r ${
                 section === "recommended" && !err
                   ? "grid-rows-[minmax(0,1fr)]"
@@ -943,7 +976,7 @@ export function CapabilityCenterWorkspace({
             >
               {section === "recommended" && !err ? null : (
                 <div
-                  className={`min-w-0 border-[var(--glass-border-subtle)] ${
+                  className={`min-w-0 border-[var(--glass-border-subtle)] ${libraryDetailActive ? "hidden lg:block" : ""} ${
                     section === "sources" && !err
                       ? "sm:border-b sm:px-4 sm:py-3 lg:px-6"
                       : "border-b px-3 py-2 sm:px-4 sm:py-3 lg:px-6"
@@ -959,10 +992,26 @@ export function CapabilityCenterWorkspace({
                   ) : null}
                   {listSection ? (
                     <>
-                      <div className="flex items-center gap-2 sm:hidden">
+                      <div className="mt-2 flex items-center gap-2 sm:mt-3">
+                        <div className="relative min-w-0 flex-1">
+                          <LcdIcon
+                            icon={Search}
+                            glyph="search"
+                            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--color-text-muted)]"
+                            size={15}
+                            aria-hidden="true"
+                          />
+                          <input
+                            className="h-9 w-full rounded-lg border border-[var(--glass-border-subtle)] bg-[var(--glass-panel-bg)] pl-9 pr-3 text-sm outline-none sm:h-10 sm:pointer-fine:h-9"
+                            data-lcd-field
+                            value={query}
+                            placeholder={t("capabilityCenter.searchPlaceholder")}
+                            onChange={(event) => setQuery(event.target.value)}
+                          />
+                        </div>
                         <button
                           type="button"
-                          className="inline-flex min-h-[36px] items-center gap-2 rounded-lg border border-[var(--glass-border-subtle)] bg-[var(--glass-panel-bg)] px-3 text-xs font-medium text-[var(--color-text-secondary)]"
+                          className="inline-flex h-9 shrink-0 items-center gap-2 rounded-lg border border-[var(--glass-border-subtle)] bg-[var(--glass-panel-bg)] px-3 text-xs font-medium text-[var(--color-text-secondary)] sm:hidden"
                           aria-expanded={mobileControlsOpen}
                           onClick={() => setMobileControlsOpen((value) => !value)}
                           data-lcd-key
@@ -973,46 +1022,48 @@ export function CapabilityCenterWorkspace({
                             size={14}
                             aria-hidden="true"
                           />
-                          <span>{t("capabilityCenter.stateFilter")}</span>
+                          <span>{t("capabilityCenter.filters")}</span>
                         </button>
-                        <span className="min-w-0 truncate text-xs text-[var(--color-text-muted)]">
-                          {`${t(`capabilityCenter.stateOptions.${scopedStateFilter}`)} · ${pageRange.total || totalCount || stats.total}`}
-                        </span>
+                      </div>
+                      <div className="mt-1 truncate text-xs text-[var(--color-text-muted)] sm:hidden">
+                        {`${t(`capabilityCenter.typeOptions.${scopedTypeFilter}`)} · ${t(`capabilityCenter.stateOptions.${scopedStateFilter}`)} · ${pageRange.total || totalCount || stats.total}`}
                       </div>
                       <div
-                        className={`${mobileControlsOpen ? "mt-2 flex" : "hidden"} flex-col gap-2 sm:mt-3 sm:flex xl:flex-row xl:items-center`}
+                        className={`${mobileControlsOpen ? "mt-2 flex" : "hidden"} flex-col gap-2 sm:mt-3 sm:flex sm:flex-row sm:flex-wrap sm:items-center`}
                         data-capability-filters
                       >
-                        <div className="relative min-w-0 flex-1">
-                          <LcdIcon
-                            icon={Search}
-                            glyph="search"
-                            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--color-text-muted)]"
-                            size={15}
-                            aria-hidden="true"
-                          />
-                          <input
-                            className="h-9 w-full rounded-lg border border-[var(--glass-border-subtle)] bg-[var(--glass-panel-bg)] pl-9 pr-3 text-sm outline-none focus:border-[rgba(59,130,246,0.42)] sm:h-10"
-                            data-lcd-field
-                            value={query}
-                            placeholder={t("capabilityCenter.searchPlaceholder")}
-                            onChange={(event) => setQuery(event.target.value)}
+                        <div className="min-w-0 overflow-x-auto">
+                          <SegmentedChoice
+                            fill={false}
+                            ariaLabel={t("capabilityCenter.typeFilter")}
+                            value={scopedTypeFilter}
+                            options={localizedTypeFilters.map((item) => ({
+                              value: item.id,
+                              label: item.label,
+                            }))}
+                            onChange={(value) => setTypeFilter(value as CapabilityCenterTypeFilter)}
                           />
                         </div>
                         <div className="flex min-w-0 items-center gap-2">
-                          <SegmentedControl
-                            label={t("capabilityCenter.stateFilter")}
-                            value={scopedStateFilter}
-                            options={localizedStateFilters}
-                            onChange={(value) =>
-                              setStateFilter(value as CapabilityCenterStateFilter)
-                            }
-                          />
+                          <div className="min-w-0 overflow-x-auto">
+                            <SegmentedChoice
+                              fill={false}
+                              ariaLabel={t("capabilityCenter.stateFilter")}
+                              value={scopedStateFilter}
+                              options={localizedStateFilters.map((item) => ({
+                                value: item.id,
+                                label: item.label,
+                              }))}
+                              onChange={(value) =>
+                                setStateFilter(value as CapabilityCenterStateFilter)
+                              }
+                            />
+                          </div>
                           <button
                             type="button"
-                            className={`min-h-[36px] self-start rounded-lg border px-3 text-xs font-medium sm:h-9 ${
+                            className={`min-h-[36px] shrink-0 self-start rounded-lg border px-3 text-xs font-medium pointer-fine:min-h-8 pointer-fine:text-[13px] sm:h-9 sm:pointer-fine:h-8 ${
                               showSystem
-                                ? "border-[rgba(59,130,246,0.35)] bg-[var(--glass-bg-active)] text-[var(--color-text-primary)]"
+                                ? "border-[var(--glass-border-subtle)] bg-[var(--glass-bg-active)] text-[var(--color-text-primary)]"
                                 : "border-[var(--glass-border-subtle)] bg-[var(--glass-panel-bg)] text-[var(--color-text-secondary)] hover:bg-[var(--glass-bg-hover)]"
                             }`}
                             aria-pressed={showSystem}
@@ -1025,12 +1076,9 @@ export function CapabilityCenterWorkspace({
                     </>
                   ) : null}
                   {err ? (
-                    <div
-                      className="mt-2 rounded-lg border border-rose-500/25 bg-rose-500/10 px-3 py-2 text-xs text-rose-700 dark:text-rose-300"
-                      data-status-tone="error"
-                    >
+                    <SettingsNotice tone="error" role={null} className="mt-2 break-words">
                       {err}
-                    </div>
+                    </SettingsNotice>
                   ) : null}
                 </div>
               )}
@@ -1044,6 +1092,7 @@ export function CapabilityCenterWorkspace({
                   >
                     <CapabilityRecommendedView
                       rows={recommendedRows}
+                      attentionItems={attentionItems}
                       groupTitle={groupId ? groupTitle || groupId : ""}
                       loading={loading}
                       selectedId={String(recommendedSelected?.capability_id || "")}
@@ -1095,35 +1144,86 @@ export function CapabilityCenterWorkspace({
                   ) : null}
                 </div>
               ) : (
-                <div className="grid min-h-0 grid-rows-[minmax(0,1fr)_auto]">
-                  <CapabilityTable
-                    items={visibleItems}
-                    selectedId={String(selected?.capability_id || "")}
-                    state={state}
-                    hiddenIds={hiddenIds}
-                    busyKey={busyKey}
-                    loading={loading}
-                    onSelect={setSelectedId}
-                    onToggleSlash={toggleSlashVisibility}
-                    onRemove={removeCapability}
-                    onToggleBlock={toggleBlockCapability}
-                    onToggleEnable={toggleEnableCapability}
-                  />
-                  <CapabilityPaginationBar
-                    loading={loading}
-                    pageIndex={normalizedPage.pageIndex}
-                    pageSize={normalizedPage.pageSize}
-                    totalPages={normalizedPage.totalPages}
-                    totalCount={pageRange.total}
-                    rangeFrom={pageRange.from}
-                    rangeTo={pageRange.to}
-                    hasMore={clientPagination ? false : hasMore}
-                    onPageIndexChange={setPageIndex}
-                    onPageSizeChange={(nextPageSize) => {
-                      setPageSize(nextPageSize);
-                      setPageIndex(0);
-                    }}
-                  />
+                <div className="grid min-h-0">
+                  <div
+                    className={
+                      libraryDetailActive
+                        ? "hidden min-h-0 grid-rows-[minmax(0,1fr)_auto] lg:grid"
+                        : "grid min-h-0 grid-rows-[minmax(0,1fr)_auto]"
+                    }
+                  >
+                    <CapabilityTable
+                      items={visibleItems}
+                      selectedId={String(selected?.capability_id || "")}
+                      state={state}
+                      hiddenIds={hiddenIds}
+                      busyKey={busyKey}
+                      loading={loading}
+                      onSelect={(capabilityId) => {
+                        setSelectedId(capabilityId);
+                        setLibraryDetailId(capabilityId);
+                        setLibraryDetailOpen(true);
+                      }}
+                      onToggleSlash={toggleSlashVisibility}
+                      onRemove={removeCapability}
+                      onToggleBlock={toggleBlockCapability}
+                      onToggleEnable={toggleEnableCapability}
+                    />
+                    <CapabilityPaginationBar
+                      loading={loading}
+                      pageIndex={normalizedPage.pageIndex}
+                      pageSize={normalizedPage.pageSize}
+                      totalPages={normalizedPage.totalPages}
+                      totalCount={pageRange.total}
+                      rangeFrom={pageRange.from}
+                      rangeTo={pageRange.to}
+                      hasMore={clientPagination ? false : hasMore}
+                      onPageIndexChange={setPageIndex}
+                      onPageSizeChange={(nextPageSize) => {
+                        setPageSize(nextPageSize);
+                        setPageIndex(0);
+                      }}
+                    />
+                  </div>
+                  {libraryDetailActive && libraryDetailItem ? (
+                    <div className="min-h-0 overflow-y-auto lg:hidden" data-capability-detail-page>
+                      <div className="px-3 pt-3 sm:px-4">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          autoFocus
+                          onClick={() => {
+                            setLibraryDetailOpen(false);
+                            restoreLibraryRowFocus(libraryDetailId);
+                          }}
+                        >
+                          <LcdIcon
+                            icon={ChevronLeft}
+                            glyph="chevron-left"
+                            size={14}
+                            aria-hidden="true"
+                          />
+                          <span>{t("capabilityCenter.library.backToList")}</span>
+                        </Button>
+                      </div>
+                      <CapabilityDetails
+                        layout="page"
+                        item={libraryDetailItem}
+                        state={state}
+                        hiddenIds={hiddenIds}
+                        groupId={groupId}
+                        domains={domains}
+                        busyKey={busyKey}
+                        onToggleSlash={toggleSlashVisibility}
+                        onToggleBlock={toggleBlockCapability}
+                        onToggleEnable={toggleEnableCapability}
+                        onRemove={removeCapability}
+                        onUpdate={confirmUpdateCapability}
+                        updateOutcome={updateOutcome}
+                      />
+                    </div>
+                  ) : null}
                 </div>
               )}
             </section>
@@ -1199,40 +1299,14 @@ function Stat({ label, value }: { label: string; value: number }) {
   );
 }
 
-function SegmentedControl(props: {
-  label: string;
-  value: string;
-  options: Array<{ id: string; label: string }>;
-  disabled?: boolean;
-  onChange: (value: string) => void;
-}) {
-  return (
-    <div className="min-w-0 flex-1 sm:flex-none" aria-label={props.label}>
-      <div
-        className={`flex max-w-full items-center gap-1 overflow-x-auto rounded-lg border border-[var(--glass-border-subtle)] bg-[var(--glass-panel-bg)] p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${props.disabled ? "opacity-50" : ""}`}
-      >
-        <LcdIcon
-          icon={SlidersHorizontal}
-          glyph="sliders-horizontal"
-          size={14}
-          className="ml-1 shrink-0 text-[var(--color-text-muted)]"
-          aria-hidden="true"
-        />
-        {props.options.map((option) => (
-          <button
-            key={option.id}
-            type="button"
-            className={`min-h-[34px] shrink-0 rounded-md px-3 text-xs font-medium sm:min-h-[36px] ${props.value === option.id ? "bg-[var(--glass-bg-active)] text-[var(--color-text-primary)]" : "text-[var(--color-text-secondary)] hover:bg-[var(--glass-bg-hover)]"}`}
-            disabled={props.disabled}
-            aria-pressed={props.value === option.id}
-            onClick={() => props.onChange(option.id)}
-          >
-            {option.label}
-          </button>
-        ))}
-      </div>
-    </div>
-  );
+function restoreLibraryRowFocus(capabilityId: string) {
+  requestAnimationFrame(() => {
+    const rows = Array.from(
+      document.querySelectorAll<HTMLElement>("[data-capability-row-id]"),
+    ).filter((row) => row.dataset.capabilityRowId === capabilityId);
+    const visible = rows.find((row) => row.getClientRects().length > 0);
+    (visible || rows[0])?.focus();
+  });
 }
 
 function CapabilityTable(props: {
@@ -1294,6 +1368,7 @@ function CapabilityTable(props: {
             return (
               <div
                 key={capId}
+                data-capability-row-id={capId}
                 role="button"
                 tabIndex={0}
                 className={`grid w-full grid-cols-[minmax(176px,1.8fr)_88px_150px_130px_170px] items-center gap-3 px-4 py-2.5 text-left text-sm lg:px-6 ${
@@ -1382,10 +1457,11 @@ function CapabilityTable(props: {
           return (
             <div
               key={capId}
+              data-capability-row-id={capId}
               role="button"
               tabIndex={0}
               className={`rounded-lg border border-[var(--glass-border-subtle)] bg-[var(--glass-panel-bg)] p-3 text-left text-sm ${
-                selected ? "ring-1 ring-[rgba(59,130,246,0.42)]" : ""
+                selected ? "ring-1" : ""
               }`}
               aria-current={selected ? "true" : undefined}
               onClick={() => props.onSelect(capId)}
@@ -1610,7 +1686,7 @@ function CapabilityPaginationBar(props: {
         <div className="grid grid-cols-[minmax(0,1fr)_64px_minmax(0,1fr)] items-center gap-2 sm:flex">
           <button
             type="button"
-            className="inline-flex min-h-[36px] items-center justify-center rounded-md border border-[var(--glass-border-subtle)] bg-[var(--glass-panel-bg)] px-3 text-xs hover:bg-[var(--glass-bg-hover)] disabled:cursor-not-allowed disabled:opacity-50 sm:h-8 sm:min-h-0"
+            className="inline-flex min-h-[36px] items-center justify-center rounded-md border border-[var(--glass-border-subtle)] bg-[var(--glass-panel-bg)] px-3 text-xs hover:bg-[var(--glass-bg-hover)] disabled:cursor-not-allowed disabled:opacity-50 pointer-fine:min-h-8 pointer-fine:text-[13px] sm:h-8 sm:min-h-0"
             disabled={!canPrev}
             onClick={() => props.onPageIndexChange(Math.max(0, props.pageIndex - 1))}
             data-lcd-key
@@ -1622,7 +1698,7 @@ function CapabilityPaginationBar(props: {
           </span>
           <button
             type="button"
-            className="inline-flex min-h-[36px] items-center justify-center rounded-md border border-[var(--glass-border-subtle)] bg-[var(--glass-panel-bg)] px-3 text-xs hover:bg-[var(--glass-bg-hover)] disabled:cursor-not-allowed disabled:opacity-50 sm:h-8 sm:min-h-0"
+            className="inline-flex min-h-[36px] items-center justify-center rounded-md border border-[var(--glass-border-subtle)] bg-[var(--glass-panel-bg)] px-3 text-xs hover:bg-[var(--glass-bg-hover)] disabled:cursor-not-allowed disabled:opacity-50 pointer-fine:min-h-8 pointer-fine:text-[13px] sm:h-8 sm:min-h-0"
             disabled={!canNext}
             onClick={() =>
               props.onPageIndexChange(Math.min(props.totalPages - 1, props.pageIndex + 1))

@@ -8,6 +8,7 @@ use std::sync::mpsc::{self, RecvTimeoutError, SyncSender, TrySendError};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use crate::ops::actor_delivery_worker;
+use crate::ops::runtime_delivery::{DeliveryOutcome, DeliveryReason, DeliveryRecord};
 
 mod drain;
 mod gaps;
@@ -86,39 +87,54 @@ pub(super) struct DeliveryCompletion {
 
 impl DeliveryCompletion {
     fn persist(&self, home: &HomeLayout) -> Result<Event, crate::dispatch::OpError> {
-        crate::ops::runtime_delivery::append_state_with_owner(
-            home,
-            &self.group_id,
-            &self.actor_id,
-            &self.actor_created_at,
-            &self.event_id,
-            &self.transport,
-            self.outcome.ledger_outcome(),
-            crate::ops::runtime_delivery::OwnerAcknowledgement::AfterWritePermit {
-                known_only: true,
-            },
-        )
+        use crate::ops::runtime_delivery::{
+            OwnerAcknowledgement, append_state_with_owner, with_delivery_lock,
+        };
+        // A removed member's queued completion may still arrive during its
+        // successor's claim. Use the same lock to order both ledger writes.
+        with_delivery_lock(home, &self.group_id, || {
+            Ok(append_state_with_owner(
+                home,
+                &self.group_id,
+                &self.actor_id,
+                &self.actor_created_at,
+                &self.event_id,
+                &self.transport,
+                self.outcome.ledger_outcome(),
+                OwnerAcknowledgement::AfterWritePermit { known_only: true },
+            ))
+        })
+        .map_err(crate::dispatch::OpError::io)?
     }
 }
 
 pub(super) enum CompletedDelivery {
     Accepted(Option<DeliveryEvidence>),
     Withdrawn(String),
-    Failed(String),
-    Unsubmitted(String),
-    Ambiguous(String),
+    Failed(DeliveryReason),
+    Unsubmitted(DeliveryReason),
+    Ambiguous(DeliveryReason),
 }
 
 impl CompletedDelivery {
-    fn ledger_outcome(&self) -> crate::ops::runtime_delivery::DeliveryOutcome<'_> {
-        use crate::ops::runtime_delivery::DeliveryOutcome;
-        match self {
-            Self::Accepted(evidence) => DeliveryOutcome::Accepted(*evidence),
-            Self::Withdrawn(reason) => DeliveryOutcome::Withdrawn(reason),
-            Self::Failed(reason) => DeliveryOutcome::Failed(reason),
-            Self::Unsubmitted(reason) => DeliveryOutcome::Unsubmitted(reason),
-            Self::Ambiguous(reason) => DeliveryOutcome::Ambiguous(reason),
-        }
+    fn ledger_outcome(&self) -> DeliveryRecord<'_> {
+        let (outcome, code) = match self {
+            Self::Accepted(evidence) => (DeliveryOutcome::Accepted(*evidence), None),
+            Self::Withdrawn(reason) => (DeliveryOutcome::Withdrawn(reason), None),
+            Self::Failed(reason) => (
+                DeliveryOutcome::Failed(&reason.text),
+                reason.code.as_deref(),
+            ),
+            Self::Unsubmitted(reason) => (
+                DeliveryOutcome::Unsubmitted(&reason.text),
+                reason.code.as_deref(),
+            ),
+            Self::Ambiguous(reason) => (
+                DeliveryOutcome::Ambiguous(&reason.text),
+                reason.code.as_deref(),
+            ),
+        };
+        outcome.with_reason_code(code)
     }
 }
 
@@ -269,6 +285,7 @@ pub(in crate::ops) fn set_group_paused(group_id: &str, paused: bool) {
 pub(in crate::ops) fn record_member_catchup(group: &GroupDoc, actor: &Actor) {
     if matches!(group.state, GroupState::Paused | GroupState::Stopped)
         || !actor.enabled
+        || actor.runtime.is_retired() && actor.profile_id.is_empty()
         || held_for_switch(group, actor)
     {
         return;
@@ -430,7 +447,71 @@ pub(super) fn finish_job(job: &DeliveryJob, outcome: CompletedDelivery) {
     );
 }
 
-fn finish_job_with_owner(
+/// Returns whether the failure belongs to this member. A Foreman-only
+/// candidate without a claim must recheck its audience before writing, even
+/// when preflight failed without touching a receiver.
+pub(super) fn finish_native_before_submit_failure(
+    job: &DeliveryJob,
+    group: &GroupDoc,
+    reason: DeliveryReason,
+) -> std::io::Result<bool> {
+    use crate::ops::runtime_delivery::{
+        OwnerAcknowledgement, append_state_with_owner, latest_state, with_delivery_lock,
+    };
+    if job.claimed {
+        finish_job(job, CompletedDelivery::Failed(reason));
+        return Ok(true);
+    }
+    let foreman_only = inbox::is_foreman_only_delivery(&job.event);
+    let finish = || {
+        let already_closed = foreman_only
+            && inbox::foreman_delivery_closed_elsewhere(
+                &job.home,
+                group,
+                &job.actor.id,
+                &job.event,
+            )?;
+        let latest = latest_state(&job.home, &group.group_id, &job.actor.id, &job.event.id)
+            .map_err(|error| std::io::Error::other(error.message))?;
+        if already_closed
+            || latest.is_some_and(|(state, _)| {
+                matches!(
+                    state.as_str(),
+                    "claimed" | "accepted" | "ambiguous" | "withdrawn"
+                )
+            })
+        {
+            release_in_flight(job);
+            return Ok(false);
+        }
+        if foreman_only {
+            // If the ledger cannot take this write, retry the candidate with
+            // its source. A queued failure alone cannot recheck that source.
+            append_state_with_owner(
+                &job.home,
+                &group.group_id,
+                &job.actor.id,
+                &job.actor.created_at,
+                &job.event.id,
+                job.transport,
+                DeliveryOutcome::Failed(&reason.text).with_reason_code(reason.code.as_deref()),
+                OwnerAcknowledgement::NotOffered,
+            )
+            .map_err(|error| std::io::Error::other(error.message))?;
+            release_in_flight(job);
+        } else {
+            finish_job(job, CompletedDelivery::Failed(reason));
+        }
+        Ok(true)
+    };
+    if foreman_only {
+        with_delivery_lock(&job.home, &group.group_id, finish)
+    } else {
+        finish()
+    }
+}
+
+pub(super) fn finish_job_with_owner(
     job: &DeliveryJob,
     outcome: CompletedDelivery,
     owner: crate::ops::runtime_delivery::OwnerAcknowledgement,
@@ -455,9 +536,9 @@ fn finish_job_with_owner(
     }
 }
 
-pub(super) fn append_job_state(
+pub(super) fn append_job_state<'a>(
     job: &DeliveryJob,
-    outcome: crate::ops::runtime_delivery::DeliveryOutcome<'_>,
+    outcome: impl Into<DeliveryRecord<'a>>,
 ) -> Result<Event, crate::dispatch::OpError> {
     write_job_state(
         job,
@@ -466,9 +547,9 @@ pub(super) fn append_job_state(
     )
 }
 
-fn write_job_state(
+fn write_job_state<'a>(
     job: &DeliveryJob,
-    outcome: crate::ops::runtime_delivery::DeliveryOutcome<'_>,
+    outcome: impl Into<DeliveryRecord<'a>>,
     owner: crate::ops::runtime_delivery::OwnerAcknowledgement,
 ) -> Result<Event, crate::dispatch::OpError> {
     crate::ops::runtime_delivery::append_state_with_owner(
@@ -499,23 +580,23 @@ pub(super) fn release_in_flight(job: &DeliveryJob) {
     }
 }
 
-fn fail_job(job: &DeliveryJob, reason: &str) {
+fn fail_job(job: &DeliveryJob, reason: &DeliveryReason) {
     settle_failure(
         job,
-        crate::ops::runtime_delivery::DeliveryOutcome::Failed(reason),
+        DeliveryOutcome::Failed(&reason.text).with_reason_code(reason.code.as_deref()),
     );
 }
 
 /// The runtime ran this delivery and its bounded retries failed too: the failure
 /// stays visible, and only an explicit delivery request starts it again.
-fn exhaust_job(job: &DeliveryJob, reason: &str) {
+fn exhaust_job(job: &DeliveryJob, reason: &DeliveryReason) {
     settle_failure(
         job,
-        crate::ops::runtime_delivery::DeliveryOutcome::RetriesExhausted(reason),
+        DeliveryOutcome::RetriesExhausted(&reason.text).with_reason_code(reason.code.as_deref()),
     );
 }
 
-fn settle_failure(job: &DeliveryJob, outcome: crate::ops::runtime_delivery::DeliveryOutcome<'_>) {
+fn settle_failure(job: &DeliveryJob, outcome: DeliveryRecord<'_>) {
     if let Err(error) = append_job_state(job, outcome) {
         tracing::warn!(
             message = %error.message,
@@ -551,7 +632,7 @@ pub(super) fn withdraw_jobs(jobs: &[DeliveryJob], reason: &str) {
     }
 }
 
-pub(super) fn fail_jobs(jobs: &[DeliveryJob], reason: &str) {
+pub(super) fn fail_jobs(jobs: &[DeliveryJob], reason: &DeliveryReason) {
     for job in jobs {
         fail_job(job, reason);
         tell_sender(job, false);
@@ -560,15 +641,35 @@ pub(super) fn fail_jobs(jobs: &[DeliveryJob], reason: &str) {
 
 /// Close work that will not be retried on its own. What may have reached the
 /// runtime stays uncertain: calling it undelivered would invite a second copy.
-fn close_jobs(jobs: &[DeliveryJob], attempted: &HashSet<String>, reason: &str) {
+fn close_jobs(jobs: &[DeliveryJob], attempted: &HashSet<String>, reason: &DeliveryReason) {
     for job in jobs {
         let uncertain = attempted.contains(&job.event.id);
+        if !uncertain
+            && !job.claimed
+            && job.transport == "local_session"
+            && inbox::is_foreman_only_delivery(&job.event)
+        {
+            match finish_native_before_submit_failure(job, &job.group, reason.clone()) {
+                Ok(true) => tell_sender(job, false),
+                Ok(false) => {}
+                Err(error) => {
+                    tracing::warn!(%error, event_id = %job.event.id, "native delivery failure could not be settled");
+                    release_in_flight(job);
+                    record_member_catchup(&job.group, &job.actor);
+                }
+            }
+            continue;
+        }
         if uncertain {
             finish_job(
                 job,
-                CompletedDelivery::Ambiguous(format!(
-                    "This delivery may have been submitted before it stopped: {reason}"
-                )),
+                CompletedDelivery::Ambiguous(
+                    format!(
+                        "This delivery may have been submitted before it stopped: {}",
+                        reason.text
+                    )
+                    .into(),
+                ),
             );
         } else {
             fail_job(job, reason);
@@ -919,12 +1020,33 @@ fn dispatch_to_inner_outcome(
         } else {
             None
         };
+        // An unread page was checked before it was read, and explicit delivery
+        // preflights its whole recipient list before claiming anything.
+        if !preclaimed && !matches!(source, DispatchSource::Unread(_)) {
+            let retired = || {
+                source
+                    .observe(|| crate::ops::actor_runtime::retirement(home, &group.group_id, actor))
+            };
+            match target
+                .as_ref()
+                .map_or_else(retired, |target| target.observe(retired))
+            {
+                Ok(Some(_)) => continue,
+                Ok(None) => {}
+                Err(error) => {
+                    tracing::debug!(%error, actor_id = %actor.id, "delivery target is not observable");
+                    source.missed(group, actor, event);
+                    interrupted = true;
+                    continue;
+                }
+            }
+        }
         let observe_pause = || {
             source.observe(|| {
                 crate::ops::actor_runtime::confirmation_pause_applies(home, &group.group_id, actor)
             })
         };
-        // Leave new events pending while this managed Claude awaits an explicit
+        // Leave new events pending while this runtime awaits an explicit
         // retry. Already claimed work must reach the worker to be settled safely.
         if !preclaimed
             && actor.external_session_id.is_empty()
@@ -1010,11 +1132,11 @@ fn dispatch_to_inner_outcome(
             None
         };
         if claimed && !preclaimed {
-            use crate::ops::runtime_delivery::{ClaimResult, claim, claim_new_source};
+            use crate::ops::runtime_delivery::{ClaimResult, claim_new_source, claim_pending};
             let result = if matches!(source, DispatchSource::New(_)) {
                 claim_new_source(home, group, actor, &event.id, transport)
             } else {
-                claim(home, group, actor, &event.id, transport, force_ambiguous)
+                claim_pending(home, group, actor, event, transport, force_ambiguous)
             };
             match result {
                 Ok(ClaimResult::Claimed) => {}
@@ -1130,6 +1252,19 @@ pub fn dispatch_unread(home: &HomeLayout, group: &GroupDoc, actor_id: &str) -> u
         return 0;
     }
     let gap = gaps::resume_member(&group.group_id, actor_id);
+    match crate::ops::actor_runtime::retirement(home, &group.group_id, actor) {
+        Ok(Some(_)) => {
+            set_refill(&group.group_id, actor_id, false);
+            gaps::complete(&group.group_id, actor_id, gap.as_ref());
+            return 0;
+        }
+        Ok(None) => {}
+        Err(error) => {
+            tracing::debug!(%error, %actor_id, "pending delivery target is not observable");
+            record_member_catchup(group, actor);
+            return 0;
+        }
+    }
     // Pull members need no pending-page read unless a running push owner takes their work.
     let saved_push = configured_for_push(actor);
     let observed =
@@ -1596,7 +1731,8 @@ fn spawn_worker(key: &Key) -> DeliveryWorker {
                     // Keep the in-flight worker slot throughout the backoff.
                     match append_job_state(
                         job,
-                        crate::ops::runtime_delivery::DeliveryOutcome::Failed(&reason),
+                        DeliveryOutcome::Failed(&reason.text)
+                            .with_reason_code(reason.code.as_deref()),
                     ) {
                         Ok(_) => {
                             job.claimed = false;
@@ -1619,7 +1755,7 @@ fn spawn_worker(key: &Key) -> DeliveryWorker {
         let replacing = thread_replaced.load(Ordering::Acquire);
         for job in deferred.into_iter().chain(receiver.try_iter()) {
             use crate::ops::runtime_delivery::OwnerAcknowledgement;
-            let reason = "delivery worker stopped before runtime acceptance".to_owned();
+            let reason = DeliveryReason::from("delivery worker stopped before runtime acceptance");
             if !job.claimed {
                 release_in_flight(&job);
                 continue;

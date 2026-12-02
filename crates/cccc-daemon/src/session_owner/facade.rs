@@ -135,6 +135,8 @@ pub(crate) fn launch_managed(
     group: &cccc_core::GroupDoc,
     actor: &cccc_contracts::Actor,
 ) -> io::Result<()> {
+    use crate::ops::codex_voice_analyst::AcpAuthenticationRequired;
+
     let host_environment = if actor.runtime == cccc_contracts::ActorRuntime::Claude {
         crate::ops::codex_voice_analyst::claude_host_environment(cccc_runtime::unicode_environment())
     } else {
@@ -148,7 +150,18 @@ pub(crate) fn launch_managed(
             actor: actor.clone(),
             host_environment,
         },
-    )?;
+    )
+    .map_err(|error| {
+        if let Some(reason) = error
+            .get_ref()
+            .and_then(|error| error.downcast_ref::<super::protocol::Failure>())
+            .and_then(|failure| AcpAuthenticationRequired::from_code(&failure.code))
+        {
+            reason.into_io()
+        } else {
+            error
+        }
+    })?;
     Ok(())
 }
 
@@ -414,7 +427,7 @@ pub(crate) enum RetainedDelivery {
     Pending,
     Accepted(Option<DeliveryEvidence>),
     Unsubmitted,
-    Failed(String),
+    Failed(crate::ops::runtime_delivery::DeliveryReason),
     Withdrawn,
     Unknown,
 }
@@ -489,25 +502,25 @@ pub(crate) fn observe_attempt(
                         _ => RetainedDelivery::Unknown,
                     }
                 }
-                Some("deepseek") => match result.get("outcome").cloned().and_then(|value| {
-                    serde_json::from_value::<crate::ops::deepseek_runtime::TurnDelivery>(value).ok()
-                }) {
-                    Some(crate::ops::deepseek_runtime::TurnDelivery::Completed) => {
-                        RetainedDelivery::Accepted(DeliveryEvidence::from_json(
-                            &result["delivery_evidence"],
-                        ))
+                Some("deepseek") => {
+                    match crate::ops::deepseek_runtime::TurnDelivery::from_owner_result(&result) {
+                        Some(crate::ops::deepseek_runtime::TurnDelivery::Completed) => {
+                            RetainedDelivery::Accepted(DeliveryEvidence::from_json(
+                                &result["delivery_evidence"],
+                            ))
+                        }
+                        Some(crate::ops::deepseek_runtime::TurnDelivery::Failed(reason)) => {
+                            RetainedDelivery::Failed(reason)
+                        }
+                        Some(crate::ops::deepseek_runtime::TurnDelivery::Incomplete)
+                            if result.get("started").and_then(serde_json::Value::as_bool)
+                                == Some(false) =>
+                        {
+                            RetainedDelivery::Unsubmitted
+                        }
+                        _ => RetainedDelivery::Unknown,
                     }
-                    Some(crate::ops::deepseek_runtime::TurnDelivery::Failed(reason)) => {
-                        RetainedDelivery::Failed(reason)
-                    }
-                    Some(crate::ops::deepseek_runtime::TurnDelivery::Incomplete)
-                        if result.get("started").and_then(serde_json::Value::as_bool)
-                            == Some(false) =>
-                    {
-                        RetainedDelivery::Unsubmitted
-                    }
-                    _ => RetainedDelivery::Unknown,
-                },
+                }
                 Some("pty") => match result.get("outcome").and_then(serde_json::Value::as_str) {
                     Some("accepted") => RetainedDelivery::Accepted(DeliveryEvidence::from_json(
                         &result["delivery_evidence"],

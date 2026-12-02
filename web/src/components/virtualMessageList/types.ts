@@ -33,7 +33,13 @@ export interface VirtualMessageListProps {
   highlightEventId?: string;
   className?: string;
   topInsetPx?: number;
+  /** Space at the end of the timeline for controls floating above it. */
+  bottomInsetPx?: number;
   scrollRef?: MutableRefObject<HTMLDivElement | null>;
+  /** Reads the place being read now, without waiting for the saved place to catch up. */
+  captureSnapshotRef?: MutableRefObject<(() => ChatScrollSnapshot | null) | null>;
+  /** Place the return key alongside the Group's member controls, outside the scroll area. */
+  scrollLatestHost?: HTMLElement | null;
   onReply: (event: LedgerEvent) => void;
   onShowRecipients: (eventId: string) => void;
   onCopyLink?: (eventId: string) => void;

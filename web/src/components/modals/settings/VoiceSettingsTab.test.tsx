@@ -271,6 +271,8 @@ describe("global voice configuration", () => {
     expect(host.textContent).not.toContain("Global Voice Secretary is not configured");
   });
   it("preserves a Profile draft across refresh and saves its scoped identity", async () => {
+    const enumerateDevices = vi.fn().mockResolvedValue([]);
+    vi.stubGlobal("navigator", { mediaDevices: { enumerateDevices } });
     let resolve!: (value: unknown) => void;
     mocks.fetch.mockImplementationOnce(
       () =>
@@ -284,7 +286,12 @@ describe("global voice configuration", () => {
     await act(async () => button("fromActorProfile").click());
     expect(select("actorProfile").value).toBe(actorProfileIdentityKey(state.profiles[0]));
     expect(guard()).toBe(false);
+    expect(
+      [...host.querySelectorAll("button")].filter((b) => b.textContent === "voiceSettings.refresh"),
+    ).toHaveLength(1);
     await act(async () => button("voiceSettings.refresh").click());
+    expect(enumerateDevices).toHaveBeenCalledTimes(2);
+    expect(mocks.fetch).toHaveBeenCalledTimes(2);
     expect(select("actorProfile").value).toBe(actorProfileIdentityKey(state.profiles[0]));
     mocks.save.mockResolvedValueOnce({
       ok: true,
@@ -373,7 +380,7 @@ describe("global voice configuration", () => {
   });
   it("retains failed preference drafts and retries without submitting the Runtime", async () => {
     await render();
-    await change("runtime", "cursor");
+    await change("runtime", "kimi");
     mocks.preferences.mockResolvedValueOnce({
       ok: false,
       error: { code: "fixture", message: "preference failure" },
@@ -385,7 +392,7 @@ describe("global voice configuration", () => {
     );
     await act(async () => button("voiceSettings.retryPreferences").click());
     expect(mocks.preferences).toHaveBeenLastCalledWith({ recognition_language: "ja-JP" });
-    expect(select("runtime").value).toBe("cursor");
+    expect(select("runtime").value).toBe("kimi");
     expect(mocks.save).not.toHaveBeenCalled();
   });
   it("keeps an earlier failed preference visible after a different preference succeeds", async () => {

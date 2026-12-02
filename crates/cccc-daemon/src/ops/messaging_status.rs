@@ -112,8 +112,9 @@ pub(super) fn requester_for_event(
 struct DeliveryStatus {
     state: String,
     reason: String,
+    reason_code: Option<String>,
     evidence: Option<DeliveryEvidence>,
-    retryable: bool,
+    retryable: Option<bool>,
 }
 
 /// By source event and recipient: the latest durable delivery record.
@@ -177,7 +178,7 @@ pub(super) fn open_local_requests_by_actor(
             .into_iter()
             .filter(|event| !cancellations.contains_key(&event.id))
             .filter(|event| {
-                let actors = actor_recipients(&group, positions, actor_generations, event);
+                let actors = actor_recipients(&group, positions, actor_generations, event, None);
                 let answers = replies.get(&event.id);
                 obligation_recipients(event, actors)
                     .into_iter()
@@ -216,6 +217,7 @@ struct StatusSnapshot<'a> {
     cancellation_positions: CancellationPositions,
     connect_receipts: HashMap<String, Value>,
     retired_bridge: HashSet<String>,
+    foreman_tenures: std::cell::OnceCell<inbox::ForemanTenures>,
 }
 
 impl StatusSnapshot<'_> {
@@ -265,6 +267,7 @@ impl StatusSnapshot<'_> {
                 cancellation_positions,
                 connect_receipts,
                 retired_bridge,
+                foreman_tenures: std::cell::OnceCell::new(),
             })
         })
         .map_err(OpError::io)
@@ -282,8 +285,26 @@ impl StatusSnapshot<'_> {
     }
 
     fn status(&self, event: &Event) -> Value {
-        let recipients =
-            actor_recipients(&self.group, self.positions, self.actor_generations, event);
+        let delivery = self.delivery_statuses.get(&event.id);
+        let role_send_receipts = delivery.filter(|_| {
+            event.data.get("message_mode").and_then(Value::as_str) == Some("send")
+                && event
+                    .data
+                    .get("to")
+                    .and_then(Value::as_array)
+                    .is_some_and(|to| {
+                        to.iter().any(|recipient| {
+                            matches!(recipient.as_str(), Some("@foreman" | "@peers"))
+                        })
+                    })
+        });
+        let recipients = actor_recipients(
+            &self.group,
+            self.positions,
+            self.actor_generations,
+            event,
+            role_send_receipts,
+        );
         let mut status = Map::new();
         if self.retired_bridge.contains(&event.id)
             || cccc_core::group_bridge_retirement::is_retired_message(event)
@@ -334,12 +355,35 @@ impl StatusSnapshot<'_> {
             return Value::Object(status);
         }
 
-        let obligation_recipients = obligation_recipients(event, recipients);
+        let mut obligation_recipients = obligation_recipients(event, recipients);
         let reply_requested =
             event.data.get("message_mode").and_then(Value::as_str) == Some("request_reply");
         let replies = self.reply_positions.get(&event.id);
         let cancellation = self.cancellation_positions.get(&event.id).copied();
-        let delivery = self.delivery_statuses.get(&event.id);
+        obligation_recipients.retain(|actor_id| {
+            if delivery.is_some_and(|records| records.contains_key(actor_id))
+                || !inbox::is_peer_only_delivery(event, actor_id)
+            {
+                return true;
+            }
+            let Some(&position) = self.positions.get(&event.id) else {
+                return true;
+            };
+            self.foreman_tenures
+                .get_or_init(|| inbox::ForemanTenures::from_events(self.events))
+                .former_foreman_at(position)
+                != Some(actor_id.as_str())
+        });
+        if inbox::is_foreman_only_delivery(event)
+            && let Some(delivery) = delivery
+            && delivery
+                .values()
+                .any(|record| inbox::foreman_delivery_closed(&record.state, record.retryable))
+        {
+            // The current Foreman only has a delivery row if an attempt was
+            // made for that member. Mail's per-member read status is separate.
+            obligation_recipients.retain(|actor_id| delivery.contains_key(actor_id));
+        }
         if reply_requested && obligation_recipients.iter().any(|id| id == "user") {
             let user_reply = replies.and_then(|actors| actors.get("user")).copied();
             status.insert(
@@ -365,6 +409,9 @@ impl StatusSnapshot<'_> {
                 if let Some(record) = delivery {
                     if !record.reason.is_empty() {
                         status["delivery_reason"] = json!(record.reason);
+                    }
+                    if let Some(code) = &record.reason_code {
+                        status["delivery_reason_code"] = json!(code);
                     }
                     if let Some(evidence) = record.evidence {
                         status["delivery_evidence"] = json!(evidence);
@@ -396,7 +443,7 @@ impl StatusSnapshot<'_> {
             return None;
         }
         let not_submitted = match delivery {
-            Some(record) if record.state == "failed" && record.retryable => true,
+            Some(record) if record.state == "failed" && record.retryable == Some(true) => true,
             Some(_) => return None,
             None if mail => return None,
             None => false,
@@ -534,6 +581,7 @@ fn actor_recipients(
     positions: &HashMap<String, usize>,
     actor_generations: &HashMap<String, usize>,
     event: &Event,
+    role_send_receipts: Option<&HashMap<String, DeliveryStatus>>,
 ) -> Vec<String> {
     actors::visible(group)
         .filter(|actor| actor.id != event.by)
@@ -541,7 +589,12 @@ fn actor_recipients(
             inbox::actor_generation_contains(actor_generations, positions, &actor.id, event)
                 .unwrap_or_else(|| actor.created_at.is_empty() || actor.created_at <= event.ts)
         })
-        .filter(|actor| inbox::is_for_actor(group, event, &actor.id))
+        .filter(|actor| {
+            inbox::is_for_actor(group, event, &actor.id)
+                || role_send_receipts
+                    .and_then(|receipts| receipts.get(&actor.id))
+                    .is_some_and(|receipt| receipt.state == "accepted")
+        })
         .map(|actor| actor.id.clone())
         .collect()
 }
@@ -623,6 +676,12 @@ fn collect_message_outcomes_from<'a>(
                     .and_then(Value::as_str)
                     .unwrap_or_default()
                     .to_owned(),
+                reason_code: event
+                    .data
+                    .get("reason_code")
+                    .and_then(Value::as_str)
+                    .filter(|code| !code.is_empty())
+                    .map(str::to_owned),
                 evidence: if state == "accepted" {
                     event
                         .data
@@ -631,7 +690,7 @@ fn collect_message_outcomes_from<'a>(
                 } else {
                     None
                 },
-                retryable: event.data.get("retryable").and_then(Value::as_bool) == Some(true),
+                retryable: event.data.get("retryable").and_then(Value::as_bool),
             };
             deliveries
                 .entry(source_event_id.to_owned())
@@ -708,7 +767,8 @@ mod tests {
             .expect("data");
         let mut failed = Event::new("runtime.delivery", "g_one");
         failed.data = json!({
-            "source_event_id":"event-1","actor_id":"peer1","state":"failed","reason":"gone"
+            "source_event_id":"event-1","actor_id":"peer1","state":"failed","reason":"gone",
+            "reason_code":"agent_not_running"
         })
         .as_object()
         .cloned()
@@ -734,9 +794,14 @@ mod tests {
         let (statuses, _, _) = collect_message_outcomes(&[claimed.clone(), failed.clone()]);
         assert_eq!(statuses["event-1"]["peer1"].state, "failed");
         assert_eq!(statuses["event-1"]["peer1"].reason, "gone");
+        assert_eq!(
+            statuses["event-1"]["peer1"].reason_code.as_deref(),
+            Some("agent_not_running")
+        );
         let (statuses, _, _) = collect_message_outcomes(&[claimed, failed, written, accepted]);
         assert_eq!(statuses["event-1"]["peer1"].state, "accepted");
         assert_eq!(statuses["event-1"]["peer1"].reason, "");
+        assert_eq!(statuses["event-1"]["peer1"].reason_code, None);
         assert_eq!(statuses["event-1"]["peer1"].evidence, None);
     }
 

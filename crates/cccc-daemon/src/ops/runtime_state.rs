@@ -334,6 +334,11 @@ pub(super) fn wait_next_turn(home: &HomeLayout, request: &DaemonRequest) -> OpRe
         ));
     }
     let actor = actor(&group, &actor_id)?;
+    if let Some(retired) =
+        super::actor_runtime::retirement(home, &group.group_id, actor).map_err(OpError::io)?
+    {
+        return Err(retired.into());
+    }
     if actor.runtime == cccc_contracts::ActorRuntime::ChatgptDots && request.op != "dots_work_claim"
     {
         return Err(OpError::new(
@@ -474,8 +479,8 @@ pub(super) fn wait_next_turn(home: &HomeLayout, request: &DaemonRequest) -> OpRe
             messages.push(event);
             continue;
         }
-        match crate::ops::runtime_delivery::claim(
-            home, &group, actor, &event.id, &transport, false,
+        match crate::ops::runtime_delivery::claim_pending(
+            home, &group, actor, &event, &transport, false,
         )? {
             crate::ops::runtime_delivery::ClaimResult::Claimed => messages.push(event),
             crate::ops::runtime_delivery::ClaimResult::Terminal(_) => {}

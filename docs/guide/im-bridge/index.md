@@ -50,8 +50,22 @@ Once authorized, these commands work across platforms:
 | `/help` | Show help |
 
 `/verbose on` selects `all`. `/verbose off` returns `all` to `mentions` and
-preserves the quieter `to_user_only` selection. The Web verbose switch controls
-the same setting. Each chat or thread keeps its own delivery preference.
+preserves the quieter `to_user_only` selection. Each chat's forwarding choice in
+**Settings → IM Bridge**, **All messages** or **User only**, controls the same
+setting. Each chat or thread keeps its own delivery preference.
+The sending group's own copy of a message its agents send to another group is
+not addressed to you: `all` relays it, while `mentions` and `to_user_only` keep
+it in the Web.
+
+**Settings commands in chats.** **Settings → IM Bridge → Allow bridge settings
+commands in chats** is on by default, so anyone in an authorized chat can use
+`/verbose`, `/relay`, `/pause`, `/resume` and `/unsubscribe`. Turn it off for a
+bridge that serves a public channel: every chat of that bridge, including chats
+authorized later, then refuses those commands and points to CCCC. There, each
+authorized chat has its forwarding choice, **Pause** or **Resume**, and, where
+available, **Revoke**; resuming keeps the forwarding choice. Pairing still needs
+your approval, messages and `/status` work as before, and `/help` lists only the
+commands the chat can use.
 
 ::: tip Implicit Send
 On platforms that support group chats, @mentioning the bot, or sending a direct message with plain text, is automatically treated as `/send` to the **foreman**. You only need the explicit `/send` command when targeting specific agents.
@@ -111,6 +125,10 @@ cccc im logs -f      # Follow logs
 ::: tip WeCom Note
 WeCom currently uses the same start/stop/status CLI controls, but credentials are configured through the Web UI rather than `cccc im set`.
 :::
+
+## Saved Credentials
+
+A token or secret saved for the bridge stays on the server. **Settings → IM Bridge** leaves its field empty and marks it as configured, and saving with the field still empty keeps the saved value. `cccc im config` and Group details never show it either. Changing the platform, the Mattermost site or the Feishu region requires entering the credential again. Environment variable names stay visible; from the Web, only an instance administrator can set a new one, while a Group access token can keep the existing name.
 
 ## Quick Start
 

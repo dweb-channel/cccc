@@ -22,6 +22,22 @@ def respond(request, result):
 
 
 record({"pid": os.getpid()})
+if mode == "environment":
+    record({"child_environment": {
+        "path": bool(os.environ.get("PATH")),
+        "declared": os.environ.get("CCCC_STDIO_FIXTURE_DECLARED") == "fixture-explicit",
+        "ambient": "CCCC_STDIO_FIXTURE_AMBIENT" in os.environ,
+        "pythonpath": "PYTHONPATH" in os.environ,
+        "display": os.environ.get("DISPLAY") == ":123",
+        "xauthority": os.environ.get("XAUTHORITY") == "/fixture/x11-authority",
+        "wayland_display": os.environ.get("WAYLAND_DISPLAY") == "wayland-fixture",
+        "xdg_runtime_dir": os.environ.get("XDG_RUNTIME_DIR") == "/fixture/xdg-runtime",
+        "ssh_agent": "SSH_AUTH_SOCK" in os.environ,
+        "session_bus": "DBUS_SESSION_BUS_ADDRESS" in os.environ,
+        "proxy": os.environ.get("HTTP_PROXY") == "http://127.0.0.1:1",
+        "proxy_with_credentials": "HTTPS_PROXY" in os.environ,
+        "ca_bundle": os.environ.get("SSL_CERT_FILE") == "fixture-ca-bundle",
+    }})
 if mode == "exit_required":
     value = os.environ.get("DATABASE_URL", "")
     record({"environment_matches_override": value == "fixture-invoker-override"})

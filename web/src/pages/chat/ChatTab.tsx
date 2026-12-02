@@ -16,6 +16,7 @@ import {
 import { InfoIcon } from "../../components/Icons";
 import {
   Actor,
+  GroupRuntimeStatus,
   LedgerEvent,
   PresentationMessageRef,
   TaskMessageRef,
@@ -37,7 +38,8 @@ import { buttonVariants } from "../../components/ui/button-variants";
 import { ChatComposer } from "./ChatComposer";
 import { ComposerFailedSends } from "./ComposerFailedSends";
 import { ChatFilterTabs } from "./ChatFilterTabs";
-import { SidePanelPresence } from "../../components/layout/SidePanelPresence";
+import { ChatAttachmentList } from "./ChatAttachmentList";
+import { forgetAttachmentListReturns } from "../../hooks/chat/useAttachmentMessages";
 import { TaskViewBanner } from "../../features/taskView/TaskViewBanner";
 import { useTaskViewStore } from "../../features/taskView/taskViewStore";
 import { usePinnedIds } from "../../features/pins/pinStore";
@@ -50,7 +52,8 @@ import { useChatTab } from "../../hooks/useChatTab";
 import { useTranslation } from "react-i18next";
 import { useShallow } from "zustand/react/shallow";
 import { useComposerStore, useGroupStore, useModalStore, useUIStore } from "../../stores";
-import { getChatSession } from "../../stores/useUIStore";
+import { type ChatScrollSnapshot, getChatSession } from "../../stores/useUIStore";
+import { requestWorkspaceNavigation } from "../../stores/workspaceNavigation";
 import { findPresentationSlot } from "../../utils/presentation";
 import { buildPresentationRefForSlot } from "../../utils/presentationRefs";
 import { clearPresentationSlot } from "../../services/api";
@@ -70,7 +73,7 @@ import {
   readChatGptAppPermissionHintDismissed,
 } from "../../utils/chatGptAppPermissionHint";
 import { useRuntimeDockWorkCards } from "./useRuntimeDockWorkCards";
-import { useFloatingDockReserve } from "./useFloatingDockReserve";
+import { useRuntimeDockHeight } from "./useRuntimeDockHeight";
 import { useWorkspaceTabChoice } from "./useWorkspaceTabChoice";
 import { usePreloadQuickReplyTemplates } from "../../features/quickReplies/templateStore";
 import { type ComposerMentionKind } from "./chatMentionSuggestions";
@@ -101,6 +104,9 @@ const WorkspaceFilesPanel = lazy(() =>
   import("../../components/workspace/WorkspaceFilesPanel").then((module) => ({
     default: module.WorkspaceFilesPanel,
   })),
+);
+const MessageSearch = lazy(() =>
+  import("../../components/MessageSearch").then((module) => ({ default: module.MessageSearch })),
 );
 const WorkspaceViewer = lazy(() =>
   import("../../components/workspace/WorkspaceViewer").then((module) => ({
@@ -160,6 +166,8 @@ export interface ChatTabProps {
   // Core data (must be passed from App)
   selectedGroupId: string;
   selectedGroupRunning: boolean | null;
+  /** The selected Group's runtime as the top bar reads it. */
+  selectedGroupRuntimeStatus?: GroupRuntimeStatus | null;
   selectedGroupActorsHydrating: boolean;
   selectedGroupActorStatusProvisional: boolean;
   groupLabelById: Record<string, string>;
@@ -214,6 +222,7 @@ export function ChatTab({
   onMobileReadingOverlayChange,
   selectedGroupId,
   selectedGroupRunning,
+  selectedGroupRuntimeStatus = null,
   selectedGroupActorsHydrating,
   selectedGroupActorStatusProvisional,
   groupLabelById,
@@ -291,6 +300,8 @@ export function ChatTab({
     retryPendingPage,
     pendingActive,
     pinnedActive,
+    attachmentsActive,
+    loadedEvents,
     pinnedError,
     pinnedUnavailable,
     retryPinned,
@@ -333,6 +344,8 @@ export function ChatTab({
     needsScope,
     needsActors,
     needsStart,
+    needsNativeResume,
+    nativeResumeActorId,
 
     // Composer state
     setComposerText,
@@ -375,6 +388,7 @@ export function ChatTab({
     relayMessage,
     openSourceMessage,
     returnToLatest,
+    restoreChatPlace,
     handleScrollButtonClick,
     handleScrollChange,
     onContextReady,
@@ -385,6 +399,9 @@ export function ChatTab({
   } = useChatTab({
     selectedGroupId,
     selectedGroupRunning,
+    selectedGroupRuntimeStatus,
+    selectedGroupActorsSettled:
+      !selectedGroupActorsHydrating && !selectedGroupActorStatusProvisional,
     actors,
     recipientActors,
     showMentionMenu: showMentionMenu && !readOnly,
@@ -485,7 +502,7 @@ export function ChatTab({
   const livePendingStatuses = useLivePendingStatuses(
     selectedGroupId,
     chatMessages,
-    !readOnly && !pendingActive,
+    !readOnly && !pendingActive && !attachmentsActive,
   );
   const isBusinessEmptyState = chatMessages.length === 0 && chatEmptyState === "business_empty";
   const isFilteredEmptyState = chatMessages.length === 0 && chatEmptyState === "filtered_empty";
@@ -510,6 +527,10 @@ export function ChatTab({
       : null;
   // One right-hand column, two surfaces. The activity rail selects which one occupies it.
   const { activeSidePanel, selectSidePanel } = useSidePanelSelection(selectedGroupId);
+  const searchOpen = useModalStore((state) => state.modals.search);
+  const closeModal = useModalStore((state) => state.closeModal);
+  // Search is a mode of the message area, on a phone as on a desktop.
+  const showSearch = searchOpen && !!selectedGroupId;
   const workspaceFilesTriggerRef = useRef<HTMLButtonElement>(null);
   const resourcePanelTriggerRef = useRef<HTMLButtonElement>(null);
   const presentationTriggerRef = useRef<HTMLButtonElement>(null);
@@ -675,6 +696,14 @@ export function ChatTab({
     [locateWorkspaceTab, workspaceFiles],
   );
   const setGroupWorkView = useUIStore((state) => state.setGroupWorkView);
+  // Search shows in the message view, so opening it from the terminals brings that view forward;
+  // going back to the terminals afterwards stays possible.
+  const searchWasOpen = useRef(false);
+  useEffect(() => {
+    if (showSearch && !searchWasOpen.current && workView === "terminals")
+      setGroupWorkView(selectedGroupId, "messages");
+    searchWasOpen.current = showSearch;
+  }, [selectedGroupId, setGroupWorkView, showSearch, workView]);
   // Docked over the messages, the panel is hidden in the terminal view without being collapsed;
   // the header entry then brings back the messages with it rather than collapsing it unseen.
   const resourcePanelVisible =
@@ -1076,20 +1105,102 @@ export function ChatTab({
     chatFilter === "pending_user",
   );
   const hasChatFilter = chatFilter !== "all" || chatSenderFilter.length > 0 || taskView !== null;
+  // Show in chat keeps the Attachments filter while the message's place covers it; choosing
+  // another filter leaves the view for good, so its kept place goes too.
+  useEffect(() => {
+    if (chatFilter !== "attachments") forgetAttachmentListReturns();
+  }, [chatFilter]);
   const showMessageFilters =
     !readOnly &&
     !chatWindowProps &&
     (hasAnyChatMessages || hasChatFilter || waitingIndicator !== null);
   const showSetupNotice =
     !readOnly &&
-    (needsScope || needsActors) &&
+    (needsScope || needsActors || needsNativeResume) &&
     chatMessages.length > 0 &&
     !(inlineReplyEditor !== null && hideDockForKeyboard);
+  // The member's own page names its state and the command that resumes it. That recovery
+  // section is shown to the same viewers as on the member page (AgentTab), so the key is too;
+  // other viewers still read why the group is offline.
+  const canAccessNativeRecovery =
+    useUIStore((state) => state.canAccessGlobalSettings !== false) && !readOnly;
+  const openNativeRecovery = useCallback(() => {
+    if (!nativeResumeActorId) return;
+    requestWorkspaceNavigation(() => {
+      const group = useGroupStore.getState();
+      if (
+        group.selectedGroupId !== selectedGroupId ||
+        !group.actors.some((actor) => actor.id === nativeResumeActorId)
+      )
+        return;
+      const ui = useUIStore.getState();
+      ui.setChatMobileSurface(selectedGroupId, "messages");
+      ui.setActiveTab(nativeResumeActorId);
+    });
+  }, [nativeResumeActorId, selectedGroupId]);
   const notificationOffer = useNotificationPromptOffer((waitingIndicator?.count ?? 0) > 0);
   const messageFiltersRef = useRef<HTMLDivElement | null>(null);
   const focusActiveFilter = useCallback(() => {
     messageFiltersRef.current?.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus();
   }, []);
+  // Where the reader was when search opened, so closing it after opening results returns
+  // there, whichever control closed it (the header key, the close key or Escape): the place
+  // saved in the view they were reading, or the context they had open.
+  const [searchResultsShown, setSearchResultsShown] = useState(false);
+  const captureListPlace = useRef<(() => ChatScrollSnapshot | null) | null>(null);
+  const searchEntry = useRef<{
+    groupId: string;
+    place: ChatScrollSnapshot | null;
+    windowCenterId: string;
+    jumped: boolean;
+  } | null>(null);
+
+  // The main area shows an operable attach command: the setup notice, or the empty
+  // group's checklist while search results do not lie over it.
+  const mainShowsAttachCommand =
+    needsScope &&
+    !chatCovered &&
+    (showSetupNotice ||
+      (workView === "messages" &&
+        isBusinessEmptyState &&
+        showSetupCard &&
+        !(showSearch && searchResultsShown)));
+  useLayoutEffect(() => {
+    if (!showSearch) {
+      const entry = searchEntry.current;
+      searchEntry.current = null;
+      if (!entry || entry.groupId !== selectedGroupId) return;
+      if (entry.jumped) {
+        if (entry.windowCenterId)
+          void useGroupStore.getState().openChatWindow(selectedGroupId, entry.windowCenterId);
+        else restoreChatPlace(entry.place);
+      }
+      const header = workControlsHost?.closest("header");
+      const trigger = Array.from(
+        header?.querySelectorAll<HTMLButtonElement>(
+          "[data-message-search-trigger], [data-group-header-menu]",
+        ) ?? [],
+      ).find(
+        (button) =>
+          !button.disabled &&
+          !button.closest('[hidden], [inert], [aria-hidden="true"]') &&
+          button.getClientRects().length > 0 &&
+          getComputedStyle(button).visibility === "visible",
+      );
+      trigger?.focus({ preventScroll: true });
+      return;
+    }
+    if (searchEntry.current?.groupId === selectedGroupId) return;
+    searchEntry.current = {
+      groupId: selectedGroupId,
+      // The list's own reading, as the saved place lags a scroll by a moment.
+      place:
+        captureListPlace.current?.() ??
+        getChatSession(selectedGroupId, useUIStore.getState().chatSessions).scrollSnapshot,
+      windowCenterId: chatWindowProps ? chatWindowProps.centerEventId : "",
+      jumped: false,
+    };
+  }, [chatWindowProps, restoreChatPlace, selectedGroupId, showSearch, workControlsHost]);
   // The key that opened a message from a filtered view leaves with its row. Focus goes to
   // the opened view's way back, not into the message list, where it would end the brief
   // hold that keeps the message in place.
@@ -1120,6 +1231,8 @@ export function ChatTab({
     !pendingPageError &&
     !pinnedError &&
     !(pinnedUnavailable.length > 0 && toggleMessagePin) &&
+    // The Attachments list scrolls on its own, under filters kept in place.
+    !attachmentsActive &&
     showMessageFilters;
   useLayoutEffect(() => {
     onMobileReadingOverlayChange?.(overlayMobileChrome);
@@ -1136,9 +1249,23 @@ export function ChatTab({
     onMobileReadingHiddenChange,
     rememberReachedLatest,
   );
-  // The phone's members grow with a line of agent activity; the list's end room follows them.
-  const [dockFade, setDockFade] = useState<HTMLDivElement | null>(null);
-  useFloatingDockReserve(dockFade, scrollRef, isSmallScreen);
+  const exitSearch = () => {
+    if (reading.hidden) {
+      reading.reveal();
+      // The header must be usable when the search teardown returns focus.
+      onMobileReadingHiddenChange?.(false);
+    }
+    closeModal("search");
+  };
+  const [scrollLatestHost, setScrollLatestHost] = useState<HTMLDivElement | null>(null);
+  const [memberDock, setMemberDock] = useState<HTMLDivElement | null>(null);
+  const floatingMemberDock =
+    workView === "messages" && !chatWindowProps && runtimeActors.length > 0;
+  const memberDockHeight = useRuntimeDockHeight(
+    floatingMemberDock ? memberDock : null,
+    selectedGroupId,
+  );
+  const hideMemberDock = hideDockForKeyboard || reading.hidden;
   useKeepInlineReplyVisible(
     scrollRef,
     (isSmallScreen || shortTouchViewport) && inlineReplyEditor !== null,
@@ -1149,13 +1276,8 @@ export function ChatTab({
     const reachedGroup = reachedLatestWhileHidden.current;
     reachedLatestWhileHidden.current = "";
     if (reachedGroup !== selectedGroupId) return;
-    const scroll = scrollRef.current;
-    if (!scroll) return;
-    // Restoring the Dock reduces the viewport after the user has reached the
-    // end. Keep the newest message visible and resume the existing follow mode.
-    scroll.scrollTop = scroll.scrollHeight;
     handleScrollButtonClick();
-  }, [handleScrollButtonClick, reading.hidden, scrollRef, selectedGroupId]);
+  }, [handleScrollButtonClick, reading.hidden, selectedGroupId]);
 
   return (
     <div className="flex flex-col h-full w-full overflow-hidden bg-transparent">
@@ -1165,6 +1287,7 @@ export function ChatTab({
           {!isSmallScreen || mobileSurface === "messages" ? (
             <section
               className="relative flex min-h-0 min-w-0 flex-1 flex-col"
+              data-chat-column
               onTouchStartCapture={reading.onTouchStartCapture}
               onTouchMoveCapture={reading.onTouchMoveCapture}
               onTouchEndCapture={reading.onTouchEndCapture}
@@ -1209,8 +1332,8 @@ export function ChatTab({
                     aria-hidden={chatCovered || undefined}
                     data-chat-notices
                   >
-                    {/* Jump-to window banner */}
-                    {chatWindowProps && (
+                    {/* Jump-to window banner; search keeps its own line for this. */}
+                    {chatWindowProps && !showSearch && (
                       <div className="px-4 pt-4">
                         <div
                           className="flex items-center justify-between gap-3 border border-[var(--color-border-primary)] bg-[var(--color-bg-elevated)] px-4 py-3"
@@ -1261,8 +1384,12 @@ export function ChatTab({
                             needsScope={needsScope}
                             needsActors={needsActors}
                             needsStart={false}
+                            needsNativeResume={needsNativeResume}
                             onAddAgent={addAgent}
                             onStartGroup={onStartGroup}
+                            onOpenNativeRecovery={
+                              canAccessNativeRecovery ? openNativeRecovery : undefined
+                            }
                             variant="compact"
                           />
                         </Suspense>
@@ -1325,307 +1452,356 @@ export function ChatTab({
                     ) : undefined
                   }
                 >
-                  {showMessageFilters && (
-                    <div
-                      className={classNames(
-                        "shrink-0 border-b border-[var(--glass-border-subtle)] px-4",
-                        overlayMobileChrome &&
-                          "absolute inset-x-0 z-20 transition-transform duration-150 motion-reduce:transition-none",
-                        reading.hidden && "pointer-events-none",
-                      )}
-                      style={
-                        overlayMobileChrome
-                          ? {
-                              top: MOBILE_APP_HEADER_HEIGHT_PX,
-                              transform: reading.hidden
-                                ? `translateY(-${MOBILE_READING_CHROME_HEIGHT_PX}px)`
-                                : undefined,
-                              backgroundColor: "var(--color-bg-primary)",
-                              backgroundImage:
-                                "linear-gradient(var(--color-chat-bg), var(--color-chat-bg))",
-                            }
-                          : undefined
-                      }
-                      inert={reading.hidden || undefined}
-                      aria-hidden={reading.hidden || undefined}
-                      data-message-filters
-                    >
-                      <div
-                        ref={messageFiltersRef}
-                        className="chat-reading-width flex min-h-[44px] md:min-h-9 flex-nowrap md:flex-wrap items-center gap-x-2"
-                        role="group"
-                        aria-label={t("chatFilters")}
-                      >
-                        {taskView ? (
-                          <TaskViewBanner
-                            taskId={taskView.taskId}
-                            title={taskView.title}
-                            count={chatMessages.length}
-                            loading={taskViewLoading}
-                            error={taskViewError}
-                            truncated={taskViewTruncated}
-                            contextIncomplete={taskViewContextIncomplete}
-                            onDetails={() => openContextTask(taskView.taskId)}
-                            onRetry={retryTaskView}
-                            onExit={closeTaskView}
-                          />
-                        ) : (
-                          <>
-                            <ChatFilterTabs
-                              filter={chatFilter}
-                              onChange={setChatFilter}
-                              waiting={waitingIndicator}
-                              pinned={pinnedTabOffered ? { count: pinnedCount } : null}
-                              isSmallScreen={isSmallScreen}
-                            />
-                            <ChatSenderFilter
-                              value={chatSenderFilter}
-                              actors={actors}
-                              onChange={setChatSenderFilter}
-                            />
-                          </>
-                        )}
-                      </div>
-                      {senderHistoryError ? (
-                        <div
-                          role="status"
-                          className="chat-reading-width flex items-center gap-2 pb-2 text-xs text-[var(--color-text-secondary)]"
-                        >
-                          <span>{t("senderHistoryFailed")}</span>
-                          <button
-                            type="button"
-                            className="min-h-9 underline"
-                            onClick={() => void retrySenderHistory()}
-                          >
-                            {t("common:retry")}
-                          </button>
-                        </div>
-                      ) : null}
-                      {pinnedError ? (
-                        <div
-                          role="status"
-                          className="chat-reading-width flex items-center gap-2 pb-2 text-xs text-[var(--color-text-secondary)]"
-                        >
-                          <span>{t("pins.loadFailed")}</span>
-                          <button type="button" className="min-h-9 underline" onClick={retryPinned}>
-                            {t("common:retry")}
-                          </button>
-                        </div>
-                      ) : null}
-                      {pinnedUnavailable.length && toggleMessagePin ? (
-                        <div
-                          role="status"
-                          className="chat-reading-width flex items-center gap-2 pb-2 text-xs text-[var(--color-text-secondary)]"
-                        >
-                          <span>{t("pins.unavailable", { count: pinnedUnavailable.length })}</span>
-                          <button
-                            type="button"
-                            className="min-h-9 underline"
-                            onClick={() => {
-                              for (const id of pinnedUnavailable) void toggleMessagePin(id, false);
-                            }}
-                          >
-                            {t("pins.removeUnavailable")}
-                          </button>
-                        </div>
-                      ) : null}
-                      {pendingPageError ? (
-                        <div
-                          role="status"
-                          className="chat-reading-width flex items-center gap-2 pb-2 text-xs text-[var(--color-text-secondary)]"
-                        >
-                          <span>
-                            {t(
-                              pendingDaemonUnsupported
-                                ? "pendingReply.daemonUnsupported"
-                                : "pendingReply.loadFailed",
-                            )}
-                          </span>
-                          <button
-                            type="button"
-                            className="min-h-9 underline"
-                            onClick={retryPendingPage}
-                          >
-                            {t("common:retry")}
-                          </button>
-                        </div>
-                      ) : null}
-                    </div>
-                  )}
-
-                  {isBusinessEmptyState && showSetupCard ? (
-                    <div
-                      ref={scrollRef}
-                      className="flex-1 min-h-0 overflow-auto px-4 py-4 relative"
-                      role="log"
-                      aria-label={t("chatMessages")}
-                    >
-                      <div className="flex h-full flex-col items-center justify-center text-center pb-20">
-                        <div
-                          className={classNames(
-                            "w-full max-w-md",
-                            isDark ? "text-slate-200" : "text-gray-800",
-                          )}
-                          data-setup-checklist
-                        >
-                          {readOnly ? (
-                            <div
-                              className={classNames(
-                                "text-sm",
-                                isDark ? "text-slate-400" : "text-gray-600",
-                              )}
-                              data-status-tone="muted"
-                            >
-                              {t("noMessagesYet")}
-                            </div>
-                          ) : (
-                            <Suspense fallback={<ChatLazyFallback />}>
-                              <SetupChecklist
-                                isDark={isDark}
-                                selectedGroupId={selectedGroupId}
-                                busy={busy}
-                                needsScope={needsScope}
-                                needsActors={needsActors}
-                                needsStart={needsStart}
-                                onAddAgent={addAgent}
-                                onStartGroup={onStartGroup}
-                                variant="full"
-                              />
-                            </Suspense>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  ) : (
-                    <PendingReplyEditingContext.Provider value={updateInlineReplyFocus}>
-                      <LivePendingStatusContext.Provider
-                        value={pendingActive ? null : livePendingStatuses}
-                      >
-                        <MessagePathContext.Provider value={messagePaths}>
-                          <VirtualMessageList
-                            messages={chatMessages}
-                            actors={actors}
-                            agentStates={agentStates}
-                            taskById={taskById}
-                            isDark={isDark}
-                            readOnly={readOnly}
-                            groupId={selectedGroupId}
-                            groupLabelById={messageGroupLabelById}
-                            webModelDeliveryStatusByEventId={webModelDeliveryStatusByEventId}
-                            viewKey={chatViewKey}
-                            topInsetPx={overlayMobileChrome ? MOBILE_READING_CHROME_HEIGHT_PX : 0}
-                            followOnViewChangeKey={projectionActive ? undefined : chatViewKey}
-                            initialScrollTargetId={
-                              projectionActive ? undefined : chatInitialScrollTargetId
-                            }
-                            // Waiting for you and Pinned open at their newest message unless given
-                            // a message to keep. A message given no height starts at the reading top.
-                            initialScrollAnchorId={
-                              projectionActive
-                                ? chatInitialScrollAnchorId || chatMessages.at(-1)?.id
-                                : chatInitialScrollAnchorId
-                            }
-                            initialScrollAnchorOffsetPx={
-                              chatInitialScrollAnchorOffsetPx ??
-                              getReadingTopAnchorOffset(
-                                overlayMobileChrome ? MOBILE_READING_CHROME_HEIGHT_PX : 0,
-                              )
-                            }
-                            initialScrollOffsetPx={chatInitialScrollOffsetPx}
-                            highlightInitialScrollAnchor={chatInitialScrollHighlight}
-                            highlightEventId={chatHighlightEventId}
-                            liveJumpActive={liveJumpActive}
-                            contextWindow={!!chatWindowProps}
-                            className={
-                              // Room to scroll the last message clear of the members over the
-                              // list. It stays while reading hides them, so hiding them never
-                              // moves the list, and goes only for a keyboard (chatMessage.css).
-                              !chatWindowProps && runtimeActors.length > 0 && !hideDockForKeyboard
-                                ? classNames(
-                                    "chat-list-over-dock",
-                                    !reading.hidden && "chat-dock-shown",
-                                  )
-                                : undefined
-                            }
-                            scrollRef={scrollRef}
-                            onReply={startReply}
-                            onShowRecipients={showRecipients}
-                            onCopyLink={copyMessageLink}
-                            onTogglePin={toggleMessagePin}
-                            onViewContext={
-                              hasChatFilter && !chatWindowProps ? showInConversation : undefined
-                            }
-                            onRelay={relayMessage}
-                            onOpenSource={openSourceMessage}
-                            onOpenPresentationRef={openPresentationRef}
-                            onOpenTaskRef={openTaskRef}
-                            // The jump key floats over the list's corner; while an answer is being
-                            // written it would cover that card's send key, so it waits.
-                            showScrollButton={
-                              showScrollButton &&
-                              !(pendingActive && isSmallScreen) &&
-                              inlineReplyEditor === null
-                            }
-                            onScrollButtonClick={handleScrollButtonClick}
-                            chatUnreadCount={chatUnreadCount}
-                            sendScrollRequest={sendScrollRequest}
-                            onSendScrollRequestConsumed={consumeSendScrollRequest}
-                            onScrollChange={handleScrollChange}
-                            onContextReady={onContextReady}
-                            onReachedContextEnd={onReachedContextEnd}
-                            onLoadNewerContext={onLoadNewerContext}
-                            isLoadingNewerContext={chatWindowProps?.isLoadingAfter}
-                            newerContextError={chatWindowProps?.afterError}
-                            onScrollSnapshot={handleScrollSnapshot}
-                            isLoadingHistory={listIsLoadingHistory}
-                            hasMoreHistory={listHasMoreHistory}
-                            hasActiveFilters={hasChatFilter && !chatWindowProps}
-                            isFilteredEmpty={isFilteredEmptyState}
-                            emptyMessage={
-                              !selectedGroupId
-                                ? t(
-                                    readOnly
-                                      ? "noGroupSelectedReadOnly"
-                                      : canCreateGroup
-                                        ? "noGroupSelected"
-                                        : "noGroupSelectedNoCreate",
-                                  )
-                                : pendingActive
-                                  ? t(
-                                      pendingDaemonUnsupported
-                                        ? "pendingReply.daemonUnsupported"
-                                        : pendingPageError
-                                          ? "pendingReply.loadFailed"
-                                          : "pendingReply.empty",
-                                    )
-                                  : pinnedActive && pinnedEmpty
-                                    ? t(pinnedEmpty)
-                                    : undefined
-                            }
-                            onLoadMore={loadMoreHistory}
-                          />
-                        </MessagePathContext.Provider>
-                      </LivePendingStatusContext.Provider>
-                    </PendingReplyEditingContext.Provider>
-                  )}
-
-                  {!chatWindowProps && runtimeActors.length > 0 ? (
-                    !isSmallScreen && workView === "messages" ? (
-                      // Only the member controls catch input. The list keeps its full
-                      // viewport and can scroll its final message above this overlay; text
-                      // passing under it fades out behind the members' keys (chatMessage.css).
+                  {showSearch ? (
+                    <Suspense fallback={null}>
+                      <MessageSearch
+                        groupId={selectedGroupId}
+                        actors={actors}
+                        groupLabelById={messageGroupLabelById}
+                        // The body already pads the safe area, so only the header height is cleared.
+                        top={overlayMobileChrome ? MOBILE_APP_HEADER_HEIGHT_PX : 0}
+                        barInFlow={!showMessageFilters}
+                        onResultsShownChange={setSearchResultsShown}
+                        onClose={exitSearch}
+                        onJumpToMessage={(eventId) => {
+                          if (searchEntry.current) searchEntry.current.jumped = true;
+                          locateMessageFromPanel(eventId);
+                        }}
+                        onReply={(event) => {
+                          startReply(event);
+                          window.setTimeout(() => composerRef.current?.focus(), 0);
+                        }}
+                      />
+                    </Suspense>
+                  ) : null}
+                  {/* What search lies over leaves the Tab order: the filters under the search row
+                    in either state, the rest while results are shown. The composer is outside. */}
+                  <div className="contents" inert={(showSearch && searchResultsShown) || undefined}>
+                    {showMessageFilters && (
                       <div
                         className={classNames(
-                          "pointer-events-none absolute inset-x-0 bottom-0 z-20 px-2 sm:px-4",
-                          // A touch screen's keyboard leaves little height; the input needs it.
-                          hideDockForKeyboard && "hidden",
+                          "shrink-0 border-b border-[var(--glass-border-subtle)] px-4",
+                          overlayMobileChrome &&
+                            "absolute inset-x-0 z-20 transition-transform duration-150 motion-reduce:transition-none",
+                          reading.hidden && "pointer-events-none",
                         )}
+                        style={
+                          overlayMobileChrome
+                            ? {
+                                top: MOBILE_APP_HEADER_HEIGHT_PX,
+                                transform: reading.hidden
+                                  ? `translateY(-${MOBILE_READING_CHROME_HEIGHT_PX}px)`
+                                  : undefined,
+                                backgroundColor: "var(--color-bg-primary)",
+                                backgroundImage:
+                                  "linear-gradient(var(--color-chat-bg), var(--color-chat-bg))",
+                              }
+                            : undefined
+                        }
+                        // Hidden by scrolling, or under the search row in either state.
+                        inert={reading.hidden || showSearch || undefined}
+                        aria-hidden={reading.hidden || undefined}
+                        data-message-filters
                       >
-                        <div className="chat-reading-width">
-                          <div className="chat-dock-fade">
+                        <div
+                          ref={messageFiltersRef}
+                          className="chat-reading-width flex min-h-[44px] md:min-h-9 flex-nowrap md:flex-wrap items-center gap-x-2"
+                          role="group"
+                          aria-label={t("chatFilters")}
+                        >
+                          {taskView ? (
+                            <TaskViewBanner
+                              taskId={taskView.taskId}
+                              title={taskView.title}
+                              count={chatMessages.length}
+                              loading={taskViewLoading}
+                              error={taskViewError}
+                              truncated={taskViewTruncated}
+                              contextIncomplete={taskViewContextIncomplete}
+                              onDetails={() => openContextTask(taskView.taskId)}
+                              onRetry={retryTaskView}
+                              onExit={closeTaskView}
+                            />
+                          ) : (
+                            <>
+                              <ChatFilterTabs
+                                filter={chatFilter}
+                                onChange={setChatFilter}
+                                waiting={waitingIndicator}
+                                pinned={pinnedTabOffered ? { count: pinnedCount } : null}
+                                isSmallScreen={isSmallScreen}
+                              />
+                              <ChatSenderFilter
+                                value={chatSenderFilter}
+                                actors={actors}
+                                onChange={setChatSenderFilter}
+                              />
+                            </>
+                          )}
+                        </div>
+                        {senderHistoryError ? (
+                          <div
+                            role="status"
+                            className="chat-reading-width flex items-center gap-2 pb-2 text-xs text-[var(--color-text-secondary)]"
+                          >
+                            <span>{t("senderHistoryFailed")}</span>
+                            <button
+                              type="button"
+                              className="min-h-9 underline"
+                              onClick={() => void retrySenderHistory()}
+                            >
+                              {t("common:retry")}
+                            </button>
+                          </div>
+                        ) : null}
+                        {pinnedError ? (
+                          <div
+                            role="status"
+                            className="chat-reading-width flex items-center gap-2 pb-2 text-xs text-[var(--color-text-secondary)]"
+                          >
+                            <span>{t("pins.loadFailed")}</span>
+                            <button
+                              type="button"
+                              className="min-h-9 underline"
+                              onClick={retryPinned}
+                            >
+                              {t("common:retry")}
+                            </button>
+                          </div>
+                        ) : null}
+                        {pinnedUnavailable.length && toggleMessagePin ? (
+                          <div
+                            role="status"
+                            className="chat-reading-width flex items-center gap-2 pb-2 text-xs text-[var(--color-text-secondary)]"
+                          >
+                            <span>
+                              {t("pins.unavailable", { count: pinnedUnavailable.length })}
+                            </span>
+                            <button
+                              type="button"
+                              className="min-h-9 underline"
+                              onClick={() => {
+                                for (const id of pinnedUnavailable)
+                                  void toggleMessagePin(id, false);
+                              }}
+                            >
+                              {t("pins.removeUnavailable")}
+                            </button>
+                          </div>
+                        ) : null}
+                        {pendingPageError ? (
+                          <div
+                            role="status"
+                            className="chat-reading-width flex items-center gap-2 pb-2 text-xs text-[var(--color-text-secondary)]"
+                          >
+                            <span>
+                              {t(
+                                pendingDaemonUnsupported
+                                  ? "pendingReply.daemonUnsupported"
+                                  : "pendingReply.loadFailed",
+                              )}
+                            </span>
+                            <button
+                              type="button"
+                              className="min-h-9 underline"
+                              onClick={retryPendingPage}
+                            >
+                              {t("common:retry")}
+                            </button>
+                          </div>
+                        ) : null}
+                      </div>
+                    )}
+
+                    {attachmentsActive ? (
+                      <ChatAttachmentList
+                        groupId={selectedGroupId}
+                        senders={chatSenderFilter}
+                        loadedEvents={loadedEvents}
+                        actors={actors}
+                        groupLabelById={messageGroupLabelById}
+                        isDark={isDark}
+                        readOnly={!!readOnly}
+                        bottomInsetPx={memberDockHeight}
+                        onShowInConversation={showInConversation}
+                      />
+                    ) : isBusinessEmptyState && showSetupCard ? (
+                      <div
+                        ref={scrollRef}
+                        className="flex-1 min-h-0 overflow-auto px-4 py-4 relative"
+                        role="log"
+                        aria-label={t("chatMessages")}
+                      >
+                        <div className="flex h-full flex-col items-center justify-center text-center pb-20">
+                          <div
+                            className={classNames(
+                              "w-full max-w-md",
+                              isDark ? "text-slate-200" : "text-gray-800",
+                            )}
+                            data-setup-checklist
+                          >
+                            {readOnly ? (
+                              <div
+                                className={classNames(
+                                  "text-sm",
+                                  isDark ? "text-slate-400" : "text-gray-600",
+                                )}
+                                data-status-tone="muted"
+                              >
+                                {t("noMessagesYet")}
+                              </div>
+                            ) : (
+                              <Suspense fallback={<ChatLazyFallback />}>
+                                <SetupChecklist
+                                  isDark={isDark}
+                                  selectedGroupId={selectedGroupId}
+                                  busy={busy}
+                                  needsScope={needsScope}
+                                  needsActors={needsActors}
+                                  needsStart={needsStart}
+                                  needsNativeResume={needsNativeResume}
+                                  onAddAgent={addAgent}
+                                  onStartGroup={onStartGroup}
+                                  onOpenNativeRecovery={
+                                    canAccessNativeRecovery ? openNativeRecovery : undefined
+                                  }
+                                  variant="full"
+                                />
+                              </Suspense>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    ) : (
+                      <PendingReplyEditingContext.Provider value={updateInlineReplyFocus}>
+                        <LivePendingStatusContext.Provider
+                          value={pendingActive ? null : livePendingStatuses}
+                        >
+                          <MessagePathContext.Provider value={messagePaths}>
+                            <VirtualMessageList
+                              messages={chatMessages}
+                              actors={actors}
+                              agentStates={agentStates}
+                              taskById={taskById}
+                              isDark={isDark}
+                              readOnly={readOnly}
+                              groupId={selectedGroupId}
+                              groupLabelById={messageGroupLabelById}
+                              webModelDeliveryStatusByEventId={webModelDeliveryStatusByEventId}
+                              viewKey={chatViewKey}
+                              topInsetPx={overlayMobileChrome ? MOBILE_READING_CHROME_HEIGHT_PX : 0}
+                              bottomInsetPx={memberDockHeight}
+                              followOnViewChangeKey={projectionActive ? undefined : chatViewKey}
+                              initialScrollTargetId={
+                                projectionActive ? undefined : chatInitialScrollTargetId
+                              }
+                              // Waiting for you and Pinned open at their newest message unless given
+                              // a message to keep. A message given no height starts at the reading top.
+                              initialScrollAnchorId={
+                                projectionActive
+                                  ? chatInitialScrollAnchorId || chatMessages.at(-1)?.id
+                                  : chatInitialScrollAnchorId
+                              }
+                              initialScrollAnchorOffsetPx={
+                                chatInitialScrollAnchorOffsetPx ??
+                                getReadingTopAnchorOffset(
+                                  overlayMobileChrome ? MOBILE_READING_CHROME_HEIGHT_PX : 0,
+                                )
+                              }
+                              initialScrollOffsetPx={chatInitialScrollOffsetPx}
+                              highlightInitialScrollAnchor={chatInitialScrollHighlight}
+                              highlightEventId={chatHighlightEventId}
+                              liveJumpActive={liveJumpActive}
+                              contextWindow={!!chatWindowProps}
+                              scrollRef={scrollRef}
+                              captureSnapshotRef={captureListPlace}
+                              scrollLatestHost={scrollLatestHost}
+                              onReply={startReply}
+                              onShowRecipients={showRecipients}
+                              onCopyLink={copyMessageLink}
+                              onTogglePin={toggleMessagePin}
+                              onViewContext={
+                                hasChatFilter && !chatWindowProps ? showInConversation : undefined
+                              }
+                              onRelay={relayMessage}
+                              onOpenSource={openSourceMessage}
+                              onOpenPresentationRef={openPresentationRef}
+                              onOpenTaskRef={openTaskRef}
+                              // Keep the pending reply editor's actions in reach on short screens.
+                              showScrollButton={
+                                showScrollButton &&
+                                !(pendingActive && isSmallScreen) &&
+                                inlineReplyEditor === null
+                              }
+                              onScrollButtonClick={handleScrollButtonClick}
+                              chatUnreadCount={chatUnreadCount}
+                              sendScrollRequest={sendScrollRequest}
+                              onSendScrollRequestConsumed={consumeSendScrollRequest}
+                              onScrollChange={handleScrollChange}
+                              onContextReady={onContextReady}
+                              onReachedContextEnd={onReachedContextEnd}
+                              onLoadNewerContext={onLoadNewerContext}
+                              isLoadingNewerContext={chatWindowProps?.isLoadingAfter}
+                              newerContextError={chatWindowProps?.afterError}
+                              onScrollSnapshot={handleScrollSnapshot}
+                              isLoadingHistory={listIsLoadingHistory}
+                              hasMoreHistory={listHasMoreHistory}
+                              hasActiveFilters={hasChatFilter && !chatWindowProps}
+                              isFilteredEmpty={isFilteredEmptyState}
+                              emptyMessage={
+                                !selectedGroupId
+                                  ? t(
+                                      readOnly
+                                        ? "noGroupSelectedReadOnly"
+                                        : canCreateGroup
+                                          ? "noGroupSelected"
+                                          : "noGroupSelectedNoCreate",
+                                    )
+                                  : pendingActive
+                                    ? t(
+                                        pendingDaemonUnsupported
+                                          ? "pendingReply.daemonUnsupported"
+                                          : pendingPageError
+                                            ? "pendingReply.loadFailed"
+                                            : "pendingReply.empty",
+                                      )
+                                    : pinnedActive && pinnedEmpty
+                                      ? t(pinnedEmpty)
+                                      : undefined
+                              }
+                              onLoadMore={loadMoreHistory}
+                            />
+                          </MessagePathContext.Provider>
+                        </LivePendingStatusContext.Provider>
+                      </PendingReplyEditingContext.Provider>
+                    )}
+
+                    <div
+                      className={classNames(
+                        "shrink-0 px-3 sm:px-4",
+                        floatingMemberDock && chatCovered && "hidden",
+                      )}
+                      data-chat-bottom-row
+                      data-floating={floatingMemberDock || undefined}
+                    >
+                      <div
+                        className="chat-reading-width flex min-w-0 items-end"
+                        data-chat-bottom-controls
+                        data-read-only={readOnly || undefined}
+                      >
+                        {floatingMemberDock && (
+                          <div
+                            ref={setMemberDock}
+                            className={classNames(
+                              "min-w-0 flex-1 py-1",
+                              hideMemberDock && "hidden",
+                            )}
+                            data-chat-member-dock
+                            data-runtime-dock-keyboard-hidden={hideDockForKeyboard || undefined}
+                          >
                             <RuntimeDock
-                              placement="row"
-                              motionVisible={!hideDockForKeyboard}
+                              placement={isSmallScreen ? "dock" : "row"}
+                              motionVisible={!hideMemberDock}
                               groupId={selectedGroupId}
                               runtimeActors={runtimeActors}
                               liveWorkCards={liveWorkCards}
@@ -1638,42 +1814,15 @@ export function ChatTab({
                               onOpenRuntimeActor={onOpenRuntimeActor}
                             />
                           </div>
-                        </div>
-                      </div>
-                    ) : (
-                      <div
-                        className={classNames(
-                          "pointer-events-none absolute inset-x-0 z-20",
-                          // On a phone the dock floats over the message list; elsewhere it
-                          // floats over the work area's panes, which keep their own ground.
-                          isSmallScreen ? "bottom-0" : "bottom-2",
-                          (hideDockForKeyboard || reading.hidden) && "hidden",
                         )}
-                        data-runtime-dock-keyboard-hidden={hideDockForKeyboard || undefined}
-                      >
-                        {/* Hidden by display, its rings restart on return; this lets them
-                            take the shared phase again instead of their old offsets. */}
                         <div
-                          ref={setDockFade}
-                          className={isSmallScreen ? "chat-dock-fade" : undefined}
-                        >
-                          <RuntimeDock
-                            motionVisible={!(hideDockForKeyboard || reading.hidden)}
-                            groupId={selectedGroupId}
-                            runtimeActors={runtimeActors}
-                            liveWorkCards={liveWorkCards}
-                            activeRuntimeActorId={activeRuntimeActorId}
-                            isDark={isDark}
-                            isSmallScreen={isSmallScreen}
-                            readOnly={readOnly}
-                            actorStatusProvisional={selectedGroupActorStatusProvisional}
-                            onAddAgent={!readOnly ? addAgent : undefined}
-                            onOpenRuntimeActor={onOpenRuntimeActor}
-                          />
-                        </div>
+                          ref={setScrollLatestHost}
+                          className="ml-auto shrink-0 empty:hidden"
+                          data-chat-latest-host
+                        />
                       </div>
-                    )
-                  ) : null}
+                    </div>
+                  </div>
                 </GroupWorkArea>
 
                 {/* `--color-chat-bg` is a 75% glass tint, so it alone would let the chat
@@ -1792,76 +1941,76 @@ export function ChatTab({
             </section>
           ) : null}
 
-          <SidePanelPresence open={!!(showSplitSurface && columnSurface)}>
-            {showSplitSurface && columnSurface ? (
-              <ResizableSidePanel
-                groupId={selectedGroupId}
-                surface={columnSurface}
-                container={splitLayoutRef}
-                isDark={isDark}
-              >
-                {({ compact, toggleCompact }) => (
-                  <>
-                    {columnSurface === "resources" ? (
-                      // The docked panel is mounted once and laid over this slot; it never moves
-                      // into the column, because moving an iframe reloads it.
-                      <div
-                        ref={setResourceColumnSlot}
-                        className="flex min-h-0 min-w-0 flex-1"
-                        data-resource-panel-slot
-                      />
-                    ) : null}
-                    {activeSidePanel === "files" ? (
-                      // The tree stays mounted under a panel docked over the column, so coming back
-                      // to it finds the same scroll position and typed path. The wrapper hides the
-                      // loading placeholder too.
-                      <div
-                        className="flex min-h-0 min-w-0 flex-1 flex-col"
-                        hidden={columnSurface === "resources"}
-                      >
-                        <Suspense fallback={<ChatLazyFallback className="flex-1" />}>
-                          <WorkspaceFilesPanel
-                            files={panelWorkspaceFiles}
-                            isDark={isDark}
-                            readOnly={!!readOnly}
-                            // Routed through the selector so closing clears the column instead of
-                            // letting the other surface pop up in its place.
-                            onClose={() => {
-                              workspaceFilesTriggerRef.current?.focus({ preventScroll: true });
-                              selectSidePanel("files");
-                            }}
-                            onAttachPath={attachWorkspacePath}
-                            onPinPath={pinWorkspacePath}
-                          />
-                        </Suspense>
-                      </div>
-                    ) : columnSurface === "presentation" ? (
-                      // Presentation: the slot list that phones already use; a slot opens as a tab.
+          {showSplitSurface && columnSurface ? (
+            <ResizableSidePanel
+              groupId={selectedGroupId}
+              surface={columnSurface}
+              container={splitLayoutRef}
+              isDark={isDark}
+            >
+              {({ compact, toggleCompact }) => (
+                <>
+                  {columnSurface === "resources" ? (
+                    // The docked panel is mounted once and laid over this slot; it never moves
+                    // into the column, because moving an iframe reloads it.
+                    <div
+                      ref={setResourceColumnSlot}
+                      className="flex min-h-0 min-w-0 flex-1"
+                      data-resource-panel-slot
+                    />
+                  ) : null}
+                  {activeSidePanel === "files" ? (
+                    // The tree stays mounted under a panel docked over the column, so coming back
+                    // to it finds the same scroll position and typed path. The wrapper hides the
+                    // loading placeholder too.
+                    <div
+                      className="flex min-h-0 min-w-0 flex-1 flex-col"
+                      hidden={columnSurface === "resources"}
+                    >
                       <Suspense fallback={<ChatLazyFallback className="flex-1" />}>
-                        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-                          <PresentationRail
-                            groupId={selectedGroupId}
-                            compact={compact}
-                            onToggleCompact={toggleCompact}
-                            presentation={groupPresentation}
-                            isDark={isDark}
-                            readOnly={readOnly}
-                            attentionSlots={presentationAttention}
-                            onOpenSlot={openPresentationSlot}
-                            onPinSlot={pinPresentationSlot}
-                            onClose={() => {
-                              presentationTriggerRef.current?.focus({ preventScroll: true });
-                              selectSidePanel("presentation");
-                            }}
-                          />
-                        </div>
+                        <WorkspaceFilesPanel
+                          files={panelWorkspaceFiles}
+                          isDark={isDark}
+                          readOnly={!!readOnly}
+                          // Keep a recovery command in the file panel when the main area has none.
+                          showAttachCommand={!readOnly && !mainShowsAttachCommand}
+                          // Routed through the selector so closing clears the column instead of
+                          // letting the other surface pop up in its place.
+                          onClose={() => {
+                            workspaceFilesTriggerRef.current?.focus({ preventScroll: true });
+                            selectSidePanel("files");
+                          }}
+                          onAttachPath={attachWorkspacePath}
+                          onPinPath={pinWorkspacePath}
+                        />
                       </Suspense>
-                    ) : null}
-                  </>
-                )}
-              </ResizableSidePanel>
-            ) : null}
-          </SidePanelPresence>
+                    </div>
+                  ) : columnSurface === "presentation" ? (
+                    // Presentation: the slot list that phones already use; a slot opens as a tab.
+                    <Suspense fallback={<ChatLazyFallback className="flex-1" />}>
+                      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+                        <PresentationRail
+                          groupId={selectedGroupId}
+                          compact={compact}
+                          onToggleCompact={toggleCompact}
+                          presentation={groupPresentation}
+                          isDark={isDark}
+                          readOnly={readOnly}
+                          attentionSlots={presentationAttention}
+                          onOpenSlot={openPresentationSlot}
+                          onPinSlot={pinPresentationSlot}
+                          onClose={() => {
+                            presentationTriggerRef.current?.focus({ preventScroll: true });
+                            selectSidePanel("presentation");
+                          }}
+                        />
+                      </div>
+                    </Suspense>
+                  ) : null}
+                </>
+              )}
+            </ResizableSidePanel>
+          ) : null}
 
           {!isSmallScreen &&
           selectedGroupId &&
@@ -1944,6 +2093,7 @@ export function ChatTab({
                     files={panelWorkspaceFiles}
                     isDark={isDark}
                     readOnly
+                    showAttachCommand={!readOnly}
                     onClose={closeMobileFiles}
                     onAttachPath={(path) => {
                       attachWorkspacePath(path);

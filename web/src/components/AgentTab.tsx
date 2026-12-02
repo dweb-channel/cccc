@@ -1,6 +1,7 @@
 import { NativeSessionPanel } from "../features/localSessions/NativeSessionPanel";
 import { RuntimeSwitchPendingNotice } from "../features/runtimeSwitch/RuntimeSwitchPendingNotice";
 import { ActorRuntimeConfirmationNotice } from "./agentTerminal/ActorRuntimeConfirmationNotice";
+import { SettingsNotice } from "./modals/settings/SettingsKit";
 import { useStartupInputWaiting } from "../hooks/useStartupInputWaiting";
 import { isWebModelRuntime } from "../types";
 import { useTerminalTitlePaging } from "./agentTerminal/useTerminalTitlePaging";
@@ -50,8 +51,13 @@ import {
 import { ActorQuickControls } from "./agentTerminal/ActorQuickControls";
 import { SessionReplacedMark } from "./agentTerminal/SessionReplacedMark";
 import { ScrollFade } from "./ScrollFade";
+import { Button } from "./ui/button";
 import { getRuntimeIndicatorState } from "../utils/statusIndicators";
 import { UNOBSERVABLE_WORKING_STATE } from "../utils/terminalWorkingState";
+import {
+  getTerminalProgramReport,
+  terminalProgramStatusLabelKey,
+} from "../utils/terminalProgramStatus";
 import { NATIVE_SESSION_AVAILABLE, nativeSessionStatusKey } from "../utils/nativeSessionStatus";
 import { runtimeConfirmationKeys } from "../utils/runtimeConfirmationKeys";
 import {
@@ -91,14 +97,7 @@ function normalizeActorGroupRole(role: unknown): "foreman" | "peer" {
     : "peer";
 }
 
-function actorGroupRoleBadgeClass(role: "foreman" | "peer"): string {
-  return classNames(
-    "shrink-0 whitespace-nowrap rounded-md border px-1.5 py-0.5 text-xs font-medium",
-    role === "foreman"
-      ? "border-amber-500/25 bg-amber-500/12 text-amber-700 dark:text-amber-300"
-      : "border-slate-400/25 bg-slate-500/10 text-slate-600 dark:border-slate-400/20 dark:bg-slate-400/10 dark:text-slate-300",
-  );
-}
+const ACTOR_GROUP_ROLE_BADGE_CLASS = "shrink-0 whitespace-nowrap text-xs font-normal";
 
 interface AgentTabProps {
   actor: Actor;
@@ -166,6 +165,7 @@ export function AgentTab({
   const isNativeSession = Boolean(actor.external_session_id);
   const accessOnly = isWebModel || isNativeSession;
   const lifecycleActive = accessOnly ? Boolean(actor.enabled) : isRunning;
+  const stoppedTerminal = !isNativeSession && !isHeadless && !isRunning;
   const groupState = useGroupStore((state) =>
     state.groupDoc?.group_id === groupId ? state.groupDoc.state : undefined,
   );
@@ -200,8 +200,10 @@ export function AgentTab({
     eventSnapshot.runtime === actor.runtime;
   const eventState = eventVisit && canAccessGlobalSettings ? eventSnapshot.state : null;
   const eventStartKey = isNativeSession || eventState?.connected ? "dotsResume" : "dotsEnable";
+  // A retired runtime no longer starts; the owner may still run until the user stops it.
+  const retired = actor.runtime_retired === true;
   const canStartNewSession =
-    !accessOnly && actorSupportsNewSession(actor.runtime, actor.runtime_mode);
+    !accessOnly && !retired && actorSupportsNewSession(actor.runtime, actor.runtime_mode);
   const hasRuntimeResumeFailure = actorHasRuntimeResumeFailure(actor);
   const sessionReplacement = actorSessionReplacement(actor);
   const sessionReplacedMark = sessionReplacement ? (
@@ -419,12 +421,15 @@ export function AgentTab({
             : "waiting"
         : workingState,
   });
+  const terminalReport = getTerminalProgramReport(actor);
   const runtimeStatusText = (() => {
     if (actor.runtime_confirmation_required)
       return t(runtimeConfirmationKeys(actor.runtime).pending);
     if (startupWaiting) return t("runtimeStartupInputPending");
     if (actor.runtime_confirmation_paused === true)
-      return t(runtimeConfirmationKeys(actor.runtime).paused);
+      return t(
+        runtimeConfirmationKeys(actor.runtime, actor.runtime_confirmation_pause_reason).paused,
+      );
     if (isNativeSession) return t(nativeStatusKey);
     if (isEventActor)
       return t(
@@ -443,11 +448,8 @@ export function AgentTab({
     if (isWebModel) return t(actor.enabled ? "webAccessEnabled" : "webAccessPaused");
     if (workingState === UNOBSERVABLE_WORKING_STATE) return t("statusUnknown");
     if (!isRunning) return t("stopped");
+    if (terminalReport) return t(terminalProgramStatusLabelKey(terminalReport));
     if (workingState === "error") return t("common:error");
-    if (workingState === "blocked")
-      return actor.effective_blocked_kind
-        ? t(`blockedKind.${actor.effective_blocked_kind}`, { defaultValue: t("blocked") })
-        : t("blocked");
     if (workingState === "working" || workingState === "waiting" || workingState === "stuck")
       return t(workingState);
     return t("running");
@@ -470,9 +472,13 @@ export function AgentTab({
         : "×";
   // Why the status is what it is; the daemon's diagnostic names the next step when it
   // could not observe the agent.
+  const reportedStartupWait =
+    startupWaiting && terminalReport?.state === "blocked"
+      ? t(terminalProgramStatusLabelKey(terminalReport))
+      : undefined;
   const runtimeStatusDetail = [
-    !isEventActor && actor.effective_status_message,
-    !isEventActor && actor.effective_working_reason,
+    !isEventActor && !terminalReport && actor.effective_working_reason,
+    reportedStartupWait,
     !isEventActor && actor.runtime_observation_error,
   ]
     .filter(Boolean)
@@ -510,13 +516,6 @@ export function AgentTab({
       ) : null}
     </div>
   ) : null;
-  const primaryActionButtonClass =
-    "inline-flex items-center gap-1.5 rounded-xl border border-[rgb(35,36,37)] bg-[rgb(35,36,37)] px-3.5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-black disabled:opacity-50 disabled:cursor-not-allowed dark:border-white dark:bg-white dark:text-[rgb(35,36,37)] dark:hover:bg-white/92";
-  const secondaryActionButtonClass =
-    "inline-flex items-center gap-1.5 rounded-xl border border-[var(--glass-border-subtle)] bg-[var(--glass-panel-bg)] px-3.5 py-2.5 text-sm font-medium text-[var(--color-text-secondary)] transition-colors hover:bg-[var(--glass-tab-bg-hover)] disabled:opacity-50 disabled:cursor-not-allowed";
-  const ghostActionButtonClass =
-    "inline-flex items-center gap-1.5 rounded-xl border border-transparent px-3 py-2.5 text-sm font-medium text-[var(--color-text-tertiary)] transition-colors hover:border-[var(--glass-border-subtle)] hover:bg-[var(--glass-tab-bg-hover)] hover:text-[var(--color-text-primary)] disabled:opacity-50 disabled:cursor-not-allowed";
-
   useEffect(() => {
     terminalOptionsSnapshotRef.current.canControl = canControl;
     if (terminalRef.current) {
@@ -789,10 +788,7 @@ export function AgentTab({
         ? runtimeStatusText
         : !isHeadless && connectionStatus !== "connected"
           ? t(connectionStatus === "disconnected" ? "connectionLost" : "chat:workView.connecting")
-          : workingState === "waiting" ||
-              workingState === "blocked" ||
-              workingState === "stuck" ||
-              workingState === "error"
+          : workingState === "waiting" || workingState === "stuck" || workingState === "error"
             ? runtimeStatusText
             : !isHeadless && terminalReady && !terminalWritable
               ? t("readOnlyConnection")
@@ -800,7 +796,14 @@ export function AgentTab({
 
   const compactIdentityTitle = [
     actor.title || actor.id,
-    [rtInfo.label, isHeadless ? (actor.runtime_mode === "acp" ? "ACP" : "") : "TUI"]
+    [
+      rtInfo.label,
+      isHeadless
+        ? (actor.effective_runtime_mode ?? actor.runtime_mode) === "acp"
+          ? "ACP"
+          : ""
+        : "TUI",
+    ]
       .filter(Boolean)
       .join(" · "),
   ].join("\n");
@@ -878,6 +881,7 @@ export function AgentTab({
             connectionFailed={connectionFailed}
             canStartNewSession={canStartNewSession}
             pauseCcccAccess={accessOnly}
+            retired={retired}
             dotsConnected={isNativeSession || Boolean(eventState?.connected)}
             unreadCount={unreadCount}
             onInterrupt={sendInterrupt}
@@ -931,7 +935,7 @@ export function AgentTab({
                   >
                     {actor.title || actor.id}
                   </span>
-                  <span className={actorGroupRoleBadgeClass(actorGroupRole)} data-role-badge>
+                  <span className={ACTOR_GROUP_ROLE_BADGE_CLASS} data-role-badge>
                     {actorGroupRole === "foreman"
                       ? t("groupRoleForeman", { defaultValue: "Foreman" })
                       : t("groupRolePeer", { defaultValue: "Peer" })}
@@ -941,7 +945,11 @@ export function AgentTab({
                 <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-[var(--color-text-tertiary)]">
                   <span
                     className="min-w-0 truncate"
-                    title={(!isEventActor && actor.runtime_observation_error) || undefined}
+                    title={
+                      reportedStartupWait ||
+                      (!isEventActor && actor.runtime_observation_error) ||
+                      undefined
+                    }
                   >
                     {rtInfo?.label || t("custom")} •{" "}
                     <span
@@ -1083,6 +1091,11 @@ export function AgentTab({
                   }
                 />
               ) : null}
+              {retired ? (
+                <SettingsNotice tone="warning" role="status">
+                  {t("common:daemonErrors.runtime_retired")}
+                </SettingsNotice>
+              ) : null}
               {hasManagedRuntimeControls(actor) && (
                 <ActorAcpControls
                   groupId={groupId}
@@ -1158,14 +1171,16 @@ export function AgentTab({
                   </div>
                 ) : null}
                 {canControl && (
-                  <button
+                  <Button
+                    type="button"
+                    variant="default"
                     onClick={requestReconnect}
-                    className="flex items-center gap-2 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-medium min-h-[44px] transition-colors"
                     data-lcd-primary
+                    data-terminal-primary-action
                   >
                     <RefreshIcon size={16} />
                     {t("reconnect")}
-                  </button>
+                  </Button>
                 )}
               </div>
             )}
@@ -1196,7 +1211,16 @@ export function AgentTab({
             )}
           >
             <div className="flex flex-col items-center flex-shrink-0">
-              {resumeFailureNotice ? (
+              {retired ? (
+                <>
+                  <div className="mb-4">
+                    <TerminalIcon size={48} />
+                  </div>
+                  <div className="text-sm text-center max-w-md mb-4" role="status">
+                    {t("common:daemonErrors.runtime_retired")}
+                  </div>
+                </>
+              ) : resumeFailureNotice ? (
                 <div className="mb-4">{resumeFailureNotice}</div>
               ) : (
                 <>
@@ -1209,30 +1233,36 @@ export function AgentTab({
                   </div>
                 </>
               )}
-              {canControl ? (
-                <button
+              {canControl && !retired ? (
+                <Button
+                  type="button"
+                  variant="default"
                   onClick={onLaunch}
                   disabled={isBusy}
-                  className="flex items-center gap-2 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-medium disabled:opacity-50 min-h-[44px] transition-colors"
                   aria-label={t("launchAgentLabel")}
                   data-lcd-primary
+                  data-terminal-primary-action
                 >
                   <PlayIcon size={16} />
-                  {isBusy ? t("launching") : t("launchAgent")}
-                </button>
+                  <span>{isBusy ? t("launching") : t("launchAgent")}</span>
+                </Button>
               ) : null}
             </div>
-            <div className="mt-6 w-full max-w-xl flex-shrink-0 rounded-lg border border-dashed border-[var(--glass-border-subtle)] px-4 py-3 text-sm text-[var(--color-text-secondary)]">
-              {stoppedTerminalLoading ? (
-                t("loadingLastTerminalOutput")
-              ) : stoppedTerminalOutputText ? (
-                <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words text-left font-mono text-xs leading-relaxed">
-                  {stoppedTerminalOutputText}
-                </pre>
-              ) : (
-                t("noRecentTerminalOutput")
-              )}
-            </div>
+            {stoppedTerminalLoading || stoppedTerminalOutputText ? (
+              <div className="mt-6 w-full max-w-xl flex-shrink-0 text-sm text-[var(--color-text-secondary)]">
+                {stoppedTerminalLoading ? (
+                  t("loadingLastTerminalOutput")
+                ) : (
+                  <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words text-left font-mono text-xs leading-relaxed">
+                    {stoppedTerminalOutputText}
+                  </pre>
+                )}
+              </div>
+            ) : (
+              <div className="mt-3 text-xs text-[var(--color-text-tertiary)]">
+                {t("noRecentTerminalOutput")}
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -1246,98 +1276,116 @@ export function AgentTab({
         >
           {lifecycleActive ? (
             <>
-              <button
+              <Button
+                type="button"
+                variant="outline"
                 onClick={onQuit}
                 disabled={isBusy}
                 data-lcd-key
-                className={`${secondaryActionButtonClass} flex-shrink-0 whitespace-nowrap`}
+                className="flex-shrink-0"
                 aria-label={t(accessOnly ? "dotsPause" : "quitAgent")}
                 title={accessOnly ? t("dotsPauseHint") : undefined}
               >
                 <StopIcon size={16} />
                 {!isSmallScreen && t(accessOnly ? "dotsPause" : "quit")}
-              </button>
+              </Button>
               {!accessOnly ? (
-                <button
+                <Button
+                  type="button"
+                  variant="ghost"
                   onClick={sendInterrupt}
                   disabled={connectionStatus !== "connected" || !terminalWritable}
                   data-lcd-key
-                  className={`${ghostActionButtonClass} flex-shrink-0 whitespace-nowrap`}
+                  className="flex-shrink-0"
                   title={t("sendInterruptTitle")}
                   aria-label={t("sendInterruptLabel")}
                 >
                   ⌃C
-                </button>
+                </Button>
               ) : null}
-              {!accessOnly ? (
-                <button
+              {!accessOnly && !retired ? (
+                <Button
+                  type="button"
+                  variant="outline"
                   onClick={onRelaunch}
                   disabled={isBusy}
                   data-lcd-key
-                  className={`${secondaryActionButtonClass} flex-shrink-0 whitespace-nowrap`}
+                  className="flex-shrink-0"
                   aria-label={t("relaunchAgent")}
                 >
                   <RefreshIcon size={16} />
                   {!isSmallScreen && t("relaunch")}
-                </button>
+                </Button>
               ) : null}
               {canStartNewSession ? (
-                <button
+                <Button
+                  type="button"
+                  variant="outline"
                   onClick={handleNewSession}
                   disabled={isBusy}
                   data-lcd-key
-                  className={`${secondaryActionButtonClass} flex-shrink-0 whitespace-nowrap`}
+                  className="flex-shrink-0"
                   aria-label={t("newSessionAgent")}
                 >
                   <PlusIcon size={16} />
                   {!isSmallScreen && t("newSession")}
-                </button>
+                </Button>
               ) : null}
-              <button
+              <Button
+                type="button"
+                variant="ghost"
                 onClick={onEdit}
                 disabled={isBusy}
                 data-lcd-key
-                className={`${ghostActionButtonClass} flex-shrink-0 whitespace-nowrap`}
+                className="flex-shrink-0"
                 aria-label={t("editAgentConfig")}
               >
                 <EditIcon size={16} />
                 {!isSmallScreen && t("common:edit")}
-              </button>
+              </Button>
             </>
           ) : (
             <>
-              <button
-                onClick={onLaunch}
-                disabled={isBusy}
-                className={`${primaryActionButtonClass} flex-shrink-0 whitespace-nowrap`}
-                aria-label={t(accessOnly ? eventStartKey : "launchAgentLabel")}
-                data-lcd-primary
-              >
-                <PlayIcon size={16} />
-                {isBusy ? t("common:loading") : t(accessOnly ? eventStartKey : "launch")}
-              </button>
+              {!stoppedTerminal && !retired ? (
+                <Button
+                  type="button"
+                  variant="default"
+                  onClick={onLaunch}
+                  disabled={isBusy}
+                  className="flex-shrink-0"
+                  aria-label={t(accessOnly ? eventStartKey : "launchAgentLabel")}
+                  data-lcd-primary
+                >
+                  <PlayIcon size={16} />
+                  {isBusy ? t("common:loading") : t(accessOnly ? eventStartKey : "launch")}
+                </Button>
+              ) : null}
               {canStartNewSession ? (
-                <button
+                <Button
+                  type="button"
+                  variant="outline"
                   onClick={handleNewSession}
                   disabled={isBusy}
                   data-lcd-key
-                  className={`${secondaryActionButtonClass} flex-shrink-0 whitespace-nowrap`}
+                  className="flex-shrink-0"
                   aria-label={t("newSessionAgent")}
                 >
                   <PlusIcon size={16} />
                   {t("newSession")}
-                </button>
+                </Button>
               ) : null}
-              <button
+              <Button
+                type="button"
+                variant="ghost"
                 onClick={onEdit}
                 disabled={isBusy}
                 data-lcd-key
-                className={`${ghostActionButtonClass} flex-shrink-0 whitespace-nowrap`}
+                className="flex-shrink-0"
                 aria-label={t("editAgentConfig")}
               >
                 <EditIcon size={16} />
                 {!isSmallScreen && t("common:edit")}
-              </button>
+              </Button>
             </>
           )}
           <button
@@ -1345,7 +1393,7 @@ export function AgentTab({
             data-lcd-key
             data-status-tone="neutral"
             className={classNames(
-              "ml-auto flex items-center gap-1.5 rounded-xl px-3.5 py-2.5 text-sm min-h-[44px] transition-colors flex-shrink-0 whitespace-nowrap border",
+              "ml-auto flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-sm min-h-[44px] pointer-fine:min-h-9 pointer-fine:py-1.5 transition-colors flex-shrink-0 whitespace-nowrap border",
               unreadCount > 0
                 ? isDark
                   ? "border-white/12 bg-white/[0.08] text-white hover:bg-white/[0.12]"
@@ -1375,7 +1423,7 @@ export function AgentTab({
             onClick={onRemove}
             disabled={isBusy}
             className={classNames(
-              "flex items-center gap-1.5 rounded-xl px-3 py-2.5 text-sm disabled:opacity-50 min-h-[44px] transition-colors flex-shrink-0 whitespace-nowrap",
+              "flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-sm disabled:opacity-50 min-h-[44px] pointer-fine:min-h-9 pointer-fine:py-1.5 transition-colors flex-shrink-0 whitespace-nowrap",
               "destructive-key text-rose-600 hover:bg-rose-500/10 dark:text-rose-400",
             )}
             title={t("removeAgent")}

@@ -4,7 +4,9 @@ import { useTranslation, Trans } from "react-i18next";
 import QRCode from "qrcode";
 import { IMStatus, IMPlatform, WeixinLoginStatus } from "../../../types";
 import * as api from "../../../services/api";
+import { cn } from "../../../lib/utils";
 import { SelectCombobox } from "../../SelectCombobox";
+import { SettingsCard, SettingsNotice, SettingsSwitch } from "./SettingsKit";
 import {
   dangerButtonClass,
   inputClass,
@@ -20,7 +22,7 @@ import {
   settingsWorkspaceSoftPanelClass,
 } from "./types";
 import { copyTextToClipboard } from "../../../utils/copy";
-import { canStartIMBridge, isValidMattermostUrl } from "./imBridgeConfig";
+import { canStartIMBridge, type IMSecretSlot, isValidMattermostUrl } from "./imBridgeConfig";
 import { imRevokeKey, revokeIMChatAuthorization } from "./imBridgeRevoke";
 
 const IM_PENDING_AUTO_REFRESH_MS = 12000;
@@ -59,6 +61,8 @@ interface IMBridgeTabProps {
   // Weixin fields
   imWeixinAccountId: string;
   setImWeixinAccountId: (v: string) => void;
+  /** Whether the server keeps this credential if the field stays empty. */
+  imSecretSaved: (slot: IMSecretSlot) => boolean;
   weixinLoginStatus: WeixinLoginStatus | null;
   onStartWeixinLogin: () => void;
   onVerifyWeixin: (verifyCode: string) => void;
@@ -113,12 +117,9 @@ function WeixinQrCode({
 
   if (error) {
     return (
-      <div
-        className="mt-3 rounded-lg border border-red-500/20 bg-red-500/5 p-3 text-xs text-red-500"
-        data-status-tone="error"
-      >
+      <SettingsNotice tone="error" role={null} className="mt-3 break-words">
         {errorLabel}: {error}
-      </div>
+      </SettingsNotice>
     );
   }
 
@@ -169,6 +170,7 @@ export function IMBridgeTab({
   setImWecomSecret,
   imWeixinAccountId,
   setImWeixinAccountId,
+  imSecretSaved,
   weixinLoginStatus,
   onStartWeixinLogin,
   onVerifyWeixin,
@@ -184,7 +186,6 @@ export function IMBridgeTab({
   const [weixinQrCopyState, setWeixinQrCopyState] = useState<"idle" | "done" | "failed">("idle");
   const [weixinVerifyCode, setWeixinVerifyCode] = useState("");
   const sectionTitleClass = "text-sm font-semibold text-[var(--color-text-primary)]";
-  const sectionHintClass = "mt-1 text-xs text-[var(--color-text-tertiary)]";
   const compactSecondaryButtonClass = secondaryButtonClass("sm");
   const compactDangerButtonClass = dangerButtonClass("sm");
   const weixinStatus = String(weixinLoginStatus?.status || "")
@@ -224,22 +225,28 @@ export function IMBridgeTab({
     }
   };
 
+  // A saved credential counts as filled: the server keeps it while the field stays empty.
+  const hasSecret = (value: string, slot: IMSecretSlot) => !!value || imSecretSaved(slot);
+  // An empty field with a saved credential says so instead of showing an example value.
+  const secretPlaceholder = (value: string, slot: IMSecretSlot, example: string) =>
+    !value && imSecretSaved(slot) ? t("assistants.externalAsr.keepSecret") : example;
+
   const canSaveIM = () => {
     if (imPlatform === "feishu") {
-      return !!imFeishuAppId && !!imFeishuAppSecret;
+      return !!imFeishuAppId && hasSecret(imFeishuAppSecret, "feishu_app_secret");
     }
     if (imPlatform === "dingtalk") {
-      return !!imDingtalkAppKey && !!imDingtalkAppSecret;
+      return !!imDingtalkAppKey && hasSecret(imDingtalkAppSecret, "dingtalk_app_secret");
     }
     if (imPlatform === "wecom") {
-      return !!imWecomBotId && !!imWecomSecret;
+      return !!imWecomBotId && hasSecret(imWecomSecret, "wecom_secret");
     }
     if (imPlatform === "weixin") {
       return true;
     }
-    if (!imBotTokenEnv) return false;
+    if (!hasSecret(imBotTokenEnv, "bot_token")) return false;
     if (imPlatform === "mattermost" && !isValidMattermostUrl(imMattermostUrl)) return false;
-    if (imPlatform === "slack" && !imAppTokenEnv) return false;
+    if (imPlatform === "slack" && !hasSecret(imAppTokenEnv, "app_token")) return false;
     return true;
   };
 
@@ -260,6 +267,10 @@ export function IMBridgeTab({
   const [authError, setAuthError] = useState("");
   const [authInfo, setAuthInfo] = useState("");
   const [revoking, setRevoking] = useState<string | null>(null);
+  const [pausing, setPausing] = useState<string | null>(null);
+  // The saved answer until the next status read reports it; null follows the status.
+  const [chatManagementOverride, setChatManagementOverride] = useState<boolean | null>(null);
+  const [chatManagementSaving, setChatManagementSaving] = useState(false);
   const [pendingRequests, setPendingRequests] = useState<api.IMPendingRequest[]>([]);
   const [pendingLoading, setPendingLoading] = useState(false);
   const [pendingError, setPendingError] = useState("");
@@ -462,11 +473,7 @@ export function IMBridgeTab({
     }
   };
 
-  const handleToggleVerbose = async (
-    chatId: string,
-    threadId: number | string,
-    verbose: boolean,
-  ) => {
+  const handleSetVerbose = async (chatId: string, threadId: number | string, verbose: boolean) => {
     if (!groupId) return;
     try {
       const resp = await api.setIMVerbose(groupId, chatId, verbose, threadId);
@@ -479,6 +486,68 @@ export function IMBridgeTab({
       }
     } catch (error) {
       setAuthError(error instanceof Error ? error.message : "Failed to update verbose mode.");
+    }
+  };
+
+  const handleSetPaused = async (chatId: string, threadId: number | string, paused: boolean) => {
+    if (!groupId) return;
+    const key = imRevokeKey(chatId, threadId);
+    setPausing(key);
+    try {
+      const resp = await api.setIMPaused(groupId, chatId, paused, threadId);
+      if (resp.ok) {
+        const saved = resp.result.paused;
+        setAuthChats((prev) =>
+          prev.map((c) =>
+            c.chat_id === chatId && c.thread_id === threadId ? { ...c, paused: saved } : c,
+          ),
+        );
+      } else {
+        setAuthError(
+          resp.error?.message || t("imBridge.pauseFailed", "Couldn't pause or resume this chat."),
+        );
+      }
+    } catch (error) {
+      setAuthError(
+        error instanceof Error
+          ? error.message
+          : t("imBridge.pauseFailed", "Couldn't pause or resume this chat."),
+      );
+    } finally {
+      setPausing(null);
+    }
+  };
+
+  // Only a status read for this Group counts; the tab is remounted for each Group.
+  const statusAllowsChatManagement =
+    imStatus && imStatus.group_id === groupId ? imStatus.allow_chat_management : undefined;
+  const allowChatManagement = chatManagementOverride ?? statusAllowsChatManagement ?? true;
+
+  useEffect(() => {
+    setChatManagementOverride(null);
+  }, [statusAllowsChatManagement]);
+
+  const handleSetChatManagement = async (allowed: boolean) => {
+    if (!groupId) return;
+    setChatManagementSaving(true);
+    try {
+      const resp = await api.setIMChatManagement(groupId, allowed);
+      if (resp.ok) {
+        setChatManagementOverride(resp.result.allow_chat_management);
+      } else {
+        setAuthError(
+          resp.error?.message ||
+            t("imBridge.chatManagementSaveFailed", "Couldn't save this setting."),
+        );
+      }
+    } catch (error) {
+      setAuthError(
+        error instanceof Error
+          ? error.message
+          : t("imBridge.chatManagementSaveFailed", "Couldn't save this setting."),
+      );
+    } finally {
+      setChatManagementSaving(false);
     }
   };
 
@@ -504,45 +573,43 @@ export function IMBridgeTab({
 
         <div className={settingsWorkspaceBodyClass}>
           {imStatus && (
-            <div className={settingsWorkspacePanelClass(_isDark)}>
-              <div className="flex items-center gap-2">
-                <span
-                  className={`w-2 h-2 rounded-full ${imStatus.running ? "bg-emerald-500" : "bg-gray-400"}`}
-                  data-status-dot={imStatus.running ? "active" : "inactive"}
-                />
-                <span className="text-sm text-[var(--color-text-primary)]">
-                  {imStatus.running ? t("imBridge.running") : t("imBridge.stopped")}
-                </span>
-                {imStatus.running && imStatus.pid && (
-                  <span className="text-xs text-[var(--color-text-muted)]">
-                    (PID: {imStatus.pid})
+            <SettingsCard>
+              <div>
+                <div className="flex items-center gap-2">
+                  <span
+                    className={`w-2 h-2 rounded-full ${imStatus.running ? "bg-emerald-500" : "bg-gray-400"}`}
+                    data-status-dot={imStatus.running ? "active" : "inactive"}
+                  />
+                  <span className="text-sm text-[var(--color-text-primary)]">
+                    {imStatus.running ? t("imBridge.running") : t("imBridge.stopped")}
                   </span>
+                  {imStatus.running && imStatus.pid && (
+                    <span className="text-xs text-[var(--color-text-muted)]">
+                      (PID: {imStatus.pid})
+                    </span>
+                  )}
+                </div>
+                {imStatus.configured && (
+                  <div className="text-xs mt-1 text-[var(--color-text-tertiary)]">
+                    {t("imBridge.platform")}: {imStatus.platform} • {t("imBridge.subscribers")}:{" "}
+                    {imStatus.subscribers}
+                  </div>
+                )}
+                {imStatus.last_error && (
+                  <div
+                    className="mt-2 break-words text-xs text-red-600 dark:text-red-400"
+                    data-status-tone="error"
+                  >
+                    {imStatus.last_error}
+                  </div>
                 )}
               </div>
-              {imStatus.configured && (
-                <div className="text-xs mt-1 text-[var(--color-text-tertiary)]">
-                  {t("imBridge.platform")}: {imStatus.platform} • {t("imBridge.subscribers")}:{" "}
-                  {imStatus.subscribers}
-                </div>
-              )}
-              {imStatus.last_error && (
-                <div
-                  className="mt-2 break-words text-xs text-red-600 dark:text-red-400"
-                  data-status-tone="error"
-                >
-                  {imStatus.last_error}
-                </div>
-              )}
-            </div>
+            </SettingsCard>
           )}
 
           {/* Configuration */}
           <div className={settingsWorkspaceSectionClass}>
-            <div>
-              <div className={sectionTitleClass}>{t("imBridge.platform")}</div>
-              <div className={sectionHintClass}>{t("imBridge.description")}</div>
-            </div>
-            <div className="mt-4 space-y-3">
+            <div className="space-y-3">
               <div>
                 <label className={labelClass()}>{t("imBridge.platform")}</label>
                 <SelectCombobox
@@ -615,7 +682,11 @@ export function IMBridgeTab({
                     type="text"
                     value={imBotTokenEnv}
                     onChange={(e) => setImBotTokenEnv(e.target.value)}
-                    placeholder={getBotTokenPlaceholder()}
+                    placeholder={secretPlaceholder(
+                      imBotTokenEnv,
+                      "bot_token",
+                      getBotTokenPlaceholder(),
+                    )}
                     className={`${inputClass()} placeholder-[var(--color-text-muted)]`}
                   />
                   <p className="text-xs mt-1 text-[var(--color-text-muted)]">
@@ -634,7 +705,11 @@ export function IMBridgeTab({
                     type="text"
                     value={imAppTokenEnv}
                     onChange={(e) => setImAppTokenEnv(e.target.value)}
-                    placeholder="SLACK_APP_TOKEN (or xapp-...)"
+                    placeholder={secretPlaceholder(
+                      imAppTokenEnv,
+                      "app_token",
+                      "SLACK_APP_TOKEN (or xapp-...)",
+                    )}
                     className={`${inputClass()} placeholder-[var(--color-text-muted)]`}
                   />
                   <p className="text-xs mt-1 text-[var(--color-text-muted)]">
@@ -681,7 +756,11 @@ export function IMBridgeTab({
                       type="password"
                       value={imFeishuAppSecret}
                       onChange={(e) => setImFeishuAppSecret(e.target.value)}
-                      placeholder="FEISHU_APP_SECRET (or secret)"
+                      placeholder={secretPlaceholder(
+                        imFeishuAppSecret,
+                        "feishu_app_secret",
+                        "FEISHU_APP_SECRET (or secret)",
+                      )}
                       className={`${inputClass()} placeholder-[var(--color-text-muted)]`}
                     />
                     <p className="text-xs mt-1 text-[var(--color-text-muted)]">
@@ -713,7 +792,11 @@ export function IMBridgeTab({
                       type="password"
                       value={imDingtalkAppSecret}
                       onChange={(e) => setImDingtalkAppSecret(e.target.value)}
-                      placeholder="DINGTALK_APP_SECRET (or secret)"
+                      placeholder={secretPlaceholder(
+                        imDingtalkAppSecret,
+                        "dingtalk_app_secret",
+                        "DINGTALK_APP_SECRET (or secret)",
+                      )}
                       className={`${inputClass()} placeholder-[var(--color-text-muted)]`}
                     />
                     <p className="text-xs mt-1 text-[var(--color-text-muted)]">
@@ -758,7 +841,11 @@ export function IMBridgeTab({
                       type="password"
                       value={imWecomSecret}
                       onChange={(e) => setImWecomSecret(e.target.value)}
-                      placeholder="WECOM_SECRET (or secret)"
+                      placeholder={secretPlaceholder(
+                        imWecomSecret,
+                        "wecom_secret",
+                        "WECOM_SECRET (or secret)",
+                      )}
                       className={`${inputClass()} placeholder-[var(--color-text-muted)]`}
                     />
                     <p className="text-xs mt-1 text-[var(--color-text-muted)]">
@@ -777,8 +864,8 @@ export function IMBridgeTab({
                           {t("imBridge.weixinLoginTitle")}
                         </div>
                         <div
-                          className="mt-2 inline-flex rounded-full border border-emerald-500/15 bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-[var(--color-text-secondary)]"
-                          data-status-tone="ok"
+                          className="mt-2 inline-flex items-center gap-1 text-xs"
+                          data-status-label
                         >
                           {t("imBridge.weixinLoginStatus")}: {getWeixinStatusLabel()}
                         </div>
@@ -808,21 +895,15 @@ export function IMBridgeTab({
                       </div>
                     </div>
                     {weixinErrorText && (
-                      <div
-                        className="mt-3 rounded-lg border border-red-500/20 bg-red-500/5 p-3 text-xs text-red-600 dark:text-red-400"
-                        data-status-tone="error"
-                      >
+                      <SettingsNotice tone="error" role={null} className="mt-3">
                         <div className="font-medium">{t("imBridge.weixinErrorDetails")}</div>
                         <div className="mt-1 break-words">{weixinErrorText}</div>
                         {weixinLoginStatus?.updated_at && (
-                          <div
-                            className="mt-2 text-xs text-red-500/80 dark:text-red-300/80"
-                            data-status-tone="error"
-                          >
+                          <div className="mt-2 text-[var(--color-text-secondary)]">
                             {t("imBridge.weixinLastUpdated")}: {weixinLoginStatus.updated_at}
                           </div>
                         )}
-                      </div>
+                      </SettingsNotice>
                     )}
                     {weixinLoginStatus?.qrcode_url && (
                       <div className="mt-3 flex flex-col items-start gap-2">
@@ -976,7 +1057,7 @@ export function IMBridgeTab({
                       disabled={
                         imBusy || !bridgeCanStart || (imPlatform === "mattermost" && !canSaveIM())
                       }
-                      className={primaryButtonClass(imBusy)}
+                      className={secondaryButtonClass()}
                       title={!bridgeCanStart ? t("imBridge.weixinLoginRequired") : undefined}
                     >
                       {t("imBridge.startBridge")}
@@ -1161,6 +1242,29 @@ export function IMBridgeTab({
                 </div>
               </div>
 
+              <div className="mt-3 flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p
+                    id="im-chat-management-label"
+                    className="text-sm text-[var(--color-text-secondary)]"
+                  >
+                    {t("imBridge.chatManagement", "Allow bridge settings commands in chats")}
+                  </p>
+                  <p className="mt-0.5 text-xs leading-5 text-[var(--color-text-muted)]">
+                    {t(
+                      "imBridge.chatManagementHint",
+                      "Turn this off for public channels. Chats then can't use /verbose, /relay, /pause, /resume or /unsubscribe; change those settings in CCCC.",
+                    )}
+                  </p>
+                </div>
+                <SettingsSwitch
+                  checked={allowChatManagement}
+                  labelledBy="im-chat-management-label"
+                  busy={chatManagementSaving}
+                  onChange={(allowed) => void handleSetChatManagement(allowed)}
+                />
+              </div>
+
               {showBindInput && !usesAutomaticAuthorization && (
                 <div
                   className={`${settingsWorkspaceSoftPanelClass(_isDark)} mt-3 flex items-center gap-2`}
@@ -1204,7 +1308,10 @@ export function IMBridgeTab({
                       }
                     }}
                     disabled={binding || !bindKey.trim()}
-                    className={`${primaryButtonClass(binding)} min-h-[36px] px-3 py-1 text-xs`}
+                    className={cn(
+                      primaryButtonClass(binding),
+                      "text-xs pointer-fine:min-h-8 pointer-fine:py-1 pointer-fine:text-[13px]",
+                    )}
                   >
                     {binding ? "..." : t("imBridge.bind", "Bind")}
                   </button>
@@ -1246,12 +1353,13 @@ export function IMBridgeTab({
                   {authChats.map((chat) => {
                     const key = imRevokeKey(chat.chat_id, chat.thread_id);
                     const isRevoking = revoking === key;
+                    const isPausing = pausing === key;
                     return (
                       <div
                         key={key}
-                        className="flex items-center justify-between py-2 first:pt-0 last:pb-0"
+                        className="flex flex-wrap items-center justify-between gap-2 py-2 first:pt-0 last:pb-0"
                       >
-                        <div className="min-w-0 flex-1">
+                        <div className={cn("min-w-[10rem] flex-1", chat.paused && "opacity-60")}>
                           <div className="text-sm truncate text-[var(--color-text-secondary)]">
                             {chat.chat_id}
                             {chat.thread_id ? ` (thread: ${chat.thread_id})` : ""}
@@ -1262,31 +1370,66 @@ export function IMBridgeTab({
                               ` • ${new Date(chat.authorized_at * 1000).toLocaleDateString()}`}
                           </div>
                         </div>
-                        <div className="flex items-center gap-2 shrink-0">
+                        <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">
+                          <SelectCombobox
+                            items={[
+                              {
+                                value: "all",
+                                label: t("imBridge.verboseAll", "All messages"),
+                                description: t(
+                                  "imBridge.relayAllDescription",
+                                  "Includes messages between agents",
+                                ),
+                              },
+                              {
+                                value: "user",
+                                label: t("imBridge.verboseUserOnly", "User only"),
+                                description: t(
+                                  "imBridge.relayUserOnlyDescription",
+                                  "Messages for you and the whole group",
+                                ),
+                              },
+                            ]}
+                            value={chat.verbose ? "all" : "user"}
+                            onChange={(value) => {
+                              const verbose = value === "all";
+                              if (verbose !== Boolean(chat.verbose)) {
+                                void handleSetVerbose(chat.chat_id, chat.thread_id, verbose);
+                              }
+                            }}
+                            ariaLabel={t("imBridge.relayLabel", "Messages forwarded to this chat")}
+                            className={cn(inputClass(), "w-36")}
+                            contentClassName="min-w-[16rem]"
+                            wrapOptionLabels
+                          />
                           <button
-                            onClick={() =>
-                              handleToggleVerbose(chat.chat_id, chat.thread_id, !chat.verbose)
-                            }
+                            onClick={() => {
+                              // Not disabled while saving: a disabled button would drop keyboard focus.
+                              if (pausing !== null) return;
+                              void handleSetPaused(chat.chat_id, chat.thread_id, !chat.paused);
+                            }}
+                            aria-disabled={pausing !== null || undefined}
                             title={
-                              chat.verbose
+                              chat.paused
                                 ? t(
-                                    "imBridge.verboseOnHint",
-                                    "Receiving all messages. Click to receive user-only messages.",
+                                    "imBridge.resumeHint",
+                                    "Paused. Resuming keeps the forwarding choice.",
                                   )
                                 : t(
-                                    "imBridge.verboseOffHint",
-                                    "Receiving user-only messages. Click to receive all messages.",
+                                    "imBridge.pauseHint",
+                                    "Stop forwarding to and from this chat until resumed.",
                                   )
                             }
-                            className={`px-2.5 py-1 text-xs rounded-lg transition-colors font-medium ${
-                              chat.verbose
-                                ? "border border-[var(--glass-border-subtle)] bg-[var(--glass-tab-bg-active)] text-[var(--color-text-primary)] hover:bg-[var(--glass-tab-bg-hover)]"
-                                : "bg-[var(--glass-tab-bg)] hover:bg-[var(--glass-tab-bg-hover)] text-[var(--color-text-tertiary)]"
-                            }`}
+                            className={cn(
+                              compactSecondaryButtonClass,
+                              "aria-disabled:cursor-not-allowed aria-disabled:opacity-50",
+                            )}
                           >
-                            {chat.verbose
-                              ? t("imBridge.verboseAll", "All")
-                              : t("imBridge.verboseUserOnly", "User only")}
+                            {isPausing
+                              ? "..."
+                              : chat.paused
+                                ? t("imBridge.resume", "Resume")
+                                : t("imBridge.pause", "Pause")}
                           </button>
                           {chat.authorization_source !== "weixin_login" && (
                             <button
@@ -1307,9 +1450,8 @@ export function IMBridgeTab({
           )}
 
           {/* Help */}
-          <div className={settingsWorkspacePanelClass(_isDark)}>
-            <div className={sectionTitleClass}>{t("common:help", { defaultValue: "Help" })}</div>
-            <div className="mt-3 text-xs space-y-1 text-[var(--color-text-muted)]">
+          <SettingsCard title={t("common:help", { defaultValue: "Help" })}>
+            <div className="space-y-1 pt-3 text-xs text-[var(--color-text-muted)]">
               <p>{t("imBridge.setupGuide")}</p>
               <ol className="list-decimal list-inside space-y-0.5 ml-2">
                 {usesAutomaticAuthorization ? (
@@ -1328,7 +1470,7 @@ export function IMBridgeTab({
                 )}
               </ol>
             </div>
-          </div>
+          </SettingsCard>
         </div>
       </section>
     </div>

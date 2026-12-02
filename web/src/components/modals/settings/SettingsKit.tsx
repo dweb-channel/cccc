@@ -1,4 +1,4 @@
-// Shared building blocks for every settings page: a titled page, grouped cards,
+// Shared building blocks for every settings page: a titled page, grouped sections,
 // "label left, control right" rows, a switch, a compact number field and a
 // sticky save bar. Pages compose these instead of styling their own layout.
 import { useId, type ReactNode } from "react";
@@ -11,32 +11,40 @@ import { primaryButtonClass } from "./types";
 export function SettingsPage({
   title,
   description,
+  actions,
   children,
   footer,
 }: {
   title: ReactNode;
   description?: ReactNode;
+  actions?: ReactNode;
   children: ReactNode;
   /** Usually a SettingsSaveBar; it sticks to the bottom of the scrolling page. */
   footer?: ReactNode;
 }) {
+  const heading = (
+    <>
+      <h2
+        className="text-xl font-semibold text-[var(--color-text-primary)]"
+        data-settings-page-title
+      >
+        {title}
+      </h2>
+      {description ? (
+        <p className="mt-1.5 text-[13px] leading-6 text-[var(--color-text-secondary)]">
+          {description}
+        </p>
+      ) : null}
+    </>
+  );
   return (
     <div
       className="@container/settings flex min-w-0 flex-col gap-5 [overflow-wrap:anywhere]"
       data-settings-page
     >
-      <header>
-        <h2
-          className="text-xl font-semibold text-[var(--color-text-primary)]"
-          data-settings-page-title
-        >
-          {title}
-        </h2>
-        {description ? (
-          <p className="mt-1.5 text-[13px] leading-6 text-[var(--color-text-secondary)]">
-            {description}
-          </p>
-        ) : null}
+      <header className={actions ? "flex items-start justify-between gap-3" : undefined}>
+        {actions ? <div className="min-w-0">{heading}</div> : heading}
+        {actions}
       </header>
       {children}
       {footer}
@@ -58,21 +66,25 @@ export function SettingsCard({
   children?: ReactNode;
 }) {
   const titleId = useId();
+  const isSection = tone === "default";
   return (
     <section
       aria-labelledby={title ? titleId : undefined}
       data-settings-card={tone}
       className={classNames(
-        "min-w-0 overflow-hidden rounded-[14px] border bg-[var(--color-bg-primary)]",
-        tone === "danger"
-          ? "border-rose-200 dark:border-rose-500/30"
-          : "border-[var(--glass-border-subtle)]",
+        "min-w-0",
+        !isSection && "overflow-hidden rounded-[14px] border bg-[var(--color-bg-primary)]",
+        !isSection &&
+          (tone === "danger"
+            ? "border-rose-200 dark:border-rose-500/30"
+            : "border-[var(--glass-border-subtle)]"),
       )}
     >
       {title || actions ? (
         <div
           className={classNames(
-            "flex flex-wrap items-center justify-between gap-3 px-5 py-3.5",
+            "flex flex-wrap items-center justify-between gap-3",
+            isSection ? "pb-2" : "px-5 py-3.5",
             children ? "border-b border-[var(--glass-border-subtle)]" : "",
           )}
         >
@@ -107,7 +119,14 @@ export function SettingsCard({
         </div>
       ) : null}
       {children ? (
-        <div className="divide-y divide-[var(--glass-border-subtle)]">{children}</div>
+        <div
+          className={classNames(
+            "divide-y divide-[var(--glass-border-subtle)]",
+            isSection && "[&>[data-settings-row]]:px-0",
+          )}
+        >
+          {children}
+        </div>
       ) : null}
     </section>
   );
@@ -175,19 +194,26 @@ export function SettingsSwitch({
   onChange,
   labelledBy,
   disabled = false,
+  busy = false,
 }: {
   checked: boolean;
   onChange: (checked: boolean) => void;
   labelledBy: string;
   disabled?: boolean;
+  /** A save is running: ignore changes but keep focus, which a disabled input would drop. */
+  busy?: boolean;
 }) {
   return (
     <Switch
       checked={checked}
       aria-checked={checked}
       aria-labelledby={labelledBy}
+      aria-busy={busy || undefined}
+      aria-disabled={busy || undefined}
       disabled={disabled}
-      onChange={(event) => onChange(event.currentTarget.checked)}
+      onChange={(event) => {
+        if (!busy) onChange(event.currentTarget.checked);
+      }}
     />
   );
 }
@@ -222,7 +248,7 @@ export function SettingsNumberInput({
         value={value}
         disabled={disabled}
         onChange={(event) => onChange(Number(event.target.value))}
-        className="glass-input h-9 w-28 rounded-[9px] px-2.5 text-[13px] text-[var(--color-text-primary)] disabled:cursor-not-allowed disabled:opacity-50"
+        className="glass-input h-9 w-28 rounded-[9px] px-2.5 text-[13px] pointer-fine:text-sm text-[var(--color-text-primary)] disabled:cursor-not-allowed disabled:opacity-50"
       />
       {showDuration ? (
         <span className="font-mono text-xs text-[var(--color-text-muted)]">
@@ -273,31 +299,43 @@ export function SettingsSaveBar({
   );
 }
 
-/** A boxed note inside a page: a migration warning, a failure, or guidance that needs to stand out. */
+/** A note inside a page: a migration warning, a failure, or guidance that needs to stand
+ * out. It is one line of words, not a box; a warning or a failure puts a small mark of its
+ * tone before them. */
 export function SettingsNotice({
   tone = "info",
+  role = tone === "error" ? "alert" : undefined,
+  className,
   action,
   children,
 }: {
   tone?: "info" | "warning" | "error";
+  /** Use null for a static error that should not be announced as an alert. */
+  role?: "alert" | "status" | null;
+  className?: string;
   /** A button that resolves the note, kept beside the text (below it when narrow). */
   action?: ReactNode;
   children: ReactNode;
 }) {
   return (
     <div
-      role={tone === "error" ? "alert" : undefined}
+      role={role ?? undefined}
       data-settings-notice={tone}
       className={classNames(
-        "flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 rounded-[10px] border px-3.5 py-2.5 text-[13px] leading-5",
-        tone === "error"
-          ? "border-rose-500/20 bg-rose-500/10 text-rose-700 dark:text-rose-300"
-          : tone === "warning"
-            ? "border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-200"
-            : "border-[var(--glass-border-subtle)] bg-[var(--glass-tab-bg)] text-[var(--color-text-secondary)]",
+        "flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 py-0.5 text-[13px] leading-5 text-[var(--color-text-primary)]",
+        className,
       )}
     >
-      <div className="min-w-0 flex-1 basis-60">{children}</div>
+      <div className="flex min-w-0 flex-1 basis-60 items-start gap-2">
+        {tone === "info" ? null : (
+          <span
+            aria-hidden="true"
+            data-status-dot={tone === "error" ? "failed" : "attention"}
+            className="mt-[7px] h-1.5 w-1.5 shrink-0"
+          />
+        )}
+        <div className="min-w-0 flex-1">{children}</div>
+      </div>
       {action ? (
         <div className="flex max-w-full shrink-0 flex-wrap gap-2 [&_button]:h-8 [&_button]:min-h-8 [&_button]:px-3 [&_button]:py-0 [&_button]:text-[13px]">
           {action}

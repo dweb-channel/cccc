@@ -125,6 +125,7 @@ export function ComposerSendControl({
         <PopoverContent
           side="top"
           align="end"
+          data-lcd-floating
           className="w-64 max-w-[calc(100vw-2rem)] p-1.5"
           aria-label={t("messageTypeOptions")}
         >
@@ -197,7 +198,7 @@ export function ComposerSendControl({
                     aria-label={description}
                     title={description}
                     onClick={() => onSendKeyChange(key)}
-                    className={`h-7 min-w-0 whitespace-nowrap rounded-lg px-2 text-xs transition-colors focus-visible:outline-2 ${
+                    className={`h-7 min-w-0 whitespace-nowrap rounded-lg px-2 text-xs pointer-fine:h-8 pointer-fine:text-[13px] transition-colors focus-visible:outline-2 ${
                       sendKey === key
                         ? "bg-[var(--color-bg-primary)] font-semibold text-[var(--color-text-primary)] shadow-[0_1px_2px_rgba(24,24,27,0.08)]"
                         : "text-[var(--color-text-tertiary)] hover:text-[var(--color-text-primary)]"

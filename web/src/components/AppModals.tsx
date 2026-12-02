@@ -5,12 +5,12 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { useTranslation } from "react-i18next";
 import { LcdSpinner } from "./LcdSpinner";
 import { ErrorBoundary } from "./ErrorBoundary";
-import { SearchModal } from "./SearchModal";
 import { MobileMenuSheet } from "./layout/MobileMenuSheet";
 import { CreateGroupModal } from "./modals/CreateGroupModal";
 import { useCreateGroupDirectoryBrowser } from "./modals/useCreateGroupDirectoryBrowser";
 import { ActorConfigModal } from "./modals/ActorConfigModal";
 import { useAppModalActorActions } from "./modals/useAppModalActorActions";
+import { useScrimEntry } from "./ui/useScrimEntry";
 import { GroupEditModal } from "./modals/GroupEditModal";
 import { InboxModal } from "./modals/InboxModal";
 import { PresentationPinModal } from "./presentation/PresentationPinModal";
@@ -27,7 +27,7 @@ import { formatGroupSettingsUpdateError } from "../utils/groupSettingsErrors";
 import { formatDaemonError } from "../utils/daemonErrorText";
 import { appendQuotedOriginalPerspective, getMessageInsight } from "../utils/messagePerspective";
 import { installedRuntimeFor } from "../utils/installedRuntime";
-import { sameActorConfiguration } from "../utils/actorIdentity";
+import { actorGenerationIdentity, sameActorConfiguration } from "../utils/actorIdentity";
 import { projectCrossGroupRecipients, projectMessageMode } from "../utils/crossGroupRecipients";
 import { CHET_NAME, CHET_PRINCIPAL } from "../utils/chetIdentity";
 import { hasPendingActorSwitch } from "../features/runtimeSwitch/runtimeSwitchState";
@@ -104,9 +104,11 @@ function sortPresentationSlotIds(slotIds: string[]): string[] {
 
 function LazyModalFallback() {
   const { t } = useTranslation("common");
+  const scrimRef = useScrimEntry<HTMLDivElement>();
   return (
-    <div className="fixed inset-0 z-[90] flex items-center justify-center glass-overlay">
-      <div className="flex min-w-[120px] items-center justify-center gap-2 px-5 py-4 text-sm font-medium text-[var(--color-text-secondary)] glass-modal">
+    <div className="fixed inset-0 z-[90] flex items-center justify-center">
+      <div ref={scrimRef} className="absolute inset-0 glass-overlay" aria-hidden="true" />
+      <div className="relative flex min-w-[120px] items-center justify-center gap-2 px-5 py-4 text-sm font-medium text-[var(--color-text-secondary)] glass-modal">
         <LcdSpinner className="h-4 w-4" />
         <span>{t("loading")}</span>
       </div>
@@ -428,6 +430,7 @@ export function AppModals({
     handleSaveEditActorOnly,
     handleSaveEditActorAndRestart,
     handleSaveEditActorBasics,
+    handleSetEditActorForeman,
     handleSaveEditActorAsProfile,
     handleAddActor,
     handleSaveNewActorAsProfile,
@@ -588,6 +591,19 @@ export function AppModals({
     return group?.runtime_status?.available === false ? null : (group?.running ?? false);
   });
   const hasForeman = actors.some((a) => a.role === "foreman");
+  // The editor keeps its draft while the member list refreshes, so the Group role comes
+  // from the current list and not from the copy taken when the editor opened. A member
+  // removed and added again under the same ID is someone else: no role change for it here.
+  const editingGeneration = editingActor ? actorGenerationIdentity(editingActor) : undefined;
+  const editingRosterActor = editingGeneration
+    ? actors.find(
+        (actor) =>
+          actor.id === editingActor?.id && actorGenerationIdentity(actor) === editingGeneration,
+      )
+    : undefined;
+  // Every listed member, disabled ones included, must be seen stopped; the daemon checks
+  // again, internal members included.
+  const membersSeenStopped = actors.length > 0 && actors.every((a) => a.running === false);
 
   // Compute messageMeta for RecipientsModal (moved from App.tsx)
   const messageMetaEvent = useMemo(() => {
@@ -668,6 +684,7 @@ export function AppModals({
                     : ["accepted", "ambiguous"].includes(deliveryState),
               deliveryState,
               deliveryReason: String(os[id]?.delivery_reason || ""),
+              deliveryReasonCode: String(os[id]?.delivery_reason_code || "") || undefined,
               deliveryEvidence: String(os[id]?.delivery_evidence || "") || undefined,
               waitingReason: String(os[id]?.waiting_reason || "") || undefined,
               read: !!rs?.[id],
@@ -712,6 +729,7 @@ export function AppModals({
         cleared: boolean;
         deliveryState: string;
         deliveryReason?: string;
+        deliveryReasonCode?: string;
         deliveryEvidence?: string;
         waitingReason?: string;
         read: boolean;
@@ -1444,35 +1462,6 @@ export function AppModals({
         />
       ) : null}
 
-      <SearchModal
-        groupTitle={groupDoc?.title}
-        isOpen={modals.search}
-        onClose={() => closeModal("search")}
-        groupId={selectedGroupId}
-        actors={actors}
-        isDark={isDark}
-        onReply={(ev) => {
-          onStartReply(ev);
-          setActiveTab("chat");
-          if (selectedGroupId) setGroupWorkView(selectedGroupId, "messages");
-          closeModal("search");
-          window.setTimeout(() => composerRef.current?.focus(), 0);
-        }}
-        onJumpToMessage={(eventId) => {
-          const gid = String(selectedGroupId || "").trim();
-          const eid = String(eventId || "").trim();
-          if (!gid || !eid) return;
-          setActiveTab("chat");
-          closeModal("search");
-          const url = new URL(window.location.href);
-          url.searchParams.set("group", gid);
-          url.searchParams.set("event", eid);
-          url.searchParams.set("tab", "chat");
-          window.history.replaceState({}, "", url.pathname + "?" + url.searchParams.toString());
-          void openChatWindow(gid, eid);
-        }}
-      />
-
       <PresentationPinModal
         key={
           presentationPin
@@ -1706,7 +1695,7 @@ export function AppModals({
           groupDoc?.group_id === selectedGroupId ? handleActorScopeAttached : undefined
         }
         actorId={editingActor?.id || ""}
-        groupRole={editingActor?.role || "peer"}
+        groupRole={editingRosterActor?.role || editingActor?.role || "peer"}
         avatarUrl={editingActor?.avatar_url || undefined}
         avatarBadge={editingActor?.avatar_badge || undefined}
         hasCustomAvatar={!!editingActor?.has_custom_avatar}
@@ -1731,6 +1720,17 @@ export function AppModals({
         onSave={handleSaveEditActorOnly}
         onSaveAndRestart={handleSaveEditActorAndRestart}
         onSaveBasics={handleSaveEditActorBasics}
+        onSetForeman={editingRosterActor ? handleSetEditActorForeman : undefined}
+        setForemanBlockedReason={
+          editingRosterActor?.runtime_retired
+            ? t("common:daemonErrors.runtime_retired")
+            : groupDoc?.group_id === selectedGroupId &&
+                groupDoc?.state === "stopped" &&
+                groupDoc.running === false &&
+                membersSeenStopped
+              ? undefined
+              : t("actors:setForemanStopFirst")
+        }
         linkedProfileId={String(editingActor?.profile_id || "") || undefined}
         linkedProfileScope={
           (String(editingActor?.profile_scope || "global").trim() || "global") as "global" | "user"

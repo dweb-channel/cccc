@@ -45,12 +45,18 @@ pub(super) async fn codex_voice_readiness(home: &cccc_core::HomeLayout) -> Value
     let settings = cccc_core::codex_voice_settings::load(home).unwrap_or_default();
     let custom_environment =
         cccc_core::codex_voice_settings::private_environment(home).unwrap_or_default();
-    let runtime =
-        cccc_core::codex_voice_settings::resolve(home, &settings, &custom_environment).ok();
+    let resolved = cccc_core::codex_voice_settings::resolve(home, &settings, &custom_environment);
+    let retired = resolved
+        .as_ref()
+        .err()
+        .and_then(cccc_contracts::RetiredRuntime::from_io);
+    let runtime = resolved.ok();
     let analyst_runtime = runtime
         .as_ref()
         .map(|runtime| runtime_name(runtime.runtime))
-        .unwrap_or_else(|| runtime_name(settings.runtime));
+        .unwrap_or_else(|| {
+            runtime_name(retired.map_or(settings.runtime, |retired| retired.runtime()))
+        });
     let analyst_runtime_setup_required = runtime.as_ref().is_some_and(|runtime| {
         runtime.runtime == cccc_contracts::ActorRuntime::Antigravity
             && !cccc_daemon::antigravity_acp_setup::installed(home)
@@ -60,6 +66,10 @@ pub(super) async fn codex_voice_readiness(home: &cccc_core::HomeLayout) -> Value
             return !analyst_runtime_setup_required;
         }
         let executable = analyst_runtime_executable(runtime);
+        let search_path = runtime.environment.get("PATH").map(String::as_str);
+        if runtime.runtime == cccc_contracts::ActorRuntime::Qoder && executable == "qoder" {
+            return cccc_runtime::qoder_executable(search_path).is_some();
+        }
         let explicit = std::path::Path::new(&executable).is_absolute()
             || executable == "~"
             || executable.starts_with("~/")
@@ -69,11 +79,7 @@ pub(super) async fn codex_voice_readiness(home: &cccc_core::HomeLayout) -> Value
         if explicit {
             cccc_core::path_input::expand_user_path(&executable).is_ok_and(|path| path.is_file())
         } else {
-            cccc_runtime::resolve_executable_in_path(
-                &executable,
-                runtime.environment.get("PATH").map(String::as_str),
-            )
-            .is_some()
+            cccc_runtime::resolve_executable_in_path(&executable, search_path).is_some()
         }
     });
     let realtime_credentials_available =
@@ -81,13 +87,17 @@ pub(super) async fn codex_voice_readiness(home: &cccc_core::HomeLayout) -> Value
             Ok(config) => read_realtime_credentials_available(&config.auth_path).await,
             Err(_) => false,
         };
-    json!({
+    let mut readiness = json!({
         "supported_modes":["assistant", "persona"],
         "analyst_runtime":analyst_runtime,
         "analyst_runtime_available":analyst_runtime_available,
         "analyst_runtime_setup_required":analyst_runtime_setup_required,
         "realtime_credentials_available":realtime_credentials_available,
-    })
+    });
+    if retired.is_some() {
+        readiness["runtime_retired"] = json!(true);
+    }
+    readiness
 }
 
 fn analyst_runtime_executable(
@@ -98,7 +108,7 @@ fn analyst_runtime_executable(
         .first()
         .cloned()
         .or_else(|| {
-            cccc_runtime::default_command(runtime.runtime)
+            cccc_runtime::default_command_for(runtime.runtime, runtime.runtime_mode)
                 .into_iter()
                 .next()
         })
@@ -144,10 +154,16 @@ pub(in crate::routes::codex_voice) async fn analyst_settings(
                 "Chet's private environment metadata could not be read.",
             )
         })?;
-    Ok(success(json!({
+    let retired = cccc_core::codex_voice_settings::configured_runtime(&state.home, &settings)
+        .is_ok_and(cccc_contracts::ActorRuntime::is_retired);
+    let mut result = json!({
         "settings":settings,
         "environment_keys":environment.into_keys().collect::<Vec<_>>(),
-    })))
+    });
+    if retired {
+        result["runtime_retired"] = json!(true);
+    }
+    Ok(success(result))
 }
 
 pub(in crate::routes::codex_voice) async fn update_analyst_settings(
@@ -171,6 +187,13 @@ pub(in crate::routes::codex_voice) async fn update_analyst_settings(
         .await
         .map_err(|error| {
             if let Some(error) = crate::codex_voice::restart::api_error(&error) {
+                return error;
+            }
+            if let Some(error) = crate::codex_voice::start_error::authentication_api_error(&error) {
+                return error;
+            }
+            if let Some(error) = crate::codex_voice::start_error::retired_runtime_api_error(&error)
+            {
                 return error;
             }
             let message = error.to_string();

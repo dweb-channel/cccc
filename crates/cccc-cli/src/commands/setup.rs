@@ -11,7 +11,6 @@ const SUPPORTED: &[&str] = &[
     "cline",
     "codex",
     "copilot",
-    "cursor",
     "devin",
     "kiro",
     "kilo",
@@ -24,6 +23,8 @@ const SUPPORTED: &[&str] = &[
     "kimi",
     "opencode",
     "pi",
+    "qoder",
+    "vibe",
     "deepseek",
     "custom",
 ];
@@ -40,15 +41,52 @@ fn hermes_setup() -> serde_json::Value {
 }
 
 pub fn run(home: &HomeLayout, args: SetupArgs) -> Result<()> {
-    let executable = public_executable()?;
     let runtime = args.runtime.as_deref().map(str::trim).unwrap_or("");
+    if let Ok(runtime) = serde_json::from_value::<cccc_contracts::ActorRuntime>(json!(runtime)) {
+        runtime.require_active()?;
+    }
+    let executable = public_executable()?;
     if args.login && (runtime != "antigravity" || args.runtime_mode != "acp") {
         bail!("--login requires --runtime antigravity --runtime-mode acp");
+    }
+    let acp = args.runtime_mode == "acp";
+    let mode = if acp { "managed_session" } else { "terminal" };
+    let mcp = if acp {
+        "injected_per_session"
+    } else {
+        "injected_per_launch"
+    };
+    if runtime == "qoder" {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&json!({
+                "runtime":"qoder", "runtime_mode":args.runtime_mode, "mode":mode,
+                "status":"ready", "minimum_version":cccc_runtime::QODER_ACP_VERSION,
+                "tested_version":cccc_runtime::QODER_ACP_VERSION,
+                "mcp":mcp, "login_command":"qoder login",
+                "note":"Install stable Qoder CLI on the CCCC host and sign in with qoder login (or qodercli login when using that command); setup does not check the installation or sign-in."
+            }))?
+        );
+        return Ok(());
+    }
+    if runtime == "vibe" {
+        let setup_command = if acp { "vibe-acp --setup" } else { "vibe" };
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&json!({
+                "runtime":"vibe", "runtime_mode":args.runtime_mode, "mode":mode,
+                "status":"ready", "minimum_version":cccc_runtime::VIBE_ACP_VERSION,
+                "tested_version":cccc_runtime::VIBE_ACP_VERSION,
+                "mcp":mcp, "setup_command":setup_command,
+                "note":"Install the minimum or newer stable Mistral Vibe CLI on the CCCC host. Configure Vibe's provider there. A compatible local provider can run without a Mistral key. Setup does not check the installation or provider credentials."
+            }))?
+        );
+        return Ok(());
     }
     if args.runtime_mode == "acp" && runtime != "antigravity" {
         if !matches!(
             runtime,
-            "auggie" | "copilot" | "devin" | "cursor" | "kimi" | "kiro" | "hermes" | "droid"
+            "auggie" | "copilot" | "devin" | "kimi" | "kiro" | "hermes" | "droid"
         ) {
             bail!("--runtime-mode acp requires a Runtime with official optional ACP support");
         }
@@ -174,7 +212,9 @@ fn overview() -> Vec<serde_json::Value> {
         .iter()
         .map(|runtime| {
             let (members, setup_writes) = match *runtime {
-                "claude" | "opencode" | "kilo" | "pi" | "hermes" => ("per_launch", None),
+                "claude" | "opencode" | "kilo" | "pi" | "hermes" | "qoder" | "vibe" => {
+                    ("per_launch", None)
+                }
                 "codex" => (
                     "per_launch",
                     Some("user MCP entry for Codex sessions you start yourself"),
@@ -199,17 +239,6 @@ fn setup_one(
     executable: &Path,
     config: &serde_json::Value,
 ) -> Result<serde_json::Value> {
-    if runtime == "cursor" {
-        let path = cccc_core::runtime_mcp::ensure_cursor(
-            &absolute(&args.path)?,
-            &std::collections::BTreeMap::new(),
-            executable,
-        )?;
-        return Ok(json!({
-            "runtime":runtime,"mode":"auto","status":"ready","path":path,
-            "note":outside_session_note("A Cursor session")
-        }));
-    }
     if runtime == "antigravity" {
         let environment = cccc_runtime::unicode_environment().collect();
         let cwd = absolute(&args.path)?;

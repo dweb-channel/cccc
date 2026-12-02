@@ -32,7 +32,8 @@ impl AnalystSession {
         cancellation: tokio::sync::watch::Receiver<bool>,
         task_token: &str,
     ) -> io::Result<Self> {
-        if !cccc_core::codex_voice_settings::supports_structured_runtime(
+        config.runtime.require_active()?;
+        if !cccc_core::voice_secretary_settings::supports_runtime(
             config.runtime,
             config.runtime_mode,
         ) {
@@ -113,12 +114,12 @@ impl AnalystSession {
                 }
                 ActorRuntime::Copilot
                 | ActorRuntime::Devin
-                | ActorRuntime::Cursor
                 | ActorRuntime::Auggie
                 | ActorRuntime::Kimi
                 | ActorRuntime::Kiro
                 | ActorRuntime::Hermes
-                | ActorRuntime::Droid => {
+                | ActorRuntime::Droid
+                | ActorRuntime::Qoder => {
                     Self::launch_native_acp(
                         home,
                         binding,

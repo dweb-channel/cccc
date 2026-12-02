@@ -61,6 +61,47 @@ describe("processLedgerEvent actor activity", () => {
 
     expect(updateActorActivity).toHaveBeenCalledWith(actors, "g_previous");
   });
+
+  it("keeps a terminal report out of Group lifecycle and refreshes an unobserved PTY", () => {
+    const groupId = "g_report";
+    const { deps, updateActorActivity, refreshActors } = processorDeps();
+    const actor: Actor = {
+      id: "reporting",
+      running: true,
+      effective_working_state: "waiting",
+      effective_working_reason: "pty_running_state_unknown",
+      terminal_program_status: {
+        session_started_at: "2026-09-08T09:00:00.000001Z",
+        revision: 1,
+        state: "idle",
+        waiting_for: null,
+      },
+    };
+    const event = {
+      kind: "actor.activity",
+      data: { actors: [actor], terminal_program_only: true },
+    } as LedgerEvent;
+    useGroupStore.setState({
+      selectedGroupId: groupId,
+      actors: [actor],
+      groups: [
+        {
+          group_id: groupId,
+          title: "Fixture",
+          topic: "",
+          state: "idle",
+          runtime_status: { lifecycle_state: "idle", runtime_running: true },
+        },
+      ],
+    });
+    processLedgerEvent(groupId, event, deps);
+    expect(updateActorActivity).toHaveBeenCalledWith([actor], groupId, true);
+    expect(deps.updateGroupRuntimeState).not.toHaveBeenCalled();
+    expect(refreshActors).not.toHaveBeenCalled();
+    useGroupStore.setState({ actors: [{ ...actor, terminal_program_status: undefined }] });
+    processLedgerEvent(groupId, event, deps);
+    expect(refreshActors).toHaveBeenCalledWith(groupId, { includeUnread: false });
+  });
 });
 
 describe("processLedgerEvent obligation facts", () => {
@@ -234,6 +275,35 @@ describe("processLedgerEvent obligation facts", () => {
       "g1",
     );
     expect(appendEvent).not.toHaveBeenCalled();
+  });
+
+  it("carries a failed delivery's cause code with its diagnostic text", () => {
+    const { deps, updateObligationStatus } = processorDeps();
+    processLedgerEvent(
+      "g1",
+      {
+        kind: "runtime.delivery",
+        data: {
+          source_event_id: "message-1",
+          actor_id: "peer1",
+          state: "failed",
+          reason: "The agent exited (code 1); check its terminal, then retry",
+          reason_code: "agent_not_running",
+        },
+      } as LedgerEvent,
+      deps,
+    );
+
+    expect(updateObligationStatus).toHaveBeenCalledWith(
+      "message-1",
+      {
+        actorId: "peer1",
+        deliveryState: "failed",
+        deliveryReason: "The agent exited (code 1); check its terminal, then retry",
+        deliveryReasonCode: "agent_not_running",
+      },
+      "g1",
+    );
   });
 
   it("says when a member ends on its own with an error, once", () => {

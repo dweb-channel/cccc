@@ -31,6 +31,7 @@ export function isRuntimeDeliveryEvent(
     source_event_id?: string;
     state?: string;
     reason?: string | null;
+    reason_code?: string | null;
     delivery_evidence?: string | null;
     retryable?: boolean | null;
   };
@@ -79,6 +80,7 @@ export function hasRenderableChatMessageContent(event: {
 export function isActorActivityEvent(ev: unknown): ev is BaseLedgerEvent & {
   kind: "actor.activity";
   data: {
+    terminal_program_only?: true;
     actors: Array<{
       id: string;
       idle_seconds?: number | null;
@@ -86,6 +88,7 @@ export function isActorActivityEvent(ev: unknown): ev is BaseLedgerEvent & {
       running?: boolean;
       effective_working_state?: string;
       effective_working_reason?: string;
+      terminal_program_status?: Actor["terminal_program_status"];
       effective_working_updated_at?: string | null;
       effective_active_task_id?: string | null;
       usage_limits?: ActorUsageLimits | null;
@@ -229,6 +232,7 @@ export interface RuntimeDeliveryData {
   eventId: string;
   state: string;
   reason: string;
+  reasonCode?: string;
   evidence?: string;
   waitingReason?: string;
 }
@@ -259,6 +263,7 @@ export function extractRuntimeDeliveryData(ev: unknown): RuntimeDeliveryData | n
     eventId,
     state,
     reason: String(ev.data?.reason || "").trim(),
+    reasonCode: String(ev.data?.reason_code || "").trim() || undefined,
     evidence,
     waitingReason,
   };
@@ -347,7 +352,13 @@ export function shouldIncrementUnread(
 /**
  * Event kinds that should trigger actor refresh.
  */
-const ACTOR_READONLY_REFRESH_EVENTS = new Set(["group.start", "group.stop", "group.set_state"]);
+// A Foreman change reorders the members and changes their roles.
+const ACTOR_READONLY_REFRESH_EVENTS = new Set([
+  "group.start",
+  "group.stop",
+  "group.set_state",
+  "group.foreman_change",
+]);
 
 const ACTOR_UNREAD_REFRESH_EVENTS = new Set(["mail.read"]);
 

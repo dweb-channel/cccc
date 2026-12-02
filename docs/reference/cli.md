@@ -433,11 +433,16 @@ cccc ledger search -q release --since 2026-11-01T00:00:00Z
 cccc ledger search --before <event_id> -n 20         # The page before an event
 ```
 
-`--kind` accepts `all` (default), `chat` or `notify`. `--since` and `--until`
+`--kind` accepts `all` (default, every event including internal ones), `chat`,
+`notify`, or `messages` (chat and notifications together). `--since` and `--until`
 are inclusive RFC 3339 times; `--before` and `--after` take event IDs and are
-exclusive. `-q` matches text anywhere in the event, ignoring case. The daemon
-clamps `--limit` (default 50) to 1–200. Without `--group`, the current Group
-is searched.
+exclusive. `-q` takes words separated by spaces; each must appear, ignoring
+case, in what a reader sees: a message's text, sender perspective, attachment
+names and linked task IDs and titles, or a notification's kind, target, title
+and message. Field names, event IDs, sender and recipient metadata and other
+unlisted fields do not match, and other events never match a non-empty `-q`.
+The daemon clamps `--limit` (default 50) to 1–200. Without `--group`, the
+current Group is searched.
 
 ## IM Bridge Commands
 
@@ -491,7 +496,6 @@ cccc setup                         # List how each runtime gets CCCC's MCP; writ
 cccc setup --runtime claude        # Report CCCC-owned per-session MCP for Claude Code
 cccc setup --runtime codex         # Register `cccc` for Codex sessions you start yourself
 cccc setup --runtime copilot       # Register `cccc` for Copilot sessions you start yourself
-cccc setup --runtime cursor        # Configure native Cursor CLI MCP
 cccc setup --runtime devin         # Auto-configure for Devin CLI
 cccc setup --runtime kiro          # Auto-configure for Kiro CLI
 cccc setup --runtime kimi          # Configure native Kimi Code MCP
@@ -501,6 +505,8 @@ cccc setup --runtime kiro --runtime-mode acp   # Official V3; session-owned MCP
 cccc setup --runtime hermes        # Report session-owned MCP (both modes)
 cccc setup --runtime droid --runtime-mode acp  # Official ACP; session-owned MCP
 cccc setup --runtime pi            # Report CCCC-owned RPC session MCP
+cccc setup --runtime qoder         # Print the minimum and tested Qoder versions, MCP placement and login command (terminal; add --runtime-mode acp for ACP)
+cccc setup --runtime vibe          # Print the minimum and tested Mistral Vibe versions, MCP placement and setup command (terminal; add --runtime-mode acp for ACP)
 cccc setup --runtime kilo          # Report CCCC-owned per-session MCP for Kilo Code CLI
 cccc setup --runtime deepseek      # Install or repair the pinned DeepSeek Harness
 cccc setup --runtime antigravity   # Auto-configure for Antigravity CLI

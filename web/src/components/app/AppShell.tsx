@@ -97,6 +97,7 @@ type AppShellProps = {
   onOpenSidebar: () => void;
   onOpenGroupEdit: (() => void) | undefined;
   onOpenSearch: () => void;
+  searchOpen?: boolean;
   onOpenContext: () => void;
   onStartGroup: () => void;
   onOpenSettings: () => void;
@@ -184,6 +185,7 @@ export function AppShell({
   onOpenSidebar,
   onOpenGroupEdit,
   onOpenSearch,
+  searchOpen,
   onOpenContext,
   onStartGroup,
   onOpenSettings,
@@ -263,7 +265,7 @@ export function AppShell({
   return (
     <PendingReplyNavigationContext.Provider value={openPendingReplies}>
       <div
-        className={`relative h-full min-h-0 transition-[grid-template-columns] duration-300 ease-out ${connectEmbedded ? "" : "md:grid md:[grid-template-columns:var(--sidebar-width)_minmax(0,1fr)]"}`}
+        className={`relative h-full min-h-0 ${connectEmbedded ? "" : "md:grid md:[grid-template-columns:var(--sidebar-width)_minmax(0,1fr)]"}`}
         style={shellStyle}
       >
         {!connectEmbedded ? (
@@ -301,6 +303,7 @@ export function AppShell({
 
         <main
           data-group-shell
+          inert={(!connectEmbedded && isSmallScreen && sidebarOpen) || undefined}
           className="absolute inset-0 flex h-full min-h-0 flex-col overflow-hidden md:relative md:inset-auto bg-transparent md:bg-[var(--color-chat-bg)]"
         >
           {remoteWorkspace || (
@@ -323,6 +326,7 @@ export function AppShell({
                 onOpenSidebar={onOpenSidebar}
                 onOpenGroupEdit={onOpenGroupEdit}
                 onOpenSearch={onOpenSearch}
+                searchOpen={searchOpen}
                 onOpenContext={onOpenContext}
                 onControlGroup={webReadOnly ? undefined : onControlGroup}
                 onOpenSettings={onOpenSettings}
@@ -356,6 +360,7 @@ export function AppShell({
                       mobileAppHeaderReserved={!webReadOnly && codexVoice.controller.isEngaged}
                       selectedGroupId={selectedGroupId}
                       selectedGroupRunning={selectedGroupRunning}
+                      selectedGroupRuntimeStatus={selectedGroupRuntimeStatus}
                       selectedGroupActorsHydrating={selectedGroupActorsHydrating}
                       selectedGroupActorStatusProvisional={selectedGroupActorStatusProvisional}
                       groupLabelById={groupLabelById}

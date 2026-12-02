@@ -131,7 +131,11 @@ export function MessageActions(props: MessageActionsProps) {
           title={action.key === "copy" ? action.label : undefined}
           onClick={action.run}
         >
-          {action.key === "copy" ? <CopyIcon size={14} aria-hidden="true" /> : action.label}
+          {action.key === "copy" ? (
+            <CopyIcon size={14} aria-hidden="true" />
+          ) : (
+            <span>{action.label}</span>
+          )}
         </Button>
       ))}
       {barMenu.length ? (
@@ -183,7 +187,9 @@ function MessageActionMenu({
       <PopoverContent
         align={align}
         side="top"
-        className="min-w-36 max-w-[min(20rem,calc(100vw-1rem))] p-1"
+        collisionPadding={12}
+        data-lcd-menu
+        className="min-w-36 max-w-[min(20rem,var(--radix-popover-content-available-width))] p-1"
         onCloseAutoFocus={(event) => {
           // Reply moves focus to the composer; keep it there.
           if (replySelected.current) {

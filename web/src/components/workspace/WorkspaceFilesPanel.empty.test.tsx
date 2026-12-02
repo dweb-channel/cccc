@@ -1,7 +1,14 @@
 // @vitest-environment happy-dom
 import { act } from "react";
 import { expect, it } from "vite-plus/test";
-import { click, fetchWorkspaceListing, listing, mount, panel } from "./workspaceFilesTestSupport";
+import {
+  click,
+  fetchWorkspaceListing,
+  listing,
+  mount,
+  panel,
+  render,
+} from "./workspaceFilesTestSupport";
 
 it("shows loading until the empty root listing settles", async () => {
   let finish!: (value: unknown) => void;
@@ -66,6 +73,23 @@ it("keeps loading errors distinct from an empty directory", async () => {
 it("keeps the missing-workspace hint without showing a loading or empty state", async () => {
   await mount({ scopeKey: "", scopeUrl: "" });
   expect(panel().textContent).toContain("Attach a workspace");
+  expect(panel().querySelector("code")).toBeNull();
+  expect(panel().querySelector('input[aria-label="Go to file or folder"]')).toBeNull();
   expect(panel().querySelector('[role="status"]')).toBeNull();
   expect(fetchWorkspaceListing).not.toHaveBeenCalled();
+});
+
+it("shows the attach command only where the covering sheet needs it", async () => {
+  // Desktop with an operable command in the main area: the caller passes false.
+  await mount({ scopeKey: "", scopeUrl: "", showAttachCommand: false });
+  expect(panel().querySelector("code")).toBeNull();
+  expect(panel().textContent).toContain("Attach a workspace");
+  // Phone sheet: it covers the page hint, so an editable member still gets the command here.
+  // The sheet always renders the panel read-only; the command must survive that combination.
+  await render({ scopeKey: "", scopeUrl: "", showAttachCommand: true, readOnly: true });
+  expect(panel().querySelector("code")?.textContent).toContain("cccc attach");
+  // Read-only viewers: callers pass false everywhere, so no surface shows it.
+  await render({ scopeKey: "", scopeUrl: "", showAttachCommand: false, readOnly: true });
+  expect(panel().querySelector("code")).toBeNull();
+  expect(panel().textContent).toContain("Attach a workspace");
 });

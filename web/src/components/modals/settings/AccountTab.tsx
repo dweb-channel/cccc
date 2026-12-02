@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { RefreshIcon } from "../../Icons";
+import { SettingsNotice } from "./SettingsKit";
 import {
   membershipApprovalUrl,
   membershipManagementUrl,
@@ -29,16 +30,6 @@ interface AccountTabProps {
 }
 
 type AccountViewKind = ReturnType<typeof membershipAccountKind> | "loading" | "unavailable";
-
-function statusClass(kind: AccountViewKind): string {
-  if (kind === "linked") {
-    return "border-emerald-500/30 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300";
-  }
-  if (kind === "cut" || kind === "pending") {
-    return "border-amber-500/30 bg-amber-500/12 text-amber-700 dark:text-amber-300";
-  }
-  return "border-[var(--glass-border-subtle)] bg-[var(--glass-tab-bg)] text-[var(--color-text-secondary)]";
-}
 
 export function AccountTab({
   isDark,
@@ -107,17 +98,18 @@ export function AccountTab({
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <span
-                className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-medium ${statusClass(kind)}`}
-                data-status-tone={
-                  kind === "linked"
-                    ? "ok"
-                    : kind === "cut" || kind === "pending"
-                      ? "warning"
-                      : undefined
-                }
+                className="inline-flex items-center gap-1 text-xs"
+                data-status-label
                 role="status"
                 aria-live="polite"
               >
+                {kind === "cut" || kind === "pending" ? (
+                  <span
+                    aria-hidden="true"
+                    data-status-dot="attention"
+                    className="h-1.5 w-1.5 flex-none rounded-full"
+                  />
+                ) : null}
                 {statusLabel}
               </span>
               {kind !== "logged_out" && accountOrigin ? (
@@ -214,23 +206,15 @@ export function AccountTab({
         ) : null}
 
         {membership?.account_reachable === false && membership?.logged_in ? (
-          <p
-            className="rounded-xl border border-amber-500/25 bg-amber-500/10 px-4 py-3 text-xs leading-5 text-amber-700 dark:text-amber-300"
-            data-status-tone="warning"
-            role="status"
-          >
+          <SettingsNotice tone="warning" role="status">
             {t("account.accountUnavailable")}
-          </p>
+          </SettingsNotice>
         ) : null}
 
         {membershipError ? (
-          <p
-            className="rounded-xl border border-red-500/25 bg-red-500/10 px-4 py-3 text-xs leading-5 text-red-700 dark:text-red-300"
-            data-status-tone="error"
-            role="alert"
-          >
+          <SettingsNotice tone="error" className="break-words">
             {membershipError}
-          </p>
+          </SettingsNotice>
         ) : null}
 
         {kind === "linked" ? (

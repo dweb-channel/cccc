@@ -1,4 +1,5 @@
 import type { CodexVoiceReadiness } from "../../services/api";
+import { isAcpAuthenticationCode } from "../../utils/runtimeConfirmationKeys";
 import type { CodexVoiceSessionController } from "./useCodexVoiceSessionController";
 import { formatCodexVoiceName } from "./codexVoicePreferences";
 
@@ -23,7 +24,8 @@ export function codexVoiceCallStatus(
       controller.readiness &&
       (!controller.readiness.realtime_credentials_available ||
         controller.readiness.realtime_runtime_available === false ||
-        !controller.readiness.analyst_runtime_available),
+        !controller.readiness.analyst_runtime_available ||
+        controller.readiness.runtime_retired === true),
     );
   const labelKey = controller.externalCall
     ? "codexVoiceActiveElsewhere"
@@ -56,6 +58,7 @@ export function codexVoiceAnalystReadinessProblem(
   t: (key: string, options?: Record<string, unknown>) => string,
   readiness: CodexVoiceReadiness | null,
 ): string {
+  if (readiness?.runtime_retired) return t("common:daemonErrors.runtime_retired");
   if (!readiness || readiness.analyst_runtime_available) return "";
   return readiness.analyst_runtime_setup_required
     ? t("codexVoiceAntigravityAcpSetupRequired")
@@ -83,6 +86,7 @@ export function codexVoiceErrorText(
   const normalized = String(code || "unknown")
     .trim()
     .toLowerCase();
+  if (isAcpAuthenticationCode(normalized)) return t(`common:daemonErrors.${normalized}`);
   if (normalized === "provider_error" && providerCode) {
     return t("codexVoiceErrors.provider_error_with_code", { code: providerCode });
   }
@@ -99,6 +103,13 @@ export function codexVoiceSettingsErrorText(
   if (code === "codex_voice_call_active") return t("codexVoiceAnalystSettingsCallActive");
   if (code === "codex_voice_settings_busy") return t("codexVoiceAnalystSettingsWorkActive");
   if (code === "codex_voice_settings_unavailable") return t("codexVoiceAnalystSettingsUnavailable");
+  if (isAcpAuthenticationCode(code)) {
+    const guidance = codexVoiceErrorText(t, code);
+    return (details as { previous_runtime_stopped?: unknown } | null | undefined)
+      ?.previous_runtime_stopped === true
+      ? t("codexVoiceAnalystSettingsPreviousStopped", { guidance })
+      : guidance;
+  }
   if (code === "codex_voice_settings_invalid") {
     return t("codexVoiceAnalystSettingsInvalid", { detail });
   }

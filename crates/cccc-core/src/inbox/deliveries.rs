@@ -21,6 +21,7 @@ pub(super) struct DeliveryState {
     generations: HashMap<String, usize>,
     reads: HashMap<String, Vec<(usize, String)>>,
     latest: HashMap<String, HashMap<String, State>>,
+    pub(super) foreman_tenures: ForemanTenures,
 }
 struct Source {
     id: String,
@@ -29,6 +30,8 @@ struct Source {
     recipients: Vec<usize>,
     mail: bool,
     notification: bool,
+    foreman_only: bool,
+    former_foreman_excluded: bool,
     related: Vec<String>,
 }
 struct State {
@@ -67,9 +70,13 @@ impl DeliveryState {
         self.references.extend(Self::reference_ids(event));
     }
     pub fn can_append(&self, event: &Event) -> bool {
-        Self::reference_ids(event)
-            .iter()
-            .all(|id| self.positions.contains_key(id) || self.references.contains(id))
+        // Multiple changes can restore the same roster before the next read.
+        // Rebuild the historical role decisions even if current routing matches.
+        !matches!(event.kind.as_str(), "actor.remove" | "group.foreman_change")
+            && !foreman::legacy_visibility_edit(event)
+            && Self::reference_ids(event)
+                .iter()
+                .all(|id| self.positions.contains_key(id) || self.references.contains(id))
     }
     pub fn note(&mut self, group: &GroupDoc, event: &Event, location: Location) {
         let position = self.next_position;
@@ -119,6 +126,11 @@ impl DeliveryState {
                     recipients,
                     mail: !notification && mode == Some("mail"),
                     notification,
+                    foreman_only: is_foreman_only_delivery(event),
+                    former_foreman_excluded: self
+                        .foreman_tenures
+                        .former_foreman_at(position)
+                        .is_some_and(|foreman| is_peer_only_delivery(event, foreman)),
                     related: if notification {
                         Self::reference_ids(event)
                     } else {
@@ -190,6 +202,25 @@ impl DeliveryState {
             .get(actor)?
             .get(source)
             .map(|state| state.location)
+    }
+    pub fn foreman_closed_elsewhere(&self, actor: &str, source: &str) -> bool {
+        // An existing attempt for this recipient, including an explicit
+        // handoff, keeps its normal delivery rules.
+        if self
+            .latest
+            .get(actor)
+            .and_then(|states| states.get(source))
+            .is_some_and(|state| state.pending.is_some())
+        {
+            return false;
+        }
+        self.latest.iter().any(|(other, states)| {
+            other != actor
+                && states
+                    .get(source)
+                    .and_then(|state| state.pending.as_ref())
+                    .is_some_and(|(state, _, retryable)| foreman_delivery_closed(state, *retryable))
+        })
     }
     /// Whether the actor's current delivery of this source failed after using
     /// up its automatic retries, so that only an explicit request may retry it.
@@ -281,6 +312,12 @@ impl DeliveryState {
                 {
                     return false;
                 }
+                if state.is_empty()
+                    && source.former_foreman_excluded
+                    && self.foreman_tenures.former_foreman_at(source.position) == Some(actor)
+                {
+                    return false;
+                }
                 if source.notification
                     && let Some(watermark) = watermark
                     && (source.position <= watermark
@@ -292,7 +329,7 @@ impl DeliveryState {
                 {
                     return false;
                 }
-                true
+                !source.foreman_only || !self.foreman_closed_elsewhere(actor, &source.id)
             })
             .take(limit.max(1))
             .map(|source| source.location)

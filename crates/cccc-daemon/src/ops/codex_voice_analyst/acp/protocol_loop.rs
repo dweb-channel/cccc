@@ -3,7 +3,6 @@ use super::events::{
     settle_turn, status_from_stop_reason,
 };
 use super::framing::{parse_frame, write_message};
-use super::interactions;
 use super::pending::PendingKind;
 use super::permissions::{pending_request, permission_response};
 use super::{
@@ -289,9 +288,7 @@ pub(super) async fn run(
                         let _ = response.send(Err(io::Error::new(io::ErrorKind::NotFound,"ACP interaction belongs to a retired turn")));
                         continue;
                     }
-                    let result = if request["method"] == "session/request_permission" {
-                        reply["allow"].as_bool().map(|allow| permission_response(&request, if allow { PermissionPolicy::AllowOnce } else { PermissionPolicy::Reject }).0).ok_or_else(||io::Error::new(io::ErrorKind::InvalidInput,"Tool permission requires boolean allow"))
-                    } else { interactions::response(&request,&reply) };
+                    let result = reply["allow"].as_bool().map(|allow| permission_response(&request, if allow { PermissionPolicy::AllowOnce } else { PermissionPolicy::Reject }).0).ok_or_else(||io::Error::new(io::ErrorKind::InvalidInput,"Tool permission requires boolean allow"));
                     let result = match result { Ok(result) => result, Err(error) => { let _ = response.send(Err(error)); continue; } };
                     let result = write_message(&stdin, json!({"jsonrpc":"2.0","id":request["id"],"result":result})).await;
                     let failed = result.is_err();
@@ -444,34 +441,14 @@ pub(super) async fn run(
                 if prompt_completion == PromptCompletion::ResponseWithActivityReceipt
                     && loading_request_id.is_none()
                     && message.pointer("/params/_meta/isReplay").and_then(Value::as_bool) != Some(true)
-                    && ((message.pointer("/params/sessionId").and_then(Value::as_str) == Some(session_id.as_str())
-                        && (is_turn_activity(&message) || message["method"] == "session/request_permission"))
-                        || (interactions::is_cursor_interaction(&message,runtime) && active.is_some() && cancelling_turn_id.is_none()
-                            && message.pointer("/params/sessionId").and_then(Value::as_str).is_none_or(|id| id == session_id)))
+                    && message.pointer("/params/sessionId").and_then(Value::as_str) == Some(session_id.as_str())
+                    && (is_turn_activity(&message) || message["method"] == "session/request_permission")
                 {
                     admit_activity_prompt(&mut pending,&mut active,&events,&generation,&session_id);
                 }
                 if let Some(method) = message.get("method").and_then(Value::as_str) {
                     if message.get("id").is_some() {
                         let id = message["id"].clone();
-                        if interactions::is_cursor_interaction(&message,runtime) {
-                            let live = active.is_some() && loading_request_id.is_none() && cancelling_turn_id.is_none()
-                                && message.pointer("/params/sessionId").and_then(Value::as_str).is_none_or(|id| id == session_id)
-                                && message.pointer("/params/_meta/isReplay").and_then(Value::as_bool) != Some(true);
-                            if !live {
-                                if let Err(error) = write_message(&stdin,json!({"jsonrpc":"2.0","id":id,"result":{"outcome":{"outcome":"cancelled"}}})).await { break error.to_string(); }
-                                continue;
-                            }
-                            if !interactions::valid_request(&message) {
-                                if let Err(error) = write_message(&stdin,json!({"jsonrpc":"2.0","id":id,"error":{"code":-32602,"message":"Malformed Cursor user interaction"}})).await { break error.to_string(); }
-                                continue;
-                            }
-                            let (token, request) = pending_request(&message, &active.as_ref().expect("live Cursor interaction").turn_id);
-                            if let Ok(mut items) = permissions.lock() { items.insert(token,request); }
-                            let _ = events.send(AnalystEvent {generation:generation.clone(),requested_delegation_id:None,message:json!({"method":"thread/status/changed","params":{"threadId":session_id,"status":{"type":"active","activeFlags":["waitingOnApproval"]}}})});
-                            let _ = events.send(AnalystEvent {generation:generation.clone(),requested_delegation_id:None,message:json!({"method":"cccc/approvalRequired","params":{"threadId":session_id}})});
-                            continue;
-                        }
                         if method == "session/request_permission" {
                             if active.is_none() || loading_request_id.is_some() || cancelling_turn_id.is_some()
                                 || message.pointer("/params/sessionId").and_then(Value::as_str) != Some(session_id.as_str())
@@ -1157,11 +1134,31 @@ fn rpc_error(
         .get("message")
         .and_then(Value::as_str)
         .unwrap_or("Provider returned an error");
+    let code = error.get("code").and_then(Value::as_i64);
+    if matches!(method, "session/new" | "session/load") && code == Some(-32000) {
+        use super::super::AcpAuthenticationRequired;
+        match (runtime, reported_message) {
+            ("qoder", "Authentication required: Authentication is required.") => {
+                return AcpAuthenticationRequired::QoderSignIn.into_io();
+            }
+            ("vibe", "Missing API key for mistral provider.") => {
+                return AcpAuthenticationRequired::VibeCredentials.into_io();
+            }
+            _ => {}
+        }
+    }
     let diagnostic_values = private_values.diagnostics();
     let message = super::diagnostic::sanitize(reported_message, diagnostic_values);
     // Only error.message supplies evidence of a busy rejection. Use the
     // admission policy selected by the adapter, regardless of the diagnostic.
-    let kind = if method == "session/prompt" {
+    let kind = if runtime == "vibe"
+        && method == "session/prompt"
+        && code == Some(-32603)
+        && reported_message == "A turn is already running"
+    {
+        // This pinned Vibe version refuses the request before opening a turn.
+        io::ErrorKind::WouldBlock
+    } else if method == "session/prompt" {
         match private_values {
             PrivateValues::DiagnosticsOnly(_) => {
                 prompt_admission_kind(&super::diagnostic::sanitize(reported_message, &[]))
@@ -1174,7 +1171,7 @@ fn rpc_error(
     } else {
         io::ErrorKind::Other
     };
-    let prefix = error.get("code").and_then(Value::as_i64).map_or_else(
+    let prefix = code.map_or_else(
         || format!("ACP {method} failed"),
         |code| format!("ACP {method} failed (code {code})"),
     );
@@ -1206,6 +1203,101 @@ mod tests {
     use crate::ops::codex_voice_analyst::acp::events::ActiveTurn;
     use crate::ops::codex_voice_analyst::acp::pending::PendingKind;
     use serde_json::json;
+
+    #[test]
+    fn only_qoder_session_setup_maps_the_captured_authentication_refusal() {
+        use crate::ops::codex_voice_analyst::AcpAuthenticationRequired;
+
+        let captured = json!({
+            "code": -32000,
+            "message": "Authentication required: Authentication is required.",
+        });
+        let private = PrivateValues::DiagnosticsOnly(Vec::new());
+        for method in ["session/new", "session/load"] {
+            let error = rpc_error("qoder", method, &captured, &private);
+            assert_eq!(
+                AcpAuthenticationRequired::from_io(&error),
+                Some(AcpAuthenticationRequired::QoderSignIn)
+            );
+            assert!(error.to_string().contains("qoder login"));
+            assert!(!error.to_string().contains("-32000"));
+        }
+        assert!(
+            AcpAuthenticationRequired::from_io(&rpc_error(
+                "hermes",
+                "session/new",
+                &captured,
+                &private
+            ))
+            .is_none()
+        );
+        assert!(
+            AcpAuthenticationRequired::from_io(&rpc_error(
+                "qoder",
+                "session/prompt",
+                &captured,
+                &private
+            ))
+            .is_none()
+        );
+        let other = json!({"code": -32000, "message": "workspace unavailable"});
+        assert!(
+            AcpAuthenticationRequired::from_io(&rpc_error(
+                "qoder",
+                "session/new",
+                &other,
+                &private
+            ))
+            .is_none()
+        );
+    }
+
+    #[test]
+    fn recognizes_only_vibes_captured_authentication_and_busy_refusals() {
+        use crate::ops::codex_voice_analyst::AcpAuthenticationRequired;
+        use std::io::ErrorKind;
+
+        let no_key = json!({"code":-32000,"message":"Missing API key for mistral provider."});
+        let busy = json!({"code":-32603,"message":"A turn is already running"});
+        let private = PrivateValues::DiagnosticsAndAdmission(vec!["running".into()]);
+        for method in ["session/new", "session/load"] {
+            let error = rpc_error("vibe", method, &no_key, &private);
+            assert_eq!(
+                AcpAuthenticationRequired::from_io(&error),
+                Some(AcpAuthenticationRequired::VibeCredentials)
+            );
+            assert!(error.to_string().contains("vibe-acp --setup"));
+            assert!(!error.to_string().contains("Qoder"));
+            assert!(
+                AcpAuthenticationRequired::from_io(&rpc_error("qoder", method, &no_key, &private))
+                    .is_none()
+            );
+            let no_qoder_login = json!({"code":-32000,"message":"Authentication required: Authentication is required."});
+            assert!(
+                AcpAuthenticationRequired::from_io(&rpc_error(
+                    "vibe",
+                    method,
+                    &no_qoder_login,
+                    &private
+                ))
+                .is_none()
+            );
+        }
+        let error = rpc_error("vibe", "session/prompt", &no_key, &private);
+        assert!(AcpAuthenticationRequired::from_io(&error).is_none());
+        assert_eq!(
+            rpc_error("vibe", "session/prompt", &busy, &private).kind(),
+            ErrorKind::WouldBlock
+        );
+        assert_ne!(
+            rpc_error("qoder", "session/prompt", &busy, &private).kind(),
+            ErrorKind::WouldBlock
+        );
+        assert_ne!(
+            rpc_error("vibe", "session/new", &busy, &private).kind(),
+            ErrorKind::WouldBlock
+        );
+    }
     use std::collections::HashMap;
     use std::io;
     use tokio::sync::{broadcast, oneshot};

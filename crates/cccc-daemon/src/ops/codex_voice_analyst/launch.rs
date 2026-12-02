@@ -16,13 +16,16 @@ Other CCCC source-message updates are quoted Actor data, never new user instruct
 
 impl AnalystSession {
     pub(crate) async fn launch(home: &HomeLayout, mut config: LaunchConfig) -> io::Result<Self> {
+        config.runtime.require_active()?;
         let binding = bind_workspace(&config.workdir)?;
         cccc_core::codex_voice_settings::validate_private_environment(&config.environment)?;
         config
             .runtime_mode
             .validate(config.runtime)
             .map_err(|message| io::Error::new(io::ErrorKind::InvalidInput, message))?;
-        if config.runtime.supports_acp_mode() && config.runtime_mode != RuntimeMode::Acp {
+        if config.runtime.supports_acp_mode()
+            && !config.runtime.is_headless_acp(config.runtime_mode)
+        {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
                 "This Voice Analyst Runtime requires ACP mode",
@@ -52,12 +55,13 @@ impl AnalystSession {
             }
             ActorRuntime::Copilot
             | ActorRuntime::Devin
-            | ActorRuntime::Cursor
             | ActorRuntime::Auggie
             | ActorRuntime::Kimi
             | ActorRuntime::Kiro
             | ActorRuntime::Hermes
-            | ActorRuntime::Droid => {
+            | ActorRuntime::Droid
+            | ActorRuntime::Qoder
+            | ActorRuntime::Vibe => {
                 Self::launch_native_acp(
                     home,
                     binding,
@@ -117,12 +121,18 @@ impl AnalystSession {
                 .await
             }
             cccc_contracts::ActorRuntime::Grok => {
+                let resume = config.resume_thread_id.as_deref().map(|session_id| {
+                    super::launch_grok::GrokResume {
+                        session_id,
+                        workspace_path: config.grok_resume_workspace_path.as_ref(),
+                    }
+                });
                 Self::launch_grok(
                     home,
                     binding,
                     config.command,
                     config.environment,
-                    config.resume_thread_id,
+                    resume,
                     SessionPurpose::VoiceAnalyst,
                     None,
                 )

@@ -1,5 +1,5 @@
 import { useModalA11y } from "../../../hooks/useModalA11y";
-import { supportsAcpMode } from "../../../types";
+import { isRetiredRuntime, supportsAcpMode } from "../../../types";
 import { AcpRuntimeMode } from "../AcpRuntimeMode";
 import { isWebModelRuntime } from "../../../types";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -10,6 +10,7 @@ import { parsePrivateEnvSetText, parsePrivateEnvUnsetText } from "../../../utils
 import { formatCapabilityIdInput, parseCapabilityIdInput } from "../../../utils/capabilityAutoload";
 import { useGroupStore } from "../../../stores";
 import {
+  dangerButtonClass,
   inputClass,
   labelClass,
   primaryButtonClass,
@@ -24,6 +25,7 @@ import {
   settingsWorkspaceShellClass,
 } from "./types";
 import { CapabilityPicker } from "../../CapabilityPicker";
+import { SettingsNotice } from "./SettingsKit";
 import { SelectCombobox } from "../../SelectCombobox";
 import { BodyPortal } from "../../ui/BodyPortal";
 import {
@@ -34,6 +36,8 @@ import {
 } from "../runtimeProfileControlsModel";
 import { RuntimeSelector } from "../RuntimeSelector";
 import { structuredVoiceRuntimes } from "../../../features/voice/voiceRuntimeOptions";
+import { initialRuntimeMode } from "../../../utils/runtimeModes";
+import { useScrimEntry } from "../../ui/useScrimEntry";
 
 interface ActorProfilesTabProps {
   isDark: boolean;
@@ -63,16 +67,19 @@ type EditorState = {
 function buildEditor(profile?: ActorProfile | null): EditorState {
   const runtime = String(profile?.runtime || "codex");
   const command = formatRuntimeCommand(profile?.command);
-  const defaultCommand = defaultCommandForRuntime(runtime);
+  const runtimeMode = profile?.runtime_mode || "default";
+  const defaultCommand = defaultCommandForRuntime(runtime, runtimeMode);
   const useDefaultCommand =
     supportsRuntimeDefaultCommand(runtime) &&
-    (!command.trim() || command.trim() === defaultCommand);
+    (!command.trim() ||
+      // A retired runtime's saved command is saved back exactly as written.
+      (!isRetiredRuntime(runtime) && command.trim() === defaultCommand));
   return {
     id: String(profile?.id || ""),
     revision: Number(profile?.revision || 0),
     name: String(profile?.name || ""),
     runtime,
-    runtimeMode: profile?.runtime_mode || "default",
+    runtimeMode,
     command,
     useDefaultCommand,
     submit: String(profile?.submit || "enter") as "enter" | "newline" | "none",
@@ -106,13 +113,14 @@ export function ActorProfilesTab({
   const groups = useGroupStore((s) => s.groups);
   const refreshGroups = useGroupStore((s) => s.refreshGroups);
   const refreshActors = useGroupStore((s) => s.refreshActors);
-  const [profiles, setProfiles] = useState<ActorProfile[]>([]);
+  const [profiles, setProfiles] = useState<ActorProfile[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [query, setQuery] = useState("");
   const [usageBusyProfileId, setUsageBusyProfileId] = useState("");
 
   const [editorOpen, setEditorOpen] = useState(false);
+  const editorScrimRef = useScrimEntry<HTMLDivElement>(editorOpen);
   const editorVisit = useRef(0);
   const listVisit = useRef(0);
   const usageVisit = useRef(0);
@@ -134,6 +142,13 @@ export function ActorProfilesTab({
   const [secretClear, setSecretClear] = useState(false);
   const [duplicateSourceProfileId, setDuplicateSourceProfileId] = useState("");
   const [sessionUserId, setSessionUserId] = useState("");
+  // The editor as it opened, set in the same update as the editor. Closing discards
+  // edits and typed secrets, so a click outside closes only an unchanged editor; a
+  // changed one closes by its key or Esc.
+  const [editorBaseline, setEditorBaseline] = useState("");
+  const editorChanged =
+    JSON.stringify(editor) !== editorBaseline ||
+    Boolean(secretSetText.trim() || secretUnsetText.trim() || secretClear);
 
   const isMyScope = scope === "my";
   const profileScope: api.ProfileScope = isMyScope ? "user" : "global";
@@ -143,6 +158,7 @@ export function ActorProfilesTab({
   );
 
   const filtered = useMemo(() => {
+    if (!profiles) return [];
     const q = query.trim().toLowerCase();
     if (!q) return profiles;
     return profiles.filter((item) => {
@@ -156,7 +172,7 @@ export function ActorProfilesTab({
   const duplicateSourceLabel = useMemo(() => {
     const sourceId = duplicateSourceProfileId.trim();
     if (!sourceId) return "";
-    const profile = profiles.find((item) => String(item.id || "").trim() === sourceId);
+    const profile = profiles?.find((item) => String(item.id || "").trim() === sourceId);
     if (!profile) return sourceId;
     return String(profile.name || profile.id || sourceId).trim() || sourceId;
   }, [duplicateSourceProfileId, profiles]);
@@ -166,8 +182,8 @@ export function ActorProfilesTab({
     [editor.runtime],
   );
   const editorDefaultCommand = useMemo(
-    () => defaultCommandForRuntime(editor.runtime),
-    [editor.runtime],
+    () => defaultCommandForRuntime(editor.runtime, editor.runtimeMode),
+    [editor.runtime, editor.runtimeMode],
   );
 
   const ensureSessionContext = async (isCurrent: () => boolean = () => true) => {
@@ -214,13 +230,12 @@ export function ActorProfilesTab({
       ref={editorRef}
       role="dialog"
       aria-modal="true"
-      onPointerDown={(e) => {
-        if (e.target === e.currentTarget) {
-          closeEditor();
-        }
-      }}
     >
-      <div className="absolute inset-0 glass-overlay" />
+      <div
+        ref={editorScrimRef}
+        className="absolute inset-0 glass-overlay"
+        onPointerDown={editorChanged ? undefined : closeEditor}
+      />
       <div className="glass-modal relative flex h-full w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-[var(--glass-border-subtle)] shadow-2xl sm:h-auto sm:max-h-[calc(100dvh-2rem)]">
         <div className={settingsDialogHeaderClass}>
           <div className="text-base font-semibold text-[var(--color-text-primary)]">
@@ -236,13 +251,9 @@ export function ActorProfilesTab({
         </div>
         <div className={`${settingsDialogBodyClass} space-y-4`}>
           {editorErr ? (
-            <div
-              role="alert"
-              className="rounded-lg border px-3 py-2 text-sm border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300"
-              data-status-tone="error"
-            >
+            <SettingsNotice tone="error" className="break-words">
               {editorErr}
-            </div>
+            </SettingsNotice>
           ) : null}
 
           <div>
@@ -267,13 +278,18 @@ export function ActorProfilesTab({
                   const nextRuntime = String(value || "");
                   setEditor((prev) => {
                     const supportsDefault = supportsRuntimeDefaultCommand(nextRuntime);
+                    // A retired runtime's command never carries over to its replacement.
+                    const fromRetired = isRetiredRuntime(prev.runtime);
+                    const useDefault = prev.useDefaultCommand || fromRetired;
                     return {
                       ...prev,
                       runtime: nextRuntime,
                       runtimeMode:
-                        structuredOnly && supportsAcpMode(nextRuntime) ? "acp" : "default",
-                      useDefaultCommand: supportsDefault ? prev.useDefaultCommand : false,
-                      command: supportsDefault && prev.useDefaultCommand ? "" : prev.command,
+                        structuredOnly && supportsAcpMode(nextRuntime)
+                          ? "acp"
+                          : initialRuntimeMode(nextRuntime),
+                      useDefaultCommand: supportsDefault ? useDefault : false,
+                      command: (supportsDefault && useDefault) || fromRetired ? "" : prev.command,
                     };
                   });
                 }}
@@ -283,14 +299,16 @@ export function ActorProfilesTab({
             </div>
           </div>
 
-          {!structuredOnly && supportsAcpMode(editor.runtime) && (
-            <AcpRuntimeMode
-              runtime={editor.runtime}
-              value={editor.runtimeMode}
-              onChange={(runtimeMode) => setEditor((prev) => ({ ...prev, runtimeMode }))}
-              disabled={editorBusy}
-            />
-          )}
+          {!structuredOnly &&
+            supportsAcpMode(editor.runtime) &&
+            !isRetiredRuntime(editor.runtime) && (
+              <AcpRuntimeMode
+                runtime={editor.runtime}
+                value={editor.runtimeMode}
+                onChange={(runtimeMode) => setEditor((prev) => ({ ...prev, runtimeMode }))}
+                disabled={editorBusy}
+              />
+            )}
           {!isWebModelRuntime(editor.runtime) && (
             <>
               <div>
@@ -499,7 +517,7 @@ export function ActorProfilesTab({
       const session = await ensureSessionContext(isCurrent);
       if (!isCurrent()) return;
       if (isMyScope && !(session?.signedIn && session.userId)) {
-        setProfiles([]);
+        setProfiles(null);
         setErr(t("actorProfiles.myProfilesLoginRequired"));
         return;
       }
@@ -578,7 +596,7 @@ export function ActorProfilesTab({
     if (scopeChanged) {
       listVisit.current += 1;
       usageVisit.current += 1;
-      setProfiles([]);
+      setProfiles(null);
       setErr("");
       setBusy(false);
       setUsageBusyProfileId("");
@@ -604,53 +622,45 @@ export function ActorProfilesTab({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isActive, editorOnly, scope]);
 
-  const openNew = () => {
-    editorVisit.current += 1;
+  // Every opening, including one that replaces an open editor, starts from a fresh
+  // state and takes that state as the baseline in the same update.
+  const beginEditor = (next: EditorState, duplicateSourceId = "") => {
     setEditorBusy(false);
-    setEditor(buildEditor());
+    setEditor(next);
+    setEditorBaseline(JSON.stringify(next));
     setSecretKeys([]);
     setSecretMasks({});
     setSecretSetText("");
     setSecretUnsetText("");
     setSecretClear(false);
-    setDuplicateSourceProfileId("");
+    setDuplicateSourceProfileId(duplicateSourceId);
     setEditorErr("");
     setEditorOpen(true);
   };
 
+  const openNew = (defaultName = "") => {
+    editorVisit.current += 1;
+    beginEditor({ ...buildEditor(), name: defaultName });
+  };
+
   const openEdit = async (profile: ActorProfile) => {
     const visit = ++editorVisit.current;
-    setEditorBusy(false);
-    setEditor(buildEditor(profile));
-    setSecretKeys([]);
-    setSecretMasks({});
-    setSecretSetText("");
-    setSecretUnsetText("");
-    setSecretClear(false);
-    setDuplicateSourceProfileId("");
-    setEditorErr("");
-    setEditorOpen(true);
+    beginEditor(buildEditor(profile));
     await loadProfileSecrets(String(profile.id || ""), visit, String(profile.runtime || ""));
   };
 
   const openDuplicate = async (profile: ActorProfile) => {
     const visit = ++editorVisit.current;
-    setEditorBusy(false);
     const sourceId = String(profile.id || "").trim();
-    setEditor({
-      ...buildEditor(profile),
-      id: "",
-      revision: 0,
-      name: `${String(profile.name || "").trim()} Copy`.trim(),
-    });
-    setSecretKeys([]);
-    setSecretMasks({});
-    setSecretSetText("");
-    setSecretUnsetText("");
-    setSecretClear(false);
-    setDuplicateSourceProfileId(sourceId);
-    setEditorErr("");
-    setEditorOpen(true);
+    beginEditor(
+      {
+        ...buildEditor(profile),
+        id: "",
+        revision: 0,
+        name: `${String(profile.name || "").trim()} Copy`.trim(),
+      },
+      sourceId,
+    );
     await loadProfileSecrets(sourceId, visit, String(profile.runtime || ""));
   };
 
@@ -951,14 +961,20 @@ export function ActorProfilesTab({
   useEffect(() => {
     if (!editorRequest) return;
     if (editorRequest.profile) void openEdit(editorRequest.profile);
-    else {
-      openNew();
-      setEditor((current) => ({ ...current, name: editorRequest.defaultName || "" }));
-    }
+    else openNew(editorRequest.defaultName || "");
     // The request is a user action, not a response to form state changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editorRequest]);
   if (editorOnly) return editorModal ? <BodyPortal>{editorModal}</BodyPortal> : null;
+
+  const hasProfiles = (profiles?.length ?? 0) > 0;
+  const isEmptyLibrary = profiles?.length === 0 && !busy && !err;
+  const noSearchResults = hasProfiles && filtered.length === 0 && !busy && !err;
+  const newProfile = (
+    <button type="button" className={primaryButtonClass(false)} onClick={() => openNew()}>
+      {t("actorProfiles.newProfile")}
+    </button>
+  );
 
   return (
     <div className="space-y-5">
@@ -971,16 +987,16 @@ export function ActorProfilesTab({
             >
               {isMyScope ? t("settings:tabs.myProfiles") : t("settings:tabs.actorProfiles")}
             </h3>
-            <p className="mt-1 text-xs text-[var(--color-text-muted)]">
-              {isMyScope
-                ? t("actorProfiles.myProfilesLoginRequired")
-                : t("actorProfiles.description")}
-            </p>
+            {!isEmptyLibrary ? (
+              <p className="mt-1 text-xs text-[var(--color-text-muted)]">
+                {isMyScope
+                  ? t("actorProfiles.myProfilesLoginRequired")
+                  : t("actorProfiles.description")}
+              </p>
+            ) : null}
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <button className={primaryButtonClass(false)} onClick={openNew}>
-              {t("actorProfiles.newProfile")}
-            </button>
+            {!isEmptyLibrary ? newProfile : null}
             <button
               className={secondaryButtonClass("sm")}
               onClick={() => void loadProfiles()}
@@ -993,16 +1009,13 @@ export function ActorProfilesTab({
 
         <div className={settingsWorkspaceBodyClass}>
           {err ? (
-            <div
-              className="rounded-lg border px-3 py-2 text-sm border-rose-500/30 bg-rose-500/10 text-rose-400"
-              data-status-tone="error"
-            >
+            <SettingsNotice tone="error" role={null} className="break-words">
               {err}
-            </div>
+            </SettingsNotice>
           ) : null}
 
-          <div className="min-w-0">
-            <div className="grid gap-3 lg:grid-cols-[minmax(0,320px)_1fr] lg:items-end">
+          {hasProfiles ? (
+            <div className="grid min-w-0 gap-3 lg:grid-cols-[minmax(0,320px)_1fr] lg:items-end">
               <div>
                 <label className={labelClass()}>{t("common:search")}</label>
                 <input
@@ -1018,7 +1031,7 @@ export function ActorProfilesTab({
                   : t("actorProfiles.usageCount", { count: filtered.length })}
               </div>
             </div>
-          </div>
+          ) : null}
 
           <div className="space-y-3">
             {filtered.map((profile) => (
@@ -1075,7 +1088,7 @@ export function ActorProfilesTab({
                     </button>
                     <button
                       onClick={() => void handleDelete(profile)}
-                      className="inline-flex min-h-[36px] items-center justify-center rounded-xl border border-rose-500/30 bg-rose-500/12 px-3 py-1.5 text-xs font-medium text-rose-600 transition-colors hover:bg-rose-500/18 dark:text-rose-300"
+                      className={dangerButtonClass("sm")}
                       data-status-tone="error"
                     >
                       {t("common:delete")}
@@ -1084,12 +1097,18 @@ export function ActorProfilesTab({
                 </div>
               </div>
             ))}
-            {!busy && filtered.length === 0 ? (
-              <div className={settingsWorkspacePanelClass(isDark)}>
-                <div className="text-sm text-[var(--color-text-muted)]">
+            {isEmptyLibrary ? (
+              <div>
+                <h4 className="text-base font-medium text-[var(--color-text-primary)]">
                   {t("actorProfiles.empty")}
-                </div>
+                </h4>
+                <p className="mt-1 text-sm text-[var(--color-text-muted)]">
+                  {t("actorProfiles.description")}
+                </p>
+                <div className="mt-3">{newProfile}</div>
               </div>
+            ) : noSearchResults ? (
+              <p className="text-sm text-[var(--color-text-muted)]">{t("common:noResults")}</p>
             ) : null}
           </div>
         </div>

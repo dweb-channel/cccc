@@ -12,6 +12,7 @@ use crate::ops::actor_delivery::{
 };
 use crate::ops::actor_runtime;
 use crate::ops::deepseek_runtime::TurnDelivery;
+use crate::ops::runtime_delivery::DeliveryReason;
 
 const PREAMBLE_DELAY: Duration = Duration::from_millis(500);
 const INPUT_MODE_TIMEOUT: Duration = Duration::from_secs(5);
@@ -26,27 +27,27 @@ const WAKES_PER_BATCH: u32 = 6;
 mod startup_tests;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum BatchOutcome {
+pub(super) enum BatchOutcome {
     Delivered,
     Retry,
     /// The job can never succeed in the current configuration (e.g. the group
     /// has no attached scope); the delivery must be settled Failed instead of
     /// retried.
-    Terminal(String),
+    Terminal(DeliveryReason),
     /// The runtime ran a turn for the first job and the provider reported it
     /// failed. The caller bounds how many such turns one job may cost.
-    Rejected(String),
+    Rejected(DeliveryReason),
 }
 
 /// Scope-resolution errors match `actor_new_session`: without an attached scope
 /// no runtime can ever start, so the delivery must fail fast rather than loop
 /// claimed/stalled.
-fn terminal_reason(error: &crate::dispatch::OpError) -> Option<String> {
+fn terminal_reason(error: &crate::dispatch::OpError) -> Option<DeliveryReason> {
     matches!(
         error.code.as_str(),
         "missing_project_root" | "scope_not_attached" | "invalid_project_root"
     )
-    .then(|| error.message.clone())
+    .then(|| DeliveryReason::coded(error.message.clone(), error.code.clone()))
 }
 
 /// Deliver `jobs`. Jobs settled here for good (stale Mail notices) are removed
@@ -153,6 +154,26 @@ pub(super) fn process_batch_tracked(
         Ok(target) => target,
         Err(_) => return BatchOutcome::Retry,
     };
+    let retired = || actor_runtime::retirement(&job.home, &current_group.group_id, &current_actor);
+    match target
+        .as_ref()
+        .map_or_else(retired, |target| target.observe(retired))
+    {
+        Ok(Some(_)) => {
+            jobs.retain(|job| {
+                if job.claimed || attempted.contains(&job.event.id) {
+                    true
+                } else {
+                    super::actor_delivery::release_in_flight(job);
+                    false
+                }
+            });
+            return_to_queue(jobs, attempted, "its runtime was retired");
+            return BatchOutcome::Delivered;
+        }
+        Ok(None) => {}
+        Err(_) => return BatchOutcome::Retry,
+    }
     if let Some(target) = &target
         && target
             .observe(|| {
@@ -193,7 +214,7 @@ pub(super) fn process_batch_tracked(
         owner.as_ref(),
     );
     if jobs.iter().any(|job| job.transport != transport) {
-        return_to_queue(jobs, attempted);
+        return_to_queue(jobs, attempted, "its owner stopped");
         refill_released_jobs(&job.home, &current_group, &current_actor);
         return BatchOutcome::Delivered;
     }
@@ -263,7 +284,7 @@ pub(super) fn process_batch_tracked(
     }
     let events = jobs.iter().map(|job| job.event.clone()).collect::<Vec<_>>();
     if crate::ops::local_headless::held_batch(&events, chrono::Utc::now())
-        && !crate::ops::agent_status::turn_ended_for_session(
+        && !crate::ops::working_state::antigravity_hook_idle_for_status(
             &job.home,
             &current_group.group_id,
             &current_actor.id,
@@ -353,7 +374,7 @@ pub(super) fn process_batch_tracked(
     // Recheck immediately before writing: startup input-mode / settle waits can
     // span seconds during which PreInvocation may transition the Actor to working.
     if crate::ops::local_headless::held_batch(&events, chrono::Utc::now())
-        && !crate::ops::agent_status::turn_ended_for_session(
+        && !crate::ops::working_state::antigravity_hook_idle_for_status(
             &job.home,
             &current_group.group_id,
             &current_actor.id,
@@ -392,7 +413,7 @@ pub(super) fn process_batch_tracked(
         PtyHandoff::Uncertain(reason) => {
             let reason = format!("the terminal may hold part of this delivery: {reason}");
             for job in jobs.iter() {
-                finish_job(job, CompletedDelivery::Ambiguous(reason.clone()));
+                finish_job(job, CompletedDelivery::Ambiguous(reason.clone().into()));
                 tell_sender(job, true);
             }
             BatchOutcome::Delivered
@@ -414,7 +435,7 @@ fn process_owned_pty_batch(
 ) -> BatchOutcome {
     let events = jobs.iter().map(|job| job.event.clone()).collect::<Vec<_>>();
     if crate::ops::local_headless::held_batch(&events, chrono::Utc::now())
-        && !crate::ops::agent_status::turn_ended_for_session(
+        && !crate::ops::working_state::antigravity_hook_idle_for_status(
             home,
             &group.group_id,
             &actor.id,
@@ -507,20 +528,20 @@ fn process_owned_pty_batch(
 /// The owner that took this work is gone. The next owner claims what was never
 /// written; a handoff that may have been written stays for review, like any other
 /// replaced owner's.
-fn return_to_queue(jobs: &mut Vec<DeliveryJob>, attempted: &HashSet<String>) {
+fn return_to_queue(jobs: &mut Vec<DeliveryJob>, attempted: &HashSet<String>, reason: &str) {
     for job in jobs.drain(..) {
         if attempted.contains(&job.event.id) {
             finish_job(
                 &job,
                 CompletedDelivery::Ambiguous(
-                    "its owner stopped while this delivery was being submitted".into(),
+                    format!("{reason} while this delivery was being submitted").into(),
                 ),
             );
         } else {
             finish_job(
                 &job,
                 CompletedDelivery::Unsubmitted(
-                    "its owner stopped before this delivery was submitted".into(),
+                    format!("{reason} before this delivery was submitted").into(),
                 ),
             );
         }
@@ -638,42 +659,25 @@ fn process_external_batch(
                 return defer_external_job(job);
             }
             Err(super::local_sessions::PreflightError::Rejected(reason)) => {
-                // No external I/O is possible for this payload. Settle before
-                // claiming, but do not replace another attempt's durable claim
-                // or terminal evidence with a newly rendered preflight failure.
-                if !job.claimed {
-                    match super::runtime_delivery::latest_state(
-                        &job.home,
-                        &group.group_id,
-                        &actor.id,
-                        &job.event.id,
-                    ) {
-                        Ok(Some((state, _)))
-                            if matches!(
-                                state.as_str(),
-                                "claimed" | "accepted" | "ambiguous" | "withdrawn"
-                            ) =>
-                        {
-                            super::actor_delivery::release_in_flight(job);
-                            jobs.remove(0);
-                            continue;
-                        }
-                        Err(_) => return BatchOutcome::Retry,
-                        _ => {}
-                    }
+                match super::actor_delivery::finish_native_before_submit_failure(
+                    job,
+                    &group,
+                    reason.into(),
+                ) {
+                    Ok(true) => tell_sender(job, false),
+                    Ok(false) => {}
+                    Err(_) => return BatchOutcome::Retry,
                 }
-                finish_job(job, CompletedDelivery::Failed(reason));
-                tell_sender(job, false);
                 jobs.remove(0);
                 continue;
             }
         }
         if !job.claimed {
-            match super::runtime_delivery::claim(
+            match super::runtime_delivery::claim_pending(
                 &job.home,
                 &group,
                 actor,
-                &job.event.id,
+                &job.event,
                 "local_session",
                 false,
             ) {
@@ -702,11 +706,17 @@ fn process_external_batch(
                 }
             }
             DeliveryOutcome::Rejected(reason) => {
-                finish_job(job, CompletedDelivery::Failed(reason));
+                finish_job(job, CompletedDelivery::Failed(reason.into()));
                 tell_sender(job, false);
             }
             DeliveryOutcome::Ambiguous(reason) => {
-                finish_job(job, CompletedDelivery::Ambiguous(reason));
+                finish_job(
+                    job,
+                    CompletedDelivery::Ambiguous(DeliveryReason::coded(
+                        reason,
+                        "native_receiver_unconfirmed",
+                    )),
+                );
                 tell_sender(job, true);
             }
         }
@@ -737,7 +747,8 @@ fn defer_external_job(job: &mut DeliveryJob) -> BatchOutcome {
             "local_session",
             super::runtime_delivery::DeliveryOutcome::Unsubmitted(
                 "Native receive channel unavailable before submission",
-            ),
+            )
+            .with_reason_code(Some("native_receiver_unavailable")),
         ) {
             Ok(_) => job.claimed = false,
             Err(error) => {
@@ -831,7 +842,7 @@ fn settle_deepseek_attempts(
             Ok(RetainedDelivery::Accepted(evidence)) => complete_job(&jobs.remove(0), evidence),
             Ok(RetainedDelivery::Unsubmitted) => {
                 attempted.remove(&job.event.id);
-                return_to_queue(jobs, attempted);
+                return_to_queue(jobs, attempted, "its owner stopped");
                 refill_released_jobs(home, group, actor);
                 return Some(BatchOutcome::Delivered);
             }
@@ -960,11 +971,20 @@ fn process_managed_batch(
                 if let Some(reason) = terminal_reason(&error) {
                     return BatchOutcome::Terminal(reason);
                 }
-                if error.code == actor_runtime::RUNTIME_CONFIRMATION_PAUSED {
+                if error.code == actor_runtime::RUNTIME_CONFIRMATION_PAUSED
+                    || super::codex_voice_analyst::AcpAuthenticationRequired::from_code(&error.code)
+                        .is_some()
+                {
                     // No native submission occurred. Keep the durable messages
                     // retryable while freeing the worker for an explicit start.
                     for job in jobs {
-                        finish_job(job, CompletedDelivery::Unsubmitted(error.message.clone()));
+                        finish_job(
+                            job,
+                            CompletedDelivery::Unsubmitted(DeliveryReason::coded(
+                                error.message.clone(),
+                                error.code.clone(),
+                            )),
+                        );
                     }
                     return BatchOutcome::Delivered;
                 }
@@ -974,7 +994,10 @@ fn process_managed_batch(
                 ) {
                     // Release this worker's claims but leave inbox/ledger messages pending.
                     // Explicit recovery redispatches them; automatic startup must stop.
-                    super::actor_delivery::fail_jobs(jobs, &error.message);
+                    super::actor_delivery::fail_jobs(
+                        jobs,
+                        &DeliveryReason::coded(error.message, "resume_paused"),
+                    );
                     return BatchOutcome::Delivered;
                 }
                 tracing::warn!(
@@ -1108,9 +1131,12 @@ impl WakeBudget {
     }
 
     /// Whether to start now. `Err` says why there will be no other start.
-    fn spend(&mut self, group_id: &str, actor_id: &str) -> Result<bool, String> {
+    fn spend(&mut self, group_id: &str, actor_id: &str) -> Result<bool, DeliveryReason> {
         if self.spent >= WAKES_PER_BATCH {
-            return Err(stopped_reason(group_id, actor_id));
+            return Err(DeliveryReason::coded(
+                stopped_reason(group_id, actor_id),
+                "agent_not_running",
+            ));
         }
         let now = std::time::Instant::now();
         if self.next.is_some_and(|next| now < next) {
@@ -1139,7 +1165,7 @@ fn ensure_running(
     group: &cccc_core::GroupDoc,
     actor: &Actor,
     wakes: &mut WakeBudget,
-) -> Result<Option<cccc_runtime::SessionStatus>, String> {
+) -> Result<Option<cccc_runtime::SessionStatus>, DeliveryReason> {
     if actor_runtime::confirmation_pause_applies(home, &group.group_id, actor).unwrap_or(true) {
         return Ok(None);
     }
@@ -1247,11 +1273,10 @@ mod tests {
             wakes.next = None;
             assert_eq!(wakes.spend("group", "peer1"), Ok(true));
         }
-        assert!(
-            wakes
-                .spend("group", "peer1")
-                .is_err_and(|reason| reason.contains("then retry"))
-        );
+        assert!(wakes.spend("group", "peer1").is_err_and(|reason| {
+            reason.text.contains("then retry")
+                && reason.code.as_deref() == Some("agent_not_running")
+        }));
     }
 
     use super::*;
@@ -1767,9 +1792,11 @@ mod tests {
         match process_batch(&mut vec![job], &mut String::new(), &AtomicBool::new(false)) {
             BatchOutcome::Terminal(reason) => {
                 assert!(
-                    reason.contains("project root") || reason.contains("scope"),
-                    "terminal reason should name the missing scope: {reason}"
+                    reason.text.contains("project root") || reason.text.contains("scope"),
+                    "terminal reason should name the missing scope: {}",
+                    reason.text
                 );
+                assert_eq!(reason.code.as_deref(), Some("missing_project_root"));
             }
             other => panic!("expected Terminal, got {other:?}"),
         }

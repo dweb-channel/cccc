@@ -1,14 +1,22 @@
 import { FloatingPortal } from "@floating-ui/react";
 import { ExternalLink } from "lucide-react";
-import { useEffect, useId } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { ReactNode, Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { focusFirst, useModalA11y } from "../../hooks/useModalA11y";
 import { useChatObscuringView } from "../../hooks/useChatObscuringView";
 import { classNames } from "../../utils/classNames";
+import { horizontalSwipeStep } from "../../utils/horizontalSwipeStep";
 import { AuthenticatedDownloadLink } from "../AuthenticatedDownloadLink";
 import { ModalFocusGuard } from "../ModalFocusGuard";
-import { ChevronLeftIcon, ChevronRightIcon, CloseIcon, DownloadIcon, LcdIcon } from "../Icons";
+import {
+  AttachmentIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  CloseIcon,
+  DownloadIcon,
+  LcdIcon,
+} from "../Icons";
 import type { AttachmentResourceMedia } from "../resourcePanel/views/AttachmentResourceView";
 import { dialogIconKey } from "../ui/toolbarKey";
 import { attachmentStepKey } from "./attachmentStepKey";
@@ -48,6 +56,88 @@ function StepKey({
       </button>
     </div>
   );
+}
+
+/** The strip at a video's bottom edge where its own seek bar takes horizontal drags. */
+const VIDEO_CONTROLS_PX = 72;
+
+/**
+ * Whether a touch belongs to the content rather than to stepping: something it can pan sideways
+ * (a zoomed image, a wide code block) or a video's own controls.
+ */
+function touchOwnedByContent(target: EventTarget | null, root: HTMLElement, y: number): boolean {
+  for (let node = target instanceof Element ? target : null; node; node = node.parentElement) {
+    if (
+      node instanceof HTMLVideoElement &&
+      y > node.getBoundingClientRect().bottom - VIDEO_CONTROLS_PX
+    )
+      return true;
+    if (
+      node.scrollWidth > node.clientWidth + 1 &&
+      /(auto|scroll)/.test(getComputedStyle(node).overflowX)
+    )
+      return true;
+    if (node === root) break;
+  }
+  return false;
+}
+
+/**
+ * Steps on a one-finger horizontal swipe over the attachment. Touch events are only watched,
+ * never cancelled, so the viewer's own pan, pinch and tap handling run as before; content that
+ * a frame shows (a PDF or web page) keeps its touches, and the keys stay for it.
+ */
+function useSwipeStep(
+  // A node, not a ref: the portal mounts the dialog after this component's first commit.
+  node: HTMLElement | null,
+  stepping: { position: number; count: number; onStep: (delta: -1 | 1) => void } | null,
+) {
+  // The latest position, without re-subscribing (and dropping a swipe in progress) on renders.
+  const latest = useRef(stepping);
+  useEffect(() => {
+    latest.current = stepping;
+  });
+  const enabled = !!stepping;
+  useEffect(() => {
+    if (!node || !enabled) return;
+    let start: { x: number; y: number } | null = null;
+    const onStart = (event: TouchEvent) => {
+      const touch = event.touches[0];
+      start =
+        event.touches.length === 1 && !touchOwnedByContent(event.target, node, touch.clientY)
+          ? { x: touch.clientX, y: touch.clientY }
+          : null;
+    };
+    const onEnd = (event: TouchEvent) => {
+      const from = start;
+      start = null;
+      const touch = event.changedTouches[0];
+      if (!from || !touch || event.touches.length) return;
+      const delta = horizontalSwipeStep(touch.clientX - from.x, touch.clientY - from.y);
+      if (!delta) return;
+      const current = latest.current;
+      const next = (current?.position ?? -1) + delta;
+      if (current && next >= 0 && next < current.count) current.onStep(delta);
+    };
+    const onCancel = () => {
+      start = null;
+    };
+    // A second finger anywhere, even outside the attachment, makes it a pinch, never a swipe.
+    const onAnyStart = (event: TouchEvent) => {
+      if (event.touches.length > 1) start = null;
+    };
+    const options = { capture: true, passive: true };
+    node.addEventListener("touchstart", onStart, options);
+    node.addEventListener("touchend", onEnd, options);
+    node.addEventListener("touchcancel", onCancel, options);
+    window.addEventListener("touchstart", onAnyStart, options);
+    return () => {
+      node.removeEventListener("touchstart", onStart, options);
+      node.removeEventListener("touchend", onEnd, options);
+      node.removeEventListener("touchcancel", onCancel, options);
+      window.removeEventListener("touchstart", onAnyStart, options);
+    };
+  }, [node, enabled]);
 }
 
 /** The full-screen dialog an attachment preview opens into. */
@@ -104,6 +194,8 @@ export function MediaLightbox({
     focusFirst(modal);
   }, [position, modalRef]);
   useChatObscuringView(open);
+  const [content, setContent] = useState<HTMLDivElement | null>(null);
+  useSwipeStep(content, open ? stepping : null);
   const hintId = useId();
   if (!open) return null;
   return (
@@ -146,15 +238,18 @@ export function MediaLightbox({
             <div className="flex min-w-0 flex-1 items-center gap-2" data-media-title>
               <div className="min-w-0">
                 <p className="flex min-w-0 items-baseline gap-2">
+                  {/* A phone's header is too narrow for most file names on one line. */}
                   <span
                     className={classNames(
-                      "truncate text-sm font-medium",
+                      "text-sm font-medium sm:truncate",
+                      "max-sm:line-clamp-2 max-sm:[overflow-wrap:anywhere]",
                       "text-[var(--color-text-primary)]",
                     )}
                   >
                     {title}
                   </span>
                   {stepping ? (
+                    // The mark keeps this count apart from a PDF viewer's own page count.
                     <span
                       className="shrink-0 text-xs tabular-nums text-[var(--color-text-tertiary)]"
                       title={t("attachmentPosition", {
@@ -165,6 +260,11 @@ export function MediaLightbox({
                       aria-atomic="true"
                       data-attachment-position
                     >
+                      <AttachmentIcon
+                        size={12}
+                        className="mr-0.5 inline-block align-[-1px]"
+                        aria-hidden="true"
+                      />
                       {stepping.position + 1}/{stepping.count}
                     </span>
                   ) : null}
@@ -224,8 +324,8 @@ export function MediaLightbox({
             </div>
           </div>
 
-          {/* Beside the attachment, or below it on a narrow screen, where a video's own controls
-              take the bottom corners. */}
+          {/* Beside the attachment; on a narrow screen, over its sides at mid-height, clear of a
+              video's own controls in the bottom corners. */}
           <div
             className="flex min-h-0 flex-1 flex-col"
             data-media-body
@@ -238,7 +338,7 @@ export function MediaLightbox({
                 onStep={stepping.onStep}
               />
             ) : null}
-            <div className="min-h-0 flex-1" data-media-content>
+            <div ref={setContent} className="min-h-0 flex-1" data-media-content>
               {children}
             </div>
             {stepping ? (

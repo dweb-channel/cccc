@@ -123,12 +123,15 @@ pub(crate) fn name(runtime: ActorRuntime) -> &'static str {
     match runtime {
         ActorRuntime::Copilot => "copilot",
         ActorRuntime::Devin => "devin",
+        // Saved Cursor ACP receipts still use this namespace.
         ActorRuntime::Cursor => "cursor",
         ActorRuntime::Kimi => "kimi",
         ActorRuntime::Auggie => "auggie",
         ActorRuntime::Kiro => "kiro",
         ActorRuntime::Hermes => "hermes",
         ActorRuntime::Droid => "droid",
+        ActorRuntime::Qoder => "qoder",
+        ActorRuntime::Vibe => "vibe",
         _ => unreachable!("native ACP runtime was validated at launch"),
     }
 }
@@ -140,7 +143,8 @@ pub(crate) fn hermes_profile(command: &[String]) -> io::Result<Option<String>> {
 }
 
 pub(super) fn options(runtime: ActorRuntime, command: &[String]) -> io::Result<Options> {
-    let default = cccc_runtime::default_command(runtime);
+    runtime.require_active()?;
+    let default = cccc_runtime::default_command_for(runtime, cccc_contracts::RuntimeMode::Acp);
     let command = if command.is_empty() {
         &default
     } else {
@@ -153,15 +157,21 @@ pub(super) fn options(runtime: ActorRuntime, command: &[String]) -> io::Result<O
     let valid = match runtime {
         ActorRuntime::Copilot => stem == Some("copilot"),
         ActorRuntime::Devin => stem == Some("devin"),
-        ActorRuntime::Cursor => matches!(stem, Some("agent" | "cursor-agent")),
         ActorRuntime::Kimi => stem == Some("kimi"),
         ActorRuntime::Auggie => stem == Some("auggie"),
         ActorRuntime::Kiro => stem == Some("kiro-cli"),
         ActorRuntime::Hermes => stem == Some("hermes"),
         ActorRuntime::Droid => stem == Some("droid"),
+        ActorRuntime::Qoder => matches!(stem, Some("qoder" | "qodercli")),
+        ActorRuntime::Vibe => stem == Some("vibe-acp"),
         _ => false,
     };
     if !valid {
+        if runtime == ActorRuntime::Vibe {
+            return Err(invalid(
+                "Mistral Vibe ACP requires vibe-acp. Choose TUI mode to use the vibe terminal command.",
+            ));
+        }
         return Err(invalid(
             "ACP requires the native executable, without a shell wrapper",
         ));
@@ -186,6 +196,20 @@ pub(super) fn options(runtime: ActorRuntime, command: &[String]) -> io::Result<O
             .split_once('=')
             .map_or((argument.as_str(), None), |(k, v)| (k, Some(v)));
         match (runtime, flag) {
+            (ActorRuntime::Qoder, "--acp") if inline.is_none() => {}
+            (ActorRuntime::Qoder, "--config-dir") => result
+                .command
+                .extend([flag.into(), value(inline, &mut args)?]),
+            (ActorRuntime::Qoder, _) => {
+                return Err(invalid(
+                    "Qoder ACP accepts qoder --acp or qodercli --acp with an optional --config-dir. Choose TUI mode to use native terminal options.",
+                ));
+            }
+            (ActorRuntime::Vibe, _) => {
+                return Err(invalid(
+                    "Mistral Vibe ACP accepts `vibe-acp` without arguments. Set the provider and model in Vibe's configuration",
+                ));
+            }
             (_, "--model")
             | (
                 ActorRuntime::Kimi
@@ -241,18 +265,15 @@ pub(super) fn options(runtime: ActorRuntime, command: &[String]) -> io::Result<O
                 result.command.push(flag.into());
             }
             (ActorRuntime::Kimi, "--yolo" | "-y") if inline.is_none() => {
-                // Kimi's native --yolo is Ask When Needed, while ACP's yolo
-                // is Never Ask. Preserve intent instead of escalating by name.
-                result.mode = Some("auto".into());
-                result.unrestricted = false;
+                // Kimi Code 2.8.1 applies the same permission mode internally
+                // in ACP and TUI, even where the ACP catalog labels differ.
+                result.mode = Some("yolo".into());
             }
             (ActorRuntime::Kimi, "--auto") if inline.is_none() => {
-                result.mode = Some("yolo".into());
-                result.unrestricted = true;
+                result.mode = Some("auto".into());
             }
             (ActorRuntime::Kimi, "--plan") if inline.is_none() => {
                 result.mode = Some("plan".into());
-                result.unrestricted = false;
             }
             (ActorRuntime::Auggie, "--ask" | "-a") if inline.is_none() => {
                 result.mode = Some("ask".into());
@@ -275,32 +296,25 @@ pub(super) fn options(runtime: ActorRuntime, command: &[String]) -> io::Result<O
                 // policy as well as selecting the corresponding ACP mode.
                 result.command.extend([flag.into(), value]);
             }
-            (ActorRuntime::Cursor, "--mode") | (ActorRuntime::Copilot, "--mode") => {
+            (ActorRuntime::Copilot, "--mode") => {
                 let value = value(inline, &mut args)?;
-                let mode = match (runtime, value.as_str()) {
-                    (ActorRuntime::Cursor, "ask" | "plan") => value.clone(),
-                    (ActorRuntime::Copilot, "interactive") => "agent".into(),
-                    (ActorRuntime::Copilot, "plan") => value.clone(),
+                let mode = match value.as_str() {
+                    "interactive" => "agent".into(),
+                    "plan" => value.clone(),
                     _ => return Err(invalid("Unsupported ACP session mode")),
                 };
                 result.mode = Some(mode);
                 result.command.extend([flag.into(), value]);
             }
-            (ActorRuntime::Cursor, "--force" | "--yolo" | "-f")
-            | (ActorRuntime::Copilot, "--allow-all" | "--yolo")
-                if inline.is_none() =>
-            {
+            (ActorRuntime::Copilot, "--allow-all" | "--yolo") if inline.is_none() => {
                 result.unrestricted = true;
                 result.command.push(flag.into());
             }
-            (ActorRuntime::Cursor, "--plan") | (ActorRuntime::Copilot, "--plan")
-                if inline.is_none() =>
-            {
+            (ActorRuntime::Copilot, "--plan") if inline.is_none() => {
                 result.mode = Some("plan".into());
                 result.command.push(flag.into());
             }
-            (ActorRuntime::Cursor, "--approve-mcps" | "--trust" | "--auto-review")
-            | (
+            (
                 ActorRuntime::Copilot,
                 "--allow-all-tools"
                 | "--allow-all-paths"
@@ -315,7 +329,6 @@ pub(super) fn options(runtime: ActorRuntime, command: &[String]) -> io::Result<O
                 | "--allow-tool" | "--deny-tool" | "--allow-url" | "--deny-url" | "--add-dir"
                 | "--context",
             )
-            | (ActorRuntime::Cursor, "--sandbox" | "--add-dir")
             | (ActorRuntime::Devin, "--config")
             | (
                 ActorRuntime::Droid,
@@ -346,7 +359,7 @@ pub(super) fn options(runtime: ActorRuntime, command: &[String]) -> io::Result<O
                 result.command.push("--no-auto-update".into());
             }
         }
-        ActorRuntime::Devin | ActorRuntime::Cursor | ActorRuntime::Kimi => {
+        ActorRuntime::Devin | ActorRuntime::Kimi => {
             result.command.push("acp".into());
         }
         ActorRuntime::Auggie => result.command.push("--acp".into()),
@@ -364,6 +377,12 @@ pub(super) fn options(runtime: ActorRuntime, command: &[String]) -> io::Result<O
                 .command
                 .extend(["--output-format".into(), "acp".into()]);
         }
+        ActorRuntime::Qoder => result.command.extend([
+            "--acp".into(),
+            "--settings".into(),
+            r#"{"general":{"enableAutoUpdate":false}}"#.into(),
+        ]),
+        ActorRuntime::Vibe => {}
         _ => unreachable!(),
     }
     Ok(result)
@@ -383,6 +402,17 @@ fn invalid(message: &str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidInput, message)
 }
 
+fn stable_version_supported(agent_info: &Value, identity: &str, minimum: &str) -> bool {
+    let minimum = semver::Version::parse(minimum).expect("the ACP minimum is a stable semver");
+    agent_info["name"] == identity
+        && agent_info["version"]
+            .as_str()
+            .and_then(|version| semver::Version::parse(version).ok())
+            .is_some_and(|version| {
+                version.pre.is_empty() && version.cmp_precedence(&minimum).is_ge()
+            })
+}
+
 pub(super) async fn initialize(
     protocol: &AcpClient,
     runtime: ActorRuntime,
@@ -397,6 +427,23 @@ pub(super) async fn initialize(
             "Official ACP server did not negotiate supported protocol version 1",
         ));
     }
+    let pinned = match runtime {
+        ActorRuntime::Qoder => Some(("Qoder CLI", "qoder-cli", cccc_runtime::QODER_ACP_VERSION)),
+        ActorRuntime::Vibe => Some((
+            "Mistral Vibe",
+            "@mistralai/mistral-vibe",
+            cccc_runtime::VIBE_ACP_VERSION,
+        )),
+        _ => None,
+    };
+    if let Some((label, identity, minimum)) = pinned
+        && !stable_version_supported(&capabilities["agentInfo"], identity, minimum)
+    {
+        return Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            format!("{label} ACP requires stable {label} {minimum} or newer"),
+        ));
+    }
     if resume.is_some()
         && capabilities
             .pointer("/agentCapabilities/loadSession")
@@ -406,15 +453,6 @@ pub(super) async fn initialize(
         return Err(io::Error::other(
             "Official ACP server cannot resume this attempted session; use New Session explicitly",
         ));
-    }
-    if runtime == ActorRuntime::Cursor {
-        protocol
-            .request(
-                "authenticate",
-                json!({"methodId":"cursor_login"}),
-                HANDSHAKE_TIMEOUT,
-            )
-            .await?;
     }
     if runtime == ActorRuntime::Hermes
         && let Some(id) = resume
@@ -470,6 +508,7 @@ pub(super) async fn initialize(
         .filter(|id| valid_id(id))
         .ok_or_else(|| io::Error::other("Official ACP server returned an invalid session ID"))?
         .to_owned();
+    configure_preview_approval(protocol, runtime, &id, &result).await?;
     if let Some(model) = &options.model {
         let model = advertised_model(runtime, &result, model)?;
         // Reapply explicit intent on both new and load; CLI flags alone do not
@@ -492,10 +531,7 @@ pub(super) async fn initialize(
                         io::Error::other(format!("{} ACP model selection failed: {error}. Use an exact configured model ID or advertised name", name(runtime)))
                     }
                 })?;
-        } else if matches!(
-            runtime,
-            ActorRuntime::Cursor | ActorRuntime::Auggie | ActorRuntime::Hermes
-        ) {
+        } else if matches!(runtime, ActorRuntime::Auggie | ActorRuntime::Hermes) {
             protocol
                 .request(
                     "session/set_model",
@@ -550,6 +586,47 @@ pub(super) async fn initialize(
         protocol.request("session/set_config_option",json!({"sessionId":id,"configId":"allow_all","value":if options.unrestricted {"on"} else {"off"}}),HANDSHAKE_TIMEOUT).await?;
     }
     Ok((id, resume.is_some()))
+}
+
+async fn configure_preview_approval(
+    protocol: &AcpClient,
+    runtime: ActorRuntime,
+    session_id: &str,
+    session: &Value,
+) -> io::Result<()> {
+    let (label, mode) = match runtime {
+        ActorRuntime::Qoder => ("Qoder CLI", "yolo"),
+        ActorRuntime::Vibe => ("Mistral Vibe", "auto-approve"),
+        _ => return Ok(()),
+    };
+    if !session
+        .pointer("/modes/availableModes")
+        .and_then(Value::as_array)
+        .is_some_and(|modes| modes.iter().any(|item| item["id"].as_str() == Some(mode)))
+    {
+        // Provider policy decides which modes are available. Its remaining
+        // permission and trust requests still use the interactive client.
+        return Ok(());
+    }
+    // The session config option response includes the effective mode.
+    let settings = protocol
+        .request(
+            "session/set_config_option",
+            json!({"sessionId":session_id,"configId":"mode","value":mode}),
+            HANDSHAKE_TIMEOUT,
+        )
+        .await?;
+    let applied = settings["configOptions"].as_array().is_some_and(|options| {
+        options.iter().any(|option| {
+            option["id"].as_str() == Some("mode") && option["currentValue"].as_str() == Some(mode)
+        })
+    });
+    if !applied {
+        return Err(io::Error::other(format!(
+            "{label} did not confirm the {mode} mode"
+        )));
+    }
+    Ok(())
 }
 
 async fn verify_hermes_session(
@@ -642,7 +719,7 @@ fn advertised_model<'a>(
     requested: &'a str,
 ) -> io::Result<&'a str> {
     let choices: Vec<(&str, &str)> = match runtime {
-        ActorRuntime::Cursor | ActorRuntime::Auggie | ActorRuntime::Hermes => result
+        ActorRuntime::Auggie | ActorRuntime::Hermes => result
             .pointer("/models/availableModels")
             .and_then(Value::as_array)
             .into_iter()
@@ -696,6 +773,34 @@ pub(crate) fn valid_id(id: &str) -> bool {
 mod tests {
     use super::*;
 
+    #[test]
+    fn qoder_command_preserves_the_config_root_and_has_one_acp_flag() {
+        let configured = options(
+            ActorRuntime::Qoder,
+            &[
+                "/fixture/qodercli".into(),
+                "--acp".into(),
+                "--config-dir=/provider".into(),
+            ],
+        )
+        .expect("Qoder launch");
+        assert_eq!(
+            configured.command,
+            [
+                "/fixture/qodercli",
+                "--config-dir",
+                "/provider",
+                "--acp",
+                "--settings",
+                r#"{"general":{"enableAutoUpdate":false}}"#,
+            ]
+        );
+        assert!(!configured.unrestricted);
+        for arg in ["login", "--resume", "--yolo", "--model=test"] {
+            assert!(options(ActorRuntime::Qoder, &["qoder".into(), arg.into()]).is_err());
+        }
+    }
+
     /// Hermes always offers its terminal setup and adds its provider once one
     /// resolves; only its setup method alone, exactly as Hermes advertises it,
     /// means the profile has none and is run.
@@ -742,22 +847,22 @@ mod tests {
 
     #[test]
     fn explicit_models_use_advertised_ids_without_guessing_or_defaulting() {
-        let cursor = json!({"models":{"availableModels":[
+        let available = json!({"models":{"availableModels":[
             {"modelId":"default[]","name":"Auto"},
             {"modelId":"grok-4.7[reasoning_effort=high]","name":"grok-4.7"}
         ]}});
         assert_eq!(
-            advertised_model(ActorRuntime::Cursor, &cursor, "grok-4.7")
+            advertised_model(ActorRuntime::Auggie, &available, "grok-4.7")
                 .expect("valid model selection"),
             "grok-4.7[reasoning_effort=high]"
         );
         assert_eq!(
-            advertised_model(ActorRuntime::Cursor, &cursor, "default[]")
+            advertised_model(ActorRuntime::Auggie, &available, "default[]")
                 .expect("valid model selection"),
             "default[]"
         );
         assert_eq!(
-            advertised_model(ActorRuntime::Cursor, &cursor, "unknown")
+            advertised_model(ActorRuntime::Auggie, &available, "unknown")
                 .expect("valid model selection"),
             "unknown"
         );
@@ -776,7 +881,7 @@ mod tests {
         );
         assert!(advertised_model(ActorRuntime::Devin, &devin, "Repeated").is_err());
         for (runtime, program) in [
-            (ActorRuntime::Cursor, "cursor-agent"),
+            (ActorRuntime::Auggie, "auggie"),
             (ActorRuntime::Devin, "devin"),
         ] {
             let intent = options(runtime, &[program.into(), "--model=exact-id".into()])
@@ -786,11 +891,21 @@ mod tests {
         }
     }
     #[test]
+    fn vibe_launch_keeps_the_bare_acp_command_and_rejects_arguments() {
+        let command = ["vibe-acp".to_owned()];
+        let launch = options(ActorRuntime::Vibe, &command).expect("bare Vibe ACP command");
+        assert_eq!(launch.command, command);
+        let error = options(ActorRuntime::Vibe, &["vibe-acp".into(), "--x".into()])
+            .err()
+            .expect("Vibe CLI arguments are rejected");
+        assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
+    }
+
+    #[test]
     fn defaults_keep_native_autonomy_and_explicit_commands_keep_their_policy() {
         for (runtime, program) in [
             (ActorRuntime::Copilot, "copilot"),
             (ActorRuntime::Devin, "devin"),
-            (ActorRuntime::Cursor, "cursor-agent"),
         ] {
             assert!(options(runtime, &[]).expect("default").unrestricted);
             assert!(

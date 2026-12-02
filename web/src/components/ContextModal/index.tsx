@@ -25,7 +25,8 @@ import {
 } from "../../services/api";
 import { useGroupStore, useModalStore, useUIStore } from "../../stores";
 import { useBacklogSignals } from "../../stores/backlogSignals";
-import { SegmentedControl } from "../ui/segmented-control";
+import { SettingsNotice } from "../modals/settings/SettingsKit";
+import { UnderlineTabs } from "../ui/underline-tabs";
 import { BacklogPanel, type BacklogScopeState } from "./backlog/BacklogPanel";
 import {
   backlogFormDirty,
@@ -41,8 +42,8 @@ import { reloadContextAfterWrite } from "../../features/contextModal/contextWrit
 import { useTaskBoardData } from "../../features/contextModal/useTaskBoardData";
 import type { GroupContext, AgentsMdInfo, BacklogSource, Task } from "../../types";
 import { evaluateTaskWorkflow, getTaskTypeDefinition } from "../../utils/taskWorkflow";
-import { classNames } from "../../utils/classNames";
 import { useModalA11y } from "../../hooks/useModalA11y";
+import { useScrimEntry } from "../ui/useScrimEntry";
 import { useChatObscuringView } from "../../hooks/useChatObscuringView";
 import { setWorkspaceDirty } from "../../stores/workspaceNavigation";
 import { ModalFrame } from "../modals/ModalFrame";
@@ -170,7 +171,7 @@ export function ContextModal({
   // A save or delete was refused because the task changed, or a saved task
   // could not be read back: the draft no longer matches what is stored.
   const [taskStale, setTaskStale] = useState<TaskStale>("");
-  const taskTitleRef = useRef<HTMLInputElement>(null);
+  const taskTitleRef = useRef<HTMLTextAreaElement>(null);
   const [syncBusy, setSyncBusy] = useState(false);
   const [syncError, setSyncError] = useState("");
   const [boardError, setBoardError] = useState("");
@@ -1069,6 +1070,7 @@ export function ContextModal({
   }, []);
   const closeAgentsMdExpanded = useCallback(() => setAgentsMdExpanded(false), []);
   const { modalRef: agentsMdExpandedRef } = useModalA11y(agentsMdExpanded, closeAgentsMdExpanded);
+  const agentsMdScrimRef = useScrimEntry<HTMLDivElement>(agentsMdExpanded);
 
   const handleSaveBrief = useCallback(async () => {
     if (!groupId) return;
@@ -1657,52 +1659,19 @@ export function ContextModal({
       >
         <div
           ref={navigationRef}
-          role="tablist"
           data-context-tabs
-          aria-label={tr("context.tabsAria", "Context sections")}
-          className="flex shrink-0 gap-5 overflow-x-auto scroll-px-4 sm:scroll-px-5 border-b border-[var(--glass-border-subtle)] bg-[var(--color-bg-primary)] px-4 sm:px-5"
-          onKeyDown={(event) => {
-            const tabs = Array.from(
-              event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]'),
-            );
-            const current = tabs.indexOf(document.activeElement as HTMLButtonElement);
-            if (current < 0) return;
-            const next =
-              event.key === "ArrowRight"
-                ? (current + 1) % tabs.length
-                : event.key === "ArrowLeft"
-                  ? (current + tabs.length - 1) % tabs.length
-                  : event.key === "Home"
-                    ? 0
-                    : event.key === "End"
-                      ? tabs.length - 1
-                      : -1;
-            if (next < 0) return;
-            event.preventDefault();
-            tabs[next].focus();
-            tabs[next].scrollIntoView?.({ block: "nearest", inline: "nearest" });
-          }}
+          className="shrink-0 border-b border-[var(--glass-border-subtle)] bg-[var(--color-bg-primary)]"
         >
-          {views.map(({ value, label }) => (
-            <button
-              key={value}
-              type="button"
-              role="tab"
-              id={`${navigationId}-tab-${value}`}
-              aria-controls={`${navigationId}-panel-${value}`}
-              aria-selected={activeView === value}
-              tabIndex={activeView === value ? 0 : -1}
-              onClick={() => handleSwitchActiveView(value)}
-              className={classNames(
-                "min-h-11 shrink-0 whitespace-nowrap border-b-2 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-[var(--color-border-focus)] focus-visible:outline-offset-[-2px]",
-                activeView === value
-                  ? "border-[var(--color-text-primary)] text-[var(--color-text-primary)]"
-                  : "border-transparent text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]",
-              )}
-            >
-              {label}
-            </button>
-          ))}
+          <UnderlineTabs
+            ariaLabel={tr("context.tabsAria", "Context sections")}
+            idBase={navigationId}
+            activation="manual"
+            showDivider={false}
+            className="px-4 sm:px-5"
+            activeId={activeView}
+            tabs={views.map(({ value, label }) => ({ id: value, label }))}
+            onChange={(id) => handleSwitchActiveView(id as ContextModalView)}
+          />
         </div>
         <TaskDetailLayout
           scrollRef={contentRef}
@@ -1718,16 +1687,9 @@ export function ContextModal({
           <div className="flex min-h-full flex-col gap-4 p-4 sm:p-5">
             {[boardError, taskEditorVisible ? "" : syncError].map((message, index) =>
               message ? (
-                <div
-                  key={index}
-                  role="alert"
-                  className={classNames(
-                    "rounded-xl border px-3 py-2 text-sm",
-                    "border-rose-500/30 bg-rose-500/15 text-rose-600 dark:text-rose-400",
-                  )}
-                >
+                <SettingsNotice key={index} tone="error" className="break-words">
                   {message}
-                </div>
+                </SettingsNotice>
               ) : null,
             )}
 
@@ -1745,36 +1707,56 @@ export function ContextModal({
                   (value === "tasks" ? (
                     <div className="space-y-4">
                       {webReadOnly ? null : (
-                        <SegmentedControl
-                          label={tr("context.tasksViewLabel", "Task view")}
-                          value={tasksView}
-                          options={[
-                            { value: "board", label: tr("context.tasks", "Tasks") },
-                            { value: "backlog", label: tr("context.backlog", "Backlog") },
+                        <UnderlineTabs
+                          ariaLabel={tr("context.tasksViewLabel", "Task view")}
+                          idBase="context-tasks-view"
+                          activeId={tasksView}
+                          tabs={[
+                            {
+                              id: "board",
+                              label: tr("context.taskBoard", "Task board"),
+                              panelId: "context-tasks-view-panel",
+                            },
+                            {
+                              id: "backlog",
+                              label: tr("context.backlog", "Backlog"),
+                              panelId: "context-tasks-view-panel",
+                            },
                           ]}
-                          onChange={chooseTasksView}
+                          onChange={(id) => chooseTasksView(id as TasksView)}
                         />
                       )}
                       {showingBacklog ? (
-                        <BacklogPanel
-                          // What it says and asks belongs to one Group's folder.
-                          key={`${groupId}\n${backlogScopeKey}\n${backlogScopeUrl}`}
-                          backlog={backlog}
-                          scopeState={backlogScopeState}
-                          form={backlogForm}
-                          setForm={updateBacklogForm}
-                          intent={backlogIntent}
-                          onIntentDone={clearBacklogIntent}
-                          isDark={isDark}
-                          tr={tr}
-                          ui={ui}
-                          onOpenTask={(taskId) => void openTaskById(taskId)}
-                          onTaskPromoted={showPromotedTask}
-                          onLinkSource={linkTaskSource}
-                          onArchiveTask={archiveTaskFromBacklog}
-                        />
+                        <div
+                          role="tabpanel"
+                          id="context-tasks-view-panel"
+                          aria-labelledby="context-tasks-view-tab-backlog"
+                        >
+                          <BacklogPanel
+                            // What it says and asks belongs to one Group's folder.
+                            key={`${groupId}\n${backlogScopeKey}\n${backlogScopeUrl}`}
+                            backlog={backlog}
+                            scopeState={backlogScopeState}
+                            form={backlogForm}
+                            setForm={updateBacklogForm}
+                            intent={backlogIntent}
+                            onIntentDone={clearBacklogIntent}
+                            isDark={isDark}
+                            tr={tr}
+                            ui={ui}
+                            onOpenTask={(taskId) => void openTaskById(taskId)}
+                            onTaskPromoted={showPromotedTask}
+                            onLinkSource={linkTaskSource}
+                            onArchiveTask={archiveTaskFromBacklog}
+                          />
+                        </div>
                       ) : (
-                        <>
+                        <div
+                          role={webReadOnly ? undefined : "tabpanel"}
+                          id="context-tasks-view-panel"
+                          aria-labelledby={webReadOnly ? undefined : "context-tasks-view-tab-board"}
+                          className="space-y-4"
+                        >
                           <WorkingSummaryPanel
                             tr={tr}
                             ui={ui}
@@ -1839,7 +1821,7 @@ export function ContextModal({
                             onLoadMore={(status) => void loadMoreTasks(status)}
                             onRetryLoad={() => void refreshTasks()}
                           />
-                        </>
+                        </div>
                       )}
                     </div>
                   ) : value === "instructions" ? (
@@ -1863,15 +1845,18 @@ export function ContextModal({
       {agentsMdExpanded && typeof document !== "undefined"
         ? createPortal(
             <div
-              className="fixed inset-0 z-[70] animate-fade-in"
+              className="fixed inset-0 z-[70]"
               role="dialog"
               aria-modal="true"
               aria-label={tr("context.agentsMd", "AGENTS.md")}
-              onPointerDown={(event) => {
-                if (event.target === event.currentTarget) setAgentsMdExpanded(false);
-              }}
             >
-              <div className="absolute inset-0 glass-overlay" />
+              {/* The draft lives in this modal, so collapsing from the dark area keeps it. */}
+              <div
+                ref={agentsMdScrimRef}
+                className="absolute inset-0 glass-overlay"
+                onPointerDown={closeAgentsMdExpanded}
+                aria-hidden="true"
+              />
               <div ref={agentsMdExpandedRef} className={settingsDialogPanelClass("xl")}>
                 <div className="flex shrink-0 justify-end border-b border-[var(--glass-border-subtle)] px-3 py-2 sm:px-4 sm:py-3">
                   <button

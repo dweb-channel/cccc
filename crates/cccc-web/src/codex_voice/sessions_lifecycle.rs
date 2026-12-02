@@ -123,6 +123,8 @@ impl CodexVoiceSessions {
                 "Wait for or cancel the current Voice Analyst investigation before starting a new Analyst session"
             );
         }
+        let settings = cccc_core::codex_voice_settings::load(home)?;
+        cccc_core::codex_voice_settings::configured_runtime(home, &settings)?.require_active()?;
         // Reserve the owner before releasing the state lock. Once admitted,
         // finish the reset even if the HTTP caller disconnects; its outcome
         // may then be unknown to that caller, but it must not spawn twice.
@@ -151,11 +153,19 @@ impl CodexVoiceSessions {
             }
             let replacement = Arc::new(persistence::launch_fresh_analyst(&home, String::new())
                 .await
-                .map_err(|_| {
+                .map_err(|error| {
+                    if start_error::authentication_refused(&error).is_some()
+                        || start_error::retired_runtime(&error).is_some()
+                    {
+                        // Both the old owner and the rejected startup are gone.
+                        // Keep the saved session for retry after configuring the provider.
+                        sessions.cancel_prepared_restart();
+                        return error;
+                    }
                     cccc_runtime::diagnostic(format_args!(
                         "[cccc] Voice reset could not launch its replacement; recovery is pending"
                     ));
-                    restart::VoiceGateError::ResetRecoveryPending
+                    restart::VoiceGateError::ResetRecoveryPending.into()
                 })?);
             // Retain the new owner before any further fallible operation, so a
             // failed persistence step can be cleaned on the next user retry.

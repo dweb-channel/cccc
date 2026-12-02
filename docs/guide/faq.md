@@ -74,6 +74,23 @@ Newer `cccc update --check` queries the release index and reports current and
 latest versions. Older clients only display local installation information;
 upgrading server-side metadata cannot change that already installed code.
 
+Starting in CCCC 0.4.63, official builds check the public release index about
+once a day while serving the normal Web interface. The Web and terminal
+interface share one check and one dismissible notice per CCCC instance.
+Choose **View update** in the Web or run `/update` in the terminal interface
+to check again and review the available action. In-place updates from these
+screens download the selected release after you confirm. For a pip
+installation, the update page gives the command to run in the owning Python
+environment.
+
+Scheduled checks follow the installed release channel. Pre-release
+installations receive notices for newer release candidates. To check for a
+stable release explicitly, use `cccc update --check --channel stable`.
+
+Turn off **Check for updates automatically** in **Settings → Update**, or
+start CCCC with `CCCC_DISABLE_UPDATE_CHECK=1`. Manual checks remain available.
+Development builds, CI and read-only exhibit mode skip scheduled checks.
+
 ### Why does `cccc` still start an older installation after an upgrade?
 
 CCCC does not delete commands owned by another Python environment or installer.
@@ -120,7 +137,7 @@ before removing the executable:
      `kiro-cli mcp remove --name cccc --scope global`,
      `droid mcp remove cccc`, `amp mcp remove cccc`, `auggie mcp remove cccc`,
      `agy mcp remove cccc`.
-   - Cursor: the `cccc` server in `~/.cursor/mcp.json`. Kimi Code: the `cccc`
+   - Cursor (earlier versions): the `cccc` server in `~/.cursor/mcp.json`. Kimi Code: the `cccc`
      server in `~/.kimi-code/mcp.json` (or under `KIMI_CODE_HOME`).
      Grok: the `[mcp_servers.cccc]` table in `~/.grok/config.toml` (or under
      `GROK_HOME`). Cline: the `cccc` server in its
@@ -191,7 +208,6 @@ fails browser startup when Xvfb is missing instead of silently falling back to t
 - Cline CLI (`cline`)
 - Codex CLI (`codex`)
 - GitHub Copilot CLI (`copilot`)
-- Cursor CLI (`cursor-agent`)
 - DeepSeek Harness (`deepseek` / `dsh`, developer preview)
 - Devin CLI (`devin`)
 - Kiro CLI (`kiro-cli`)
@@ -214,7 +230,7 @@ See [Supported Runtimes](runtimes.md) for setup details and runtime modes.
 
 ### What's the difference between Foreman and Peer?
 
-- **Foreman**: The first agent in the Group's member order, whether or not it is running. Coordinates work, receives system notifications, can manage other agents. The role follows that order; there is no control for reassigning it manually.
+- **Foreman**: The first agent in the Group's member order, whether or not it is running. Coordinates work, receives system notifications, can manage other agents. To make another member the Foreman, stop the whole Group, open that member's settings and choose **Make Foreman**; the member moves to the front of the order. A message sent only to the Foreman is not automatically delivered to the new Foreman when the previous one already received it, and messages sent only to Peers while the previous Foreman held the role are not automatically delivered to it afterwards.
 - **Peer**: Independent expert. Has their own judgment, can only manage themselves.
 
 ### How do I add a custom agent?

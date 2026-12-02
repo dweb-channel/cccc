@@ -1,6 +1,6 @@
 import { RUNTIME_INFO, supportsAcpMode } from "../../types";
 
-// Actor Profiles, Voice Analyst and Secretary must offer the same controlled runtimes.
+// Chet and Runtime Profiles share the managed runtime catalog.
 export const structuredVoiceRuntimes = [
   "codex",
   "claude",
@@ -11,13 +11,20 @@ export const structuredVoiceRuntimes = [
   "antigravity",
   "copilot",
   "devin",
-  "cursor",
   "kimi",
   "auggie",
   "kiro",
   "hermes",
   "droid",
+  "qoder",
+  "vibe",
 ] as const;
+
+export const secretaryRuntimes = structuredVoiceRuntimes.filter((runtime) => runtime !== "vibe");
+
+export function voiceRuntimeUsesAcp(runtime?: string): boolean {
+  return supportsAcpMode(runtime);
+}
 
 export function structuredVoiceRuntimeLabel(runtime: string): string {
   const label = RUNTIME_INFO[runtime]?.label || runtime;

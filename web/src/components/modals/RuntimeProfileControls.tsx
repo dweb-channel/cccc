@@ -1,4 +1,4 @@
-import { isWebModelRuntime } from "../../types";
+import { isRetiredRuntime, isWebModelRuntime } from "../../types";
 import { AlertTriangle } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { ActorProfile } from "../../types";
@@ -113,7 +113,7 @@ export function RuntimeProfilePicker({
           {t("actorProfile")}
         </label>
         <SelectCombobox
-          className="w-full min-h-[40px] rounded-xl border px-3 py-2 text-sm glass-input text-[var(--color-text-primary)]"
+          className="w-full min-h-[40px] pointer-fine:min-h-9 pointer-fine:py-1.5 rounded-xl border px-3 py-2 text-sm glass-input text-[var(--color-text-primary)]"
           value={value}
           onChange={onChange}
           disabled={busy || disabled}
@@ -123,6 +123,10 @@ export function RuntimeProfilePicker({
             ...profiles.map((profile) => ({
               value: actorProfileIdentityKey(profile),
               label: `${profile.name || profile.id} · ${runtimeProfileScopeLabel(profile, t)} · ${runtimeProfileRuntimeLabel(profile)}`,
+              // A Profile on a retired runtime stays readable but cannot be chosen anew.
+              ...(isRetiredRuntime(profile.runtime)
+                ? { description: t("runtimeDetection.retiredOption"), disabled: true }
+                : {}),
             })),
           ]}
           searchable

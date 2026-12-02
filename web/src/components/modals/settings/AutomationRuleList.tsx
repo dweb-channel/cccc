@@ -2,6 +2,7 @@ import React from "react";
 import { useTranslation } from "react-i18next";
 
 import type { AutomationRule, AutomationRuleStatus } from "../../../types";
+import { Button } from "../../ui/button";
 import {
   actionKind,
   clampInt,
@@ -31,7 +32,7 @@ interface AutomationRuleListProps {
   onToggleShowCompleted: (value: boolean) => void;
   onClearCompleted: () => void;
   onToggleRuleEnabled: (ruleId: string, enabled: boolean) => void;
-  onEditRule: (ruleId: string) => void;
+  onEditRule: (ruleId: string, opener: HTMLButtonElement) => void;
   /** Sends a saved notify rule's notification once, outside its schedule. */
   onRunRule?: (ruleId: string) => void;
   /** The outcome of the last run started from this list, shown on that rule. */
@@ -242,9 +243,11 @@ export function AutomationRuleList({
                   {t("ruleList.on")}
                 </label>
                 {kind === "notify" && onRunRule ? (
-                  <button
+                  <Button
                     type="button"
-                    className={secondaryButtonClass("sm")}
+                    variant="ghost"
+                    size="sm"
+                    className="min-w-0 whitespace-normal disabled:pointer-events-auto"
                     disabled={rulesBusy || runBlocked}
                     title={
                       runBlocked
@@ -258,12 +261,12 @@ export function AutomationRuleList({
                     onClick={() => onRunRule(ruleId)}
                   >
                     {t("ruleList.runNow")}
-                  </button>
+                  </Button>
                 ) : null}
                 <button
                   type="button"
                   className={secondaryButtonClass("sm")}
-                  onClick={() => onEditRule(ruleId)}
+                  onClick={(event) => onEditRule(ruleId, event.currentTarget)}
                 >
                   {t("common:edit")}
                 </button>
