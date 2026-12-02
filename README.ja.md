@@ -28,9 +28,7 @@
 
 <div align="center">
 
-<a href="https://dweb-channel.github.io/4c/interface-preview/?lang=ja" title="インタラクティブプレビューを開く"><picture><source media="(prefers-reduced-motion: reduce)" srcset="screenshots/overview.webp"><img src="screenshots/overview-motion.gif" alt="前後に重なるデスクトップとスマートフォンの CCCC 画面" width="100%"></picture></a>
-<br>
-<a href="https://dweb-channel.github.io/4c/interface-preview/?lang=ja">インタラクティブプレビュー</a> · <a href="screenshots/overview.webp?raw=1">原寸で表示</a>
+<a href="screenshots/overview.webp?raw=1" title="画像を原寸で表示"><img src="screenshots/overview.webp" alt="デスクトップとスマートフォンの CCCC Web UI" width="100%"></a>
 
 </div>
 
