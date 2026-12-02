@@ -43,7 +43,8 @@ jobs:
   rust-dist:
     needs: web-bundle
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
+    container: quay.io/pypa/manylinux_2_28_x86_64:latest
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -54,14 +55,22 @@ jobs:
           name: nightly-web
           path: web/dist
 
+      - name: Install native build dependencies
+        run: dnf install -y cmake perl-core
+      - name: Select the release build Python
+        run: echo "/opt/python/cp314-cp314/bin" >> "$GITHUB_PATH"
+
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@1.91.0
 
       - name: Cache Rust build
         uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: standalone-x86_64-unknown-linux-gnu-manylinux2.28
 
       - name: Build and verify Rust distribution
         run: |
+          touch web/dist/index.html
           cargo build --workspace --release --locked --features cccc/standalone
           scripts/tests/install_real_unix.sh target/release/cccc
           target/release/cccc --version
@@ -69,7 +78,7 @@ jobs:
 
   windows-installer:
     needs: web-bundle
-    runs-on: windows-latest
+    runs-on: windows-2022
     timeout-minutes: 40
     steps:
       - name: Checkout
@@ -83,20 +92,61 @@ jobs:
 
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@1.91.0
+        with:
+          targets: x86_64-pc-windows-msvc
 
       - name: Cache Rust build
         uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: standalone-x86_64-pc-windows-msvc-windows2022
 
       - name: Build native Windows installer fixture
-        run: cargo build --release --locked -p cccc --bin cccc
+        shell: bash
+        run: |
+          touch web/dist/index.html
+          cargo build --release --locked --features standalone --target x86_64-pc-windows-msvc -p cccc --bin cccc
 
       - name: Test Windows installer ownership and PATH handling
         shell: pwsh
         timeout-minutes: 15
-        run: scripts/tests/install_windows.ps1
+        run: scripts/tests/install_windows.ps1 -BinaryDir target/x86_64-pc-windows-msvc/release
+
+  macos-release-cache:
+    needs: web-bundle
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@1.91.0
+        with:
+          targets: aarch64-apple-darwin
+      - name: Check whether the release dependencies are already cached
+        id: deps
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: standalone-aarch64-apple-darwin-macos15-min11
+          lookup-only: true
+          save-if: false
+      - name: Restore and update missing release dependencies
+        if: steps.deps.outputs.cache-hit != 'true'
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: standalone-aarch64-apple-darwin-macos15-min11
+      - uses: actions/download-artifact@v8
+        if: steps.deps.outputs.cache-hit != 'true'
+        with:
+          name: nightly-web
+          path: web/dist
+      - name: Warm missing Apple Silicon release dependencies
+        if: steps.deps.outputs.cache-hit != 'true'
+        env:
+          MACOSX_DEPLOYMENT_TARGET: "11.0"
+        run: |
+          touch web/dist/index.html
+          cargo build --release --locked --features standalone --target aarch64-apple-darwin -p cccc --bin cccc
 
   notify-failure:
-    needs: [web-bundle, rust-dist, windows-installer]
+    needs: [web-bundle, rust-dist, windows-installer, macos-release-cache]
     if: ${{ failure() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5

@@ -1,3 +1,5 @@
+param([string]$BinaryDir)
+
 $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
 
@@ -8,7 +10,11 @@ $target = "x86_64-pc-windows-msvc"
 $binaries = @("cccc.exe")
 $versionMatch = Select-String -Path (Join-Path $rootDir "Cargo.toml") -Pattern '^version = "([^"]+)"'
 $realVersion = $versionMatch.Matches[0].Groups[1].Value
-$releaseBinaryDir = Join-Path $rootDir "target\release"
+$releaseBinaryDir = if ($BinaryDir) {
+  (Resolve-Path -LiteralPath $BinaryDir).Path
+} else {
+  Join-Path $rootDir "target\release"
+}
 $originalUserPath = [Environment]::GetEnvironmentVariable("Path", "User")
 $originalMachinePath = [Environment]::GetEnvironmentVariable("Path", "Machine")
 $originalProcessPath = $env:Path
