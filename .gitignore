@@ -65,8 +65,9 @@ graphify-out
 
 # Tests
 
-# Local agent guide (not committed)
+# Agent guides are local except for the shared Web project instructions.
 AGENTS.md
+!web/AGENTS.md
 .graphifyignore
 .claude/skills
 /.claude/worktrees/

@@ -1,10 +1,12 @@
-/* CSS imports must stay at the top for PostCSS. */
+@layer ui-sdk;
+@import "tailwindcss";
+@import "@ui-sdk/core/web.css" layer(components);
+
 @import "./styles/markdown.css";
 @import "./styles/chatMessage.css";
 @import "./styles/chatComposer.css";
 @import "./styles/lcdMotion.css";
 @import "./styles/lcdIcons.css";
-@import "tailwindcss";
 
 @config "../tailwind.config.ts";
 
