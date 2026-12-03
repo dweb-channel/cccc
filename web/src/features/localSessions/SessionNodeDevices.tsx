@@ -33,13 +33,13 @@ export function SessionNodeDevices({
           device.node_id.length > 10 ? "…" + device.node_id.slice(-10) : device.node_id;
         return (
           <li key={device.node_id} className="min-w-0 space-y-2.5 py-3">
-            <div className="flex min-w-0 items-start gap-2.5">
+            <div className="flex min-w-0 flex-wrap items-center gap-2.5">
               <LcdIcon
                 icon={Laptop}
                 glyph="server"
                 size={18}
                 aria-hidden="true"
-                className="mt-0.5 shrink-0 text-[var(--color-text-secondary)]"
+                className="shrink-0 text-[var(--color-text-secondary)]"
               />
               <div id={identity} className="min-w-0 flex-1">
                 <p dir="auto" className="break-words text-sm font-semibold">
@@ -52,21 +52,36 @@ export function SessionNodeDevices({
                   </bdi>
                 </p>
               </div>
-              <span className="inline-flex shrink-0 items-center gap-1.5 text-xs text-[var(--color-text-secondary)]">
-                <span
-                  aria-hidden="true"
-                  className={`h-1.5 w-1.5 rounded-full ${online ? "bg-[var(--color-accent-success)]" : device.enabled ? "bg-[var(--color-text-tertiary)]" : "border border-[var(--color-text-tertiary)]"}`}
-                />
-                {t(
-                  !device.enabled
-                    ? "sessionNodes.revoked"
-                    : online
-                      ? "sessionNodes.online"
-                      : "sessionNodes.offline",
+              <div className="flex shrink-0 items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 text-xs text-[var(--color-text-secondary)]">
+                  <span
+                    aria-hidden="true"
+                    className={`h-1.5 w-1.5 rounded-full ${online ? "bg-[var(--color-accent-success)]" : device.enabled ? "bg-[var(--color-text-tertiary)]" : "border border-[var(--color-text-tertiary)]"}`}
+                  />
+                  {t(
+                    !device.enabled
+                      ? "sessionNodes.revoked"
+                      : online
+                        ? "sessionNodes.online"
+                        : "sessionNodes.offline",
+                  )}
+                </span>
+                {!confirming && device.enabled && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-8 max-sm:min-h-11 text-xs text-[var(--color-text-secondary)]"
+                    disabled={busy}
+                    aria-describedby={identity}
+                    onClick={() => setRevokeId(device.node_id)}
+                  >
+                    {t("sessionNodes.revoke")}
+                  </Button>
                 )}
-              </span>
+              </div>
             </div>
-            {confirming ? (
+            {confirming && (
               <div className="space-y-2 rounded-lg border border-[var(--color-border-primary)] p-2.5">
                 <p className="text-sm">{t("sessionNodes.revokeConfirm")}</p>
                 <p
@@ -98,22 +113,6 @@ export function SessionNodeDevices({
                   </Button>
                 </div>
               </div>
-            ) : (
-              device.enabled && (
-                <div className="flex flex-wrap gap-1">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="max-sm:min-h-11 text-[var(--color-text-secondary)]"
-                    disabled={busy}
-                    aria-describedby={identity}
-                    onClick={() => setRevokeId(device.node_id)}
-                  >
-                    {t("sessionNodes.revoke")}
-                  </Button>
-                </div>
-              )
             )}
           </li>
         );

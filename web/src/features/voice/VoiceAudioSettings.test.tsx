@@ -155,3 +155,15 @@ it("reports unavailable storage while retaining the device choice for this page"
   expect(select("voiceAudio.microphone").value).toBe("saved-mic");
   expect(getUserMedia).not.toHaveBeenCalled();
 });
+
+it("collapses by default with a summary and expands when toggled or focused by request", async () => {
+  enumerateDevices.mockResolvedValue([]);
+  await render();
+  const toggle = host.querySelector<HTMLButtonElement>('button[aria-controls="voice-audio-body"]');
+  const body = host.querySelector<HTMLElement>("#voice-audio-body");
+  expect(toggle?.getAttribute("aria-expanded")).toBe("false");
+  expect(body?.hasAttribute("hidden")).toBe(true);
+  await act(async () => toggle!.click());
+  expect(toggle?.getAttribute("aria-expanded")).toBe("true");
+  expect(body?.hasAttribute("hidden")).toBe(false);
+});

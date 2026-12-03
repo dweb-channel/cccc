@@ -655,7 +655,8 @@
     "trackerUnconfigured": "グループ設定の「課題のソース」で接続を設定してください。",
     "trackerSourceChanged": "接続先が変更されました。グループ設定を確認して再検索してください。",
     "trackerTaskConflict": "タスクが変更されました。再読み込みしてから更新してください。",
-    "trackerReadFailed": "課題を読み込めませんでした。接続先とアクセス権を確認してください。"
+    "trackerReadFailed": "課題を読み込めませんでした。接続先とアクセス権を確認してください。",
+    "trackerRouteUnavailable": "現在のサーバーでは課題インポート API を利用できません。CCCC を再起動または更新してください。"
   },
   "codexVoiceExperimental": "実験機能",
   "codexVoiceChecking": "確認中…",

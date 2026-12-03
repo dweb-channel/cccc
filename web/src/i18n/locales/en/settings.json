@@ -1820,7 +1820,10 @@
       "copyName": "Copy name"
     },
     "loginRequired": "ChatGPT sign-in required",
-    "pageNotReady": "Conversation input not ready"
+    "pageNotReady": "Conversation input not ready",
+    "collapsePreview": "Hide browser preview",
+    "expandPreview": "Show browser preview",
+    "diagnostics": "Connector diagnostics"
   },
   "webModelActor": {
     "title": "ChatGPT conversation",

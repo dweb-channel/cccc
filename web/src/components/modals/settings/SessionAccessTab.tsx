@@ -1,3 +1,4 @@
+import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   LocalSessionOrigin,
@@ -10,7 +11,10 @@ import { LocalSourceManagement } from "../../../features/localSessions/LocalSour
 import { SessionNodesPanel } from "../../../features/localSessions/SessionNodesPanel";
 import { useLocalSessionSources } from "../../../features/localSessions/useLocalSessionSources";
 import { useLocalSourceControls } from "../../../features/localSessions/useLocalSourceControls";
+import { UnderlineTabs } from "../../ui/underline-tabs";
 import { SettingsPage, SettingsRow } from "./SettingsKit";
+
+type SessionAccessView = "local" | "computers";
 
 /**
  * Instance-wide management of which running sessions may join groups. Joining itself happens in a
@@ -18,17 +22,36 @@ import { SettingsPage, SettingsRow } from "./SettingsKit";
  */
 export function SessionAccessTab({ isActive }: { isActive: boolean }) {
   const { t } = useTranslation("layout");
+  const tabBase = useId();
+  const [view, setView] = useState<SessionAccessView>("local");
   const directory = useLocalSessionSources({ active: isActive, includeDeviceSources: false });
   const management = useLocalSourceControls(directory);
   const busy = management.busy;
+  const tabs: Array<{ id: SessionAccessView; label: string }> = [
+    { id: "local", label: t("sessionAccess.thisComputer") },
+    { id: "computers", label: t("sessionAccess.otherComputers") },
+  ];
   return (
     <SettingsPage title={t("settings:tabs.sessionAccess")} description={t("sessionAccess.intro")}>
-      <section aria-labelledby="session-access-local" className="min-w-0 space-y-3">
+      <UnderlineTabs
+        idBase={tabBase}
+        ariaLabel={t("settings:tabs.sessionAccess")}
+        activeId={view}
+        tabs={tabs}
+        onChange={(id) => setView(id as SessionAccessView)}
+      />
+      <section
+        role="tabpanel"
+        id={`${tabBase}-panel-local`}
+        aria-labelledby={`${tabBase}-tab-local`}
+        hidden={view !== "local"}
+        className="min-w-0 space-y-4"
+      >
         <h3
           id="session-access-local"
           tabIndex={-1}
           data-source-control-return
-          className="text-base font-semibold focus:outline-none"
+          className="sr-only focus:outline-none"
         >
           {t("sessionAccess.thisComputer")}
         </h3>
@@ -77,16 +100,21 @@ export function SessionAccessTab({ isActive }: { isActive: boolean }) {
           </p>
         )}
         <LocalSourceManagement directory={directory} management={management} busy={busy} />
-        <LocalSessionsHelp onRefreshSessions={() => void directory.reload()} />
+        <div className="rounded-xl border border-[var(--glass-border-subtle)] bg-[var(--glass-tab-bg)]/40 px-4 py-2">
+          <LocalSessionsHelp onRefreshSessions={() => void directory.reload()} />
+        </div>
       </section>
       <section
-        aria-labelledby="session-access-computers"
-        className="min-w-0 space-y-3 border-t border-[var(--glass-border-subtle)] pt-4"
+        role="tabpanel"
+        id={`${tabBase}-panel-computers`}
+        aria-labelledby={`${tabBase}-tab-computers`}
+        hidden={view !== "computers"}
+        className="min-w-0 space-y-3"
       >
-        <h3 id="session-access-computers" className="text-base font-semibold">
+        <h3 id="session-access-computers" className="sr-only">
           {t("sessionAccess.otherComputers")}
         </h3>
-        <SessionNodesPanel mode="settings" active={isActive} />
+        <SessionNodesPanel mode="settings" active={isActive && view === "computers"} />
       </section>
     </SettingsPage>
   );

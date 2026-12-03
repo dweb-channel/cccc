@@ -655,7 +655,8 @@
     "trackerUnconfigured": "Choose a source in Group settings → Issue sources.",
     "trackerSourceChanged": "The source connection changed. Check Group settings and search again.",
     "trackerTaskConflict": "This task changed. Reload the task before refreshing.",
-    "trackerReadFailed": "Could not read issues. Check the source connection and access."
+    "trackerReadFailed": "Could not read issues. Check the source connection and access.",
+    "trackerRouteUnavailable": "Issue import is unavailable on the current server. Restart or update CCCC to enable it."
   },
   "codexVoiceExperimental": "Experimental",
   "codexVoiceChecking": "Checking…",

@@ -655,7 +655,8 @@
     "trackerUnconfigured": "请在群组设置的「议题来源」中配置连接。",
     "trackerSourceChanged": "来源连接已变更。请检查群组设置并重新搜索。",
     "trackerTaskConflict": "任务已有改动。请重新加载任务后再刷新。",
-    "trackerReadFailed": "读取议题失败。请检查来源连接和访问权限。"
+    "trackerReadFailed": "读取议题失败。请检查来源连接和访问权限。",
+    "trackerRouteUnavailable": "当前服务端暂不支持议题导入接口，请重启或更新 CCCC 服务后再试。"
   },
   "codexVoiceExperimental": "实验功能",
   "codexVoiceChecking": "正在检查…",

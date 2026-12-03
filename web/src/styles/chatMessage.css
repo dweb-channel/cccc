@@ -111,7 +111,7 @@
 
 /* On desktop the member list is the plate: it hugs its members, centred, and still
    narrows to the row when there are too many (RuntimeDock folds the rest into +N). */
-:root[data-ui-style="lcd"] [data-chat-member-dock] .lcd-members {
+[data-chat-member-dock] .lcd-members {
   width: fit-content;
   max-width: 100%;
   margin-inline: auto;

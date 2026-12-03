@@ -1817,7 +1817,10 @@
       "copyName": "复制名称"
     },
     "loginRequired": "ChatGPT 需要登录",
-    "pageNotReady": "会话输入框尚未就绪"
+    "pageNotReady": "会话输入框尚未就绪",
+    "collapsePreview": "收起浏览器预览",
+    "expandPreview": "展开浏览器预览",
+    "diagnostics": "连接器诊断"
   },
   "webModelActor": {
     "title": "ChatGPT 对话",

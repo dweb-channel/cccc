@@ -34,31 +34,33 @@ export function SessionNodeManagement({
       </p>
     );
   return (
-    <div className="min-w-0 space-y-2">
-      <label className="relative block">
-        <LcdIcon
-          icon={Search}
-          glyph="search"
-          size={16}
-          aria-hidden="true"
-          className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[var(--color-text-tertiary)]"
-        />
-        <Input
-          type="search"
-          value={query}
-          onChange={(e) => {
-            onSearch(e.target.value);
-            actions.setRevokeId("");
-            if (scroller.current) scroller.current.scrollTop = 0;
-          }}
-          aria-label={t("sessionNodes.searchDevices")}
-          placeholder={t("sessionNodes.searchDevices")}
-          className="min-h-10 pl-9 max-sm:min-h-11"
-        />
-      </label>
-      <p role="status" className="text-xs text-[var(--color-text-secondary)]">
-        {t("sessionNodes.deviceCount", { shown: matches.length, total: devices.length })}
-      </p>
+    <div className="min-w-0 space-y-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <label className="relative block w-full sm:max-w-sm">
+          <LcdIcon
+            icon={Search}
+            glyph="search"
+            size={16}
+            aria-hidden="true"
+            className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[var(--color-text-tertiary)]"
+          />
+          <Input
+            type="search"
+            value={query}
+            onChange={(e) => {
+              onSearch(e.target.value);
+              actions.setRevokeId("");
+              if (scroller.current) scroller.current.scrollTop = 0;
+            }}
+            aria-label={t("sessionNodes.searchDevices")}
+            placeholder={t("sessionNodes.searchDevices")}
+            className="min-h-10 pl-9 max-sm:min-h-11"
+          />
+        </label>
+        <p role="status" className="text-xs text-[var(--color-text-secondary)]">
+          {t("sessionNodes.deviceCount", { shown: matches.length, total: devices.length })}
+        </p>
+      </div>
       {matches.length ? (
         <div
           ref={scroller}

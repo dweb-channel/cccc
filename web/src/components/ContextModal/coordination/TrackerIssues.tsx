@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Task, TrackerProvider } from "../../../types";
+import { classNames } from "../../../utils/classNames";
+import { SegmentedChoice } from "../../ui/segmented-choice";
 import {
   importIssue,
   listIssues,
@@ -8,6 +10,11 @@ import {
 } from "../../../services/api/trackers";
 import { priorityLabel, taskStatusLabel, type ContextTranslator } from "../model";
 import type { ContextModalUi } from "../ui";
+
+const PROVIDER_OPTIONS: Array<{ value: TrackerProvider; label: string }> = [
+  { value: "github", label: "GitHub" },
+  { value: "jira", label: "Jira" },
+];
 
 type Controls = {
   groupId: string;
@@ -39,6 +46,12 @@ function errorText(error: Failure, tr: ContextTranslator) {
         "Could not read issues. Check the source connection and access.",
       );
     default:
+      if (error.code === "not_found" || /api route not found/i.test(error.message)) {
+        return tr(
+          "context.trackerRouteUnavailable",
+          "Issue import is unavailable on the current server. Restart or update CCCC to enable it.",
+        );
+      }
       return error.message;
   }
 }
@@ -101,73 +114,86 @@ export function TrackerImportPanel({
     );
     onChanged();
   }
+  const isUnconfigured = error?.code === "tracker_not_configured";
   return (
     <section
       aria-label={tr("context.trackerImportIssues", "Import issues")}
-      className={`${ui.surfaceClass} space-y-3 p-3 sm:p-4`}
+      className={classNames(ui.surfaceClass, "space-y-3 p-3.5 sm:p-4")}
     >
-      <div className="flex items-center justify-between gap-2">
-        <h3 className="font-semibold">
-          {tr("context.trackerImportHeading", "Import from GitHub or Jira")}
-        </h3>
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex flex-wrap items-center gap-3">
+          <h3 className="text-sm font-semibold text-[var(--color-text-primary)]">
+            {tr("context.trackerImportHeading", "Import from GitHub or Jira")}
+          </h3>
+          <SegmentedChoice
+            value={search.provider}
+            options={PROVIDER_OPTIONS}
+            ariaLabel={tr("context.trackerProvider", "Source")}
+            fill={false}
+            disabled={!!pending}
+            onChange={(provider) => {
+              setSearch({ provider, query: "", cursor: null });
+              setInput("");
+            }}
+          />
+        </div>
         <button type="button" className={ui.buttonSecondaryClass} onClick={onClose}>
           {tr("context.trackerClose", "Close")}
         </button>
       </div>
       <form
-        className="flex flex-wrap items-end gap-2"
+        className="flex flex-wrap items-center gap-2"
         onSubmit={(e) => {
           e.preventDefault();
           setSearch({ ...search, query: input.trim(), cursor: null });
         }}
       >
-        <label className="min-w-28 text-sm">
-          {tr("context.trackerProvider", "Source")}
-          <select
-            className={ui.inputClass}
-            disabled={!!pending}
-            value={search.provider}
-            onChange={(e) => {
-              setSearch({ provider: e.target.value as TrackerProvider, query: "", cursor: null });
-              setInput("");
-            }}
-          >
-            <option value="github">GitHub</option>
-            <option value="jira">Jira</option>
-          </select>
-        </label>
-        <label className="min-w-36 flex-1 text-sm">
-          {tr("context.trackerFilter", "Filter by title")}
-          <input
-            className={ui.inputClass}
-            value={input}
-            maxLength={160}
-            onChange={(e) => setInput(e.target.value)}
-          />
-        </label>
+        <input
+          className={classNames(ui.inputClass, "min-w-0 flex-1 sm:max-w-md")}
+          value={input}
+          maxLength={160}
+          aria-label={tr("context.trackerFilter", "Filter by title")}
+          placeholder={tr("context.trackerFilter", "Filter by title")}
+          onChange={(e) => setInput(e.target.value)}
+        />
         <button type="submit" disabled={!!pending} className={ui.buttonSecondaryClass}>
           {tr("context.trackerSearch", "Search")}
         </button>
       </form>
       {error && (
-        <p role="alert" className="text-sm text-[var(--color-text-primary)]">
+        <p
+          role="alert"
+          className={classNames(
+            "rounded-lg border px-3 py-2 text-sm",
+            isUnconfigured
+              ? "border-[var(--glass-border-subtle)] bg-[var(--glass-tab-bg)] text-[var(--color-text-secondary)]"
+              : "border-rose-500/25 bg-rose-500/5 text-[var(--color-text-primary)]",
+          )}
+        >
           {errorText(error, tr)}
         </p>
       )}
       {!page && !error && (
-        <p role="status" className={ui.mutedTextClass}>
+        <p role="status" className={classNames("text-sm", ui.mutedTextClass)}>
           {tr("context.trackerLoading", "Loading issues…")}
         </p>
       )}
       {page && (
         <>
-          <div className={`text-sm break-all ${ui.subtleTextClass}`}>{page.instance}</div>
+          <div className={classNames("text-xs font-mono break-all", ui.mutedTextClass)}>
+            {page.instance}
+          </div>
           {page.issues.length === 0 ? (
-            <p role="status">{tr("context.trackerNoMatches", "No matching issues.")}</p>
+            <p role="status" className={classNames("text-sm", ui.mutedTextClass)}>
+              {tr("context.trackerNoMatches", "No matching issues.")}
+            </p>
           ) : (
             <ul className="max-h-72 overflow-y-auto divide-y divide-[var(--glass-border-subtle)]">
               {page.issues.map((row) => (
-                <li key={row.key} className="flex items-center justify-between gap-3 py-2">
+                <li
+                  key={row.key}
+                  className="flex items-center justify-between gap-3 rounded-lg px-2 py-2.5 -mx-2 transition-colors hover:bg-[var(--glass-tab-bg)]"
+                >
                   <div className="min-w-0">
                     <div className="break-words text-sm font-medium">{row.title}</div>
                     <div className={`text-xs ${ui.mutedTextClass}`}>

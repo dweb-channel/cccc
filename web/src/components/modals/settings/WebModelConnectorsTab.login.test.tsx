@@ -625,4 +625,14 @@ describe("shared Web Model login and connector", () => {
     expect(mocks.revoke).toHaveBeenCalledExactlyOnceWith("shared");
     expect(mocks.create).not.toHaveBeenCalled();
   });
+  it("collapses and expands the active browser preview without closing the browser session", async () => {
+    mocks.browser.mockResolvedValue({ ok: true, result: { browser_session: { active: true } } });
+    await act(async () => root.render(<WebModelConnectorsTab isDark={false} />));
+    expect(host.querySelector("[data-testid=viewer]")).not.toBeNull();
+    await act(async () => button("collapsePreview").click());
+    expect(host.querySelector("[data-testid=viewer]")).toBeNull();
+    expect(mocks.browser.mock.calls.every((c) => c[0] !== "close")).toBe(true);
+    await act(async () => button("expandPreview").click());
+    expect(host.querySelector("[data-testid=viewer]")).not.toBeNull();
+  });
 });

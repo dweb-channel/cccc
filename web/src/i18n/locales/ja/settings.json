@@ -1820,7 +1820,10 @@
       "copyName": "名前をコピー"
     },
     "loginRequired": "ChatGPT へのログインが必要",
-    "pageNotReady": "会話の入力欄は準備中"
+    "pageNotReady": "会話の入力欄は準備中",
+    "collapsePreview": "ブラウザープレビューを閉じる",
+    "expandPreview": "ブラウザープレビューを表示",
+    "diagnostics": "コネクター診断"
   },
   "webModelActor": {
     "title": "ChatGPT の会話",

@@ -44,76 +44,80 @@ export function VoiceSecretarySettings({
       aria-labelledby="voice-settings-tab-secretary"
       className="space-y-5"
     >
-      <p className="max-w-2xl text-xs leading-5 text-[var(--color-text-muted)]">
-        {t("voiceSettings.secretaryHint")}
-      </p>
-      <StructuredRuntimeSettingsFields
-        form={form}
-        allowUnconfigured
-        availableRuntimes={secretaryRuntimes}
-        runtimeHint={t("voiceSettings.runtimeHint")}
-        commandHint={t("voiceSettings.commandHint")}
-      />
-      <p className="text-xs leading-5 text-[var(--color-text-muted)]">
-        {t("voiceSettings.nativePermissionHint")}
-      </p>
-      {effectiveRuntime === "claude" && (
-        <p className="text-xs leading-5 text-[var(--color-text-secondary)]">
-          {t("voiceSettings.claudeTrustHint")}
-        </p>
-      )}
-      {secretaryIssue && secretaryIssue.code !== "not_configured" && (
-        <p
-          role="status"
-          className="break-words text-xs leading-5 text-[var(--color-text-secondary)]"
-        >
-          <span>{t(secretaryIssue.titleKey)}</span>
-          {secretaryIssue.detail && <span className="block">{secretaryIssue.detail}</span>}
-        </p>
-      )}
-      <div className="space-y-3 border-t border-[var(--glass-border-subtle)] pt-4">
-        {form.error && (
-          <p
-            role="alert"
-            className="break-words text-sm text-rose-600 dark:text-rose-300"
-            data-status-tone="error"
-          >
-            {form.error}
+      <SettingsCard
+        title={t("voiceSettings.secretary")}
+        description={t("voiceSettings.secretaryHint")}
+      >
+        <div className="space-y-4 py-3.5">
+          <StructuredRuntimeSettingsFields
+            form={form}
+            allowUnconfigured
+            availableRuntimes={secretaryRuntimes}
+            runtimeHint={t("voiceSettings.runtimeHint")}
+            commandHint={t("voiceSettings.commandHint")}
+          />
+          <p className="text-xs leading-5 text-[var(--color-text-muted)]">
+            {t("voiceSettings.nativePermissionHint")}
           </p>
-        )}
-        {form.notice && (
-          <p
-            role="status"
-            className="text-sm text-emerald-700 dark:text-emerald-300"
-            data-status-tone="ok"
-          >
-            {form.notice}
-          </p>
-        )}
-        <SettingsSaveBar
-          label={t("common:save")}
-          busy={form.saving}
-          onSave={() => void form.save()}
-          disabled={form.saveDisabled || !form.runtimeChanged}
-          hint={t("voiceSettings.applyHint")}
-          actions={
-            <>
-              <Button
-                variant="secondary"
-                disabled={form.editingDisabled || !(form.runtimeChanged || form.backlogAction)}
-                onClick={form.discard}
+          {effectiveRuntime === "claude" && (
+            <p className="text-xs leading-5 text-[var(--color-text-secondary)]">
+              {t("voiceSettings.claudeTrustHint")}
+            </p>
+          )}
+          {secretaryIssue && secretaryIssue.code !== "not_configured" && (
+            <p
+              role="status"
+              className="break-words text-xs leading-5 text-[var(--color-text-secondary)]"
+            >
+              <span>{t(secretaryIssue.titleKey)}</span>
+              {secretaryIssue.detail && <span className="block">{secretaryIssue.detail}</span>}
+            </p>
+          )}
+          <div className="space-y-3 border-t border-[var(--glass-border-subtle)] pt-4">
+            {form.error && (
+              <p
+                role="alert"
+                className="break-words text-sm text-rose-600 dark:text-rose-300"
+                data-status-tone="error"
               >
-                {t("voiceSettings.discardRuntime")}
-              </Button>
-              <VoiceRuntimeProfileActions
-                form={form}
-                name="Voice Secretary"
-                onEditingChange={onProfileEditingChange}
-              />
-            </>
-          }
-        />
-      </div>
+                {form.error}
+              </p>
+            )}
+            {form.notice && (
+              <p
+                role="status"
+                className="text-sm text-emerald-700 dark:text-emerald-300"
+                data-status-tone="ok"
+              >
+                {form.notice}
+              </p>
+            )}
+            <SettingsSaveBar
+              label={t("common:save")}
+              busy={form.saving}
+              onSave={() => void form.save()}
+              disabled={form.saveDisabled || !form.runtimeChanged}
+              hint={t("voiceSettings.applyHint")}
+              actions={
+                <>
+                  <Button
+                    variant="secondary"
+                    disabled={form.editingDisabled || !(form.runtimeChanged || form.backlogAction)}
+                    onClick={form.discard}
+                  >
+                    {t("voiceSettings.discardRuntime")}
+                  </Button>
+                  <VoiceRuntimeProfileActions
+                    form={form}
+                    name="Voice Secretary"
+                    onEditingChange={onProfileEditingChange}
+                  />
+                </>
+              }
+            />
+          </div>
+        </div>
+      </SettingsCard>
       <SettingsCard
         title={t("voiceSettings.captureTitle")}
         description={

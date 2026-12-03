@@ -128,6 +128,7 @@ function ProviderSettings({
   const [confirm, setConfirm] = useState<"rotate" | "revoke" | null>(null);
   const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading");
   const [loadNonce, setLoadNonce] = useState(0);
+  const [viewerOpen, setViewerOpen] = useState(true);
   const actionPending = useRef(false);
   const loginRef = useRef<HTMLDivElement>(null);
   const connectorRef = useRef<HTMLDivElement>(null);
@@ -218,7 +219,10 @@ function ProviderSettings({
         );
         if (!r.ok) throw new Error(r.error.message);
         setBrowser(r.result.browser_session);
-        if (kind === "open") setNonce((n) => n + 1);
+        if (kind === "open") {
+          setNonce((n) => n + 1);
+          setViewerOpen(true);
+        }
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -315,40 +319,56 @@ function ProviderSettings({
           >
             {(loadState === "ready" || (browser.active && isActive)) && (
               <CardBlock>
-                {loadState === "ready" && (
-                  <span
-                    className="inline-flex items-center gap-2 text-[13px] text-[var(--color-text-primary)]"
-                    data-login-state={browserState}
-                  >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  {loadState === "ready" && (
                     <span
-                      aria-hidden
-                      data-status-dot={
-                        browserState === "verification"
-                          ? "attention"
-                          : browserState === "ready" || browserState === "openState"
-                            ? "active"
-                            : "inactive"
-                      }
-                      className={classNames(
-                        "size-2 shrink-0 rounded-full",
-                        browserState === "ready"
-                          ? "bg-emerald-500"
-                          : browserState === "verification"
-                            ? "bg-amber-500"
-                            : browserState === "openState"
-                              ? "bg-sky-500"
-                              : "bg-[var(--color-text-muted)]",
+                      className="inline-flex items-center gap-2 text-[13px] text-[var(--color-text-primary)]"
+                      data-login-state={browserState}
+                    >
+                      <span
+                        aria-hidden
+                        data-status-dot={
+                          browserState === "verification"
+                            ? "attention"
+                            : browserState === "ready" || browserState === "openState"
+                              ? "active"
+                              : "inactive"
+                        }
+                        className={classNames(
+                          "size-2 shrink-0 rounded-full",
+                          browserState === "ready"
+                            ? "bg-emerald-500"
+                            : browserState === "verification"
+                              ? "bg-amber-500"
+                              : browserState === "openState"
+                                ? "bg-sky-500"
+                                : "bg-[var(--color-text-muted)]",
+                        )}
+                      />
+                      {label(browserState)}
+                    </span>
+                  )}
+                  {browser.active && isActive && (
+                    <button
+                      type="button"
+                      className={secondaryButtonClass()}
+                      aria-expanded={viewerOpen}
+                      onClick={() => setViewerOpen((open) => !open)}
+                    >
+                      {t(
+                        viewerOpen
+                          ? "webModelShared.collapsePreview"
+                          : "webModelShared.expandPreview",
                       )}
-                    />
-                    {label(browserState)}
-                  </span>
-                )}
-                {browser.active && isActive && (
+                    </button>
+                  )}
+                </div>
+                {browser.active && isActive && viewerOpen && (
                   <ProjectedBrowserSurfacePanel
                     isDark={isDark}
                     key={nonce}
                     refreshNonce={0}
-                    viewportClassName="h-[min(70dvh,720px)] min-h-[320px] w-full"
+                    viewportClassName="h-[min(60dvh,560px)] min-h-[280px] w-full"
                     reuseActiveSession
                     sessionIdentity={`web-model-login:${provider}`}
                     defaultViewerMode="browser"
@@ -514,13 +534,21 @@ function ProviderSettings({
           )}
         </SettingsCard>
       </div>
-      <SettingsNotice>{label("actorHint")}</SettingsNotice>
+      {!connector && <SettingsNotice>{label("actorHint")}</SettingsNotice>}
       {connector && (
-        <WebModelConnectorDiagnostics
-          connector={connector}
-          disabled={actionsDisabled}
-          onRefresh={() => setLoadNonce((value) => value + 1)}
-        />
+        <details className="rounded-xl border border-[var(--glass-border-subtle)] bg-[var(--glass-tab-bg)]/40 px-4 py-3 text-[13px]">
+          <summary className="cursor-pointer font-medium text-[var(--color-text-secondary)]">
+            {t("webModelShared.diagnostics")}
+          </summary>
+          <div className="mt-3 space-y-3">
+            <p className="text-xs leading-5 text-[var(--color-text-muted)]">{label("actorHint")}</p>
+            <WebModelConnectorDiagnostics
+              connector={connector}
+              disabled={actionsDisabled}
+              onRefresh={() => setLoadNonce((value) => value + 1)}
+            />
+          </div>
+        </details>
       )}
     </SettingsPage>
   );

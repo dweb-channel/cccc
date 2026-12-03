@@ -87,3 +87,40 @@ it("lists, follows the cursor, imports the selected issue and refreshes by local
     host.remove();
   }
 });
+
+it("switches provider via segmented radio and maps missing route errors to guidance", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  vi.mocked(apiJson).mockImplementation(async (path) => {
+    if (path.includes("provider=jira")) {
+      return { ok: false, error: { code: "tracker_not_configured", message: "missing" } };
+    }
+    return { ok: false, error: { code: "http_404", message: "API route not found" } };
+  });
+  const ui = createContextModalUi(false);
+  try {
+    await act(async () =>
+      root.render(
+        <TrackerImportPanel groupId="g1" tr={tr} ui={ui} onChanged={vi.fn()} onClose={() => {}} />,
+      ),
+    );
+    expect(host.querySelector("select")).toBeNull();
+    expect(host.textContent).not.toContain("API route not found");
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain(
+      "Issue import is unavailable on the current server.",
+    );
+
+    const jiraRadio = [...host.querySelectorAll<HTMLButtonElement>('[role="radio"]')].find(
+      (btn) => btn.textContent?.trim() === "Jira",
+    );
+    expect(jiraRadio).toBeDefined();
+    await act(async () => jiraRadio!.click());
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain(
+      "Choose a source in Group settings → Issue sources.",
+    );
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});

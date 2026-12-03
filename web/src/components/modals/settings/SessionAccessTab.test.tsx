@@ -207,8 +207,16 @@ it("stops reading while the tab is hidden and reads again when shown", async () 
   expect(host.textContent).toContain(enLayout.sessionAccess.otherComputers);
   expect(host.textContent).toContain(enLayout.localSessions.unavailable);
   const shownReads = mocks.fetch.mock.calls.length;
-  const shownNodeReads = mocks.nodes.mock.calls.length;
   expect(shownReads).toBeGreaterThan(0);
+  expect(mocks.nodes.mock.calls.length).toBe(0);
+
+  // Switching to "Other computers" starts reading paired nodes; hiding the modal pauses both.
+  const computersTab = [...host.querySelectorAll<HTMLElement>('[role="tab"]')].find(
+    (tab) => tab.textContent === enLayout.sessionAccess.otherComputers,
+  );
+  await click(computersTab);
+  await tick(0);
+  const shownNodeReads = mocks.nodes.mock.calls.length;
   expect(shownNodeReads).toBeGreaterThan(0);
   await mount(false);
   await tick(15000);
