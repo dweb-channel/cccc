@@ -67,16 +67,14 @@ const trigger = (filter: string) =>
   host.querySelector<HTMLButtonElement>(`[data-search-filter="${filter}"]`)!;
 const menuLabels = async (filter: string) => {
   await act(async () => trigger(filter).click());
-  const labels = [...document.querySelectorAll('[role="menuitemradio"]')].map(
-    (item) => item.textContent,
-  );
+  const labels = [...document.querySelectorAll('[role="option"]')].map((item) => item.textContent);
   await act(async () => trigger(filter).click());
   return labels;
 };
 const choose = async (filter: string, label: string) => {
   await act(async () => trigger(filter).click());
   await act(async () => {
-    [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')]
+    [...document.querySelectorAll<HTMLElement>('[role="option"]')]
       .find((item) => item.textContent?.replace("✓", "") === label)!
       .click();
   });

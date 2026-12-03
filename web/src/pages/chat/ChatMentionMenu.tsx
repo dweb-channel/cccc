@@ -1,18 +1,14 @@
-import { Fragment, useEffect, useRef } from "react";
-import { useComposerMenuHeight } from "./useComposerMenuHeight";
+import { TriggerMenuItem } from "@ui-sdk/react/trigger-menu";
+import { composerSuggestionKey } from "./composerSuggestionKey";
+import { Fragment } from "react";
 import { useTranslation } from "react-i18next";
 
 import { classNames } from "../../utils/classNames";
 import type { ComposerMentionSuggestion } from "./chatMentionSuggestions";
 
 type ChatMentionMenuProps = {
-  isSmallScreen: boolean;
   items: ComposerMentionSuggestion[];
   status?: "loading" | "incomplete";
-  left: number;
-  selectedIndex: number;
-  onSelect: (item: ComposerMentionSuggestion) => void;
-  onHover: (index: number) => void;
 };
 
 function taskStatusLabelKey(status: string | undefined) {
@@ -26,49 +22,23 @@ function taskStatusLabelKey(status: string | undefined) {
   }
 }
 
-export function ChatMentionMenu({
-  isSmallScreen,
-  items,
-  status,
-  left,
-  selectedIndex,
-  onSelect,
-  onHover,
-}: ChatMentionMenuProps) {
+export function ChatMentionMenu({ items, status }: ChatMentionMenuProps) {
   const { t } = useTranslation("chat");
-  const menuRef = useRef<HTMLDivElement>(null);
-  useComposerMenuHeight(menuRef);
-  const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const hasTasks = items.some((item) => item.kind === "task");
 
-  useEffect(() => {
-    optionRefs.current.length = items.length;
-    const node = optionRefs.current[selectedIndex];
-    node?.scrollIntoView({ block: "nearest" });
-  }, [items, selectedIndex]);
-
   return (
-    <div
-      ref={menuRef}
-      className={classNames(
-        "glass-panel absolute bottom-full left-2 right-2 sm:left-auto sm:right-auto mb-3 w-auto sm:w-80 max-w-[calc(100vw-1rem)] max-h-60 overflow-auto scrollbar-subtle rounded-2xl border shadow-2xl z-30 animate-in fade-in zoom-in-95 duration-200",
-      )}
-      style={isSmallScreen ? undefined : { left: `${left}px` }}
-      role="listbox"
-      data-lcd-menu
-    >
+    <>
       {status ? (
         <div role="status" className="px-4 py-2 text-xs text-[var(--color-text-secondary)]">
           {t(status === "loading" ? "connectMentionLoading" : "connectMentionIncomplete")}
         </div>
       ) : null}
       {items.map((item, index) => {
-        const selected = index === selectedIndex;
         const startsSection = hasTasks && item.kind !== items[index - 1]?.kind;
         const isTask = item.kind === "task";
         const taskStatus = isTask ? taskStatusLabelKey(item.taskStatus) : undefined;
         return (
-          <Fragment key={JSON.stringify([item.kind, item.remote?.instance_id, item.value])}>
+          <Fragment key={composerSuggestionKey(item)}>
             {startsSection ? (
               <div
                 aria-hidden="true"
@@ -77,23 +47,17 @@ export function ChatMentionMenu({
                 {t(isTask ? "taskMentionTasks" : "taskMentionGroups")}
               </div>
             ) : null}
-            <button
-              ref={(node) => {
-                optionRefs.current[index] = node;
-              }}
-              // LCD menus own the state colours: hover, focus and the selected option are
-              // set in reverse (lcd.css), and the list's own mark stays hidden.
-              className="relative w-full text-left px-4 py-3 text-sm outline-none"
-              role="option"
-              aria-selected={selected}
-              onMouseDown={(event) => {
-                event.preventDefault();
-                onSelect(item);
-              }}
-              onMouseEnter={() => onHover(index)}
+            <TriggerMenuItem
+              render={<button type="button" />}
+              value={composerSuggestionKey(item)}
+              label={item.label}
+              className="relative w-full text-left px-4 py-3 text-sm outline-none data-highlighted:bg-[var(--glass-tab-bg)]"
             >
               <div className="flex items-center gap-2 min-w-0">
-                <span className="opacity-70 flex-shrink-0 font-semibold">
+                <span
+                  aria-hidden={!isTask || undefined}
+                  className="opacity-70 flex-shrink-0 font-semibold"
+                >
                   {isTask ? item.value : item.kind === "group" ? "#" : "@"}
                 </span>
                 <div className="min-w-0 flex-1">
@@ -142,10 +106,10 @@ export function ChatMentionMenu({
                   ) : null}
                 </div>
               </div>
-            </button>
+            </TriggerMenuItem>
           </Fragment>
         );
       })}
-    </div>
+    </>
   );
 }

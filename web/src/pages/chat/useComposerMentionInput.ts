@@ -30,7 +30,6 @@ type Options = {
   setGroupTokens: Dispatch<SetStateAction<ComposerGroupMentionToken[]>>;
   setAgentTokens: Dispatch<SetStateAction<ComposerAgentMentionToken[]>>;
   setShowMenu: Dispatch<SetStateAction<boolean>>;
-  setSelectedIndex: Dispatch<SetStateAction<number>>;
   setFilter: Dispatch<SetStateAction<string>>;
   setKind: Dispatch<SetStateAction<ComposerMentionKind>>;
   setActorScope: Dispatch<SetStateAction<"selected" | "destination">>;
@@ -46,7 +45,6 @@ export function useComposerMentionInput({
   setGroupTokens,
   setAgentTokens,
   setShowMenu,
-  setSelectedIndex,
   setFilter,
   setKind,
   setActorScope,
@@ -56,7 +54,6 @@ export function useComposerMentionInput({
 }: Options) {
   const selectionRef = useRef<ComposerInputSelection | null>(null);
   const pendingCaretRef = useRef<{ text: string; caret: number } | null>(null);
-  const activeMentionRef = useRef<ReturnType<typeof findComposerMentionAtCaret>>(null);
 
   useLayoutEffect(() => {
     const pending = pendingCaretRef.current;
@@ -81,14 +78,11 @@ export function useComposerMentionInput({
   };
 
   const clearActiveMention = () => {
-    activeMentionRef.current = null;
     setTriggerIndex?.(null);
   };
 
   const updateMenu = (value: string, caret: number, selectionEnd = caret) => {
     const trigger = findComposerMentionAtCaret(value, caret, selectionEnd);
-    const previous = activeMentionRef.current;
-    activeMentionRef.current = trigger;
     setTriggerIndex?.(trigger?.start ?? null);
     if (!trigger) {
       setShowMenu(false);
@@ -111,14 +105,6 @@ export function useComposerMentionInput({
     setTargetGroupId(context.mentionTargetGroupId);
     setFilter(trigger.filter);
     setShowMenu(true);
-    if (
-      !previous ||
-      previous.kind !== trigger.kind ||
-      previous.start !== trigger.start ||
-      previous.end !== trigger.end ||
-      previous.filter !== trigger.filter
-    )
-      setSelectedIndex(0);
     requestAnimationFrame(() => updateMenuPosition(value.slice(0, trigger.start + 1)));
   };
 
@@ -251,7 +237,6 @@ export function useComposerMentionInput({
     setGroupTokens(groups);
     setAgentTokens(agents);
     setShowMenu(false);
-    setSelectedIndex(0);
     clearActiveMention();
     requestAnimationFrame(() => {
       const textarea = composerRef.current;

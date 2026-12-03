@@ -251,7 +251,7 @@ it("shares one relay switch between pairing and settings, stops only from settin
     expect(button(labels.enableApp)).toBeDefined();
     await click(labels.enableApp);
     expect(
-      [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].map(
+      [...document.querySelectorAll<HTMLElement>('[role="option"]')].map(
         (item) => item.dataset.value,
       ),
     ).toEqual(["codex"]);

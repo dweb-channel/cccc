@@ -38,7 +38,6 @@ function Fixture() {
       (value) => useComposerStore.getState().setComposerAgentMentionTokens(value),
     ),
     setShowMenu: noop,
-    setSelectedIndex: noop,
     setFilter: noop,
     setKind: noop,
     setActorScope: noop,

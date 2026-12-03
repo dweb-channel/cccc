@@ -341,8 +341,6 @@ describe("ChatTab returns from terminals view when external actions populate the
           onOpenRuntimeActor={vi.fn()}
           showMentionMenu={false}
           setShowMentionMenu={vi.fn()}
-          mentionSelectedIndex={0}
-          setMentionSelectedIndex={vi.fn()}
           setMentionFilter={vi.fn()}
           setMentionKind={vi.fn()}
           setMentionActorScope={vi.fn()}

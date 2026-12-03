@@ -201,7 +201,6 @@ export default function App({
   // Group whose actors feed the `@` destination menu (set when typing `#group @`).
   // Decoupled from destGroupId so it never turns the message into a cross-send.
   const [mentionTargetGroupId, setMentionTargetGroupId] = React.useState<string>("");
-  const [mentionSelectedIndex, setMentionSelectedIndex] = React.useState(0);
   const internalRuntimeActors = useMemo(
     () => internalRuntimeActorsByGroup[String(selectedGroupId || "").trim()] || [],
     [internalRuntimeActorsByGroup, selectedGroupId],
@@ -545,7 +544,6 @@ export default function App({
           mentionFilter={mentionFilter}
           mentionKind={mentionKind}
           mentionActorScope={mentionActorScope}
-          mentionSelectedIndex={mentionSelectedIndex}
           showMentionMenu={showMentionMenu}
           composerRef={composerRef}
           fileInputRef={fileInputRef}
@@ -610,7 +608,6 @@ export default function App({
           setMentionKind={setMentionKind}
           setMentionActorScope={setMentionActorScope}
           setMentionTargetGroupId={setMentionTargetGroupId}
-          setMentionSelectedIndex={setMentionSelectedIndex}
           setShowMentionMenu={setShowMentionMenu}
           getTermEpoch={getTermEpoch}
           onToggleActorEnabled={toggleActorEnabled}

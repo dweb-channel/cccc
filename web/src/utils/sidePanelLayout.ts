@@ -4,6 +4,12 @@ export const SIDE_PANEL_COMPACT_WIDTH = 64;
 export const SIDE_PANEL_DIVIDER_WIDTH = 8;
 export const SIDE_PANEL_MIN_WORK_WIDTH = 320;
 
+export function panelArrowDelta(key: string): number {
+  if (key === "ArrowLeft") return -24;
+  if (key === "ArrowRight") return 24;
+  return 0;
+}
+
 export function clampSidePanelWidth(value: number, containerWidth?: number): number {
   const width = Number.isFinite(value) && value > 0 ? Math.round(value) : SIDE_PANEL_DEFAULT_WIDTH;
   if (!containerWidth || !Number.isFinite(containerWidth))

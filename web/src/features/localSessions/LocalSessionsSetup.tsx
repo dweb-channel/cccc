@@ -30,7 +30,7 @@ export function LocalSessionsSetup({ onRefreshSessions }: { onRefreshSessions?: 
             options={runtimes}
             align="start"
             className="min-h-11 w-full text-sm"
-            contentClassName="w-[var(--radix-popover-trigger-width)] [&_[role=menuitemradio]]:text-sm"
+            contentClassName="w-[var(--anchor-width)] [&_[role=option]]:text-sm"
           />
           <SessionCommand
             key={runtime}

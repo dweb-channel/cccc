@@ -1,3 +1,6 @@
+import { TriggerMenuInput } from "@ui-sdk/react/trigger-menu";
+import { ComposerSuggestionPopup } from "./ComposerSuggestionPopup";
+import { ComposerTriggerMenu } from "./ComposerTriggerMenu";
 import { ComposerSendControl } from "./ComposerSendControl";
 import { ComposerTypingPlaceholder } from "./ComposerTypingPlaceholder";
 import { ComposerResizeHandle } from "./ComposerResizeHandle";
@@ -198,8 +201,6 @@ export interface ChatComposerProps {
   taskById?: ReadonlyMap<string, Task>;
   pathRoot?: string;
   connectMentionStatus?: "loading" | "incomplete";
-  mentionSelectedIndex: number;
-  setMentionSelectedIndex: Dispatch<SetStateAction<number>>;
   setMentionFilter: Dispatch<SetStateAction<string>>;
   setMentionKind: Dispatch<SetStateAction<ComposerMentionKind>>;
   setMentionActorScope: Dispatch<SetStateAction<"selected" | "destination">>;
@@ -259,8 +260,6 @@ export function ChatComposer({
   taskById,
   pathRoot,
   connectMentionStatus,
-  mentionSelectedIndex,
-  setMentionSelectedIndex,
   setMentionFilter,
   setMentionKind,
   setMentionActorScope,
@@ -288,7 +287,6 @@ export function ChatComposer({
   const composerHelpId = useId();
   const [hintMinHeight, setHintMinHeight] = useState(0);
   const [showSlashMenu, setShowSlashMenu] = useState(false);
-  const [slashSelectedIndex, setSlashSelectedIndex] = useState(0);
   const [slashVisibleCount, setSlashVisibleCount] = useState(SLASH_COMMAND_PAGE_SIZE);
   const [voiceStatusTarget, setVoiceStatusTarget] = useState<HTMLDivElement | null>(null);
   const voiceCaptureMode = useUIStore(
@@ -401,6 +399,22 @@ export function ChatComposer({
     },
     [composerRef, isSmallScreen],
   );
+  const suggestionAnchor = useMemo(
+    () => ({
+      getBoundingClientRect: () => {
+        const box = composerRef.current?.parentElement?.getBoundingClientRect();
+        if (!box) return new DOMRect();
+        const left = isSmallScreen || showSlashMenu ? 8 : mentionMenuLeft;
+        return new DOMRect(
+          box.left + left,
+          box.top,
+          isSmallScreen ? Math.max(0, box.width - 16) : 0,
+          0,
+        );
+      },
+    }),
+    [composerRef, isSmallScreen, mentionMenuLeft, showSlashMenu],
+  );
   const getTemplateAnchorRect = useCallback(() => {
     const el = composerRef.current;
     return el
@@ -425,7 +439,6 @@ export function ChatComposer({
     setGroupTokens: setComposerGroupMentionTokens,
     setAgentTokens: setComposerAgentMentionTokens,
     setShowMenu: setShowMentionMenu,
-    setSelectedIndex: setMentionSelectedIndex,
     setFilter: setMentionFilter,
     setKind: setMentionKind,
     setActorScope: setMentionActorScope,
@@ -464,7 +477,6 @@ export function ChatComposer({
         : mentionSuggestions,
     [taskFilter, taskIndexReady, taskIndex, mentionSuggestions],
   );
-  const activeMentionIndex = visibleMentions[mentionSelectedIndex] ? mentionSelectedIndex : 0;
 
   useEffect(() => {
     const observer = new MutationObserver(() => {
@@ -504,6 +516,14 @@ export function ChatComposer({
     [slashSuggestions, slashVisibleCount],
   );
   const hasMoreSlashSuggestions = visibleSlashSuggestions.length < slashSuggestions.length;
+  const loadMoreSlashCommands = useCallback(() => {
+    setSlashVisibleCount((count) =>
+      Math.min(count + SLASH_COMMAND_PAGE_SIZE, slashSuggestions.length),
+    );
+  }, [slashSuggestions.length]);
+  const hasSuggestionChoices =
+    (showSlashMenu && visibleSlashSuggestions.length > 0) ||
+    (showMentionMenu && visibleMentions.length > 0);
   const liveGroupMentionTokens = useMemo(
     () =>
       pruneComposerGroupMentionTokens({ text: composerText, tokens: composerGroupMentionTokens }),
@@ -662,7 +682,6 @@ export function ChatComposer({
     if (slashModeActive) {
       const nextSuggestions = filterSlashCommands(slashCommands, val);
       setShowSlashMenu(nextSuggestions.length > 0 || val === "/");
-      setSlashSelectedIndex(0);
       setSlashVisibleCount(SLASH_COMMAND_PAGE_SIZE);
       setShowMentionMenu(false);
       setMentionActorScope("selected");
@@ -687,67 +706,8 @@ export function ChatComposer({
 
   // Handle keyboard shortcuts and mention navigation.
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    // While an input method is composing, Enter, Tab, arrows and Escape belong
-    // to it. Safari can report the confirming Enter with key "Enter" and keyCode 229.
-    const nativeKeyboardEvent = e.nativeEvent as KeyboardEvent & { keyCode?: number };
-    if (nativeKeyboardEvent.isComposing || nativeKeyboardEvent.keyCode === 229) return;
-    if (showSlashMenu && visibleSlashSuggestions.length > 0) {
-      const maxIndex = visibleSlashSuggestions.length - 1;
-      if (e.key === "ArrowDown") {
-        e.preventDefault();
-        setSlashSelectedIndex((prev) => {
-          const next = prev >= maxIndex ? 0 : prev + 1;
-          if (hasMoreSlashSuggestions && next === maxIndex) {
-            setSlashVisibleCount((count) =>
-              Math.min(count + SLASH_COMMAND_PAGE_SIZE, slashSuggestions.length),
-            );
-          }
-          return next;
-        });
-        return;
-      }
-      if (e.key === "ArrowUp") {
-        e.preventDefault();
-        setSlashSelectedIndex((prev) => (prev <= 0 ? maxIndex : prev - 1));
-        return;
-      }
-      if (e.key === "Enter" || e.key === "Tab") {
-        e.preventDefault();
-        selectSlashCommand(visibleSlashSuggestions[slashSelectedIndex]);
-        return;
-      }
-      if (e.key === "Escape") {
-        e.preventDefault();
-        setShowSlashMenu(false);
-        setSlashSelectedIndex(0);
-        return;
-      }
-    }
-    if (showMentionMenu && visibleMentions.length > 0) {
-      const maxIndex = visibleMentions.length - 1;
-      if (e.key === "ArrowDown") {
-        e.preventDefault();
-        setMentionSelectedIndex(activeMentionIndex >= maxIndex ? 0 : activeMentionIndex + 1);
-        return;
-      }
-      if (e.key === "ArrowUp") {
-        e.preventDefault();
-        setMentionSelectedIndex(activeMentionIndex <= 0 ? maxIndex : activeMentionIndex - 1);
-        return;
-      }
-      if (e.key === "Enter" || e.key === "Tab") {
-        e.preventDefault();
-        selectMention(visibleMentions[activeMentionIndex]);
-        return;
-      }
-      if (e.key === "Escape") {
-        e.preventDefault();
-        setShowMentionMenu(false);
-        setMentionSelectedIndex(0);
-        clearActiveMention();
-        return;
-      }
-    }
+    if (hasSuggestionChoices && ["ArrowDown", "ArrowUp", "Tab", "Enter", "Escape"].includes(e.key))
+      return;
     if (
       showSuggestedUserMessage &&
       e.key === "Tab" &&
@@ -831,7 +791,6 @@ export function ChatComposer({
     if (!selected) return;
     setComposerText(`/${selected.name} `);
     setShowSlashMenu(false);
-    setSlashSelectedIndex(0);
     requestAnimationFrame(() => composerRef.current?.focus());
   };
 
@@ -1271,134 +1230,159 @@ export function ChatComposer({
                   lineHeight={composerLineHeight}
                 />
               ) : null}
-              <textarea
-                ref={composerRef as RefObject<HTMLTextAreaElement>}
-                className={classNames(
-                  "relative w-full bg-transparent border-none resize-none overflow-y-auto scrollbar-hide focus:outline-none focus:ring-0 focus-visible:shadow-none text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)]",
-                  composerTextLayout,
-                )}
-                style={{
-                  minHeight: compact
-                    ? "44px"
-                    : showTypingPlaceholder
-                      ? `max(${hintMinHeight}px, ${expandedMinHeight})`
-                      : expandedMinHeight,
-                  maxHeight: compact ? "44px" : expandedMaxHeight,
-                  fontSize: `${composerFontSize}px`,
-                  lineHeight: `${composerLineHeight}px`,
-                  border: "none",
-                  outline: "none",
-                  boxShadow: "none",
-                  ...(compact ? { padding: "6px" } : {}),
+              <ComposerTriggerMenu
+                fieldRef={composerRef}
+                text={composerText}
+                mentions={visibleMentions}
+                commands={slashSuggestions}
+                onMention={selectMention}
+                onCommand={selectSlashCommand}
+                open={hasSuggestionChoices}
+                loading={showMentionMenu && connectMentionStatus === "loading"}
+                onDismiss={() => {
+                  setShowMentionMenu(false);
+                  setShowSlashMenu(false);
+                  clearActiveMention();
                 }}
-                placeholder={composerPlaceholder}
-                rows={1}
-                value={composerText}
-                onPaste={handlePaste}
-                onBeforeInput={(event) => rememberSelection(event.currentTarget)}
-                onChange={handleChange}
-                onCompositionStart={() => setMentionComposing(true)}
-                onCompositionEnd={() => setMentionComposing(false)}
-                onKeyDown={handleKeyDown}
-                onPointerDown={exitComposerHistory}
-                onSelect={(event) => {
-                  const input = event.currentTarget;
-                  rememberSelection(input);
-                  if (showMentionMenu)
-                    updateMenu(input.value, input.selectionStart, input.selectionEnd);
-                }}
-                onScroll={(event) => setComposerScrollTop(event.currentTarget.scrollTop)}
-                onFocus={() => setComposerFocused(true)}
-                onBlur={() => {
-                  afterTap(() =>
-                    setComposerFocused(document.activeElement === composerRef.current),
-                  );
-                  setTimeout(() => setShowMentionMenu(false), 150);
-                }}
-                aria-label={t("messageInput")}
-                aria-describedby={[composerHelpId, suggestedUserMessageHelpId]
-                  .filter(Boolean)
-                  .join(" ")}
-              />
-              {showTypingPlaceholder && (
-                <ComposerTypingPlaceholder
-                  key={selectedGroupId}
-                  focused={composerFocused}
-                  fontSize={composerFontSize}
-                  lineHeight={composerLineHeight}
-                  onHeightChange={setHintMinHeight}
-                />
-              )}
-              {showSuggestedUserMessage && suggestedUserMessage ? (
-                <button
-                  type="button"
+              >
+                <TriggerMenuInput
+                  ref={composerRef as RefObject<HTMLTextAreaElement>}
                   className={classNames(
-                    "touch-target-sm absolute left-3 top-3 z-10 flex h-6 w-6 items-center justify-center rounded-md transition-colors",
-                    isDark
-                      ? "text-white/45 hover:bg-white/10 hover:text-white/75"
-                      : "text-gray-400 hover:bg-black/[0.06] hover:text-gray-600",
-                  )}
-                  onClick={acceptSuggestedUserMessage}
-                  aria-label={suggestedUserMessageUseLabel}
-                  title={suggestedUserMessageUseLabel}
-                >
-                  <SparklesIcon size={14} aria-hidden="true" />
-                </button>
-              ) : null}
-              {showSuggestedUserMessage && suggestedUserMessage ? (
-                <div
-                  className={classNames(
-                    "pointer-events-none absolute inset-x-0 top-0 overflow-hidden py-3 pl-11 pr-4 whitespace-pre-wrap",
-                    isDark ? "text-white/22" : "text-gray-400/80",
+                    "relative w-full bg-transparent border-none resize-none overflow-y-auto scrollbar-hide focus:outline-none focus:ring-0 focus-visible:shadow-none text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)]",
+                    composerTextLayout,
                   )}
                   style={{
-                    maxHeight: expandedMaxHeight,
+                    minHeight: compact
+                      ? "44px"
+                      : showTypingPlaceholder
+                        ? `max(${hintMinHeight}px, ${expandedMinHeight})`
+                        : expandedMinHeight,
+                    maxHeight: compact ? "44px" : expandedMaxHeight,
                     fontSize: `${composerFontSize}px`,
                     lineHeight: `${composerLineHeight}px`,
+                    border: "none",
+                    outline: "none",
+                    boxShadow: "none",
+                    ...(compact ? { padding: "6px" } : {}),
                   }}
-                  aria-hidden="true"
-                >
-                  {suggestedUserMessage.text}
-                </div>
-              ) : null}
-              {showSuggestedUserMessage && suggestedUserMessageHelpId ? (
-                <span id={suggestedUserMessageHelpId} className="sr-only">
-                  {suggestedUserMessageHintLabel}
-                </span>
-              ) : null}
-
-              {/* Mention menu */}
-              {showMentionMenu && (visibleMentions.length > 0 || connectMentionStatus) && (
-                <ChatMentionMenu
-                  isSmallScreen={isSmallScreen}
-                  items={visibleMentions}
-                  status={connectMentionStatus}
-                  left={mentionMenuLeft}
-                  selectedIndex={activeMentionIndex}
-                  onSelect={(item) => {
-                    selectMention(item);
-                    composerRef.current?.focus();
+                  placeholder={composerPlaceholder}
+                  rows={1}
+                  value={composerText}
+                  onPaste={handlePaste}
+                  onBeforeInput={(event) => rememberSelection(event.currentTarget)}
+                  onChange={handleChange}
+                  onCompositionStart={() => setMentionComposing(true)}
+                  onCompositionEnd={() => setMentionComposing(false)}
+                  onKeyDown={handleKeyDown}
+                  onKeyDownCapture={(event) => {
+                    // Safari can report an IME confirmation as Enter with keyCode 229.
+                    if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229)
+                      event.stopPropagation();
                   }}
-                  onHover={setMentionSelectedIndex}
-                />
-              )}
-
-              {showSlashMenu && visibleSlashSuggestions.length > 0 && (
-                <SlashCommandMenu
-                  isDark={isDark}
-                  suggestions={visibleSlashSuggestions}
-                  selectedIndex={Math.min(slashSelectedIndex, visibleSlashSuggestions.length - 1)}
-                  hasMore={hasMoreSlashSuggestions}
-                  loadMoreLabel={t("slashCommandLoadMore", { defaultValue: "Scroll for more" })}
-                  onSelect={selectSlashCommand}
-                  onHover={setSlashSelectedIndex}
-                  onLoadMore={() => {
-                    setSlashVisibleCount((count) =>
-                      Math.min(count + SLASH_COMMAND_PAGE_SIZE, slashSuggestions.length),
+                  onPointerDown={exitComposerHistory}
+                  onSelect={(event) => {
+                    const input = event.currentTarget;
+                    rememberSelection(input);
+                    if (showMentionMenu)
+                      updateMenu(input.value, input.selectionStart, input.selectionEnd);
+                  }}
+                  onScroll={(event) => setComposerScrollTop(event.currentTarget.scrollTop)}
+                  onFocus={() => setComposerFocused(true)}
+                  onBlur={() => {
+                    afterTap(() =>
+                      setComposerFocused(document.activeElement === composerRef.current),
                     );
+                    setTimeout(() => {
+                      const field = composerRef.current;
+                      if (field && field.ownerDocument.activeElement !== field)
+                        setShowMentionMenu(false);
+                    }, 150);
                   }}
+                  aria-label={t("messageInput")}
+                  aria-describedby={[composerHelpId, suggestedUserMessageHelpId]
+                    .filter(Boolean)
+                    .join(" ")}
                 />
-              )}
+                {showTypingPlaceholder && (
+                  <ComposerTypingPlaceholder
+                    key={selectedGroupId}
+                    focused={composerFocused}
+                    fontSize={composerFontSize}
+                    lineHeight={composerLineHeight}
+                    onHeightChange={setHintMinHeight}
+                  />
+                )}
+                {showSuggestedUserMessage && suggestedUserMessage ? (
+                  <button
+                    type="button"
+                    className={classNames(
+                      "touch-target-sm absolute left-3 top-3 z-10 flex h-6 w-6 items-center justify-center rounded-md transition-colors",
+                      isDark
+                        ? "text-white/45 hover:bg-white/10 hover:text-white/75"
+                        : "text-gray-400 hover:bg-black/[0.06] hover:text-gray-600",
+                    )}
+                    onClick={acceptSuggestedUserMessage}
+                    aria-label={suggestedUserMessageUseLabel}
+                    title={suggestedUserMessageUseLabel}
+                  >
+                    <SparklesIcon size={14} aria-hidden="true" />
+                  </button>
+                ) : null}
+                {showSuggestedUserMessage && suggestedUserMessage ? (
+                  <div
+                    className={classNames(
+                      "pointer-events-none absolute inset-x-0 top-0 overflow-hidden py-3 pl-11 pr-4 whitespace-pre-wrap",
+                      isDark ? "text-white/22" : "text-gray-400/80",
+                    )}
+                    style={{
+                      maxHeight: expandedMaxHeight,
+                      fontSize: `${composerFontSize}px`,
+                      lineHeight: `${composerLineHeight}px`,
+                    }}
+                    aria-hidden="true"
+                  >
+                    {suggestedUserMessage.text}
+                  </div>
+                ) : null}
+                {showSuggestedUserMessage && suggestedUserMessageHelpId ? (
+                  <span id={suggestedUserMessageHelpId} className="sr-only">
+                    {suggestedUserMessageHintLabel}
+                  </span>
+                ) : null}
+
+                <ComposerSuggestionPopup
+                  active={hasSuggestionChoices}
+                  anchor={suggestionAnchor}
+                  commands={showSlashMenu}
+                  onLoadMore={
+                    showSlashMenu && hasMoreSlashSuggestions ? loadMoreSlashCommands : undefined
+                  }
+                >
+                  {showSlashMenu ? (
+                    <SlashCommandMenu
+                      isDark={isDark}
+                      suggestions={visibleSlashSuggestions}
+                      onLoadMore={hasMoreSlashSuggestions ? loadMoreSlashCommands : undefined}
+                      loadMoreLabel={t("slashCommandLoadMore", { defaultValue: "Scroll for more" })}
+                    />
+                  ) : (
+                    <ChatMentionMenu items={visibleMentions} status={connectMentionStatus} />
+                  )}
+                </ComposerSuggestionPopup>
+                {showMentionMenu && !visibleMentions.length && connectMentionStatus && (
+                  <div
+                    role="status"
+                    data-lcd-menu
+                    className="glass-panel absolute bottom-full left-2 z-30 mb-3 rounded-xl px-4 py-2 text-xs"
+                  >
+                    {t(
+                      connectMentionStatus === "loading"
+                        ? "connectMentionLoading"
+                        : "connectMentionIncomplete",
+                    )}
+                  </div>
+                )}
+              </ComposerTriggerMenu>
             </div>
             <span id={composerHelpId} className="sr-only">
               {t("composerPromptSkill")} {t("composerPromptActor")} {t("composerPromptGroup")}{" "}

@@ -204,8 +204,6 @@ export interface ChatTabProps {
   // Mention menu state (local state in App)
   showMentionMenu: boolean;
   setShowMentionMenu: React.Dispatch<React.SetStateAction<boolean>>;
-  mentionSelectedIndex: number;
-  setMentionSelectedIndex: React.Dispatch<React.SetStateAction<number>>;
   setMentionFilter: React.Dispatch<React.SetStateAction<string>>;
   setMentionKind: React.Dispatch<React.SetStateAction<ComposerMentionKind>>;
   setMentionActorScope: React.Dispatch<React.SetStateAction<"selected" | "destination">>;
@@ -247,8 +245,6 @@ export function ChatTab({
   onOpenRuntimeActor,
   showMentionMenu,
   setShowMentionMenu,
-  mentionSelectedIndex,
-  setMentionSelectedIndex,
   setMentionFilter,
   setMentionKind,
   setMentionActorScope,
@@ -1917,8 +1913,6 @@ export function ChatTab({
                         connectMentionStatus={
                           mentionKind === "group" ? connectMentionStatus : undefined
                         }
-                        mentionSelectedIndex={mentionSelectedIndex}
-                        setMentionSelectedIndex={setMentionSelectedIndex}
                         setMentionFilter={setMentionFilter}
                         setMentionKind={setMentionKind}
                         setMentionActorScope={setMentionActorScope}

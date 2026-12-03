@@ -40,6 +40,9 @@ The Web UI has these main areas:
 - **Main Area**: Group message history or a paginated terminal view
 - **Input**: Message composer with @mention support
 
+On desktop, focus the divider beside the Group list and press the left or right
+arrow to adjust its width. CCCC remembers the width just as it does after a drag.
+
 The local Group list scrolls independently from the collapsible **CCCC Connect**
 section and the Voice dock below it. CCCC Connect starts collapsed; click its heading
 to expand or collapse the instance list. The product name in the sidebar header shows
@@ -76,6 +79,9 @@ it again.
 On wider screens, an empty, unfocused composer cycles through four localized typing hints for tasks,
 Skills (`/` and `/install`), agents (`@`), and Groups (`#`). Focusing the composer
 pauses the hint; any draft text hides it, and a suggested reply takes precedence.
+With suggestions open, the arrow keys highlight a choice. Click it or press
+Enter or Tab to insert it in the draft. Escape dismisses the choices. While an
+input method is composing, its confirmation keys stay with the input method.
 Reduced-motion preferences show a static hint, and hidden tabs pause the animation. **Motion**
 set to **Off** under Appearance also shows a static hint.
 Hints are decorative and never become draft content or screen-reader live announcements.
@@ -376,6 +382,10 @@ message diagrams, and previews opened from a link in a message, such as an image
 another site or Markdown from `raw.githubusercontent.com`, still open over the page.
 
 ### Message search and settings
+
+Focus a sender, recipient or time selector and type the start of an option's
+label to find it. Escape returns to the selector. Tab moves on to the next control
+and Shift+Tab moves back.
 
 The conversation's **Sender** menu lets you check one or more senders. Each agent
 appears once; the current Foreman has a role label. Checked senders are combined

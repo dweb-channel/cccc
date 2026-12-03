@@ -88,6 +88,49 @@ it("uses a viewport-proportional mobile drawer width while keeping the desktop w
   }
 });
 
+it("resizes the focused desktop sidebar with the arrow keys within its limits", async () => {
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  const initial = useUIStore.getState().sidebarWidth;
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  function Sidebar() {
+    const width = useUIStore((s) => s.sidebarWidth);
+    return (
+      <GroupSidebar
+        {...sidebar}
+        orderedGroups={[]}
+        selectedGroupId=""
+        sidebarWidth={width}
+        onResizeWidth={useUIStore.getState().setSidebarWidth}
+      />
+    );
+  }
+  try {
+    useUIStore.getState().setSidebarWidth(212);
+    await act(async () => root.render(<Sidebar />));
+    const handle = host.querySelector<HTMLElement>('[role="separator"]')!;
+    expect(handle.tabIndex).toBe(0);
+    handle.focus();
+    const press = (key: string) =>
+      act(async () =>
+        handle.dispatchEvent(
+          new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
+        ),
+      );
+    await press("ArrowLeft");
+    expect(handle.getAttribute("aria-valuenow")).toBe("200");
+    await press("ArrowRight");
+    expect(useUIStore.getState().sidebarWidth).toBe(224);
+    expect(handle.getAttribute("aria-valuenow")).toBe("224");
+    expect(document.activeElement).toBe(handle);
+  } finally {
+    await act(async () => root.unmount());
+    useUIStore.getState().setSidebarWidth(initial);
+    host.remove();
+  }
+});
+
 it("moves focus into the mobile drawer and returns it to the trigger on Escape", async () => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   const host = document.createElement("div");

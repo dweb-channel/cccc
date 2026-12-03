@@ -27,13 +27,13 @@ export function sessionPickerActions(translate: (key: string) => string) {
   }
   function foreman() {
     return document.querySelector<HTMLButtonElement>(
-      `section[aria-label="${translate("localSessions.newGroupDefaults")}"] button[aria-haspopup="menu"]`,
+      `section[aria-label="${translate("localSessions.newGroupDefaults")}"] button[role="combobox"]`,
     );
   }
   async function chooseForeman(sourceId: string) {
     await click(foreman());
     await click(
-      Array.from(document.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')).find(
+      Array.from(document.querySelectorAll<HTMLElement>('[role="option"]')).find(
         (option) => option.dataset.value === sourceId,
       )!,
     );

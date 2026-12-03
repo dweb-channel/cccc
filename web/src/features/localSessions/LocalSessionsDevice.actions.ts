@@ -98,7 +98,7 @@ export async function verifyPairingTicketFlow(open: () => Promise<void>) {
     expect(preparation.querySelectorAll("pre")).toHaveLength(1);
     expect(codexNotes.textContent).toContain(labels.codexRequirementHint);
     await click(button(labels.enableApp));
-    await click(document.querySelector('[role="menuitemradio"][data-value="claude"]'));
+    await click(document.querySelector('[role="option"][data-value="claude"]'));
     await click(button(labels.copyConnectCommand));
     expect(write).toHaveBeenLastCalledWith(
       "cccc sessions node connect --runtime claude --ticket-stdin",

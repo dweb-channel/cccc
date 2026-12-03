@@ -229,7 +229,7 @@ describe("Group work area", () => {
     expect(host.querySelector('[data-terminal="actor-5"][data-visible="true"]')).not.toBeNull();
     await click("[data-terminal-layout]");
     await act(async () => {
-      document.querySelector<HTMLButtonElement>('[role="menuitemradio"][data-value="2"]')!.click();
+      document.querySelector<HTMLElement>('[role="option"][data-value="2"]')!.click();
     });
     const visible = () =>
       [...host.querySelectorAll('[data-terminal][data-visible="true"]')].map((node) =>
@@ -262,7 +262,7 @@ describe("Group work area", () => {
     terminal.focus();
     await click("[data-terminal-layout]");
     await act(async () => {
-      document.querySelector<HTMLButtonElement>('[role="menuitemradio"][data-value="1"]')!.click();
+      document.querySelector<HTMLElement>('[role="option"][data-value="1"]')!.click();
     });
     expect(useUIStore.getState().chatSessions.g1.terminalPage).toBe(2);
     expect(host.querySelector('[data-terminal="actor-3"][data-visible="true"]')).toBe(terminal);
@@ -272,11 +272,11 @@ describe("Group work area", () => {
     await click('[aria-label="workView.label"] button:last-child');
     await click("[data-terminal-layout]");
     await act(async () => {
-      document.querySelector<HTMLButtonElement>('[role="menuitemradio"][data-value="4"]')!.click();
+      document.querySelector<HTMLElement>('[role="option"][data-value="4"]')!.click();
     });
     await click("[data-terminal-layout]");
     await act(async () => {
-      document.querySelector<HTMLButtonElement>('[role="menuitemradio"][data-value="2"]')!.click();
+      document.querySelector<HTMLElement>('[role="option"][data-value="2"]')!.click();
     });
     expect(useUIStore.getState().chatSessions.g2.terminalPage).toBe(0);
   });
@@ -288,7 +288,7 @@ describe("Group work area", () => {
     const trigger = () => controlsHost.querySelector<HTMLButtonElement>("[data-terminal-layout]");
     expect(trigger()!.title).toContain("workView.layoutReduced");
     await click("[data-terminal-layout]");
-    expect(document.querySelector('[role="menu"]')!.textContent).toContain(
+    expect(document.querySelector('[role="listbox"]')!.textContent).toContain(
       "workView.layoutReduced",
     );
     await render({ count: 2 });

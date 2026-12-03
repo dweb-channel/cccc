@@ -1,6 +1,6 @@
 import { useUIStore } from "../../stores/useUIStore";
 import { groupConnectionCount } from "../../features/connect/protocol";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { instanceName } from "../../features/connect/instanceName";
 import { useTranslation } from "react-i18next";
 import { GroupMeta } from "../../types";
@@ -22,7 +22,6 @@ import { GroupSidebarSectionHeader } from "./GroupSidebarSectionHeader";
 import { SidebarBrandName } from "./SidebarBrandName";
 import { GroupSidebarItem } from "./GroupSidebarItem";
 import { GroupSidebarSortableList } from "./GroupSidebarSortableList";
-import { SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH } from "../../stores/useUIStore";
 import { useBrandingStore } from "../../stores";
 import { resolveThemeAwareLogoUrl } from "../../utils/branding";
 import { Button } from "../ui/button";
@@ -109,6 +108,7 @@ export function GroupSidebar({
   const isSmallScreen = useUIStore((state) => state.isSmallScreen);
   const drawerOpen = isSmallScreen && isOpen;
   const drawerCloseRef = useRef<HTMLButtonElement>(null);
+  const sidebarId = useId();
   const { modalRef: sidebarRef } = useModalA11y<HTMLElement>(drawerOpen, onClose, {
     initialFocusRef: drawerCloseRef,
     preventReturnScroll: true,
@@ -342,6 +342,7 @@ export function GroupSidebar({
   return (
     <>
       <aside
+        id={sidebarId}
         ref={sidebarRef}
         role={drawerOpen ? "dialog" : undefined}
         aria-modal={drawerOpen || undefined}
@@ -563,8 +564,8 @@ export function GroupSidebar({
         {!isCollapsed && (
           <SidebarResizeHandle
             width={sidebarWidth}
-            min={SIDEBAR_MIN_WIDTH}
-            max={SIDEBAR_MAX_WIDTH}
+            controls={sidebarId}
+            onResize={onResizeWidth}
             resizing={isResizing}
             label={t("resizeSidebar")}
             onPointerDown={handleResizeStart}

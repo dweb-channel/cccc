@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 
 import { VISUAL_VIEWPORT_BOX_ATTRIBUTE } from "../../hooks/useViewportHeight";
 import { ChatMentionMenu } from "./ChatMentionMenu";
+import { OpenComposerMenu } from "./ComposerMenu.fixtures";
 import { SlashCommandMenu } from "./SlashCommandMenu";
 
 // The composer row sits 400px below the visible top. Tailwind is not loaded, so
@@ -34,14 +35,7 @@ const MENUS: Array<{ name: string; render: () => ReactNode }> = [
   {
     name: "@ mention menu",
     render: () => (
-      <ChatMentionMenu
-        isSmallScreen
-        items={[{ kind: "agent", value: "@foreman", label: "@foreman" }]}
-        left={8}
-        selectedIndex={0}
-        onSelect={() => {}}
-        onHover={() => {}}
-      />
+      <ChatMentionMenu items={[{ kind: "agent", value: "@foreman", label: "@foreman" }]} />
     ),
   },
   {
@@ -57,10 +51,7 @@ const MENUS: Array<{ name: string; render: () => ReactNode }> = [
             sourceType: "capsule_skill",
           },
         ]}
-        selectedIndex={0}
         loadMoreLabel="more"
-        onSelect={() => {}}
-        onHover={() => {}}
       />
     ),
   },
@@ -114,7 +105,9 @@ describe("useComposerMenuHeight", () => {
         await act(async () =>
           root.render(
             <div {...{ [VISUAL_VIEWPORT_BOX_ATTRIBUTE]: "" }}>
-              <div data-test-anchor="">{menu.render()}</div>
+              <OpenComposerMenu trigger={menu.name.startsWith("@") ? "@" : "/"}>
+                {menu.render()}
+              </OpenComposerMenu>
             </div>,
           ),
         );

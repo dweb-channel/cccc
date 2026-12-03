@@ -70,7 +70,6 @@ type AppShellProps = {
   mentionFilter?: string;
   mentionKind?: ComposerMentionKind;
   mentionActorScope?: "selected" | "destination";
-  mentionSelectedIndex: number;
   showMentionMenu: boolean;
   composerRef: React.RefObject<HTMLTextAreaElement | null>;
   fileInputRef: React.RefObject<HTMLInputElement | null>;
@@ -111,7 +110,6 @@ type AppShellProps = {
   setMentionKind: React.Dispatch<React.SetStateAction<ComposerMentionKind>>;
   setMentionActorScope: React.Dispatch<React.SetStateAction<"selected" | "destination">>;
   setMentionTargetGroupId: React.Dispatch<React.SetStateAction<string>>;
-  setMentionSelectedIndex: React.Dispatch<React.SetStateAction<number>>;
   setShowMentionMenu: React.Dispatch<React.SetStateAction<boolean>>;
   getTermEpoch: (actorId: string) => number;
   onToggleActorEnabled: (actor: Actor, isRunning?: boolean) => void;
@@ -162,7 +160,6 @@ export function AppShell({
   mentionFilter,
   mentionKind,
   mentionActorScope,
-  mentionSelectedIndex,
   showMentionMenu,
   composerRef,
   fileInputRef,
@@ -199,7 +196,6 @@ export function AppShell({
   setMentionKind,
   setMentionActorScope,
   setMentionTargetGroupId,
-  setMentionSelectedIndex,
   setShowMentionMenu,
   getTermEpoch,
   onToggleActorEnabled,
@@ -416,8 +412,6 @@ export function AppShell({
                       onOpenRuntimeActor={onTabChange}
                       showMentionMenu={showMentionMenu}
                       setShowMentionMenu={setShowMentionMenu}
-                      mentionSelectedIndex={mentionSelectedIndex}
-                      setMentionSelectedIndex={setMentionSelectedIndex}
                       setMentionFilter={setMentionFilter}
                       setMentionKind={setMentionKind}
                       setMentionActorScope={setMentionActorScope}

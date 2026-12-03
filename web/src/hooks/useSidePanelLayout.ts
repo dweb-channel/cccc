@@ -11,6 +11,7 @@ import { getChatSession, useUIStore } from "../stores/useUIStore";
 import { useResourcePanelStore } from "../stores/useResourcePanelStore";
 import {
   clampSidePanelWidth,
+  panelArrowDelta,
   shouldCompactSidePanel,
   SIDE_PANEL_COMPACT_WIDTH,
   SIDE_PANEL_MIN_WIDTH,
@@ -133,12 +134,13 @@ export function useSidePanelLayout(
     setDraft(latest);
   };
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const delta = panelArrowDelta(event.key);
     if (event.key === "Enter" && surface === "presentation") {
       event.preventDefault();
       toggleCompact();
-    } else if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+    } else if (delta) {
       event.preventDefault();
-      const proposed = width + (event.key === "ArrowLeft" ? 24 : -24);
+      const proposed = width - delta;
       const nextCompact =
         surface === "presentation" &&
         (compact

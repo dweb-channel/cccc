@@ -20,6 +20,7 @@ export default defineConfig({
   // Happy DOM supplies its own per-test storage; Node 26 exposes a different
   // global even without a storage file, which shadows the browser environment.
   test: {
+    setupFiles: ["./test/dom.ts"],
     execArgv: Object.hasOwn(globalThis, "localStorage") ? ["--no-experimental-webstorage"] : [],
   },
   plugins: [

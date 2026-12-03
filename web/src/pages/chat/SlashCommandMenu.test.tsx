@@ -8,6 +8,7 @@ import chatEn from "../../i18n/locales/en/chat.json";
 import chatZh from "../../i18n/locales/zh/chat.json";
 import { BUILTIN_SLASH_COMMANDS } from "../../utils/builtinSlashCommands";
 import type { SlashCommandItem } from "../../utils/slashCommands";
+import { OpenComposerMenu } from "./ComposerMenu.fixtures";
 import { SlashCommandMenu } from "./SlashCommandMenu";
 
 let root: ReturnType<typeof createRoot> | null = null;
@@ -50,14 +51,9 @@ it("describes CCCC's own skills in the reader's language, and any other skill as
   await act(async () =>
     root!.render(
       <I18nextProvider i18n={i18n}>
-        <SlashCommandMenu
-          isDark={false}
-          suggestions={suggestions}
-          selectedIndex={0}
-          loadMoreLabel="More"
-          onSelect={() => {}}
-          onHover={() => {}}
-        />
+        <OpenComposerMenu trigger="/">
+          <SlashCommandMenu isDark={false} suggestions={suggestions} loadMoreLabel="More" />
+        </OpenComposerMenu>
       </I18nextProvider>,
     ),
   );

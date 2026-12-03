@@ -1,4 +1,4 @@
-import { useLayoutEffect, type RefObject } from "react";
+import { useLayoutEffect, useState } from "react";
 
 import { VISUAL_VIEWPORT_BOX_ATTRIBUTE } from "../../hooks/useViewportHeight";
 
@@ -18,9 +18,9 @@ function getVisibleTop(anchor: Element): number {
 }
 
 /** Keep menus above the composer inside the visible viewport, including keyboard panning. */
-export function useComposerMenuHeight(ref: RefObject<HTMLDivElement | null>, active = true) {
+export function useComposerMenuHeight(active = true) {
+  const [menu, setMenu] = useState<HTMLDivElement | null>(null);
   useLayoutEffect(() => {
-    const menu = ref.current;
     const anchor = menu?.parentElement;
     if (!active || !menu || !anchor) return;
     const viewport = window.visualViewport;
@@ -56,5 +56,6 @@ export function useComposerMenuHeight(ref: RefObject<HTMLDivElement | null>, act
       viewport?.removeEventListener("scroll", schedule);
       menu.style.removeProperty("max-height");
     };
-  }, [ref, active]);
+  }, [menu, active]);
+  return setMenu;
 }

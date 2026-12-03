@@ -8,6 +8,7 @@ import { useGroupStore } from "../../stores";
 import type { LedgerEvent } from "../../types";
 import { ChatComposer } from "./ChatComposer";
 import type { ComposerMentionSuggestion } from "./chatMentionSuggestions";
+import type { SlashCommandItem } from "../../utils/slashCommands";
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
@@ -27,12 +28,7 @@ const taskIndex = vi.hoisted(() => {
 });
 vi.mock("../../hooks/chat/useGroupTaskIndex", () => ({ useGroupTaskIndex: taskIndex }));
 
-const spies = {
-  send: vi.fn(),
-  cancelReply: vi.fn(),
-  showMentionMenu: vi.fn(),
-  mentionIndex: vi.fn(),
-};
+const spies = { send: vi.fn(), cancelReply: vi.fn(), showMentionMenu: vi.fn() };
 const peer: ComposerMentionSuggestion = { kind: "agent", value: "peer1", label: "peer1" };
 const otherGroup: ComposerMentionSuggestion = { kind: "group", value: "other", label: "T5 Group" };
 const sent: LedgerEvent = {
@@ -51,6 +47,9 @@ function Harness({
   taskMentionFilter,
   prefixOnlyDraft = false,
   files = [],
+  commands = [
+    { name: "plan", command: "/plan", capabilityId: "builtin", sourceType: "builtin_command" },
+  ],
 }: {
   mentionMenu?: boolean;
   noMentionSuggestions?: boolean;
@@ -59,6 +58,7 @@ function Harness({
   taskMentionFilter?: string;
   prefixOnlyDraft?: boolean;
   files?: File[];
+  commands?: SlashCommandItem[];
 }) {
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -105,8 +105,6 @@ function Harness({
       }
       taskMentionFilter={taskMentionFilter}
       connectMentionStatus={connectMentionStatus}
-      mentionSelectedIndex={0}
-      setMentionSelectedIndex={spies.mentionIndex}
       setMentionFilter={noop}
       setMentionKind={noop}
       setMentionActorScope={noop}
@@ -115,9 +113,7 @@ function Harness({
       setComposerGroupMentionTokens={useComposerStore.getState().setComposerGroupMentionTokens}
       composerAgentMentionTokens={[]}
       setComposerAgentMentionTokens={useComposerStore.getState().setComposerAgentMentionTokens}
-      slashCommands={[
-        { name: "plan", command: "/plan", capabilityId: "builtin", sourceType: "builtin_command" },
-      ]}
+      slashCommands={commands}
     />
   );
 }
@@ -160,7 +156,7 @@ async function render(
   noMentionSuggestions = false,
   connectMentionStatus?: "loading" | "incomplete",
 ) {
-  useComposerStore.setState({ composerText: text });
+  useComposerStore.setState({ composerText: mentionMenu ? "" : text });
   await act(async () =>
     root.render(
       <Harness
@@ -170,14 +166,21 @@ async function render(
       />,
     ),
   );
-  return host.querySelector("textarea")!;
+  const field = host.querySelector("textarea")!;
+  if (mentionMenu) await type(field, text);
+  return field;
 }
 
 async function type(textarea: HTMLTextAreaElement, value: string, input: InputEventInit = {}) {
   const setValue = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
   await act(async () => {
+    textarea.focus();
+    const data = value.startsWith(textarea.value) ? value.slice(textarea.value.length) : value;
+    const change = { inputType: "insertText", data, ...input, bubbles: true };
+    textarea.dispatchEvent(new InputEvent("beforeinput", { ...change, cancelable: true }));
     setValue.call(textarea, value);
-    textarea.dispatchEvent(new InputEvent("input", { ...input, bubbles: true }));
+    textarea.setSelectionRange(value.length, value.length);
+    textarea.dispatchEvent(new InputEvent("input", change));
   });
 }
 
@@ -210,6 +213,37 @@ async function press(
 
 const composerText = () => useComposerStore.getState().composerText;
 
+it("can insert the ninth command by keyboard without wrapping at the page boundary or sending", async () => {
+  const commands: SlashCommandItem[] = Array.from({ length: 12 }, (_, i) => {
+    const name = `demo-${String(i + 1).padStart(2, "0")}`;
+    return { name, command: `/${name}`, capabilityId: name, sourceType: "capsule_skill" };
+  });
+  await act(async () => root.render(<Harness commands={commands} />));
+  const field = host.querySelector("textarea")!;
+  await type(field, "/demo");
+  for (let i = 0; i < 8; i++) await press(field, "ArrowDown");
+  await press(field, "Tab");
+  expect(composerText()).toBe("/demo-09 ");
+  expect(spies.send).not.toHaveBeenCalled();
+});
+
+it("links the highlighted mention to the focused field and inserts it on a click without sending", async () => {
+  const field = await render("@", true);
+  field.focus();
+  await type(field, "@p");
+  field.setSelectionRange(2, 2);
+  await press(field, "ArrowDown");
+  const list = document.getElementById(field.getAttribute("aria-controls") || "");
+  const active = document.getElementById(field.getAttribute("aria-activedescendant") || "");
+  expect(list?.getAttribute("role")).toBe("listbox");
+  expect(active?.textContent).toContain("peer1");
+  expect(list?.contains(active)).toBe(true);
+  await act(async () => active!.click());
+  expect(composerText()).toBe("@peer1 ");
+  expect(document.activeElement).toBe(field);
+  expect(spies.send).not.toHaveBeenCalled();
+});
+
 it.each(COMPOSING)(
   "leaves the slash menu's keys to the input method ($label)",
   async (composing) => {
@@ -231,11 +265,13 @@ it.each(COMPOSING)(
   "leaves the mention menu's keys to the input method ($label)",
   async (composing) => {
     const textarea = await render("@pe", true);
+    const highlight = textarea.getAttribute("aria-activedescendant");
+    const menuChanges = spies.showMentionMenu.mock.calls.length;
     for (const key of ["ArrowDown", "ArrowUp", "Tab", "Enter", "Escape"]) {
       expect(await press(textarea, key, composing)).toBe(false);
     }
-    expect(spies.mentionIndex).not.toHaveBeenCalled();
-    expect(spies.showMentionMenu).not.toHaveBeenCalled();
+    expect(textarea.getAttribute("aria-activedescendant")).toBe(highlight);
+    expect(spies.showMentionMenu).toHaveBeenCalledTimes(menuChanges);
     expect(composerText()).toBe("@pe");
 
     await press(textarea, "Enter");
@@ -245,9 +281,10 @@ it.each(COMPOSING)(
 );
 
 it("leaves Group options during composition, then inserts a selected task as plain text", async () => {
-  useComposerStore.setState({ composerText: "Check #T5" });
+  useComposerStore.setState({ composerText: "" });
   await act(async () => root.render(<Harness mentionMenu taskMentionFilter="T5" />));
   const textarea = host.querySelector("textarea")!;
+  await type(textarea, "Check #T5");
   const options = () =>
     [...host.querySelectorAll('[role="option"]')].map((node) => node.textContent);
   expect(options()).toEqual(["T005Task fivetaskRefStateActive", "#T5 Group"]);

@@ -37,9 +37,7 @@ const groupSelect = () => document.querySelector<HTMLButtonElement>("[data-conne
 async function chooseGroup(groupId: string) {
   await act(async () => groupSelect().click());
   await act(async () =>
-    document
-      .querySelector<HTMLButtonElement>(`[role="menuitemradio"][data-value="${groupId}"]`)!
-      .click(),
+    document.querySelector<HTMLElement>(`[role="option"][data-value="${groupId}"]`)!.click(),
   );
 }
 async function render(enabled = true, groupId = "a") {

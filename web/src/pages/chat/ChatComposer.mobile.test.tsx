@@ -79,8 +79,6 @@ function Harness({
       showMentionMenu={false}
       setShowMentionMenu={noop}
       mentionSuggestions={[]}
-      mentionSelectedIndex={0}
-      setMentionSelectedIndex={noop}
       setMentionFilter={noop}
       setMentionKind={noop}
       setMentionActorScope={noop}
