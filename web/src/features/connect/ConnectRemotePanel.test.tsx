@@ -105,7 +105,7 @@ it("guides setup on the named peer and re-reads the directory before opening it 
   expect(host.querySelector("iframe")).toBeNull();
   expect(host.textContent).toContain("connect.addressSetupHint Studio");
   expect(host.textContent).toContain(
-    "settings → settings:navigation.global → settings:tabs.webAccess → settings:webAccess.reach.title",
+    "settings → settings:navigation.global → settings:tabs.webAccess",
   );
   expect(host.querySelector('[role="alert"], a[target="_blank"]')).toBeNull();
   const check = [...host.querySelectorAll("button")].find(

@@ -26,7 +26,8 @@ overwrite an existing name. The editor identifies the instance and its address.
 The sidebar marks the current instance and nests each Group under its instance.
 The Account menu shows the account linked to this instance when the account
 service supplies its identity; this is separate from the Web Access Token in use.
-Duplicate instance names receive a short identifier only in the sidebar label.
+When instances share a name, the sidebar and remote view show the same short
+identifier so you can tell which machine to configure.
 
 Each peer needs a reachable HTTPS Web origin. **Remote Access** configures the
 managed remote-access route; an explicitly configured reachable route can also
@@ -36,8 +37,9 @@ Outdated clients receive an upgrade requirement rather than a partial connection
 
 If the sidebar shows **No remote address**, the account directory has discovered
 that instance but has no HTTPS address for it yet. On the machine running that
-instance, open **Settings → This instance → Web Access → Remote Access** and
-check its address. Keep the instance selected to connect as soon as its address
+instance, open **Settings → This instance → Web Access**. For managed access,
+open **Remote Access**. For your own domain or reverse proxy, check **Public URL /
+tunnel → Public URL**. Keep the instance selected to connect as soon as its address
 appears, or choose **Check for an address** to reread the local directory now.
 
 ## Open another instance

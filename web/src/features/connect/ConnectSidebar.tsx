@@ -65,12 +65,7 @@ export function ConnectSidebar({
           </p>
         ) : null}
         {workbench.instances.map((instance) => {
-          const label = instanceName(
-            instance,
-            workbench.ownInstance
-              ? [...workbench.instances, workbench.ownInstance]
-              : workbench.instances,
-          );
+          const label = instanceName(instance, workbench.instances, workbench.ownInstance);
           const listing = instance.public_origin ? instanceListing(workbench, instance) : null;
           const active = workbench.selected?.instanceId === instance.instance_id;
           const expanded = !workbench.collapsedInstances.includes(instance.instance_id);

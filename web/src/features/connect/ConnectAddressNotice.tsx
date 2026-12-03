@@ -23,13 +23,21 @@ export function ConnectAddressNotice({
           {t("connect.addressSetupHint", { name })}
         </p>
         <p className="text-sm font-medium text-[var(--color-text-primary)]">
-          {[
-            t("settings"),
-            t("settings:navigation.global"),
-            t("settings:tabs.webAccess"),
-            t("settings:webAccess.reach.title"),
-          ].join(" → ")}
+          {[t("settings"), t("settings:navigation.global"), t("settings:tabs.webAccess")].join(
+            " → ",
+          )}
         </p>
+        <ul className="mx-auto w-fit list-disc space-y-1 ps-5 text-start text-sm leading-relaxed text-[var(--color-text-secondary)]">
+          <li>{t("connect.managedAddressHint", { route: t("settings:webAccess.reach.title") })}</li>
+          <li>
+            {t("connect.customAddressHint", {
+              route: [
+                t("settings:webAccess.goals.public.title"),
+                t("settings:webAccess.webPublicUrlLabel"),
+              ].join(" → "),
+            })}
+          </li>
+        </ul>
         <Button
           variant="secondary"
           disabled={check === "checking"}

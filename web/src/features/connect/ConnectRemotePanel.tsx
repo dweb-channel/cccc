@@ -12,6 +12,7 @@ import {
 } from "./protocol";
 import type { ConnectWorkbench } from "./useConnectWorkbench";
 import { ConnectAddressNotice } from "./ConnectAddressNotice";
+import { instanceName } from "./instanceName";
 
 export function ConnectRemotePanel({
   workbench,
@@ -22,6 +23,7 @@ export function ConnectRemotePanel({
 }) {
   const { t } = useTranslation("layout");
   const instance = workbench.retainedInstance;
+  const label = instance ? instanceName(instance, workbench.instances, workbench.ownInstance) : "";
   const [attempt, setAttempt] = useState(0);
   const [opened, setOpened] = useState<OpenFrame | null>(null);
   const [error, setError] = useState("");
@@ -346,7 +348,7 @@ export function ConnectRemotePanel({
           {t("workingGroups")}
         </Button>
         <div className="min-w-0 flex-1 truncate text-sm" title={origin || undefined}>
-          {instance?.display_name || t("connect.unavailable")}
+          {label || t("connect.unavailable")}
           {origin ? (
             <span className="ml-2 text-xs text-[var(--color-text-tertiary)]">
               {new URL(origin).host}
@@ -369,7 +371,7 @@ export function ConnectRemotePanel({
           ref={iframe}
           src={opened.url}
           allowFullScreen
-          title={instance?.display_name || "CCCC Connect"}
+          title={label || "CCCC Connect"}
           inert={paused || !workbench.available}
           className={`min-h-0 w-full flex-1 border-0 ${ready && !paused && workbench.available ? "" : "invisible"}`}
         />
@@ -378,7 +380,7 @@ export function ConnectRemotePanel({
         workbench.activeInstance ? (
           <ConnectAddressNotice
             key={instanceId}
-            name={instance.display_name}
+            name={label}
             failed={workbench.failed}
             onCheck={workbench.refreshDirectory}
           />
