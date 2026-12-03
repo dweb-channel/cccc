@@ -29,6 +29,7 @@ export function useConnectWorkbench(
 ) {
   const binding = useRef("");
   const accountId = useRef("");
+  const refreshNow = useRef<(() => Promise<void>) | null>(null);
   const [lastDirectory, setLastDirectory] = useState<ConnectSnapshot["directory"]>(null);
   const [groupConnections, setGroupConnections] = useState<GroupConnectionSummary | null>(null);
   const [accountLabel, setAccountLabel] = useState<string | null>(null);
@@ -53,7 +54,7 @@ export function useConnectWorkbench(
       setAccountLabel(null);
       setGroupConnections(null);
     };
-    const poll = async () => {
+    const readDirectory = async () => {
       if (!enabled) {
         clear();
         return;
@@ -121,11 +122,26 @@ export function useConnectWorkbench(
           );
         }
       }
-      timer = window.setTimeout(() => void poll(), 15000);
     };
+    let inFlight: Promise<void> | undefined;
+    const poll = (): Promise<void> => {
+      if (inFlight) return inFlight;
+      window.clearTimeout(timer);
+      inFlight = readDirectory()
+        .catch(() => {
+          if (!cancelled) setFailed(true);
+        })
+        .finally(() => {
+          inFlight = undefined;
+          if (enabled && !cancelled) timer = window.setTimeout(() => void poll(), 15000);
+        });
+      return inFlight;
+    };
+    refreshNow.current = poll;
     void poll();
     return () => {
       cancelled = true;
+      refreshNow.current = null;
       controller.abort();
       window.clearTimeout(timer);
     };
@@ -223,6 +239,7 @@ export function useConnectWorkbench(
     activeAccountId: directory?.account_id || null,
     activeDirectoryExpiresAt: directory?.expires_at || null,
     checkedAt,
+    refreshDirectory: () => refreshNow.current?.() ?? Promise.resolve(),
     instances,
     listings: enabled ? listings : {},
     collapsedInstances,

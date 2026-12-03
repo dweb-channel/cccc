@@ -34,6 +34,12 @@ be used. Account linkage alone does not prove that a route is reachable. Account
 settings distinguish directory confirmation, route availability and tunnel status.
 Outdated clients receive an upgrade requirement rather than a partial connection.
 
+If the sidebar shows **No remote address**, the account directory has discovered
+that instance but has no HTTPS address for it yet. On the machine running that
+instance, open **Settings → This instance → Web Access → Remote Access** and
+check its address. Keep the instance selected to connect as soon as its address
+appears, or choose **Check for an address** to reread the local directory now.
+
 ## Open another instance
 
 Sign into the current Web instance as an administrator. Other linked instances

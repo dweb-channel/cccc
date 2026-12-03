@@ -11,7 +11,11 @@ import { ConnectRemotePanel } from "./ConnectRemotePanel";
 import { CONNECT_CHANNEL } from "./protocol";
 import { useConnectWorkbench } from "./useConnectWorkbench";
 
-const mocks = vi.hoisted(() => ({ request: vi.fn(), access: vi.fn(), t: (key: string) => key }));
+const mocks = vi.hoisted(() => ({
+  request: vi.fn(),
+  access: vi.fn(),
+  t: (key: string, options?: { name?: string }) => (options?.name ? key + " " + options.name : key),
+}));
 vi.mock("../../services/api/base", () => ({ apiJson: mocks.request }));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: mocks.t }) }));
 
@@ -19,7 +23,13 @@ let root: ReturnType<typeof createRoot>;
 let host: HTMLDivElement;
 let state: ReturnType<typeof useConnectWorkbench>;
 let frameId: string;
-const instance = { instance_id: "b", device_id: "device-b", public_origin: "https://b.test" };
+const instance = {
+  instance_id: "b",
+  device_id: "device-b",
+  display_name: "Studio",
+  public_origin: "https://b.test",
+};
+let directoryOrigin: string | null;
 function Probe() {
   state = useConnectWorkbench(true, mocks.access);
   return state.selected ? <ConnectRemotePanel workbench={state} onOpenSidebar={() => {}} /> : null;
@@ -38,6 +48,7 @@ async function fromTarget(data: Record<string, unknown>) {
 beforeEach(async () => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   vi.useFakeTimers();
+  directoryOrigin = instance.public_origin;
   mocks.access.mockReset().mockResolvedValue(true);
   mocks.request.mockReset().mockImplementation(async (path, options) => {
     if (path === "/api/v1/connect/open") {
@@ -65,7 +76,7 @@ beforeEach(async () => {
           directory: {
             account_id: "owner",
             expires_at: new Date(Date.now() + 120000).toISOString(),
-            instances: [instance],
+            instances: [{ ...instance, public_origin: directoryOrigin }],
           },
         },
       },
@@ -86,6 +97,76 @@ afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
   vi.useRealTimers();
+});
+
+it("guides setup on the named peer and re-reads the directory before opening it again", async () => {
+  directoryOrigin = null;
+  await act(async () => vi.advanceTimersByTimeAsync(15000));
+  expect(host.querySelector("iframe")).toBeNull();
+  expect(host.textContent).toContain("connect.addressSetupHint Studio");
+  expect(host.textContent).toContain(
+    "settings → settings:navigation.global → settings:tabs.webAccess → settings:webAccess.reach.title",
+  );
+  expect(host.querySelector('[role="alert"], a[target="_blank"]')).toBeNull();
+  const check = [...host.querySelectorAll("button")].find(
+    (button) => button.textContent === "connect.checkAddress",
+  )!;
+  mocks.request.mockClear();
+  await act(async () => check.click());
+  expect(mocks.request.mock.calls.map(([path]) => path)).toEqual(["/api/v1/connect"]);
+  expect(host.textContent).toContain("connect.addressStillMissing");
+  directoryOrigin = instance.public_origin;
+  await act(async () => check.click());
+  expect(mocks.request.mock.calls.map(([path]) => path)).toEqual([
+    "/api/v1/connect",
+    "/api/v1/connect",
+    "/api/v1/connect/open",
+  ]);
+  expect(state.selected?.instanceId).toBe("b");
+  expect(host.querySelector("iframe")).not.toBeNull();
+  expect(host.textContent).not.toContain("connect.addressSetupHint");
+});
+
+it("shares an in-flight directory check and reports a failed check without opening the peer", async () => {
+  directoryOrigin = null;
+  await act(async () => vi.advanceTimersByTimeAsync(15000));
+  let finish!: (value: boolean | null) => void;
+  mocks.access.mockClear().mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  );
+  mocks.request.mockClear();
+  await act(async () => vi.advanceTimersByTimeAsync(15000));
+  const check = [...host.querySelectorAll("button")].find(
+    (button) => button.textContent === "connect.checkAddress",
+  );
+  expect(check).toBeDefined();
+  await act(async () => check!.click());
+  expect(check!.disabled).toBe(true);
+  expect(mocks.access).toHaveBeenCalledTimes(1);
+  await act(async () => finish(null));
+  expect(check!.disabled).toBe(false);
+  expect(host.textContent).toContain("connect.refreshFailed");
+  expect(host.textContent).not.toContain("connect.addressStillMissing");
+  expect(mocks.request).not.toHaveBeenCalled();
+});
+
+it("waits for automatic updates and stops reporting missing setup once directory confirmation expires", async () => {
+  directoryOrigin = null;
+  await act(async () => vi.advanceTimersByTimeAsync(15000));
+  expect(host.textContent).toContain("connect.addressSetupHint Studio");
+  mocks.access.mockResolvedValue(null);
+  mocks.request.mockClear();
+  await act(async () => vi.advanceTimersByTimeAsync(120001));
+  expect(host.textContent).toContain("connect.confirmationExpired");
+  expect(host.textContent).not.toContain("connect.addressSetupHint");
+  expect(mocks.request).not.toHaveBeenCalled();
+  directoryOrigin = instance.public_origin;
+  mocks.access.mockResolvedValue(true);
+  await act(async () => vi.advanceTimersByTimeAsync(15000));
+  expect(host.querySelector("iframe")).not.toBeNull();
 });
 
 it("does not let a late default Group report replace a newer sidebar choice", async () => {

@@ -71,14 +71,17 @@ export function ConnectSidebar({
               ? [...workbench.instances, workbench.ownInstance]
               : workbench.instances,
           );
-          const listing = instanceListing(workbench, instance);
+          const listing = instance.public_origin ? instanceListing(workbench, instance) : null;
           const active = workbench.selected?.instanceId === instance.instance_id;
           const expanded = !workbench.collapsedInstances.includes(instance.instance_id);
-          const status = !instance.public_origin
-            ? t("connect.noRemoteAccess")
-            : listing
-              ? t(active ? "connect.adminView" : "connect.savedGroups")
-              : t("connect.signIn");
+          const status =
+            workbench.available === false
+              ? t("connect.confirmationExpired")
+              : !instance.public_origin
+                ? t("connect.noRemoteAccess")
+                : listing
+                  ? t(active ? "connect.adminView" : "connect.savedGroups")
+                  : t("connect.signIn");
           const choose = (groupId = "") => {
             workbench.select(instance.instance_id, groupId);
             onSelected();
@@ -100,8 +103,17 @@ export function ConnectSidebar({
                   <ConnectMonitorIcon size={16} className="shrink-0" />
                   {!collapsed ? (
                     <>
-                      <span className="min-w-0 flex-1 truncate">{label}</span>
-                      {!listing ? <ConnectLockIcon size={13} className="shrink-0" /> : null}
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate">{label}</span>
+                        {!instance.public_origin && workbench.available !== false ? (
+                          <span className="block text-xs text-[var(--color-text-secondary)]">
+                            {status}
+                          </span>
+                        ) : null}
+                      </span>
+                      {instance.public_origin && !listing ? (
+                        <ConnectLockIcon size={13} className="shrink-0" />
+                      ) : null}
                     </>
                   ) : null}
                 </button>

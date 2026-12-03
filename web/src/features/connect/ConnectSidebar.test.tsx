@@ -7,7 +7,7 @@ import type { ConnectWorkbench } from "./useConnectWorkbench";
 
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 
-it("keeps unavailable remote access in the instance tooltip without a subtitle", async () => {
+it("shows a missing address in the row and keeps sign-in specific to addressable instances", async () => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   const host = document.createElement("div");
   document.body.append(host);
@@ -15,10 +15,23 @@ it("keeps unavailable remote access in the instance tooltip without a subtitle",
   const select = vi.fn();
   const workbench = {
     instances: [
-      { instance_id: "offline", device_id: "device", display_name: "Remote", public_origin: "" },
+      { instance_id: "pending", device_id: "device", display_name: "Remote", public_origin: null },
+      {
+        instance_id: "ready",
+        device_id: "other",
+        display_name: "Studio",
+        public_origin: "https://studio.test",
+      },
     ],
     collapsedInstances: [],
-    listings: {},
+    listings: {
+      pending: {
+        deviceId: "device",
+        origin: null,
+        checkedAt: Date.now(),
+        groups: [{ group_id: "old", title: "Previously open group", running: true }],
+      },
+    },
     selected: null,
     select,
   } as unknown as ConnectWorkbench;
@@ -27,12 +40,21 @@ it("keeps unavailable remote access in the instance tooltip without a subtitle",
       root.render(<ConnectSidebar workbench={workbench} collapsed={false} onSelected={() => {}} />),
     );
     await act(async () => host.querySelector<HTMLButtonElement>("button[aria-controls]")!.click());
-    expect(host.textContent).not.toContain("connect.noRemoteAccess");
-    const instance = host.querySelector<HTMLButtonElement>("button[title]")!;
-    expect(instance.title).toContain("connect.noRemoteAccess");
-    expect(instance.textContent).toContain("Remote");
-    await act(async () => instance.click());
-    expect(select).toHaveBeenCalledExactlyOnceWith("offline", "");
+    const [pending, ready] = host.querySelectorAll<HTMLButtonElement>("button[title]");
+    expect(pending.textContent).toContain("connect.noRemoteAccess");
+    expect(host.textContent).not.toContain("Previously open group");
+    expect(pending.getAttribute("aria-label")).toContain("Remote · connect.noRemoteAccess");
+    expect(pending.querySelector(".lucide-lock-keyhole")).toBeNull();
+    expect(ready.getAttribute("aria-label")).toContain("Studio · connect.signIn");
+    expect(ready.querySelector(".lucide-lock-keyhole")).not.toBeNull();
+    await act(async () => pending.click());
+    expect(select).toHaveBeenCalledExactlyOnceWith("pending", "");
+    await act(async () =>
+      root.render(<ConnectSidebar workbench={workbench} collapsed onSelected={() => {}} />),
+    );
+    expect(host.querySelector<HTMLButtonElement>("button[title]")?.title).toContain(
+      "connect.noRemoteAccess",
+    );
   } finally {
     await act(async () => root.unmount());
     host.remove();

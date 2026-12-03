@@ -11,6 +11,7 @@ import {
   type OpenFrame,
 } from "./protocol";
 import type { ConnectWorkbench } from "./useConnectWorkbench";
+import { ConnectAddressNotice } from "./ConnectAddressNotice";
 
 export function ConnectRemotePanel({
   workbench,
@@ -225,10 +226,11 @@ export function ConnectRemotePanel({
     };
     const open = async () => {
       if (opening || ended) return;
-      if (!instanceId || !origin) {
+      if (!instanceId) {
         fail(latest.current.t("connect.unavailable"));
         return;
       }
+      if (!origin) return;
       if (!latest.current.workbench.available) {
         if (current) suspend();
         schedule(15000);
@@ -362,7 +364,7 @@ export function ConnectRemotePanel({
           </a>
         ) : null}
       </div>
-      {opened ? (
+      {opened && origin ? (
         <iframe
           ref={iframe}
           src={opened.url}
@@ -372,7 +374,20 @@ export function ConnectRemotePanel({
           className={`min-h-0 w-full flex-1 border-0 ${ready && !paused && workbench.available ? "" : "invisible"}`}
         />
       ) : null}
-      {paused ? (
+      {instance && !origin ? (
+        workbench.activeInstance ? (
+          <ConnectAddressNotice
+            key={instanceId}
+            name={instance.display_name}
+            failed={workbench.failed}
+            onCheck={workbench.refreshDirectory}
+          />
+        ) : (
+          <p role="status" className="m-auto p-6 text-center text-sm">
+            {t("connect.confirmationExpired")}
+          </p>
+        )
+      ) : paused ? (
         <div className="absolute inset-x-0 bottom-0 top-11 flex flex-col items-center justify-center gap-3 bg-[var(--color-bg-primary)] p-6 text-center text-sm">
           <p role="status">{t("connect.reconnecting")}</p>
           {lastAttempt ? (
