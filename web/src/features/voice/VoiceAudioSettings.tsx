@@ -3,6 +3,7 @@ import { ChevronDown } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useVoiceAudioStore } from "../../stores/useVoiceAudioStore";
 import { SelectCombobox } from "../../components/SelectCombobox";
+import { LcdIcon } from "../../components/Icons";
 import { inputClass, secondaryButtonClass } from "../../components/modals/settings/types";
 import { SettingsCard, SettingsRow } from "../../components/modals/settings/SettingsKit";
 import { classNames } from "../../utils/classNames";
@@ -75,7 +76,9 @@ export function VoiceAudioSettings({
             aria-controls="voice-audio-body"
             onClick={() => setExpanded((open) => !open)}
           >
-            <ChevronDown
+            <LcdIcon
+              icon={ChevronDown}
+              glyph="chevron-down"
               size={14}
               aria-hidden="true"
               className={classNames("transition-transform", expanded && "rotate-180")}

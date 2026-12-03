@@ -161,9 +161,12 @@ it("collapses by default with a summary and expands when toggled or focused by r
   await render();
   const toggle = host.querySelector<HTMLButtonElement>('button[aria-controls="voice-audio-body"]');
   const body = host.querySelector<HTMLElement>("#voice-audio-body");
+  const chevron = toggle?.querySelector("svg[data-lcd-icon] > [data-lcd-glyph]")?.parentElement;
   expect(toggle?.getAttribute("aria-expanded")).toBe("false");
+  expect(chevron?.classList.contains("rotate-180")).toBe(false);
   expect(body?.hasAttribute("hidden")).toBe(true);
   await act(async () => toggle!.click());
   expect(toggle?.getAttribute("aria-expanded")).toBe("true");
+  expect(chevron?.classList.contains("rotate-180")).toBe(true);
   expect(body?.hasAttribute("hidden")).toBe(false);
 });
