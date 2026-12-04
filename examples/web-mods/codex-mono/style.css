@@ -1,0 +1,59 @@
+/* Codex mono follows the current browser appearance in both light and dark. */
+:root[data-ui-style="preview"]:not(.dark) {
+  --color-body-bg: #f9f9f9;
+  --color-chat-bg: #fff;
+  --color-bg-primary: #fff;
+  --color-bg-secondary: #f9f9f9;
+  --color-bg-tertiary: #f3f3f3;
+  --color-text-primary: #0d0d0d;
+  --color-text-secondary: #505050;
+  --color-text-muted: #626262;
+  --color-accent-primary: #202020;
+  --color-accent-danger: #b4232a;
+  --color-border-primary: #d8d8d8;
+  --color-border-secondary: #ececec;
+  --color-sidebar-bg: #f9f9f9;
+  --preview-selected-bg: #ececec;
+  --preview-selected-text: #0d0d0d;
+  --preview-selected-border: #dedede;
+  --preview-modal-bg: #fff;
+  --preview-card-bg: #f9f9f9;
+  --preview-field-bg: #f3f3f3;
+  --mod-shadow: 0 1px 2px rgb(0 0 0 / 4%), 0 8px 24px rgb(0 0 0 / 6%);
+  --font-sans: ui-sans-serif, -apple-system, "Segoe UI", system-ui, sans-serif;
+}
+:root[data-ui-style="preview"].dark {
+  --color-body-bg: #181818;
+  --color-chat-bg: #212121;
+  --color-bg-primary: #212121;
+  --color-bg-secondary: #191919;
+  --color-bg-tertiary: #2c2c2c;
+  --color-text-primary: #ececec;
+  --color-text-secondary: #c7c7c7;
+  --color-text-muted: #a8a8a8;
+  --color-accent-primary: #ececec;
+  --color-accent-danger: #f28b8b;
+  --color-border-primary: #444;
+  --color-border-secondary: #353535;
+  --color-sidebar-bg: #181818;
+  --preview-selected-bg: #343434;
+  --preview-selected-text: #ececec;
+  --preview-selected-border: #4a4a4a;
+  --preview-modal-bg: #262626;
+  --preview-card-bg: #2f2f2f;
+  --preview-field-bg: #1c1c1c;
+  --mod-shadow: 0 1px 2px rgb(0 0 0 / 30%), 0 8px 24px rgb(0 0 0 / 35%);
+}
+:root[data-ui-style="preview"] [data-sidebar-group-row].glass-group-item-active {
+  background: var(--preview-selected-bg);
+  color: var(--preview-selected-text);
+  border-radius: 12px;
+}
+:root[data-ui-style="preview"] .glass-modal {
+  border-radius: 18px;
+  --preview-modal-shadow: var(--mod-shadow);
+}
+:root[data-ui-style="preview"] [data-composer-surface] {
+  background: var(--color-bg-tertiary);
+  border-radius: 24px;
+}
