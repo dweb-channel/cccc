@@ -141,12 +141,10 @@ async fn call_scoped(
     ) {
         crate::argument_normalization::check_recipients(&arguments)?;
     }
-    if matches!(name, "cccc_message_send" | "cccc_file_send") {
-        if !arguments.contains_key("mode") {
-            let native = context.is_some_and(|context| context.native_binding.is_some());
-            let mode = crate::argument_normalization::default_new_message_mode(&arguments, native);
-            arguments.insert("mode".into(), json!(mode));
-        }
+    if matches!(name, "cccc_message_send" | "cccc_file_send") && !arguments.contains_key("mode") {
+        let native = context.is_some_and(|context| context.native_binding.is_some());
+        let mode = crate::argument_normalization::default_new_message_mode(&arguments, native);
+        arguments.insert("mode".into(), json!(mode));
     }
     if let Some(context) = context {
         if let Some(binding) = context.native_binding {
