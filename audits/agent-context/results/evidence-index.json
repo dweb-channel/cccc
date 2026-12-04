@@ -1,0 +1,42 @@
+{
+  "inventory_finalization": {
+    "file_removed_units": 11195,
+    "final_after_bytes": 19296,
+    "final_inventory_files_sha256": {
+      "claims.jsonl.gz": "a3955aaa7928c5ceb9db95bbcd87ae1687f234cc6a61df3c357895c0f5ef5826",
+      "coverage.json": "43755693b94afb97f057045f0abb8d189eb8c729ed77f4c67748cbc619203664",
+      "files.csv": "0fd5ff3d78896331180ef044110739c9ffb19ae36a5fe7ba0c48cce630db0e0c"
+    },
+    "final_sha256": "ea545cc53d85cc1bb99eadaca82b9d33afb89377b2f092af923cbe69df898657",
+    "previous_observed_after_bytes": 19622,
+    "previous_sha256_at_run_seal": "b90dd371ed41beb8dc57ebc6d26fd60032f356ff8bdd6fd9372e8ac69213ec6a",
+    "reason": "The architecture permission matrix now uses the real require_actor VitePress snippet. Only the post-pruning inventory was refreshed; frozen treatments and scores are unchanged.",
+    "source": "docs/reference/architecture.md",
+    "source_span_changed": 314
+  },
+  "official_package": "agent-context-run-evidence.tar.gz",
+  "packages": [
+    {
+      "bytes": 3606819,
+      "file": "agent-context-run-evidence.tar.gz",
+      "manifest_sha256": "59b2ee22b62336867e80d8c1cd381df99d5407f6c69c7bf7e6d62436606eb253",
+      "sha256": "e2b0397bf26a25bc9ee5dd32f2681d32649f1daf0d16fcbe59fc610eb1cfb3b0",
+      "verified_files": 801
+    },
+    {
+      "bytes": 14275878,
+      "file": "agent-context-inventory-evidence.tar.gz",
+      "manifest_sha256": "d638e9fb201542a3211f0a3e2ecfb04b9158ba8e29c04fdceda34a79abc57b05",
+      "sha256": "ea545cc53d85cc1bb99eadaca82b9d33afb89377b2f092af923cbe69df898657",
+      "verified_files": 31
+    },
+    {
+      "bytes": 32256000,
+      "file": "agent-context-semantic-evidence.tar",
+      "manifest_sha256": "66372455e366bb3d3f3677a7a34d00a38a748cda458cf55cf03be40a4669b7e6",
+      "sha256": "c1954e81ab45dbd8fc0d48b07ddf436498eebfbc2714fb7796c7967b42b7d950",
+      "verified_files": 6
+    }
+  ],
+  "version": 1
+}

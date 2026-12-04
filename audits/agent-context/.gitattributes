@@ -1,0 +1,2 @@
+results/*.csv -text whitespace=cr-at-eol
+inventory/results/*.csv -text whitespace=cr-at-eol

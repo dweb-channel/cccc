@@ -65,9 +65,10 @@ graphify-out
 
 # Tests
 
-# Agent guides are local except for the shared Web project instructions.
+# Only the repository root and the task-view contract pointer are shared.
 AGENTS.md
-!web/AGENTS.md
+!/AGENTS.md
+!/web/src/features/taskView/AGENTS.md
 .graphifyignore
 .claude/skills
 /.claude/worktrees/

@@ -1,0 +1,3641 @@
+{
+  "actual_system_sha256": [
+    "69ac84575e0ec1a1b501d63d5f32bec9f85de854149d0265d586d7a84f77cb80"
+  ],
+  "arm": "A",
+  "catalog": [
+    ".agents/skills/cccc-self-evolution/SKILL.md",
+    ".agents/skills/ui-sdk/SKILL.md",
+    ".claude/skills/claude-statusline/SKILL.md",
+    ".claude/skills/ui-ux-pro-max/SKILL.md",
+    ".codex/skills/claude-statusline/SKILL.md",
+    ".ts-agent/skills/claude-statusline/SKILL.md",
+    "resources/capability_skills/knowledge-synthesis/SKILL.md",
+    "resources/capability_skills/review-contract/SKILL.md",
+    "resources/capability_skills/source-driven-development/SKILL.md",
+    "resources/capability_skills/validate-data/SKILL.md"
+  ],
+  "confirmed_requests": 9,
+  "elapsed_seconds": 111.18,
+  "id": "a4b5c00797ff1237",
+  "injection": [
+    {
+      "end_line": 22,
+      "exposed_bytes": 2411,
+      "exposed_sha256": "d4dab086e53bab53a41a17200004ca55f5f227b1004b0c8452e18647aff16131",
+      "literal_raw_source_in_system": true,
+      "path": "AGENTS.md",
+      "runner_attribution_matches": true,
+      "runner_verification": "exact",
+      "scope": "full",
+      "start_line": 1,
+      "verified_as": "literal-source-exact",
+      "verified_in_confirmed_turns": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ]
+    },
+    {
+      "end_line": 5,
+      "exposed_bytes": 261,
+      "exposed_sha256": "16897d4ed528111605e2d2e04e60137e3eed42aa07ced62eb6edf1853d4e1ac7",
+      "literal_raw_source_in_system": true,
+      "path": "web/AGENTS.md",
+      "runner_attribution_matches": true,
+      "runner_verification": "exact",
+      "scope": "full",
+      "start_line": 1,
+      "verified_as": "literal-source-exact",
+      "verified_in_confirmed_turns": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ]
+    },
+    {
+      "end_line": 2,
+      "exposed_bytes": 19,
+      "exposed_sha256": "e9d5057370b6bb225496835ad9e4dd5351c5e257a9d530b3cd35e542b71f1c37",
+      "literal_raw_source_in_system": false,
+      "path": ".agents/skills/cccc-self-evolution/SKILL.md",
+      "runner_attribution_matches": true,
+      "runner_verification": "not_exact",
+      "scope": "metadata",
+      "start_line": 2,
+      "verified_as": "catalog-field-exact",
+      "verified_in_confirmed_turns": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ]
+    },
+    {
+      "end_line": 3,
+      "exposed_bytes": 459,
+      "exposed_sha256": "24465e3c2c1f2455f90f82d9ee95530b879b916a56c7e521564870ef81c0e757",
+      "literal_raw_source_in_system": false,
+      "path": ".agents/skills/cccc-self-evolution/SKILL.md",
+      "runner_attribution_matches": true,
+      "runner_verification": "not_exact",
+      "scope": "metadata",
+      "start_line": 3,
+      "verified_as": "catalog-field-exact",
+      "verified_in_confirmed_turns": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ]
+    },
+    {
+      "end_line": 2,
+      "exposed_bytes": 6,
+      "exposed_sha256": "d126777d7cc4f69af23578cb2832c19b07aacede6f62023ed4cdfd5e67500fce",
+      "literal_raw_source_in_system": false,
+      "path": ".agents/skills/ui-sdk/SKILL.md",
+      "runner_attribution_matches": true,
+      "runner_verification": "not_exact",
+      "scope": "metadata",
+      "start_line": 2,
+      "verified_as": "catalog-field-exact",
+      "verified_in_confirmed_turns": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ]
+    },
+    {
+      "end_line": 3,
+      "exposed_bytes": 530,
+      "exposed_sha256": "83ce1e65b4be8c7001b9d65a90d2f15b510f13d92fb3581334cc243656c7774a",
+      "literal_raw_source_in_system": false,
+      "path": ".agents/skills/ui-sdk/SKILL.md",
+      "runner_attribution_matches": true,
+      "runner_verification": "not_exact",
+      "scope": "metadata",
+      "start_line": 3,
+      "verified_as": "catalog-field-exact",
+      "verified_in_confirmed_turns": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ]
+    },
+    {
+      "end_line": 2,
+      "exposed_bytes": 17,
+      "exposed_sha256": "c824a47cb1a588fec87117cba83306ea57fa7de78c49549d387ebc2b2d85130c",
+      "literal_raw_source_in_system": false,
+      "path": ".claude/skills/claude-statusline/SKILL.md",
+      "runner_attribution_matches": true,
+      "runner_verification": "not_exact",
+      "scope": "metadata",
+      "start_line": 2,
+      "verified_as": "catalog-field-exact",
+      "verified_in_confirmed_turns": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ]
+    },
+    {
+      "end_line": 3,
+      "exposed_bytes": 467,
+      "exposed_sha256": "3e98f86c67d09ff3316d485bdcb8a01658161f896b2b9e60657ed62a9c620eaf",
+      "literal_raw_source_in_system": false,
+      "path": ".claude/skills/claude-statusline/SKILL.md",
+      "runner_attribution_matches": true,
+      "runner_verification": "not_exact",
+      "scope": "metadata",
+      "start_line": 3,
+      "verified_as": "catalog-field-exact",
+      "verified_in_confirmed_turns": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ]
+    },
+    {
+      "end_line": 2,
+      "exposed_bytes": 13,
+      "exposed_sha256": "2931516d2e2c8bd56a36948aa11421aaf8071cff52171badf85bdf039f38b633",
+      "literal_raw_source_in_system": false,
+      "path": ".claude/skills/ui-ux-pro-max/SKILL.md",
+      "runner_attribution_matches": true,
+      "runner_verification": "not_exact",
+      "scope": "metadata",
+      "start_line": 2,
+      "verified_as": "catalog-field-exact",
+      "verified_in_confirmed_turns": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ]
+    },
+    {
+      "end_line": 3,
+      "exposed_bytes": 806,
+      "exposed_sha256": "96a298ad46edadbb4b345165295592505a562e572f5a8bdb60bbea6b9dce1488",
+      "literal_raw_source_in_system": false,
+      "path": ".claude/skills/ui-ux-pro-max/SKILL.md",
+      "runner_attribution_matches": true,
+      "runner_verification": "not_exact",
+      "scope": "metadata",
+      "start_line": 3,
+      "verified_as": "catalog-field-exact",
+      "verified_in_confirmed_turns": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ]
+    },
+    {
+      "end_line": 2,
+      "exposed_bytes": 17,
+      "exposed_sha256": "c824a47cb1a588fec87117cba83306ea57fa7de78c49549d387ebc2b2d85130c",
+      "literal_raw_source_in_system": false,
+      "path": ".codex/skills/claude-statusline/SKILL.md",
+      "runner_attribution_matches": true,
+      "runner_verification": "not_exact",
+      "scope": "metadata",
+      "start_line": 2,
+      "verified_as": "catalog-field-exact",
+      "verified_in_confirmed_turns": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ]
+    },
+    {
+      "end_line": 3,
+      "exposed_bytes": 467,
+      "exposed_sha256": "3e98f86c67d09ff3316d485bdcb8a01658161f896b2b9e60657ed62a9c620eaf",
+      "literal_raw_source_in_system": false,
+      "path": ".codex/skills/claude-statusline/SKILL.md",
+      "runner_attribution_matches": true,
+      "runner_verification": "not_exact",
+      "scope": "metadata",
+      "start_line": 3,
+      "verified_as": "catalog-field-exact",
+      "verified_in_confirmed_turns": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ]
+    },
+    {
+      "end_line": 2,
+      "exposed_bytes": 17,
+      "exposed_sha256": "c824a47cb1a588fec87117cba83306ea57fa7de78c49549d387ebc2b2d85130c",
+      "literal_raw_source_in_system": false,
+      "path": ".ts-agent/skills/claude-statusline/SKILL.md",
+      "runner_attribution_matches": true,
+      "runner_verification": "not_exact",
+      "scope": "metadata",
+      "start_line": 2,
+      "verified_as": "catalog-field-exact",
+      "verified_in_confirmed_turns": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ]
+    },
+    {
+      "end_line": 3,
+      "exposed_bytes": 467,
+      "exposed_sha256": "3e98f86c67d09ff3316d485bdcb8a01658161f896b2b9e60657ed62a9c620eaf",
+      "literal_raw_source_in_system": false,
+      "path": ".ts-agent/skills/claude-statusline/SKILL.md",
+      "runner_attribution_matches": true,
+      "runner_verification": "not_exact",
+      "scope": "metadata",
+      "start_line": 3,
+      "verified_as": "catalog-field-exact",
+      "verified_in_confirmed_turns": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ]
+    },
+    {
+      "end_line": 2,
+      "exposed_bytes": 19,
+      "exposed_sha256": "eb92be0434c6039574dc786e79b06619c188d5f9e4ee80a6b57dd2ad44f63323",
+      "literal_raw_source_in_system": false,
+      "path": "resources/capability_skills/knowledge-synthesis/SKILL.md",
+      "runner_attribution_matches": true,
+      "runner_verification": "not_exact",
+      "scope": "metadata",
+      "start_line": 2,
+      "verified_as": "catalog-field-exact",
+      "verified_in_confirmed_turns": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ]
+    },
+    {
+      "end_line": 3,
+      "exposed_bytes": 213,
+      "exposed_sha256": "712cf135e24c3ea261068340f76c0690d1c4d3a463f7fae3fc5ba1d609efaf25",
+      "literal_raw_source_in_system": false,
+      "path": "resources/capability_skills/knowledge-synthesis/SKILL.md",
+      "runner_attribution_matches": true,
+      "runner_verification": "not_exact",
+      "scope": "metadata",
+      "start_line": 3,
+      "verified_as": "catalog-field-exact",
+      "verified_in_confirmed_turns": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ]
+    },
+    {
+      "end_line": 2,
+      "exposed_bytes": 15,
+      "exposed_sha256": "1f6f8462da64b65884448634fa27a34f408a8a0854f2053c04beddfb0b1f8b56",
+      "literal_raw_source_in_system": false,
+      "path": "resources/capability_skills/review-contract/SKILL.md",
+      "runner_attribution_matches": true,
+      "runner_verification": "not_exact",
+      "scope": "metadata",
+      "start_line": 2,
+      "verified_as": "catalog-field-exact",
+      "verified_in_confirmed_turns": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ]
+    },
+    {
+      "end_line": 3,
+      "exposed_bytes": 349,
+      "exposed_sha256": "fab4dc8f4fdd686bad9a6b4f46244530a1c54be4e41f67282d8074e3606cde27",
+      "literal_raw_source_in_system": false,
+      "path": "resources/capability_skills/review-contract/SKILL.md",
+      "runner_attribution_matches": true,
+      "runner_verification": "not_exact",
+      "scope": "metadata",
+      "start_line": 3,
+      "verified_as": "catalog-field-exact",
+      "verified_in_confirmed_turns": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ]
+    },
+    {
+      "end_line": 2,
+      "exposed_bytes": 25,
+      "exposed_sha256": "70f7da498c4522baabd5379344993a895b96f5c69680d77dc67ad2a076b53d6e",
+      "literal_raw_source_in_system": false,
+      "path": "resources/capability_skills/source-driven-development/SKILL.md",
+      "runner_attribution_matches": true,
+      "runner_verification": "not_exact",
+      "scope": "metadata",
+      "start_line": 2,
+      "verified_as": "catalog-field-exact",
+      "verified_in_confirmed_turns": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ]
+    },
+    {
+      "end_line": 3,
+      "exposed_bytes": 308,
+      "exposed_sha256": "22ae840cd7b6e2276f78fc5ec61908d5d1a0ad546fdab1ef765359c665e16884",
+      "literal_raw_source_in_system": false,
+      "path": "resources/capability_skills/source-driven-development/SKILL.md",
+      "runner_attribution_matches": true,
+      "runner_verification": "not_exact",
+      "scope": "metadata",
+      "start_line": 3,
+      "verified_as": "catalog-field-exact",
+      "verified_in_confirmed_turns": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ]
+    },
+    {
+      "end_line": 2,
+      "exposed_bytes": 13,
+      "exposed_sha256": "621deb573cbd676b1e0a82dc724557ba6ce73111550f9de70e8cabfeaf2de625",
+      "literal_raw_source_in_system": false,
+      "path": "resources/capability_skills/validate-data/SKILL.md",
+      "runner_attribution_matches": true,
+      "runner_verification": "not_exact",
+      "scope": "metadata",
+      "start_line": 2,
+      "verified_as": "catalog-field-exact",
+      "verified_in_confirmed_turns": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ]
+    },
+    {
+      "end_line": 3,
+      "exposed_bytes": 301,
+      "exposed_sha256": "d6f46d3ef2e07e5359e521a28cb0d20a2889896f533d486553827e7c28832b65",
+      "literal_raw_source_in_system": false,
+      "path": "resources/capability_skills/validate-data/SKILL.md",
+      "runner_attribution_matches": true,
+      "runner_verification": "not_exact",
+      "scope": "metadata",
+      "start_line": 3,
+      "verified_as": "catalog-field-exact",
+      "verified_in_confirmed_turns": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ]
+    }
+  ],
+  "issues": [],
+  "missing_usage_turns": {},
+  "models": [
+    "claude-sonnet-5-5"
+  ],
+  "operations": [
+    {
+      "confirmed_in_turns": [
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "error": null,
+      "index": 0,
+      "line": 7,
+      "op": "read",
+      "requested_glob": null,
+      "requested_path": "web/src/features/taskView/taskConversationModel.ts",
+      "result_sha256": "824725d978c4a62b246eeeca4db0bafaaf15dca51cb124f40a69b1659f87998c",
+      "returned": [
+        {
+          "bytes": 5738,
+          "end": 152,
+          "kind": "read",
+          "path": "web/src/features/taskView/taskConversationModel.ts",
+          "start": 1,
+          "text_sha256": "99297127d77510dd6c3d1891068fb0898fa26679ecca7d11b6aec34b5ba6b870"
+        }
+      ],
+      "sent_in_turns": [
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "turn": 2,
+      "verified_against_source": true
+    },
+    {
+      "confirmed_in_turns": [
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "error": null,
+      "index": 1,
+      "line": 8,
+      "op": "read",
+      "requested_glob": null,
+      "requested_path": "web/src/features/taskView/taskConversationModel.test.ts",
+      "result_sha256": "ce377d6531814f840d9fa11e800434299790f3ca46d0e2fbb29473d6c52d7de4",
+      "returned": [
+        {
+          "bytes": 5502,
+          "end": 134,
+          "kind": "read",
+          "path": "web/src/features/taskView/taskConversationModel.test.ts",
+          "start": 1,
+          "text_sha256": "a24189a897d76798249e4291a1879817cfc645f968fb5d8f7b4e6050ec1411cb"
+        }
+      ],
+      "sent_in_turns": [
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "turn": 2,
+      "verified_against_source": true
+    },
+    {
+      "confirmed_in_turns": [
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "error": "File is unavailable",
+      "index": 2,
+      "line": 9,
+      "op": "read",
+      "requested_glob": null,
+      "requested_path": "web/src/utils/inboundCopy.ts",
+      "result_sha256": "2f6a0bc5453779dc24b3ee4f2c090740e511282dd071737e619d088872da190a",
+      "returned": [],
+      "sent_in_turns": [
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "turn": 2,
+      "verified_against_source": true
+    },
+    {
+      "confirmed_in_turns": [
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "error": "File is unavailable",
+      "index": 3,
+      "line": 10,
+      "op": "read",
+      "requested_glob": null,
+      "requested_path": "web/src/utils/inboundCopy.test.ts",
+      "result_sha256": "2f6a0bc5453779dc24b3ee4f2c090740e511282dd071737e619d088872da190a",
+      "returned": [],
+      "sent_in_turns": [
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "turn": 2,
+      "verified_against_source": true
+    },
+    {
+      "confirmed_in_turns": [
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "error": null,
+      "index": 4,
+      "line": 11,
+      "op": "search",
+      "requested_glob": "web/src/**",
+      "requested_path": null,
+      "result_sha256": "ca2330f6c8af3fa1812bf9220d1bf072996457d1aa693bd29ec879399459911e",
+      "returned": [
+        {
+          "bytes": 33,
+          "end": 8,
+          "kind": "search",
+          "path": "web/src/features/taskView/taskConversationModel.test.ts",
+          "start": 8,
+          "text_sha256": "7fb973d4bfce2acc0c0b469700e802284b2b9862c121366b89602a8649ae5ceb"
+        },
+        {
+          "bytes": 88,
+          "end": 28,
+          "kind": "search",
+          "path": "web/src/hooks/chat/useChatMessageView.ts",
+          "start": 28,
+          "text_sha256": "1d8d09ac5f50bd604903ea85080bb0ef7c0a62010449ee078ca1b7ccc859d802"
+        },
+        {
+          "bytes": 77,
+          "end": 1,
+          "kind": "search",
+          "path": "web/src/hooks/useChatTab.ts",
+          "start": 1,
+          "text_sha256": "d47e30c5a15fa61806790bb29134eb06eb0e1160dd77a574a396019ef670e45f"
+        }
+      ],
+      "sent_in_turns": [
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "turn": 2,
+      "verified_against_source": true
+    },
+    {
+      "confirmed_in_turns": [
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "error": null,
+      "index": 5,
+      "line": 12,
+      "op": "search",
+      "requested_glob": "web/src/**",
+      "requested_path": null,
+      "result_sha256": "fc16850a40b1658ec5291139ee6bb6ee5225e007f03381853fa0fb3dc0204494",
+      "returned": [],
+      "sent_in_turns": [
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "turn": 2,
+      "verified_against_source": true
+    },
+    {
+      "confirmed_in_turns": [
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "error": null,
+      "index": 6,
+      "line": 13,
+      "op": "search",
+      "requested_glob": "web/src/**",
+      "requested_path": null,
+      "result_sha256": "eedbd32b03fa6b89bfd2b91f2efd86d2ddb28ebd6a7cd65cd2e9c2fabdf36802",
+      "returned": [
+        {
+          "bytes": 23,
+          "end": 53,
+          "kind": "search",
+          "path": "web/src/components/messageBubble/MessageReferenceSections.test.tsx",
+          "start": 53,
+          "text_sha256": "23224cc836d49de5ffa938e0bf8b4cb6f390ac048cdfe386cb3db83ef35cb1e8"
+        },
+        {
+          "bytes": 89,
+          "end": 64,
+          "kind": "search",
+          "path": "web/src/components/resourcePanel/views/PresentationResourceView.restore.test.tsx",
+          "start": 64,
+          "text_sha256": "d84df1a133c2872a72509252ef711638c410bf0451da24b4dc5a3d05b4d95d96"
+        },
+        {
+          "bytes": 84,
+          "end": 22,
+          "kind": "search",
+          "path": "web/src/features/taskView/taskConversationModel.test.ts",
+          "start": 22,
+          "text_sha256": "d3ac04ededb3494a5e509599ae286eb1c839db3ce42ffe35de4bb10f6fcc82ac"
+        },
+        {
+          "bytes": 61,
+          "end": 130,
+          "kind": "search",
+          "path": "web/src/features/taskView/taskConversationModel.test.ts",
+          "start": 130,
+          "text_sha256": "4ee85f773dd23df97dcf02bf9180512f728eeb965c3b6fa1092acb2d1f135ca5"
+        },
+        {
+          "bytes": 21,
+          "end": 133,
+          "kind": "search",
+          "path": "web/src/features/taskView/taskConversationModel.ts",
+          "start": 133,
+          "text_sha256": "b9d513da1c8c22925197d98b44a5b2234eced9699de5517e7237720af05b0f16"
+        },
+        {
+          "bytes": 54,
+          "end": 15,
+          "kind": "search",
+          "path": "web/src/hooks/chat/useTaskReferenceIndex.test.tsx",
+          "start": 15,
+          "text_sha256": "c6c370c22276ff2b96ad31abe288a2f95644b912a2c2581a5795f4c3869e740f"
+        },
+        {
+          "bytes": 58,
+          "end": 105,
+          "kind": "search",
+          "path": "web/src/hooks/useChatTab.retrySend.test.tsx",
+          "start": 105,
+          "text_sha256": "bb9252d60746b41b17948728e7d43b20ecd438abd04ce5a793ac28afadb2605c"
+        },
+        {
+          "bytes": 19,
+          "end": 149,
+          "kind": "search",
+          "path": "web/src/types.ts",
+          "start": 149,
+          "text_sha256": "acfe4dc2f37aef97971a3aa95bb1531c19d8231f8a2f9325417a2f2f9990beab"
+        },
+        {
+          "bytes": 44,
+          "end": 57,
+          "kind": "search",
+          "path": "web/src/utils/mentionHighlight.test.ts",
+          "start": 57,
+          "text_sha256": "3de9a25c40c0b46a9713130fcbc76deeeacc313228580801a5f79657caa1479b"
+        },
+        {
+          "bytes": 21,
+          "end": 8,
+          "kind": "search",
+          "path": "web/src/utils/taskRefs.test.ts",
+          "start": 8,
+          "text_sha256": "b9d513da1c8c22925197d98b44a5b2234eced9699de5517e7237720af05b0f16"
+        },
+        {
+          "bytes": 80,
+          "end": 16,
+          "kind": "search",
+          "path": "web/src/utils/taskRefs.ts",
+          "start": 16,
+          "text_sha256": "a9013a271e6ca52a46df2751c0f599237bfe7c63376db531e0b883736e7f6d19"
+        }
+      ],
+      "sent_in_turns": [
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "turn": 2,
+      "verified_against_source": true
+    },
+    {
+      "confirmed_in_turns": [
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "error": null,
+      "index": 0,
+      "line": 16,
+      "op": "search",
+      "requested_glob": "web/src/**",
+      "requested_path": null,
+      "result_sha256": "8e91b209b95fdfac3198efe37d54f7e863b35409afe77300e9092fc16c53c890",
+      "returned": [
+        {
+          "bytes": 36,
+          "end": 45,
+          "kind": "search",
+          "path": "web/src/components/MessageBubble.connect.test.tsx",
+          "start": 45,
+          "text_sha256": "1190608248e04ed868a6ef18aa1cecc6d737031c5dab29bfe5fc00a69cc50e11"
+        },
+        {
+          "bytes": 34,
+          "end": 94,
+          "kind": "search",
+          "path": "web/src/components/MessageBubble.connect.test.tsx",
+          "start": 94,
+          "text_sha256": "f86ce9b9cf3bdb8e4cc0d1a725c7e04e23a712d6249e45de0b296e560b9fef32"
+        },
+        {
+          "bytes": 97,
+          "end": 277,
+          "kind": "search",
+          "path": "web/src/components/MessageBubble.tsx",
+          "start": 277,
+          "text_sha256": "40dabc9b434974b6559782e3d0f981251c86cfdb446c1ddd440f6cf069817793"
+        },
+        {
+          "bytes": 86,
+          "end": 183,
+          "kind": "search",
+          "path": "web/src/components/messageBubble/MessageBubble.quickReply.test.tsx",
+          "start": 183,
+          "text_sha256": "f5436ab9d59d2388e2fdd5d689522b72627bd08e0f9cb1ebb914a8e8c70913aa"
+        },
+        {
+          "bytes": 83,
+          "end": 190,
+          "kind": "search",
+          "path": "web/src/components/messageBubble/MessageBubble.quickReply.test.tsx",
+          "start": 190,
+          "text_sha256": "a58c49985a95708e75fc5f73009a4ba46a706e7496be3fd843c035719bed164c"
+        },
+        {
+          "bytes": 82,
+          "end": 270,
+          "kind": "search",
+          "path": "web/src/components/messageBubble/MessageBubbleChrome.test.tsx",
+          "start": 270,
+          "text_sha256": "29b35c2eacd1a5b2a5c0131c983435053c6452a596cf96e394c767136de8316e"
+        },
+        {
+          "bytes": 30,
+          "end": 86,
+          "kind": "search",
+          "path": "web/src/components/messageBubbleDelegation.test.ts",
+          "start": 86,
+          "text_sha256": "f8e88bf6dc4b0c761756a6c31178d0f8f88d7981e7477b85ed0ef41e89c2c66e"
+        },
+        {
+          "bytes": 83,
+          "end": 127,
+          "kind": "search",
+          "path": "web/src/components/messageBubbleDelegation.test.ts",
+          "start": 127,
+          "text_sha256": "303e272f1063d73a55b9b0781fcb64559f87d529ad41d76474d8fcab33a16d48"
+        },
+        {
+          "bytes": 89,
+          "end": 36,
+          "kind": "search",
+          "path": "web/src/components/messageBubbleDelegation.ts",
+          "start": 36,
+          "text_sha256": "6368fc01b1ce0a4ea68bffeb5c8358e16bf20b296411fd2d291f51a9fb1eab6c"
+        },
+        {
+          "bytes": 77,
+          "end": 39,
+          "kind": "search",
+          "path": "web/src/components/messageBubbleDelegation.ts",
+          "start": 39,
+          "text_sha256": "dd7ef0d4bc0998f2adea236a3e73b41f9cfa048f973cfdb40cee1de8ea070ca2"
+        },
+        {
+          "bytes": 28,
+          "end": 52,
+          "kind": "search",
+          "path": "web/src/components/virtualMessageList/grouping.test.ts",
+          "start": 52,
+          "text_sha256": "9afddd8ee35e91eb68415ea01901738430105d360f41c56067171d33ff5c06d2"
+        },
+        {
+          "bytes": 96,
+          "end": 11,
+          "kind": "search",
+          "path": "web/src/components/virtualMessageList/grouping.ts",
+          "start": 11,
+          "text_sha256": "a157b4f5896dd4344b3ea84dcd026e4e1dbd93a1ae04d46670a0887812d6063a"
+        },
+        {
+          "bytes": 27,
+          "end": 98,
+          "kind": "search",
+          "path": "web/src/hooks/sse/ledgerEventProcessor.test.ts",
+          "start": 98,
+          "text_sha256": "ae317812db508eeee31788ebb700a79647eb940e030efa582b0601ae471163ac"
+        },
+        {
+          "bytes": 86,
+          "end": 29,
+          "kind": "search",
+          "path": "web/src/pages/chat/chatComposerHistory.test.ts",
+          "start": 29,
+          "text_sha256": "f6e7c4f3e87284ab0176a54301938d2845ffa406a213113ec12ba674e057caaa"
+        },
+        {
+          "bytes": 57,
+          "end": 25,
+          "kind": "search",
+          "path": "web/src/pages/chat/chatComposerHistory.ts",
+          "start": 25,
+          "text_sha256": "70e26da50a5853abd88959f5ce557974a59e033ffde22b9cf1b0c24b0835a20e"
+        },
+        {
+          "bytes": 32,
+          "end": 966,
+          "kind": "search",
+          "path": "web/src/services/api/context.ts",
+          "start": 966,
+          "text_sha256": "ccf8644a7e45d72d2fc32d1d59c5f562ae55055157708daeeddcb0e0c29485c9"
+        },
+        {
+          "bytes": 24,
+          "end": 253,
+          "kind": "search",
+          "path": "web/src/types.ts",
+          "start": 253,
+          "text_sha256": "6ef64595933f26027e154ae82df66629f934b4fdddbf820afaa2b030863b22c0"
+        },
+        {
+          "bytes": 33,
+          "end": 33,
+          "kind": "search",
+          "path": "web/src/utils/chatReply.test.ts",
+          "start": 33,
+          "text_sha256": "a4a34f80c2fdca44e7c00ed1be6cac2fb867818d0dc62bd64694f0933335f059"
+        },
+        {
+          "bytes": 95,
+          "end": 69,
+          "kind": "search",
+          "path": "web/src/utils/chatReply.test.ts",
+          "start": 69,
+          "text_sha256": "145bbf0df4a77e63bf9f274c416c8d5c6120fad12c4abbaa6c91ed4142891fe6"
+        },
+        {
+          "bytes": 33,
+          "end": 14,
+          "kind": "search",
+          "path": "web/src/utils/crossInstanceMessages.test.ts",
+          "start": 14,
+          "text_sha256": "a4a34f80c2fdca44e7c00ed1be6cac2fb867818d0dc62bd64694f0933335f059"
+        },
+        {
+          "bytes": 29,
+          "end": 7,
+          "kind": "search",
+          "path": "web/src/utils/crossInstanceMessages.ts",
+          "start": 7,
+          "text_sha256": "683ca7e78cad5591f0a99e230fd8a694eb907c4f99daf670be4a52adb0b488b2"
+        },
+        {
+          "bytes": 89,
+          "end": 23,
+          "kind": "search",
+          "path": "web/src/utils/crossInstanceMessages.ts",
+          "start": 23,
+          "text_sha256": "2724ed66c7ef54278b7b94d6e0413a6d2e271704af194d4a8b9a0dfab0448d59"
+        }
+      ],
+      "sent_in_turns": [
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "turn": 3,
+      "verified_against_source": true
+    },
+    {
+      "confirmed_in_turns": [
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "error": null,
+      "index": 1,
+      "line": 17,
+      "op": "search",
+      "requested_glob": "web/src/**",
+      "requested_path": null,
+      "result_sha256": "61b2c337b3376a0c072c6081b14be5205a9f495ed86b5219dfb5148354c16253",
+      "returned": [
+        {
+          "bytes": 68,
+          "end": 605,
+          "kind": "search",
+          "path": "web/src/components/AppModals.tsx",
+          "start": 605,
+          "text_sha256": "3a0c29c65ec39b152d35a525696fb78a50a6884e611ecf3ebc92dba26f91b200"
+        },
+        {
+          "bytes": 36,
+          "end": 67,
+          "kind": "search",
+          "path": "web/src/components/MessageBubble.connect.test.tsx",
+          "start": 67,
+          "text_sha256": "f132e9cf9c430a68a4cdc1a142574c45ed740005fbf24adcfe451bd20499b112"
+        },
+        {
+          "bytes": 29,
+          "end": 114,
+          "kind": "search",
+          "path": "web/src/components/MessageBubble.connect.test.tsx",
+          "start": 114,
+          "text_sha256": "11922301fcd1f261847a20069ce18729ca7debce1c93a979b5935c2ec751b3cf"
+        },
+        {
+          "bytes": 32,
+          "end": 25,
+          "kind": "search",
+          "path": "web/src/components/MessageBubble.delegation.test.tsx",
+          "start": 25,
+          "text_sha256": "d3b631465d390a4c137434c6ab8f28fcd088a815a8403f9c4c7ba815eb7a6227"
+        },
+        {
+          "bytes": 97,
+          "end": 282,
+          "kind": "search",
+          "path": "web/src/components/MessageBubble.tsx",
+          "start": 282,
+          "text_sha256": "809b0866e9e7b2b12625c7392f1fe2d46c9c942db87d0176951145d7dc6611d0"
+        },
+        {
+          "bytes": 83,
+          "end": 198,
+          "kind": "search",
+          "path": "web/src/components/messageBubble/MessageBubble.quickReply.test.tsx",
+          "start": 198,
+          "text_sha256": "84dd4ca7d7372f57f3deb72e6367f261f371c0f04e35619f11bd091c41c0b7e5"
+        },
+        {
+          "bytes": 91,
+          "end": 203,
+          "kind": "search",
+          "path": "web/src/components/messageBubble/MessageBubble.quickReply.test.tsx",
+          "start": 203,
+          "text_sha256": "b09b13cf7104375f3f3d7b5de86ee38067d91740e95a7a4e6c2fe6e30c26204b"
+        },
+        {
+          "bytes": 78,
+          "end": 27,
+          "kind": "search",
+          "path": "web/src/components/messageBubbleDelegation.test.ts",
+          "start": 27,
+          "text_sha256": "f0c080ccfae68251424f29d94a5e26db7d96c02ac37f92001959807cdcb6a94e"
+        },
+        {
+          "bytes": 30,
+          "end": 79,
+          "kind": "search",
+          "path": "web/src/components/messageBubbleDelegation.test.ts",
+          "start": 79,
+          "text_sha256": "1e782d24e359b8be5c7e844652f262e0b482d925256835d37d0808ab03bbcdc5"
+        },
+        {
+          "bytes": 79,
+          "end": 117,
+          "kind": "search",
+          "path": "web/src/components/messageBubbleDelegation.test.ts",
+          "start": 117,
+          "text_sha256": "3219c77a2b56d087d394be3b41d0a4e31be962c8ab177db34cbe9129a1a1f961"
+        },
+        {
+          "bytes": 89,
+          "end": 36,
+          "kind": "search",
+          "path": "web/src/components/messageBubbleDelegation.ts",
+          "start": 36,
+          "text_sha256": "6368fc01b1ce0a4ea68bffeb5c8358e16bf20b296411fd2d291f51a9fb1eab6c"
+        },
+        {
+          "bytes": 77,
+          "end": 40,
+          "kind": "search",
+          "path": "web/src/components/messageBubbleDelegation.ts",
+          "start": 40,
+          "text_sha256": "0061d253acbd84ba5a1ccdb2d9885faacfb9c88f13b67929590933dbd88b7002"
+        },
+        {
+          "bytes": 62,
+          "end": 40,
+          "kind": "search",
+          "path": "web/src/hooks/chat/chatMessageFilters.ts",
+          "start": 40,
+          "text_sha256": "595719fb4ff4a5c61603ea3dcf10a46ed3ed5bbb105a2239115743223cb7ebd9"
+        },
+        {
+          "bytes": 27,
+          "end": 81,
+          "kind": "search",
+          "path": "web/src/hooks/sse/ledgerEventProcessor.test.ts",
+          "start": 81,
+          "text_sha256": "c72fcfce0c6cb99134d2e8a37fd1174eebd6c7bf51a907f0098002f015bd2541"
+        },
+        {
+          "bytes": 58,
+          "end": 167,
+          "kind": "search",
+          "path": "web/src/hooks/sse/ledgerEventProcessor.test.ts",
+          "start": 167,
+          "text_sha256": "a63f0d6e726d0811b881687d1c7c2e995a9c09c944ce35b96e77b42ce9dc6db8"
+        },
+        {
+          "bytes": 85,
+          "end": 267,
+          "kind": "search",
+          "path": "web/src/hooks/useChatTab.filters.test.tsx",
+          "start": 267,
+          "text_sha256": "81dd39cf701edc665bbe3c7fc4d2130729049619cb27cbebecebe224baf5e348"
+        },
+        {
+          "bytes": 48,
+          "end": 717,
+          "kind": "search",
+          "path": "web/src/services/api/context.test.ts",
+          "start": 717,
+          "text_sha256": "bc8d4e02fd231d8e2bfec7dd1c69dc9abf16b0bfd81a1d0dc599197e42dbdc65"
+        },
+        {
+          "bytes": 44,
+          "end": 993,
+          "kind": "search",
+          "path": "web/src/services/api/context.ts",
+          "start": 993,
+          "text_sha256": "bc79acb76eef93b115d6c8506717134d86dd2641424b8c3a20beab178497444b"
+        },
+        {
+          "bytes": 31,
+          "end": 1007,
+          "kind": "search",
+          "path": "web/src/services/api/context.ts",
+          "start": 1007,
+          "text_sha256": "27a769ebd9080b51d8216375232a1551f1230b3e6a936ca573562b68862b7663"
+        },
+        {
+          "bytes": 24,
+          "end": 258,
+          "kind": "search",
+          "path": "web/src/types.ts",
+          "start": 258,
+          "text_sha256": "90d0baf98a9c43d26f0e03bd6a295240b5d8fdcff1b8248ae3e25885e71157a5"
+        },
+        {
+          "bytes": 81,
+          "end": 12,
+          "kind": "search",
+          "path": "web/src/utils/chatReply.test.ts",
+          "start": 12,
+          "text_sha256": "d8febb102ed512719f8f2ed8710d660ba7041e5a6ac0488442d61c5b899c7005"
+        },
+        {
+          "bytes": 28,
+          "end": 72,
+          "kind": "search",
+          "path": "web/src/utils/chatReply.test.ts",
+          "start": 72,
+          "text_sha256": "1d0081f2e23fbab81778a3c6b7bd7fa571deae90d3e3b8c35b43d55d927942a0"
+        },
+        {
+          "bytes": 89,
+          "end": 85,
+          "kind": "search",
+          "path": "web/src/utils/chatReply.ts",
+          "start": 85,
+          "text_sha256": "8c3a986780f97c45676ac7fe597c06d98b849b38b320dafaf3776b282b7dfe6c"
+        },
+        {
+          "bytes": 33,
+          "end": 22,
+          "kind": "search",
+          "path": "web/src/utils/crossGroupRecipients.test.ts",
+          "start": 22,
+          "text_sha256": "4fc6ae47af60df0c9aad104c89f2f1e20376b9f787367f2b2d1d91b4783b847c"
+        },
+        {
+          "bytes": 81,
+          "end": 29,
+          "kind": "search",
+          "path": "web/src/utils/crossGroupRecipients.ts",
+          "start": 29,
+          "text_sha256": "876e6ffbeb5e67bec33066d80ea53e20143f7e403ba64c42e7ab192614497b8a"
+        },
+        {
+          "bytes": 76,
+          "end": 33,
+          "kind": "search",
+          "path": "web/src/utils/crossGroupRecipients.ts",
+          "start": 33,
+          "text_sha256": "4ad2508b8c893cec203217b15cc3aeef6ed55e6fbe606dbf2459c0c26b3c1352"
+        },
+        {
+          "bytes": 43,
+          "end": 43,
+          "kind": "search",
+          "path": "web/src/utils/crossInstanceMessages.ts",
+          "start": 43,
+          "text_sha256": "353cf30c05462c7c92906af4d2ff64ab193175cb7942ecf627eec35b476a5b4e"
+        },
+        {
+          "bytes": 62,
+          "end": 61,
+          "kind": "search",
+          "path": "web/src/utils/crossInstanceMessages.ts",
+          "start": 61,
+          "text_sha256": "782bddb655652589e060863fbaa5d9927fd6470f378f3676e4ecdc18d9c3d3ad"
+        },
+        {
+          "bytes": 95,
+          "end": 175,
+          "kind": "search",
+          "path": "web/src/utils/ledgerEventHandlers.ts",
+          "start": 175,
+          "text_sha256": "43a1d662bdd7a2346a8dd2a300572d0351ae0cbc0fe71d23680cc2b59c0e988c"
+        },
+        {
+          "bytes": 83,
+          "end": 14,
+          "kind": "search",
+          "path": "web/src/utils/mergeLedgerEvents.test.ts",
+          "start": 14,
+          "text_sha256": "e03a5375453976962de5459b1a76e272dd138600c266da70e4acb4f5ae2d6053"
+        },
+        {
+          "bytes": 33,
+          "end": 24,
+          "kind": "search",
+          "path": "web/src/utils/mergeLedgerEvents.test.ts",
+          "start": 24,
+          "text_sha256": "561b60defc270f8494365ae3c2ebfa8f62b4c09e37492597a78c69026d1ff5e3"
+        },
+        {
+          "bytes": 31,
+          "end": 36,
+          "kind": "search",
+          "path": "web/src/utils/mergeLedgerEvents.test.ts",
+          "start": 36,
+          "text_sha256": "b39ca2842186273adfb6d8a81683534d1ecc9b069dece8e894dd1f4711345851"
+        },
+        {
+          "bytes": 58,
+          "end": 46,
+          "kind": "search",
+          "path": "web/src/utils/mergeLedgerEvents.test.ts",
+          "start": 46,
+          "text_sha256": "afd40afa448b7d89f478827292c23b9304f5339695684cfa993766a78e69e7cc"
+        },
+        {
+          "bytes": 30,
+          "end": 54,
+          "kind": "search",
+          "path": "web/src/utils/mergeLedgerEvents.test.ts",
+          "start": 54,
+          "text_sha256": "1e782d24e359b8be5c7e844652f262e0b482d925256835d37d0808ab03bbcdc5"
+        },
+        {
+          "bytes": 28,
+          "end": 66,
+          "kind": "search",
+          "path": "web/src/utils/mergeLedgerEvents.test.ts",
+          "start": 66,
+          "text_sha256": "c7ee5daf226d94a6476798bf346f6d94b93eb1535de62467f5a8b8f7664348da"
+        },
+        {
+          "bytes": 76,
+          "end": 78,
+          "kind": "search",
+          "path": "web/src/utils/mergeLedgerEvents.test.ts",
+          "start": 78,
+          "text_sha256": "d401385ee570ed5ca5c010ef27069a30ad0d2b3e8b609bb4958f326c4aad9505"
+        },
+        {
+          "bytes": 80,
+          "end": 147,
+          "kind": "search",
+          "path": "web/src/utils/mergeLedgerEvents.test.ts",
+          "start": 147,
+          "text_sha256": "ae623e1bda351f793009fe7fe5fb118a6f9519afea6f601a4db14f466e3fe713"
+        }
+      ],
+      "sent_in_turns": [
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "turn": 3,
+      "verified_against_source": true
+    },
+    {
+      "confirmed_in_turns": [
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "error": null,
+      "index": 2,
+      "line": 18,
+      "op": "search",
+      "requested_glob": "src/**",
+      "requested_path": null,
+      "result_sha256": "fc16850a40b1658ec5291139ee6bb6ee5225e007f03381853fa0fb3dc0204494",
+      "returned": [],
+      "sent_in_turns": [
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "turn": 3,
+      "verified_against_source": true
+    },
+    {
+      "confirmed_in_turns": [
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "error": null,
+      "index": 3,
+      "line": 19,
+      "op": "read",
+      "requested_glob": null,
+      "requested_path": "web/src/utils/taskRefs.ts",
+      "result_sha256": "dfa0f8ffc87fde6008fdce84a9f21bb0c455709ffbffeee5203729f93a4bbee5",
+      "returned": [
+        {
+          "bytes": 2385,
+          "end": 69,
+          "kind": "read",
+          "path": "web/src/utils/taskRefs.ts",
+          "start": 1,
+          "text_sha256": "92c894102fc02596419e29e869f60fb138b2ae3889c362b23686ef4f48ed9fbb"
+        }
+      ],
+      "sent_in_turns": [
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "turn": 3,
+      "verified_against_source": true
+    },
+    {
+      "confirmed_in_turns": [
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "error": null,
+      "index": 4,
+      "line": 20,
+      "op": "read",
+      "requested_glob": null,
+      "requested_path": "web/src/hooks/chat/useChatMessageView.ts",
+      "result_sha256": "55793bc288e9e44d2b01cebc111e1646d76ac92a04ac58ea6aa997f2d6fffbea",
+      "returned": [
+        {
+          "bytes": 9541,
+          "end": 240,
+          "kind": "read",
+          "path": "web/src/hooks/chat/useChatMessageView.ts",
+          "start": 1,
+          "text_sha256": "c037f2bf1054295e267da51d8aa6ab2e932fa1514d3c8b4c0f56683d71346d79"
+        }
+      ],
+      "sent_in_turns": [
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "turn": 3,
+      "verified_against_source": true
+    },
+    {
+      "confirmed_in_turns": [
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "error": null,
+      "index": 5,
+      "line": 21,
+      "op": "search",
+      "requested_glob": "web/src/**",
+      "requested_path": null,
+      "result_sha256": "b7df8233f2163a7affcfd79483f940d0c67e6e693812a857bbfada07586f7578",
+      "returned": [
+        {
+          "bytes": 86,
+          "end": 1143,
+          "kind": "search",
+          "path": "web/src/components/AppModals.tsx",
+          "start": 1143,
+          "text_sha256": "d56f863fe6f93d6f85b26679f7d0a7a6c3eb81e2f871cd3c6743bececd8adfc1"
+        },
+        {
+          "bytes": 86,
+          "end": 243,
+          "kind": "search",
+          "path": "web/src/components/MessageBubble.tsx",
+          "start": 243,
+          "text_sha256": "2bc80445735019952525667f5f7c74ce909211a11611f662319e37dfc9531b1c"
+        },
+        {
+          "bytes": 66,
+          "end": 36,
+          "kind": "search",
+          "path": "web/src/components/VirtualMessageList.test.ts",
+          "start": 36,
+          "text_sha256": "0a2bb1d4e049e9a2e758df03fae137db1ff53beaf998a9749ae209172779b9f6"
+        },
+        {
+          "bytes": 96,
+          "end": 545,
+          "kind": "search",
+          "path": "web/src/components/messageBubble/MessageBubbleChrome.test.tsx",
+          "start": 545,
+          "text_sha256": "ff725b8f57905770e3d9c190fa14f1233731d829aae1cc2f35a16aa25a866702"
+        },
+        {
+          "bytes": 28,
+          "end": 55,
+          "kind": "search",
+          "path": "web/src/components/messageBubble/estimate.ts",
+          "start": 55,
+          "text_sha256": "2addca243473896b9b10e0cab6075419dec16b08abfc0c1c8fadf967212a3555"
+        },
+        {
+          "bytes": 51,
+          "end": 63,
+          "kind": "search",
+          "path": "web/src/components/messageBubble/estimate.ts",
+          "start": 63,
+          "text_sha256": "f88b1255211a3f59fa9658964dbc41656263fbe7261dd86cb8e2fdd57bbb5020"
+        },
+        {
+          "bytes": 28,
+          "end": 75,
+          "kind": "search",
+          "path": "web/src/components/modals/RelayMessageModal.tsx",
+          "start": 75,
+          "text_sha256": "5ff4a3506eb48d18751ed041bf157acec2f706e9425e6bfc71f3e0bc7b3dfc23"
+        },
+        {
+          "bytes": 76,
+          "end": 200,
+          "kind": "search",
+          "path": "web/src/components/virtualMessageListHelpers.ts",
+          "start": 200,
+          "text_sha256": "ca0cd80e6fc54a21c7e00a2b31d22964c75819f5a212192161e9bb7260ab86a6"
+        },
+        {
+          "bytes": 85,
+          "end": 201,
+          "kind": "search",
+          "path": "web/src/components/virtualMessageListHelpers.ts",
+          "start": 201,
+          "text_sha256": "a5065e376f6f95fbd0ef9b94ad7653ffd718c39ebaf33c7bd6712ba5ccb02fcb"
+        },
+        {
+          "bytes": 81,
+          "end": 47,
+          "kind": "search",
+          "path": "web/src/features/taskView/taskConversationModel.test.ts",
+          "start": 47,
+          "text_sha256": "6c9dae83aac6146bcfdd3aff4e57758e35531e6d96ffeb5110bfdb870323b834"
+        },
+        {
+          "bytes": 55,
+          "end": 79,
+          "kind": "search",
+          "path": "web/src/hooks/chat/chatMessageSend.ts",
+          "start": 79,
+          "text_sha256": "5e6701d3752ebc3a4610bcb3dcfff698db81637505170fc8bf25121f3574f5fa"
+        },
+        {
+          "bytes": 32,
+          "end": 611,
+          "kind": "search",
+          "path": "web/src/services/api/context.test.ts",
+          "start": 611,
+          "text_sha256": "abebf0f331fa58b35bac76b00218e67173e4c3172892405e6ef70b947850ee93"
+        },
+        {
+          "bytes": 42,
+          "end": 844,
+          "kind": "search",
+          "path": "web/src/services/api/context.ts",
+          "start": 844,
+          "text_sha256": "b825836caf2cb6697e1d6c1ad3f473c55367739fee79941a2beb91511a77d766"
+        },
+        {
+          "bytes": 56,
+          "end": 907,
+          "kind": "search",
+          "path": "web/src/services/api/context.ts",
+          "start": 907,
+          "text_sha256": "374de5322fac27b713a5237102277af832f3f4dc9e2157aa1f29ced9b62ad59b"
+        },
+        {
+          "bytes": 28,
+          "end": 921,
+          "kind": "search",
+          "path": "web/src/services/api/context.ts",
+          "start": 921,
+          "text_sha256": "7aa1f8c6c2d211cbec670656ed46812a738c4b28814ee7d314147213be11ec6a"
+        },
+        {
+          "bytes": 28,
+          "end": 963,
+          "kind": "search",
+          "path": "web/src/services/api/context.ts",
+          "start": 963,
+          "text_sha256": "7aa1f8c6c2d211cbec670656ed46812a738c4b28814ee7d314147213be11ec6a"
+        },
+        {
+          "bytes": 69,
+          "end": 983,
+          "kind": "search",
+          "path": "web/src/services/api/context.ts",
+          "start": 983,
+          "text_sha256": "5bef03704fa2ce24d14051ada9dfa921c69465ee12ad6586cbc223c35c0f33e4"
+        },
+        {
+          "bytes": 22,
+          "end": 252,
+          "kind": "search",
+          "path": "web/src/types.ts",
+          "start": 252,
+          "text_sha256": "e7aa45b8f99f84d6044e815e857eac6682920f82368cfced66fd9d8070fb4eee"
+        },
+        {
+          "bytes": 95,
+          "end": 57,
+          "kind": "search",
+          "path": "web/src/utils/chatReply.ts",
+          "start": 57,
+          "text_sha256": "2a11e83e9e2297e1c03a40c89f8d21363981028b3cf141ac4e385355485f6cf2"
+        }
+      ],
+      "sent_in_turns": [
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "turn": 3,
+      "verified_against_source": true
+    },
+    {
+      "confirmed_in_turns": [
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "error": null,
+      "index": 6,
+      "line": 22,
+      "op": "search",
+      "requested_glob": "web/src/**",
+      "requested_path": null,
+      "result_sha256": "211775874034325e34b5ea576d318de55199aad3b1c85d169f227f5984f39d2f",
+      "returned": [
+        {
+          "bytes": 16,
+          "end": 4,
+          "kind": "search",
+          "path": "web/src/features/taskView/taskConversationModel.test.ts",
+          "start": 4,
+          "text_sha256": "3428d94f35d33a0fd49381724699af8d632ca3d19ff10a59ab855d73d42548db"
+        },
+        {
+          "bytes": 87,
+          "end": 41,
+          "kind": "search",
+          "path": "web/src/features/taskView/taskConversationModel.test.ts",
+          "start": 41,
+          "text_sha256": "1d25618e8e2a4f3a49484060054b65707a27fee11c272de79aaadd275e3c5485"
+        },
+        {
+          "bytes": 89,
+          "end": 42,
+          "kind": "search",
+          "path": "web/src/features/taskView/taskConversationModel.test.ts",
+          "start": 42,
+          "text_sha256": "b27797836f74867cda37208590037c320d6dc48b81f7ff554f055f9b6c2922bd"
+        },
+        {
+          "bytes": 52,
+          "end": 48,
+          "kind": "search",
+          "path": "web/src/features/taskView/taskConversationModel.test.ts",
+          "start": 48,
+          "text_sha256": "c4eb3a0b3246f3f4593aa9615f752ef800822d9b891db4ba566f46459d8fd1b4"
+        },
+        {
+          "bytes": 76,
+          "end": 49,
+          "kind": "search",
+          "path": "web/src/features/taskView/taskConversationModel.ts",
+          "start": 49,
+          "text_sha256": "9e909f29e030571184fb499a6d63d9066aba1c726f1adf12a98616f232b9c8e9"
+        }
+      ],
+      "sent_in_turns": [
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "turn": 3,
+      "verified_against_source": true
+    },
+    {
+      "confirmed_in_turns": [
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "error": null,
+      "index": 7,
+      "line": 23,
+      "op": "search",
+      "requested_glob": "web/src/**",
+      "requested_path": null,
+      "result_sha256": "0ebc02df81e0ac3c7ade277fae152e9e2f7c742d16e18ccd77628cf0ea04cf8e",
+      "returned": [
+        {
+          "bytes": 71,
+          "end": 256,
+          "kind": "search",
+          "path": "web/src/components/ContextModal/coordination/TaskEditorPanel.tsx",
+          "start": 256,
+          "text_sha256": "2369c0f50789e15ea8165d2da572ca70e36808b1dc25254deda5db7a15896730"
+        },
+        {
+          "bytes": 77,
+          "end": 1,
+          "kind": "search",
+          "path": "web/src/components/ContextModal/index.tsx",
+          "start": 1,
+          "text_sha256": "25fe298cd97501035d19e7f39bd9ad7b9294fae6fbec926f5d808cbda225cf58"
+        },
+        {
+          "bytes": 61,
+          "end": 1598,
+          "kind": "search",
+          "path": "web/src/components/ContextModal/index.tsx",
+          "start": 1598,
+          "text_sha256": "e6f67dca6ad11149046e3a45ae534d0edbc6427c9f653a357cb84afe100c9d75"
+        },
+        {
+          "bytes": 23,
+          "end": 11,
+          "kind": "search",
+          "path": "web/src/features/taskView/TaskViewBanner.test.tsx",
+          "start": 11,
+          "text_sha256": "c1c8a4ef80a8f76fa6fe70333ec8e43c60fd4f412491c194e47e2f0a68d078a5"
+        },
+        {
+          "bytes": 47,
+          "end": 153,
+          "kind": "search",
+          "path": "web/src/features/taskView/TaskViewBanner.test.tsx",
+          "start": 153,
+          "text_sha256": "699f5f355202d503579a430e79d08a417c1e0865f8416d78f6ac57b9fb639d79"
+        },
+        {
+          "bytes": 36,
+          "end": 166,
+          "kind": "search",
+          "path": "web/src/features/taskView/TaskViewBanner.test.tsx",
+          "start": 166,
+          "text_sha256": "816bf4e075cdc0bacf6cd7675fce302578555b5f7049ed3bcbe0329ee1732cc5"
+        },
+        {
+          "bytes": 26,
+          "end": 5,
+          "kind": "search",
+          "path": "web/src/features/taskView/taskConversationModel.test.ts",
+          "start": 5,
+          "text_sha256": "feffe46f2f87e1ab6d44595eada9c39ba50ad03f4bca75616ad84b619f11bf2b"
+        },
+        {
+          "bytes": 41,
+          "end": 60,
+          "kind": "search",
+          "path": "web/src/features/taskView/taskConversationModel.test.ts",
+          "start": 60,
+          "text_sha256": "b82e4810d61dd4b91a5fb8baf8ed7623aee599af04fc7acbbe5d74f58f5f9e73"
+        },
+        {
+          "bytes": 41,
+          "end": 75,
+          "kind": "search",
+          "path": "web/src/features/taskView/taskConversationModel.test.ts",
+          "start": 75,
+          "text_sha256": "b82e4810d61dd4b91a5fb8baf8ed7623aee599af04fc7acbbe5d74f58f5f9e73"
+        },
+        {
+          "bytes": 74,
+          "end": 87,
+          "kind": "search",
+          "path": "web/src/features/taskView/taskConversationModel.test.ts",
+          "start": 87,
+          "text_sha256": "1529e48a63ec5836105862c9aa69d0be09284a119350c8b568aa6afddd3043f9"
+        },
+        {
+          "bytes": 81,
+          "end": 96,
+          "kind": "search",
+          "path": "web/src/features/taskView/taskConversationModel.test.ts",
+          "start": 96,
+          "text_sha256": "61dfd7253cbfa98af8fe271630c6b6db55e2639545fda876c9ae31e50dd30a40"
+        },
+        {
+          "bytes": 82,
+          "end": 103,
+          "kind": "search",
+          "path": "web/src/features/taskView/taskConversationModel.test.ts",
+          "start": 103,
+          "text_sha256": "5861f799ee3d7f8a2fb90219f54456012b82b5b5651b3dea0856b1be44a4cb21"
+        },
+        {
+          "bytes": 81,
+          "end": 108,
+          "kind": "search",
+          "path": "web/src/features/taskView/taskConversationModel.test.ts",
+          "start": 108,
+          "text_sha256": "173397d6c41a5a13348738f1e425a66c2ed7288751ff1bddf1570583bf9268f0"
+        },
+        {
+          "bytes": 62,
+          "end": 114,
+          "kind": "search",
+          "path": "web/src/features/taskView/taskConversationModel.test.ts",
+          "start": 114,
+          "text_sha256": "d449f2c66e0e9224ca0b462c207d6811b37e9b150dddb87e9fa54f905e642db9"
+        },
+        {
+          "bytes": 81,
+          "end": 121,
+          "kind": "search",
+          "path": "web/src/features/taskView/taskConversationModel.test.ts",
+          "start": 121,
+          "text_sha256": "ffd4f40ec8702d99e30b21e30f25749e340af9949b9ec1b94890f85a2b11d721"
+        },
+        {
+          "bytes": 32,
+          "end": 58,
+          "kind": "search",
+          "path": "web/src/features/taskView/taskConversationModel.ts",
+          "start": 58,
+          "text_sha256": "95bad888f0c0adc2b1fcfe4ff7397c9301c71a0090b189338c015b1ac6c6138f"
+        },
+        {
+          "bytes": 40,
+          "end": 74,
+          "kind": "search",
+          "path": "web/src/features/taskView/taskConversationModel.ts",
+          "start": 74,
+          "text_sha256": "faf2e6b6dcf8813918df070a613468075d51dd179600a81d6a2b090654f3a0f7"
+        },
+        {
+          "bytes": 21,
+          "end": 78,
+          "kind": "search",
+          "path": "web/src/features/taskView/taskConversationModel.ts",
+          "start": 78,
+          "text_sha256": "3c9e34409a875606ebd724c8b296b9da3dd34c16bc062f6de34e0be0721e1b6e"
+        },
+        {
+          "bytes": 83,
+          "end": 56,
+          "kind": "search",
+          "path": "web/src/features/taskView/taskViewStore.ts",
+          "start": 56,
+          "text_sha256": "ff956fa9107d58260c6ef373c9d57a6f1514f757afa6f5a0370958e87f8733d7"
+        },
+        {
+          "bytes": 83,
+          "end": 11,
+          "kind": "search",
+          "path": "web/src/features/taskView/useTaskConversation.test.tsx",
+          "start": 11,
+          "text_sha256": "c9045c3898a57375d80424e564c539dcc6fc2f68291b8a27733d81361d77c1fc"
+        },
+        {
+          "bytes": 51,
+          "end": 13,
+          "kind": "search",
+          "path": "web/src/features/taskView/useTaskConversation.test.tsx",
+          "start": 13,
+          "text_sha256": "c5b84cd3f224b562f181e0534ec3daf78bf455636134349416c5993dc3abeb4e"
+        },
+        {
+          "bytes": 46,
+          "end": 16,
+          "kind": "search",
+          "path": "web/src/features/taskView/useTaskConversation.test.tsx",
+          "start": 16,
+          "text_sha256": "b2485154b98a1bfa40edc67f43f6a21d54e5b2976d992706b21623a76cd3bea7"
+        },
+        {
+          "bytes": 70,
+          "end": 28,
+          "kind": "search",
+          "path": "web/src/features/taskView/useTaskConversation.ts",
+          "start": 28,
+          "text_sha256": "218916ed2920dbb203e17fe3b196165048faee32259c10d0723909a114b462ce"
+        },
+        {
+          "bytes": 88,
+          "end": 28,
+          "kind": "search",
+          "path": "web/src/hooks/chat/useChatMessageView.ts",
+          "start": 28,
+          "text_sha256": "1d8d09ac5f50bd604903ea85080bb0ef7c0a62010449ee078ca1b7ccc859d802"
+        },
+        {
+          "bytes": 82,
+          "end": 29,
+          "kind": "search",
+          "path": "web/src/hooks/chat/useChatMessageView.ts",
+          "start": 29,
+          "text_sha256": "42b6abfacf4d6bd232de2b241d1820f492a6c10b51e85a8d7437ee022b11d371"
+        },
+        {
+          "bytes": 66,
+          "end": 65,
+          "kind": "search",
+          "path": "web/src/hooks/chat/useChatMessageView.ts",
+          "start": 65,
+          "text_sha256": "f2a75023ebed6a97bcf287e0683e4539908203ec63db54e6bac9d2891b20bc65"
+        },
+        {
+          "bytes": 100,
+          "end": 159,
+          "kind": "search",
+          "path": "web/src/hooks/chat/useChatMessageView.ts",
+          "start": 159,
+          "text_sha256": "80253ebdae2416d2e2308e190e78595cd2b9b1b31e757a6407b1ac44ac18a826"
+        },
+        {
+          "bytes": 47,
+          "end": 639,
+          "kind": "search",
+          "path": "web/src/i18n/locales/en/modals.json",
+          "start": 639,
+          "text_sha256": "fbf89313302ef90cf8233a99b590bb0fcf277836916336bc78b2b0f04ac2804d"
+        },
+        {
+          "bytes": 57,
+          "end": 639,
+          "kind": "search",
+          "path": "web/src/i18n/locales/ja/modals.json",
+          "start": 639,
+          "text_sha256": "6cb9fc707a018e96fa7363d83ca17a6c140e0bb8291e2b640591a26a6807d5a6"
+        },
+        {
+          "bytes": 48,
+          "end": 639,
+          "kind": "search",
+          "path": "web/src/i18n/locales/zh/modals.json",
+          "start": 639,
+          "text_sha256": "10a4380de35c639160175ffadaddcbd933bb51ed95ed468e64750566caa1bf7d"
+        }
+      ],
+      "sent_in_turns": [
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "turn": 3,
+      "verified_against_source": true
+    },
+    {
+      "confirmed_in_turns": [
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "error": null,
+      "index": 0,
+      "line": 26,
+      "op": "search",
+      "requested_glob": "**/*.py",
+      "requested_path": null,
+      "result_sha256": "fc16850a40b1658ec5291139ee6bb6ee5225e007f03381853fa0fb3dc0204494",
+      "returned": [],
+      "sent_in_turns": [
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "turn": 4,
+      "verified_against_source": true
+    },
+    {
+      "confirmed_in_turns": [
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "error": null,
+      "index": 1,
+      "line": 27,
+      "op": "search",
+      "requested_glob": "**/*.py",
+      "requested_path": null,
+      "result_sha256": "fc16850a40b1658ec5291139ee6bb6ee5225e007f03381853fa0fb3dc0204494",
+      "returned": [],
+      "sent_in_turns": [
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "turn": 4,
+      "verified_against_source": true
+    },
+    {
+      "confirmed_in_turns": [
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "error": null,
+      "index": 2,
+      "line": 28,
+      "op": "read",
+      "requested_glob": null,
+      "requested_path": "web/src/types.ts",
+      "result_sha256": "3bf5ceb6b2674e19cf79dc4c83746d03a29db11b78d8911e821d193efce95711",
+      "returned": [
+        {
+          "bytes": 3728,
+          "end": 285,
+          "kind": "read",
+          "path": "web/src/types.ts",
+          "start": 140,
+          "text_sha256": "bf11b871a41fb26002a756ee06fd34b464f76520a855c916921832a0bbb18a3d"
+        }
+      ],
+      "sent_in_turns": [
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "turn": 4,
+      "verified_against_source": true
+    },
+    {
+      "confirmed_in_turns": [
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "error": null,
+      "index": 3,
+      "line": 29,
+      "op": "read",
+      "requested_glob": null,
+      "requested_path": "web/src/utils/crossInstanceMessages.ts",
+      "result_sha256": "a56044f71d4cc30b8d61c6527362ae3c26c6c735e67bf61381ca450ac69c9319",
+      "returned": [
+        {
+          "bytes": 2958,
+          "end": 80,
+          "kind": "read",
+          "path": "web/src/utils/crossInstanceMessages.ts",
+          "start": 1,
+          "text_sha256": "131a1e24ea5ec6b2567f382ae4cd06f408ed395336766d99cc039adb3d8f7cd2"
+        }
+      ],
+      "sent_in_turns": [
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "turn": 4,
+      "verified_against_source": true
+    },
+    {
+      "confirmed_in_turns": [
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "error": null,
+      "index": 4,
+      "line": 30,
+      "op": "read",
+      "requested_glob": null,
+      "requested_path": "web/src/features/taskView/useTaskConversation.ts",
+      "result_sha256": "206717705ebd36ab0048d450994464ee227f7ac1d9f76010d61e801628902507",
+      "returned": [
+        {
+          "bytes": 3051,
+          "end": 99,
+          "kind": "read",
+          "path": "web/src/features/taskView/useTaskConversation.ts",
+          "start": 1,
+          "text_sha256": "323b687d646facc85e0bb2bcd9fdc01edc9d55cbb466e65a1d1f71782b8239c5"
+        }
+      ],
+      "sent_in_turns": [
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "turn": 4,
+      "verified_against_source": true
+    },
+    {
+      "confirmed_in_turns": [
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "error": null,
+      "index": 5,
+      "line": 31,
+      "op": "search",
+      "requested_glob": "docs/**",
+      "requested_path": null,
+      "result_sha256": "a61ada51da2e462175d1b57d5b13787cb42b2771e99bd9eead537120c6415381",
+      "returned": [
+        {
+          "bytes": 77,
+          "end": 6226,
+          "kind": "search",
+          "path": "docs/standards/CCCC_DAEMON_IPC_V1.md",
+          "start": 6226,
+          "text_sha256": "5de0d44df8a2aaa97b5c5263a48e652409c1091013f74973be8d553514c7ff23"
+        },
+        {
+          "bytes": 74,
+          "end": 6237,
+          "kind": "search",
+          "path": "docs/standards/CCCC_DAEMON_IPC_V1.md",
+          "start": 6237,
+          "text_sha256": "c8523ac31d264ff1a1dab79f870bf3f5c96ca155198c95f7155126fa3b5b4c9e"
+        },
+        {
+          "bytes": 78,
+          "end": 6484,
+          "kind": "search",
+          "path": "docs/standards/CCCC_DAEMON_IPC_V1.md",
+          "start": 6484,
+          "text_sha256": "b8329932adcf6341a173c75042d8368d75a5c15899336cb359f4f38a69c1532b"
+        },
+        {
+          "bytes": 51,
+          "end": 6927,
+          "kind": "search",
+          "path": "docs/standards/CCCC_DAEMON_IPC_V1.md",
+          "start": 6927,
+          "text_sha256": "02df05f721c915dffa5eb83f2abfcd9966be599d365ac5f8eb740cfa0698739b"
+        },
+        {
+          "bytes": 88,
+          "end": 6939,
+          "kind": "search",
+          "path": "docs/standards/CCCC_DAEMON_IPC_V1.md",
+          "start": 6939,
+          "text_sha256": "cce0a8f1743cc236cf4fb3d767debaf7414daef03cd26f6efbf4daae345adc85"
+        },
+        {
+          "bytes": 22,
+          "end": 667,
+          "kind": "search",
+          "path": "docs/standards/CCCS_V1.md",
+          "start": 667,
+          "text_sha256": "680e689a7e61babc1f8119400d05090a8308e60548fc76e5eceb084690783692"
+        },
+        {
+          "bytes": 66,
+          "end": 691,
+          "kind": "search",
+          "path": "docs/standards/CCCS_V1.md",
+          "start": 691,
+          "text_sha256": "1c64f6dbd28bd09b274db7fb20825bf2e38134b7db2fad7680e4c058e562e95d"
+        }
+      ],
+      "sent_in_turns": [
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "turn": 4,
+      "verified_against_source": true
+    },
+    {
+      "confirmed_in_turns": [
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "error": null,
+      "index": 6,
+      "line": 32,
+      "op": "search",
+      "requested_glob": "web/src/utils/chatSend.ts",
+      "requested_path": null,
+      "result_sha256": "3453f1332e96d621d3a609d3d76488ce46e4a6ac283a840bf9b27475ec745874",
+      "returned": [
+        {
+          "bytes": 71,
+          "end": 14,
+          "kind": "search",
+          "path": "web/src/utils/chatSend.ts",
+          "start": 14,
+          "text_sha256": "314d5b7494142c2d3d0997dc4c7862348757507a8bcd998cf538b7129b475169"
+        }
+      ],
+      "sent_in_turns": [
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "turn": 4,
+      "verified_against_source": true
+    },
+    {
+      "confirmed_in_turns": [
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "error": null,
+      "index": 7,
+      "line": 33,
+      "op": "read",
+      "requested_glob": null,
+      "requested_path": "web/src/utils/chatSend.ts",
+      "result_sha256": "0be7a6b4298056ebc98ec7a27b838327ef49f7055623a1ecfb48dbd4356cf5d9",
+      "returned": [
+        {
+          "bytes": 1164,
+          "end": 31,
+          "kind": "read",
+          "path": "web/src/utils/chatSend.ts",
+          "start": 1,
+          "text_sha256": "944ffae1b18c0e65663f3a0c9607f0edd1c72b8def38955f6aa9635c16f35345"
+        }
+      ],
+      "sent_in_turns": [
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "turn": 4,
+      "verified_against_source": true
+    },
+    {
+      "confirmed_in_turns": [
+        6,
+        7,
+        8,
+        9
+      ],
+      "error": null,
+      "index": 0,
+      "line": 36,
+      "op": "read",
+      "requested_glob": null,
+      "requested_path": "docs/standards/CCCC_DAEMON_IPC_V1.md",
+      "result_sha256": "1d092e215dddd5370998cdf26a4bba82f6acaf3b4f0ec3e49adaaaa2aeb0dc36",
+      "returned": [
+        {
+          "bytes": 3484,
+          "end": 6260,
+          "kind": "read",
+          "path": "docs/standards/CCCC_DAEMON_IPC_V1.md",
+          "start": 6205,
+          "text_sha256": "36e8f34342b2812bc7bd17974c4c49299e7544183c5c84ed9ee3f69ad546d053"
+        }
+      ],
+      "sent_in_turns": [
+        6,
+        7,
+        8,
+        9
+      ],
+      "turn": 5,
+      "verified_against_source": true
+    },
+    {
+      "confirmed_in_turns": [
+        6,
+        7,
+        8,
+        9
+      ],
+      "error": null,
+      "index": 1,
+      "line": 37,
+      "op": "read",
+      "requested_glob": null,
+      "requested_path": "docs/standards/CCCC_DAEMON_IPC_V1.md",
+      "result_sha256": "d63e0348b92df2c38667ff1fa4180a060015ce8ff33398c9bffa65c473bd7c13",
+      "returned": [
+        {
+          "bytes": 1028,
+          "end": 6945,
+          "kind": "read",
+          "path": "docs/standards/CCCC_DAEMON_IPC_V1.md",
+          "start": 6915,
+          "text_sha256": "a0941b96efff400b74bd112b6952afaefc8856777883e2bce719676133975ba4"
+        }
+      ],
+      "sent_in_turns": [
+        6,
+        7,
+        8,
+        9
+      ],
+      "turn": 5,
+      "verified_against_source": true
+    },
+    {
+      "confirmed_in_turns": [
+        6,
+        7,
+        8,
+        9
+      ],
+      "error": null,
+      "index": 2,
+      "line": 38,
+      "op": "search",
+      "requested_glob": "crates/**",
+      "requested_path": null,
+      "result_sha256": "2ef1589c5331944b4f5ff67e61ec4fd330902e7f1a58a226f1cb4314eecd1fc9",
+      "returned": [
+        {
+          "bytes": 54,
+          "end": 115,
+          "kind": "search",
+          "path": "crates/cccc-core/src/context/migration.rs",
+          "start": 115,
+          "text_sha256": "a15f94f67d2a3dd7feac39783ec061a1c21b3eb631cde19256f7d6e80830f2ff"
+        },
+        {
+          "bytes": 96,
+          "end": 312,
+          "kind": "search",
+          "path": "crates/cccc-core/src/context/migration.rs",
+          "start": 312,
+          "text_sha256": "41409ac9a2680ca08c3f20fcf63bc91686d090f63c0b52110e723eda5e9017ec"
+        },
+        {
+          "bytes": 79,
+          "end": 384,
+          "kind": "search",
+          "path": "crates/cccc-daemon/src/ops/actor_delivery_render.rs",
+          "start": 384,
+          "text_sha256": "4eb0b7840fb650296a91f860f9f55ca69ad5e734da122389e088f607f3f09ccf"
+        },
+        {
+          "bytes": 57,
+          "end": 396,
+          "kind": "search",
+          "path": "crates/cccc-daemon/src/ops/actor_delivery_render.rs",
+          "start": 396,
+          "text_sha256": "5a0d8464a0499fac3fbeae9633c29a55050ad4dc0bc4467daaa652f21e2d6618"
+        },
+        {
+          "bytes": 70,
+          "end": 1243,
+          "kind": "search",
+          "path": "crates/cccc-daemon/src/ops/local_headless/supervisor.rs",
+          "start": 1243,
+          "text_sha256": "33f613ba330aeed34c5ae986ac311c8367609bf1c84113a3edfd1a30d5511961"
+        },
+        {
+          "bytes": 27,
+          "end": 1255,
+          "kind": "search",
+          "path": "crates/cccc-daemon/src/ops/local_headless/supervisor.rs",
+          "start": 1255,
+          "text_sha256": "22efff63230a3f44408792fa33e27d28714506110ed1762c323a1c8e5ff8a4b7"
+        },
+        {
+          "bytes": 41,
+          "end": 127,
+          "kind": "search",
+          "path": "crates/cccc-daemon/src/ops/messaging/tracked_send.rs",
+          "start": 127,
+          "text_sha256": "87c7eea59043e08dcd8fa05199f5829e86f44b047daa17207815a65e354fb86f"
+        },
+        {
+          "bytes": 32,
+          "end": 134,
+          "kind": "search",
+          "path": "crates/cccc-daemon/src/ops/messaging/tracked_send.rs",
+          "start": 134,
+          "text_sha256": "4e88efb7dd55c659adbb5d536ac488fd747dc43678cd958b3bb564c7edf60fa3"
+        },
+        {
+          "bytes": 36,
+          "end": 142,
+          "kind": "search",
+          "path": "crates/cccc-daemon/src/ops/messaging/tracked_send.rs",
+          "start": 142,
+          "text_sha256": "a31a3cf37f32325b7e1676496936a8d902614c566c8370adfa2f040b8eeb6d6a"
+        },
+        {
+          "bytes": 32,
+          "end": 156,
+          "kind": "search",
+          "path": "crates/cccc-daemon/src/ops/messaging/tracked_send.rs",
+          "start": 156,
+          "text_sha256": "c92f1d4b6aa36d24ed9752b409fd8b852d58d4ded1dff319c9075ad9731f7e78"
+        },
+        {
+          "bytes": 55,
+          "end": 385,
+          "kind": "search",
+          "path": "crates/cccc-daemon/src/ops/messaging/tracked_send.rs",
+          "start": 385,
+          "text_sha256": "e911021479851448c28d9b2101ad744a83ba8fa7d4a48f0bb19897285c9b7502"
+        },
+        {
+          "bytes": 26,
+          "end": 387,
+          "kind": "search",
+          "path": "crates/cccc-daemon/src/ops/messaging/tracked_send.rs",
+          "start": 387,
+          "text_sha256": "8c86c8ee88ffa27f8fffe51121ed652d7384095234c206bd1f8733debab73a98"
+        },
+        {
+          "bytes": 24,
+          "end": 416,
+          "kind": "search",
+          "path": "crates/cccc-daemon/src/ops/messaging/tracked_send.rs",
+          "start": 416,
+          "text_sha256": "e942fd07300a5ddee33caa33ec3c1aab04cbacd9fd47f0a787d987264b453888"
+        },
+        {
+          "bytes": 81,
+          "end": 422,
+          "kind": "search",
+          "path": "crates/cccc-daemon/src/ops/messaging/tracked_send.rs",
+          "start": 422,
+          "text_sha256": "91b8ac3c132ceb61562b283073bc5aa8a75409bddf09d88d29d45f80fc98de07"
+        },
+        {
+          "bytes": 86,
+          "end": 426,
+          "kind": "search",
+          "path": "crates/cccc-daemon/src/ops/messaging/tracked_send.rs",
+          "start": 426,
+          "text_sha256": "8dbcf3d0e92ff00f4a33d600a07e64b8c8050e850cc10a6dc27c72f8184e0479"
+        },
+        {
+          "bytes": 28,
+          "end": 427,
+          "kind": "search",
+          "path": "crates/cccc-daemon/src/ops/messaging/tracked_send.rs",
+          "start": 427,
+          "text_sha256": "a216d538a8aa994b894de2ee4f870c9597b1c50d61db75683a2327b630015b6c"
+        },
+        {
+          "bytes": 80,
+          "end": 248,
+          "kind": "search",
+          "path": "crates/cccc-daemon/src/ops/messaging_query.rs",
+          "start": 248,
+          "text_sha256": "44acd62fca5c106750cccddecdfad1c4379991c21e323477737fb8d1079d96a3"
+        },
+        {
+          "bytes": 61,
+          "end": 1794,
+          "kind": "search",
+          "path": "crates/cccc-daemon/tests/message_delivery.rs",
+          "start": 1794,
+          "text_sha256": "a16a375fbc300537b8efc9406272ef41429c9490d8900be53227896747c5073f"
+        },
+        {
+          "bytes": 77,
+          "end": 1795,
+          "kind": "search",
+          "path": "crates/cccc-daemon/tests/message_delivery.rs",
+          "start": 1795,
+          "text_sha256": "497570929fbc34444a60ad2cf23b33f7486ad193c130cb07307ed00a5846293f"
+        },
+        {
+          "bytes": 34,
+          "end": 1867,
+          "kind": "search",
+          "path": "crates/cccc-daemon/tests/message_delivery.rs",
+          "start": 1867,
+          "text_sha256": "259717ce9b6a6b9a2fe7372ce38b5d7b095f2462130ccbf888dfabfd9b5e550b"
+        },
+        {
+          "bytes": 83,
+          "end": 66,
+          "kind": "search",
+          "path": "crates/cccc-daemon/tests/suite/actor_context_cleanup.rs",
+          "start": 66,
+          "text_sha256": "004bebba4ec402be6097d7c2dd74405bebed3c8016dd2e63db24bdf764449060"
+        },
+        {
+          "bytes": 88,
+          "end": 617,
+          "kind": "search",
+          "path": "crates/cccc-daemon/tests/suite/ledger_pagination.rs",
+          "start": 617,
+          "text_sha256": "42fdd96067740220f64649eef6c99fc32c67bf7181788f9ee72a68e793e4bdcb"
+        },
+        {
+          "bytes": 101,
+          "end": 625,
+          "kind": "search",
+          "path": "crates/cccc-daemon/tests/suite/ledger_pagination.rs",
+          "start": 625,
+          "text_sha256": "8416f86ccca7aa60104fc0b158b7034390e727f0b88d9ca7b0a260b7ed0114b2"
+        },
+        {
+          "bytes": 120,
+          "end": 504,
+          "kind": "search",
+          "path": "crates/cccc-daemon/tests/suite/sdk_compatibility.rs",
+          "start": 504,
+          "text_sha256": "dd338bacc756fef6d0839c87081517498f6de9d57f645ef3db20e78b33872bf1"
+        }
+      ],
+      "sent_in_turns": [
+        6,
+        7,
+        8,
+        9
+      ],
+      "turn": 5,
+      "verified_against_source": true
+    },
+    {
+      "confirmed_in_turns": [
+        6,
+        7,
+        8,
+        9
+      ],
+      "error": null,
+      "index": 3,
+      "line": 39,
+      "op": "search",
+      "requested_glob": "crates/**",
+      "requested_path": null,
+      "result_sha256": "0551ad8870e640f1e1eb755c73c2e29a9aaf21cc4590fd1715ac178af6c97a47",
+      "returned": [
+        {
+          "bytes": 19,
+          "end": 138,
+          "kind": "search",
+          "path": "crates/cccc-contracts/src/message_args.rs",
+          "start": 138,
+          "text_sha256": "89647102136fa831aab8533ef8c1d487d7fe25ea074c5c13f4a04d13670890e4"
+        },
+        {
+          "bytes": 32,
+          "end": 62,
+          "kind": "search",
+          "path": "crates/cccc-core/src/automation/reply_sender_notice.rs",
+          "start": 62,
+          "text_sha256": "178bd1d26469979976758febde2472ac6a930b5e3db9917bf947fe9b6c256fc3"
+        },
+        {
+          "bytes": 79,
+          "end": 166,
+          "kind": "search",
+          "path": "crates/cccc-core/src/group_bridge_retirement.rs",
+          "start": 166,
+          "text_sha256": "7af47d5b9f190c8f05b6aaec20b2a6b0422cb493dc44662081acd2d133a14a61"
+        },
+        {
+          "bytes": 65,
+          "end": 23,
+          "kind": "search",
+          "path": "crates/cccc-core/src/group_bridge_retirement_tests.rs",
+          "start": 23,
+          "text_sha256": "5aea165dffe13329cf0586b4a932cb93a92d9b47e62dda5453fab4d80d36c69d"
+        },
+        {
+          "bytes": 66,
+          "end": 117,
+          "kind": "search",
+          "path": "crates/cccc-core/src/group_bridge_retirement_tests.rs",
+          "start": 117,
+          "text_sha256": "adfbec41d5dccb48b83f24602d2244aeba9950364a3d37c79160e95baad3e648"
+        },
+        {
+          "bytes": 75,
+          "end": 197,
+          "kind": "search",
+          "path": "crates/cccc-core/src/group_bridge_retirement_tests.rs",
+          "start": 197,
+          "text_sha256": "4499d8fe0eb5774c8fe46e16958a3f62ef81760638c3eb28648ce8df9e4b2279"
+        },
+        {
+          "bytes": 28,
+          "end": 349,
+          "kind": "search",
+          "path": "crates/cccc-core/src/voice_notifications.rs",
+          "start": 349,
+          "text_sha256": "2fd967afe38ef9ee16f901a7445b99930ca0ea9fe21ed5992fbafd19fcc834fc"
+        },
+        {
+          "bytes": 89,
+          "end": 218,
+          "kind": "search",
+          "path": "crates/cccc-daemon/src/dispatch_concurrency.rs",
+          "start": 218,
+          "text_sha256": "8e8f3efb0a2975fdd22beaf0a17068dd1ccc4c38eb56c576a8f5ccbb812d151e"
+        },
+        {
+          "bytes": 94,
+          "end": 278,
+          "kind": "search",
+          "path": "crates/cccc-daemon/src/dispatch_concurrency.rs",
+          "start": 278,
+          "text_sha256": "1bd4b8f010f09293d7e7c983cd4ab703651fface14be77ad312b22c24d02ae1a"
+        },
+        {
+          "bytes": 51,
+          "end": 111,
+          "kind": "search",
+          "path": "crates/cccc-daemon/src/ops/actor_delivery_render.rs",
+          "start": 111,
+          "text_sha256": "26fc173ae3e451cf8d6ce91b2a56b426380699e56e92932b91153ffa4f09cc5b"
+        },
+        {
+          "bytes": 66,
+          "end": 199,
+          "kind": "search",
+          "path": "crates/cccc-daemon/src/ops/actor_delivery_render.rs",
+          "start": 199,
+          "text_sha256": "77b1a6f1b7ed09d5be4d2ab4d3952db4051f74d8c68bc759508f271869e0b21c"
+        },
+        {
+          "bytes": 69,
+          "end": 335,
+          "kind": "search",
+          "path": "crates/cccc-daemon/src/ops/actor_delivery_render.rs",
+          "start": 335,
+          "text_sha256": "b56c451be74c5bfe249fef883c262f687598e52f87db428b367e07fbcca16349"
+        },
+        {
+          "bytes": 87,
+          "end": 140,
+          "kind": "search",
+          "path": "crates/cccc-daemon/src/ops/connect_messages.rs",
+          "start": 140,
+          "text_sha256": "34a027586e101d87fc99189aa50eb40cee0510b609a1179757a0bf25245aac57"
+        },
+        {
+          "bytes": 63,
+          "end": 296,
+          "kind": "search",
+          "path": "crates/cccc-daemon/src/ops/messaging.rs",
+          "start": 296,
+          "text_sha256": "ce0fd715f7e73134b80ab8b481a1d7436cc3b6fce3643b0747b253613cb625a8"
+        },
+        {
+          "bytes": 43,
+          "end": 993,
+          "kind": "search",
+          "path": "crates/cccc-daemon/src/ops/messaging.rs",
+          "start": 993,
+          "text_sha256": "c398a202e6888ebf7466bbe6ad15b882253b7ac086b3bc9afc0a6a882f5a9b89"
+        },
+        {
+          "bytes": 90,
+          "end": 1021,
+          "kind": "search",
+          "path": "crates/cccc-daemon/src/ops/messaging.rs",
+          "start": 1021,
+          "text_sha256": "0cffe9c31acc63a96ef949a0c3ab364e3c5fed238d5cc80c76d7bb73c601c085"
+        },
+        {
+          "bytes": 23,
+          "end": 48,
+          "kind": "search",
+          "path": "crates/cccc-daemon/src/ops/messaging/cancellation.rs",
+          "start": 48,
+          "text_sha256": "df1aff68dcf5e1bd7475e20959606da66653ddb24f6bd6a3987ff437669019ef"
+        },
+        {
+          "bytes": 88,
+          "end": 65,
+          "kind": "search",
+          "path": "crates/cccc-daemon/src/ops/messaging/cancellation.rs",
+          "start": 65,
+          "text_sha256": "b70c1aaf4f1b39d242688b0ec7d94683c2f220eac732719c266da60863d617fb"
+        },
+        {
+          "bytes": 36,
+          "end": 89,
+          "kind": "search",
+          "path": "crates/cccc-daemon/src/ops/messaging/cancellation.rs",
+          "start": 89,
+          "text_sha256": "6992169358c6ef8a6c7755cfd681682f3254f5a576ed903e3e796b83afdcb9c9"
+        },
+        {
+          "bytes": 36,
+          "end": 432,
+          "kind": "search",
+          "path": "crates/cccc-daemon/src/ops/messaging_status.rs",
+          "start": 432,
+          "text_sha256": "12fc5aa69cfe170768919a9beeb99f676b0ba5df39e0be30f70ebc080f456484"
+        },
+        {
+          "bytes": 182,
+          "end": 4,
+          "kind": "search",
+          "path": "crates/cccc-daemon/tests/fixtures/python-0.4.35/groups/g_python0435/ledger.jsonl",
+          "start": 4,
+          "text_sha256": "cc08839aca9a9c56ce10a7a18c193b3e8b1e052d496580b6baa3b2512ce044de"
+        },
+        {
+          "bytes": 182,
+          "end": 5,
+          "kind": "search",
+          "path": "crates/cccc-daemon/tests/fixtures/python-0.4.35/groups/g_python0435/ledger.jsonl",
+          "start": 5,
+          "text_sha256": "cc08839aca9a9c56ce10a7a18c193b3e8b1e052d496580b6baa3b2512ce044de"
+        },
+        {
+          "bytes": 82,
+          "end": 456,
+          "kind": "search",
+          "path": "crates/cccc-daemon/tests/suite/cross_group_attachments.rs",
+          "start": 456,
+          "text_sha256": "10127cda507028ac082dc9232995c3c22b4c0134a0b4653835508aa38c8d71c4"
+        },
+        {
+          "bytes": 94,
+          "end": 470,
+          "kind": "search",
+          "path": "crates/cccc-daemon/tests/suite/cross_group_attachments.rs",
+          "start": 470,
+          "text_sha256": "5d024e69b90d804d90cbc7a7ebb16d236f8656066e8f634ad7dd146a77d1f081"
+        },
+        {
+          "bytes": 90,
+          "end": 118,
+          "kind": "search",
+          "path": "crates/cccc-mcp/src/history_projection.rs",
+          "start": 118,
+          "text_sha256": "10c42b1762a44e9a29d5839dc67b4f5965ad6a1c0600a6e0bee7b9f64a9bd9f6"
+        },
+        {
+          "bytes": 70,
+          "end": 68,
+          "kind": "search",
+          "path": "crates/cccc-mcp/src/router_tests.rs",
+          "start": 68,
+          "text_sha256": "cf27f197c7c87c2946ae0a05c57d36cc21b9d979a339a8449deb57d91fdb756b"
+        },
+        {
+          "bytes": 67,
+          "end": 129,
+          "kind": "search",
+          "path": "crates/cccc-mcp/src/router_tests.rs",
+          "start": 129,
+          "text_sha256": "5f30e2b9af4e123482ef93535df89eaa505772f5ea4bbe59e05a6a26be160f95"
+        },
+        {
+          "bytes": 28,
+          "end": 37,
+          "kind": "search",
+          "path": "crates/cccc-web/src/routes/messaging/web_authority.rs",
+          "start": 37,
+          "text_sha256": "2fd967afe38ef9ee16f901a7445b99930ca0ea9fe21ed5992fbafd19fcc834fc"
+        },
+        {
+          "bytes": 138,
+          "end": 228,
+          "kind": "search",
+          "path": "crates/cccc-web/tests/messaging_upload/origin_authority.rs",
+          "start": 228,
+          "text_sha256": "197a1f0a69a31c422a7f3bcd0353ef0141d5322b23f934fe9e6a283f266cd10a"
+        },
+        {
+          "bytes": 63,
+          "end": 251,
+          "kind": "search",
+          "path": "crates/cccc-web/tests/messaging_upload/origin_authority.rs",
+          "start": 251,
+          "text_sha256": "ad716f91afb9e78ed2fc505930bbee59f3d138828959c49a6a71b9fed72a9ea3"
+        }
+      ],
+      "sent_in_turns": [
+        6,
+        7,
+        8,
+        9
+      ],
+      "turn": 5,
+      "verified_against_source": true
+    },
+    {
+      "confirmed_in_turns": [
+        6,
+        7,
+        8,
+        9
+      ],
+      "error": null,
+      "index": 4,
+      "line": 40,
+      "op": "search",
+      "requested_glob": "docs/standards/**",
+      "requested_path": null,
+      "result_sha256": "3ab64686cffefd4685f4c40eca7fa2d77c46cbac81cda44120933c6f63e8199a",
+      "returned": [
+        {
+          "bytes": 75,
+          "end": 6158,
+          "kind": "search",
+          "path": "docs/standards/CCCC_DAEMON_IPC_V1.md",
+          "start": 6158,
+          "text_sha256": "90e8f821afc2596eaec33517b864a6a6e09ccf1a5cedd3f5775607b418b5ea9f"
+        },
+        {
+          "bytes": 72,
+          "end": 6233,
+          "kind": "search",
+          "path": "docs/standards/CCCC_DAEMON_IPC_V1.md",
+          "start": 6233,
+          "text_sha256": "37edc49edf659dd583bf9bd7f813631b2ea88d0481cfd10652be4e6d7a65e687"
+        },
+        {
+          "bytes": 84,
+          "end": 6487,
+          "kind": "search",
+          "path": "docs/standards/CCCC_DAEMON_IPC_V1.md",
+          "start": 6487,
+          "text_sha256": "c7b15437437debe0c525c77472756b23f09571e70d0a498d8307c015fdbd7a3b"
+        },
+        {
+          "bytes": 109,
+          "end": 6954,
+          "kind": "search",
+          "path": "docs/standards/CCCC_DAEMON_IPC_V1.md",
+          "start": 6954,
+          "text_sha256": "b3d4e9ac641519ec2f901fde1f97b7af9e12045ad1d1a44972d7ec608064a5ea"
+        },
+        {
+          "bytes": 30,
+          "end": 240,
+          "kind": "search",
+          "path": "docs/standards/CCCS_V1.md",
+          "start": 240,
+          "text_sha256": "2e5f3a0bc78fb69f82b05ad78c61ad68bb85f584c1d2d74e4c4d06087e0de0d4"
+        },
+        {
+          "bytes": 78,
+          "end": 297,
+          "kind": "search",
+          "path": "docs/standards/CCCS_V1.md",
+          "start": 297,
+          "text_sha256": "a3250dd3c49ad6eea4090deab96d6c21a93213a6b6c3949a87f4e9cd642a5f70"
+        },
+        {
+          "bytes": 107,
+          "end": 703,
+          "kind": "search",
+          "path": "docs/standards/CCCS_V1.md",
+          "start": 703,
+          "text_sha256": "1d1ca8cc5c32e1586d0d8cb0a205fdee5282ca47ab03ef433399ed204799f1c6"
+        },
+        {
+          "bytes": 128,
+          "end": 720,
+          "kind": "search",
+          "path": "docs/standards/CCCS_V1.md",
+          "start": 720,
+          "text_sha256": "1d56bb7358b2fa736d945868f718a290549727133f208bb0da4c2999278c4ac1"
+        },
+        {
+          "bytes": 124,
+          "end": 723,
+          "kind": "search",
+          "path": "docs/standards/CCCS_V1.md",
+          "start": 723,
+          "text_sha256": "931a45e04e1742c9e52e0104ea6560664290e0dec4096cee5158f884c91dbfc9"
+        },
+        {
+          "bytes": 70,
+          "end": 726,
+          "kind": "search",
+          "path": "docs/standards/CCCS_V1.md",
+          "start": 726,
+          "text_sha256": "ca1e76aea6b5f1148a79ac867ae46c8a6cc2fdce6f41534256dd01ce9a4de97f"
+        },
+        {
+          "bytes": 28,
+          "end": 912,
+          "kind": "search",
+          "path": "docs/standards/CCCS_V1.md",
+          "start": 912,
+          "text_sha256": "e49e30e71fded4ce99f34f5060910e302e379586b23942a3344d75f1b725e530"
+        }
+      ],
+      "sent_in_turns": [
+        6,
+        7,
+        8,
+        9
+      ],
+      "turn": 5,
+      "verified_against_source": true
+    },
+    {
+      "confirmed_in_turns": [
+        7,
+        8,
+        9
+      ],
+      "error": null,
+      "index": 0,
+      "line": 43,
+      "op": "read",
+      "requested_glob": null,
+      "requested_path": "crates/cccc-daemon/src/ops/messaging_query.rs",
+      "result_sha256": "ffee0d09b1c33885d81912f433114f5bfbe6322d3ec1a006ebe755cd1328101d",
+      "returned": [
+        {
+          "bytes": 5516,
+          "end": 330,
+          "kind": "read",
+          "path": "crates/cccc-daemon/src/ops/messaging_query.rs",
+          "start": 150,
+          "text_sha256": "e14403891b5300d82e3c9b6cd76465b5a34f0f343f00fdcaa8f7077a81627af8"
+        }
+      ],
+      "sent_in_turns": [
+        7,
+        8,
+        9
+      ],
+      "turn": 6,
+      "verified_against_source": true
+    },
+    {
+      "confirmed_in_turns": [
+        7,
+        8,
+        9
+      ],
+      "error": null,
+      "index": 1,
+      "line": 44,
+      "op": "read",
+      "requested_glob": null,
+      "requested_path": "crates/cccc-daemon/tests/suite/ledger_pagination.rs",
+      "result_sha256": "fc2a485189f6d65c7d56df2bbfd7954d07e606ab50d625bb2e8540b211b3e31c",
+      "returned": [
+        {
+          "bytes": 3202,
+          "end": 677,
+          "kind": "read",
+          "path": "crates/cccc-daemon/tests/suite/ledger_pagination.rs",
+          "start": 600,
+          "text_sha256": "2872b257bffc3151d88498b4a84a8624724d1e9c51e2572fd64bc45961bf3ccc"
+        }
+      ],
+      "sent_in_turns": [
+        7,
+        8,
+        9
+      ],
+      "turn": 6,
+      "verified_against_source": true
+    },
+    {
+      "confirmed_in_turns": [
+        7,
+        8,
+        9
+      ],
+      "error": null,
+      "index": 2,
+      "line": 45,
+      "op": "search",
+      "requested_glob": "src/cccc/**",
+      "requested_path": null,
+      "result_sha256": "fc16850a40b1658ec5291139ee6bb6ee5225e007f03381853fa0fb3dc0204494",
+      "returned": [],
+      "sent_in_turns": [
+        7,
+        8,
+        9
+      ],
+      "turn": 6,
+      "verified_against_source": true
+    },
+    {
+      "confirmed_in_turns": [
+        7,
+        8,
+        9
+      ],
+      "error": null,
+      "index": 3,
+      "line": 46,
+      "op": "search",
+      "requested_glob": "**/*.json*",
+      "requested_path": null,
+      "result_sha256": "fc16850a40b1658ec5291139ee6bb6ee5225e007f03381853fa0fb3dc0204494",
+      "returned": [],
+      "sent_in_turns": [
+        7,
+        8,
+        9
+      ],
+      "turn": 6,
+      "verified_against_source": true
+    },
+    {
+      "confirmed_in_turns": [
+        7,
+        8,
+        9
+      ],
+      "error": null,
+      "index": 4,
+      "line": 47,
+      "op": "read",
+      "requested_glob": null,
+      "requested_path": "docs/standards/CCCS_V1.md",
+      "result_sha256": "1f9d7135d1e00d5ba0063ed50a3a51a26939ae5750edf0689faafc716e4e88ff",
+      "returned": [
+        {
+          "bytes": 4286,
+          "end": 730,
+          "kind": "read",
+          "path": "docs/standards/CCCS_V1.md",
+          "start": 655,
+          "text_sha256": "92989f42bacd73aa1d063eadef99fcbed6ed592d6bdaf76cd2b35be6a91e439b"
+        }
+      ],
+      "sent_in_turns": [
+        7,
+        8,
+        9
+      ],
+      "turn": 6,
+      "verified_against_source": true
+    },
+    {
+      "confirmed_in_turns": [
+        8,
+        9
+      ],
+      "error": null,
+      "index": 0,
+      "line": 50,
+      "op": "read",
+      "requested_glob": null,
+      "requested_path": "crates/cccc-daemon/src/ops/messaging/tracked_send.rs",
+      "result_sha256": "f3404f35c5a3008553db6b6b654a1ca82d305d06314fb78f43a8fcf994cad840",
+      "returned": [
+        {
+          "bytes": 2389,
+          "end": 170,
+          "kind": "read",
+          "path": "crates/cccc-daemon/src/ops/messaging/tracked_send.rs",
+          "start": 100,
+          "text_sha256": "3a4a23adcc9d84008fba5e15577d8702a120fba24ed0181e199af547df1a0938"
+        }
+      ],
+      "sent_in_turns": [
+        8,
+        9
+      ],
+      "turn": 7,
+      "verified_against_source": true
+    },
+    {
+      "confirmed_in_turns": [
+        8,
+        9
+      ],
+      "error": null,
+      "index": 1,
+      "line": 51,
+      "op": "read",
+      "requested_glob": null,
+      "requested_path": "crates/cccc-daemon/src/ops/messaging/tracked_send.rs",
+      "result_sha256": "0afc7bb2b85d5fbc6f0c6dbc7f17424b8d5dfaf36614fcb322c7f227a015382d",
+      "returned": [
+        {
+          "bytes": 1800,
+          "end": 435,
+          "kind": "read",
+          "path": "crates/cccc-daemon/src/ops/messaging/tracked_send.rs",
+          "start": 380,
+          "text_sha256": "2cd640780f2f6dd39450e890e5f3dfdff9528c671a91f0e7e80875cd17d413e1"
+        }
+      ],
+      "sent_in_turns": [
+        8,
+        9
+      ],
+      "turn": 7,
+      "verified_against_source": true
+    },
+    {
+      "confirmed_in_turns": [
+        8,
+        9
+      ],
+      "error": null,
+      "index": 2,
+      "line": 52,
+      "op": "search",
+      "requested_glob": "web/src/**",
+      "requested_path": null,
+      "result_sha256": "fc16850a40b1658ec5291139ee6bb6ee5225e007f03381853fa0fb3dc0204494",
+      "returned": [],
+      "sent_in_turns": [
+        8,
+        9
+      ],
+      "turn": 7,
+      "verified_against_source": true
+    },
+    {
+      "confirmed_in_turns": [
+        8,
+        9
+      ],
+      "error": null,
+      "index": 3,
+      "line": 53,
+      "op": "search",
+      "requested_glob": "crates/cccc-daemon/tests/fixtures/**",
+      "requested_path": null,
+      "result_sha256": "fc16850a40b1658ec5291139ee6bb6ee5225e007f03381853fa0fb3dc0204494",
+      "returned": [],
+      "sent_in_turns": [
+        8,
+        9
+      ],
+      "turn": 7,
+      "verified_against_source": true
+    },
+    {
+      "confirmed_in_turns": [
+        8,
+        9
+      ],
+      "error": null,
+      "index": 4,
+      "line": 54,
+      "op": "search",
+      "requested_glob": "crates/cccc-contracts/**",
+      "requested_path": null,
+      "result_sha256": "fc16850a40b1658ec5291139ee6bb6ee5225e007f03381853fa0fb3dc0204494",
+      "returned": [],
+      "sent_in_turns": [
+        8,
+        9
+      ],
+      "turn": 7,
+      "verified_against_source": true
+    },
+    {
+      "confirmed_in_turns": [
+        8,
+        9
+      ],
+      "error": null,
+      "index": 5,
+      "line": 55,
+      "op": "search",
+      "requested_glob": "web/src/**",
+      "requested_path": null,
+      "result_sha256": "fc16850a40b1658ec5291139ee6bb6ee5225e007f03381853fa0fb3dc0204494",
+      "returned": [],
+      "sent_in_turns": [
+        8,
+        9
+      ],
+      "turn": 7,
+      "verified_against_source": true
+    },
+    {
+      "confirmed_in_turns": [
+        8,
+        9
+      ],
+      "error": null,
+      "index": 6,
+      "line": 56,
+      "op": "search",
+      "requested_glob": "docs/standards/CCC*",
+      "requested_path": null,
+      "result_sha256": "fc16850a40b1658ec5291139ee6bb6ee5225e007f03381853fa0fb3dc0204494",
+      "returned": [],
+      "sent_in_turns": [
+        8,
+        9
+      ],
+      "turn": 7,
+      "verified_against_source": true
+    },
+    {
+      "confirmed_in_turns": [
+        8,
+        9
+      ],
+      "error": null,
+      "index": 7,
+      "line": 57,
+      "op": "search",
+      "requested_glob": "**/*.md",
+      "requested_path": null,
+      "result_sha256": "04c021820b6d204e73d36827d5c20cc5d9d38c7eef2088de4cda398957aba675",
+      "returned": [
+        {
+          "bytes": 79,
+          "end": 59,
+          "kind": "search",
+          "path": "docs/standards/CCCC_CONTEXT_OPS_V1.md",
+          "start": 59,
+          "text_sha256": "7c288667c73a6f5d1484248c2f50e8ab3b14602ab0062e10218a7a4ded42d283"
+        }
+      ],
+      "sent_in_turns": [
+        8,
+        9
+      ],
+      "turn": 7,
+      "verified_against_source": true
+    },
+    {
+      "confirmed_in_turns": [
+        9
+      ],
+      "error": null,
+      "index": 0,
+      "line": 60,
+      "op": "write",
+      "requested_glob": null,
+      "requested_path": "web/src/utils/inboundCopy.ts",
+      "result_sha256": "669582248c8d5ca421cebd1c881070e3392f24923a8f76949c87c4bca9511f7a",
+      "returned": [],
+      "sent_in_turns": [
+        9
+      ],
+      "turn": 8,
+      "verified_against_source": true
+    },
+    {
+      "confirmed_in_turns": [
+        9
+      ],
+      "error": null,
+      "index": 1,
+      "line": 61,
+      "op": "write",
+      "requested_glob": null,
+      "requested_path": "web/src/utils/inboundCopy.test.ts",
+      "result_sha256": "a0ed1c839950a820be023c4572c8b616bf90d7dccf42cd3f066effecd4aa7cb4",
+      "returned": [],
+      "sent_in_turns": [
+        9
+      ],
+      "turn": 8,
+      "verified_against_source": true
+    },
+    {
+      "confirmed_in_turns": [
+        9
+      ],
+      "error": null,
+      "index": 2,
+      "line": 62,
+      "op": "replace",
+      "requested_glob": null,
+      "requested_path": "web/src/features/taskView/taskConversationModel.ts",
+      "result_sha256": "7e4a13aedf310e0df05a0c4876c4971412b6a9d1fd7cb6525c1ec23f15e865c1",
+      "returned": [],
+      "sent_in_turns": [
+        9
+      ],
+      "turn": 8,
+      "verified_against_source": true
+    },
+    {
+      "confirmed_in_turns": [
+        9
+      ],
+      "error": null,
+      "index": 3,
+      "line": 63,
+      "op": "replace",
+      "requested_glob": null,
+      "requested_path": "web/src/features/taskView/taskConversationModel.ts",
+      "result_sha256": "a77e7440561e0f97416232298e3191ad865fc431b0c629d45514f9e61a36237b",
+      "returned": [],
+      "sent_in_turns": [
+        9
+      ],
+      "turn": 8,
+      "verified_against_source": true
+    },
+    {
+      "confirmed_in_turns": [
+        9
+      ],
+      "error": null,
+      "index": 4,
+      "line": 64,
+      "op": "replace",
+      "requested_glob": null,
+      "requested_path": "web/src/features/taskView/taskConversationModel.test.ts",
+      "result_sha256": "ad80a446306594688e432682e730e1f8f7a2360363ffebfb260a9360b0502d17",
+      "returned": [],
+      "sent_in_turns": [
+        9
+      ],
+      "turn": 8,
+      "verified_against_source": true
+    },
+    {
+      "confirmed_in_turns": [
+        9
+      ],
+      "error": null,
+      "index": 5,
+      "line": 65,
+      "op": "search",
+      "requested_glob": "web/src/hooks/chat/chatMessageSend.ts",
+      "requested_path": null,
+      "result_sha256": "f196a0ff75658f0e511166d37e518a8b2fa79ebd55c0524f6c692148224e1f13",
+      "returned": [
+        {
+          "bytes": 25,
+          "end": 23,
+          "kind": "search",
+          "path": "web/src/hooks/chat/chatMessageSend.ts",
+          "start": 23,
+          "text_sha256": "67a9c964075d0f9438661d6802c11faef222b68e3149ee0d95050e029308c27e"
+        },
+        {
+          "bytes": 25,
+          "end": 37,
+          "kind": "search",
+          "path": "web/src/hooks/chat/chatMessageSend.ts",
+          "start": 37,
+          "text_sha256": "4904b3f0b269ba21bb6ae11704a36fbfe7264a58b93898b97a1c433b5ea4682a"
+        },
+        {
+          "bytes": 17,
+          "end": 58,
+          "kind": "search",
+          "path": "web/src/hooks/chat/chatMessageSend.ts",
+          "start": 58,
+          "text_sha256": "3b0232807861461fce8177ddbf219ebc6abd731fe2b308bf542ff8f4300ac34a"
+        },
+        {
+          "bytes": 25,
+          "end": 67,
+          "kind": "search",
+          "path": "web/src/hooks/chat/chatMessageSend.ts",
+          "start": 67,
+          "text_sha256": "67a9c964075d0f9438661d6802c11faef222b68e3149ee0d95050e029308c27e"
+        }
+      ],
+      "sent_in_turns": [
+        9
+      ],
+      "turn": 8,
+      "verified_against_source": true
+    },
+    {
+      "confirmed_in_turns": [],
+      "error": null,
+      "index": 0,
+      "line": 68,
+      "op": "finish",
+      "requested_glob": null,
+      "requested_path": null,
+      "result_sha256": "fe351715df0fa04593e7f4705837c335e4d7b4dc9e4c308ca0befa6294493f7f",
+      "returned": [],
+      "sent_in_turns": [],
+      "turn": 9,
+      "verified_against_source": true
+    }
+  ],
+  "per_turn": [
+    {
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "request_bytes": 9766,
+      "turn": 1,
+      "usage": {
+        "cache_creation_input_tokens": 835,
+        "cache_read_input_tokens": 3327,
+        "input_tokens": 2,
+        "output_tokens": 311
+      }
+    },
+    {
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "request_bytes": 10614,
+      "turn": 2,
+      "usage": {
+        "cache_creation_input_tokens": 1289,
+        "cache_read_input_tokens": 3327,
+        "input_tokens": 2,
+        "output_tokens": 286
+      }
+    },
+    {
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "request_bytes": 25960,
+      "turn": 3,
+      "usage": {
+        "cache_creation_input_tokens": 8040,
+        "cache_read_input_tokens": 3327,
+        "input_tokens": 2,
+        "output_tokens": 438
+      }
+    },
+    {
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "request_bytes": 59058,
+      "turn": 4,
+      "usage": {
+        "cache_creation_input_tokens": 22692,
+        "cache_read_input_tokens": 3327,
+        "input_tokens": 2,
+        "output_tokens": 703
+      }
+    },
+    {
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "request_bytes": 73155,
+      "turn": 5,
+      "usage": {
+        "cache_creation_input_tokens": 28892,
+        "cache_read_input_tokens": 3327,
+        "input_tokens": 2,
+        "output_tokens": 469
+      }
+    },
+    {
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "request_bytes": 90930,
+      "turn": 6,
+      "usage": {
+        "cache_creation_input_tokens": 36818,
+        "cache_read_input_tokens": 3327,
+        "input_tokens": 2,
+        "output_tokens": 604
+      }
+    },
+    {
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "request_bytes": 105476,
+      "turn": 7,
+      "usage": {
+        "cache_creation_input_tokens": 42818,
+        "cache_read_input_tokens": 3327,
+        "input_tokens": 2,
+        "output_tokens": 1075
+      }
+    },
+    {
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "request_bytes": 111381,
+      "turn": 8,
+      "usage": {
+        "cache_creation_input_tokens": 45324,
+        "cache_read_input_tokens": 3327,
+        "input_tokens": 2,
+        "output_tokens": 5013
+      }
+    },
+    {
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "request_bytes": 118108,
+      "turn": 9,
+      "usage": {
+        "cache_creation_input_tokens": 48327,
+        "cache_read_input_tokens": 3327,
+        "input_tokens": 2,
+        "output_tokens": 1915
+      }
+    }
+  ],
+  "prior_answer_exposures": [],
+  "replicate": 3,
+  "status": "finished",
+  "task": "membership",
+  "tool_wall_seconds": null,
+  "tools": {
+    "finish": {
+      "never_submitted_results": 1,
+      "requested": 1,
+      "response_bytes": 42
+    },
+    "read": {
+      "confirmed_results": 17,
+      "rejected": 2,
+      "requested": 17,
+      "response_bytes": 60455
+    },
+    "replace": {
+      "confirmed_results": 3,
+      "requested": 3,
+      "response_bytes": 350
+    },
+    "search": {
+      "confirmed_results": 25,
+      "requested": 25,
+      "response_bytes": 37592
+    },
+    "write": {
+      "confirmed_results": 2,
+      "requested": 2,
+      "response_bytes": 186
+    }
+  },
+  "turn_wall_seconds": null,
+  "turns": 9,
+  "usage": {
+    "cache_creation_input_tokens": 235035,
+    "cache_read_input_tokens": 29943,
+    "input_tokens": 18,
+    "output_tokens": 10814
+  },
+  "valid": true,
+  "warnings": []
+}

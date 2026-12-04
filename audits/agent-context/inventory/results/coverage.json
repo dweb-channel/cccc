@@ -1,0 +1,55 @@
+{
+  "files": 308,
+  "source_units": 43937,
+  "counts": {
+    "non_claim_fragment": 15644,
+    "source_span_preserved": 32428,
+    "class_2": 18655,
+    "class_1": 375,
+    "class_3": 9263,
+    "source_span_changed": 314,
+    "file_removed": 11195
+  },
+  "manual_annotations": 123,
+  "independent_sample": 178,
+  "review_conflicts": [
+    {
+      "claim_id": "C-a2563ff5af16b89a4cb7",
+      "sample": 3,
+      "repo_review": 2,
+      "resolution": "recorded both; prefer whole-claim independent review"
+    }
+  ],
+  "semantic_source": {
+    "source_claim_units": 43937,
+    "semantically_reviewed": 43937,
+    "unreviewed": 0,
+    "pending_expanded_evidence_claims": 0,
+    "original_snapshot": {
+      "files.jsonl": "65b9306a48be7688bf926237c9562685370a37ac2769ab65232b156b13196b40",
+      "claims.jsonl": "fd268a2627881dad28f69466fd492b086cc1d1071a35df9012a3bf5198d0682f"
+    },
+    "counts": {
+      "None": 15655,
+      "2": 18677,
+      "1": 363,
+      "3": 9242
+    },
+    "evidence_status_counts": {
+      "independent semantic, no claim of implemented parity": 38817,
+      "expanded-source semantic review: insufficient for equivalence": 4613,
+      "expanded-source semantic review: supported": 329,
+      "manual:consumer, adjacent boundary or negative control; does not prove this claim": 144,
+      "manual:direct semantic support": 34
+    },
+    "complete_primary": true,
+    "complete_expanded_positive_checks": true,
+    "merged_output_sha256": "7859808e4bdcaf8009d10a7ae73fe22ecc50e14595955696da4ae62a5851c4f8"
+  },
+  "categories": {
+    "1": "Restates code or types",
+    "2": "Mechanically enforceable",
+    "3": "Irreducible judgment"
+  },
+  "note": "A changed span records an actual byte/line edit, not proof that all semantics on the line disappeared."
+}

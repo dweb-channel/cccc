@@ -66,6 +66,23 @@ export default defineConfig({
       ],
       "no-unused-vars": ["error", { argsIgnorePattern: "^_", varsIgnorePattern: "^_" }],
       "typescript/no-explicit-any": "error",
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "@ui-sdk/react",
+              message: "Import a public component entry such as @ui-sdk/react/button.",
+            },
+          ],
+          patterns: [
+            {
+              group: ["@ui-sdk/core/internal", "@ui-sdk/core/internal/**"],
+              message: "Use a public @ui-sdk/core entry.",
+            },
+          ],
+        },
+      ],
       "prefer-const": "error",
       "no-console": ["error", { allow: ["warn", "error"] }],
     },

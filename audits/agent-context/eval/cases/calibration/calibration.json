@@ -1,0 +1,62 @@
+{
+  "membership": {
+    "parent": {
+      "revision": "ee55d95a49c2f517ec565686d816b9619fb95448",
+      "score": 8,
+      "probes": {
+        "own_text": true,
+        "legacy_refs": true,
+        "event_kind": false,
+        "source_group": false,
+        "source_instance": false,
+        "local_direction": true,
+        "context": false,
+        "history_stress": true
+      }
+    },
+    "reference": {
+      "revision": "5048f46aa45973e86bc80995e12210b64792214c",
+      "score": 16,
+      "probes": {
+        "own_text": true,
+        "legacy_refs": true,
+        "event_kind": true,
+        "source_group": true,
+        "source_instance": true,
+        "local_direction": true,
+        "context": true,
+        "history_stress": true
+      }
+    }
+  },
+  "archive": {
+    "parent": {
+      "revision": "d539b3243034f9b794b13de6d4ce350788da3bfd",
+      "score": 4,
+      "probes": {
+        "release_layout": true,
+        "labeled_tar": false,
+        "labeled_zip": false,
+        "rebuild": false,
+        "protect_release": false,
+        "concurrent_release": false,
+        "reject_labels": false,
+        "reproducible": true
+      }
+    },
+    "reference": {
+      "revision": "eb221c4ff3cdf1d9bd80e96b785c9a0c1c3cb9fb",
+      "score": 16,
+      "probes": {
+        "release_layout": true,
+        "labeled_tar": true,
+        "labeled_zip": true,
+        "rebuild": true,
+        "protect_release": true,
+        "concurrent_release": true,
+        "reject_labels": true,
+        "reproducible": true
+      }
+    }
+  }
+}

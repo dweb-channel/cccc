@@ -59,6 +59,17 @@ describe("a task's conversation", () => {
     expect(view.contextIncomplete).toBe(false);
   });
 
+  it("keeps a system notification as reply context without making it a task message", () => {
+    const notice = { ...message("notice", "T98"), kind: "system.notify" };
+    const unrelated = { ...message("other", "T98"), kind: "system.notify" };
+    const reply = message("answer", "T98 is ready", { reply_to: notice.id });
+
+    expect(belongsToTask(notice, "T98")).toBe(false);
+    const view = collectTaskConversation([], [notice, unrelated, reply], "T98");
+    expect(ids(view.events)).toEqual(["notice", "answer"]);
+    expect(view.contextIncomplete).toBe(false);
+  });
+
   it("leaves out other members' replies to the same question", () => {
     const question = message("q", "status, everyone?");
     const mine = message("mine", "T98 is green", { reply_to: "q" });

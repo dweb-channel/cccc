@@ -377,29 +377,17 @@ See [CCCC_CONNECT_V1.md](CCCC_CONNECT_V1.md) for authority and recovery.
 A `request_reply` message to the user alone MAY carry a structured `question`,
 so the user chooses an answer instead of composing one.
 
-```ts
-type ReplyQuestionV1 = {
-  v: 1
-  context?: string          // the sender's text; at most 4000 characters
-  prompt: string            // at most 500 characters
-  options?: {               // none (a free answer), or two to four
-    id: "A" | "B" | "C" | "D" // in this order
-    label: string           // one line, at most 80 characters
-    consequence?: string    // one line, at most 240 characters
-  }[]
-  recommended?: { option_id: string; reason: string } // reason: one line, at most 240
-}
+Omit options for a free response. The writer takes context from the message
+text and assigns option IDs. A stored choice and the three separate answers:
 
-type ReplyAnswerV1 =
-  | { v: 1; option_id: string }
-  | { v: 1; text: string }  // at most 4000 characters; kept exactly as written
+<<< ../../crates/cccc-contracts/tests/fixtures/reply-question.json
 
-type ReplyAnswerV2 = {
-  v: 2
-  option_id: string
-  note: string              // nonempty, at most 4000 characters; kept exactly as written
-}
-```
+<<< ../../crates/cccc-contracts/tests/fixtures/reply-answers.json
+
+Option labels, consequences and recommendation reasons are single-line.
+The [validator](https://github.com/dweb-channel/4c/blob/main/crates/cccc-contracts/src/reply_question.rs) applies these limits.
+
+<<< ../../crates/cccc-contracts/src/reply_question.rs#reply-wire-limits
 
 **Rules**
 - Limits count Unicode scalar values. A value over a limit is rejected, never

@@ -26,26 +26,11 @@
 
 ## Directory Layout
 
-Default: `CCCC_HOME=~/.cccc`
-
-```
-~/.cccc/
-├── registry.json                 # Working group index
-├── daemon/
-│   ├── ccccd.pid
-│   ├── ccccd.log
-│   └── ccccd.sock               # IPC socket
-└── groups/<group_id>/
-    ├── group.yaml               # Metadata
-    ├── ledger.jsonl             # Event stream (append-only)
-    ├── context/                 # Durable coordination store
-    │   ├── context.yaml         # Brief, decisions, handoffs, metadata
-    │   ├── tasks/T*.yaml        # One durable task per file
-    │   ├── agents.yaml          # Per-actor hot/warm context
-    │   └── version_state.json   # ctxv:* optimistic concurrency revisions
-    └── state/                   # Runtime state
-        └── blobs/               # Large text/attachments (referenced in ledger)
-```
+`cccc home` prints the active data directory (default `~/.cccc`).
+The [home layout](https://github.com/dweb-channel/4c/blob/main/crates/cccc-core/src/home.rs)
+locates the registry, daemon and groups. The [Context storage layout](https://github.com/dweb-channel/4c/blob/main/crates/cccc-core/src/context/yaml_storage.rs)
+locates the brief, task files, actor state and revision record inside each Group.
+The [operations runbook](../guide/operations.md) lists the daemon socket and log.
 
 The `context/` files are the one authoritative coordination store. Older preview
 `state/context.json` files are imported once without deleting the source; new
@@ -114,16 +99,20 @@ assets keep their separate served-bundle identity.
 
 ### Logical Modules
 
-| Module | Responsibility | Boundary |
-|---|---|---|
-| `cccc-contracts` | Event, Actor, IPC envelope and shared wire types | No port or provider dependency |
-| `cccc-core` | Group, Context, ledger, permissions and durable stores | Shared semantics and persistence; no Web/CLI dependency |
-| `cccc-runtime` | Native process, PTY, terminal history, input and attachment ownership | OS and terminal mechanisms; not the managed provider protocol layer |
-| `cccc-client` | Daemon discovery and IPC transport | Distinguishes connection failure from an unknown result after submission |
-| `cccc-daemon` | Operation authorization, lifecycle, delivery, automation and managed provider adapters | Shared control-plane authority |
-| `cccc-web` | Web API, UI assets, browser/media/IM integration hosts | Uses daemon operations for shared mutations; retains its own live resources |
-| `cccc-mcp` | Agent tool surface and local tool execution | Collaboration tools map to daemon semantics |
-| `cccc-cli` | Public executable and process composition | Builds and launches the product entry points |
+Cargo reports each workspace member's name, manifest path, purpose and dependencies:
+
+```bash
+cargo metadata --no-deps --offline --format-version 1
+```
+
+`python3 scripts/check_crate_boundaries.py` checks the direct internal dependency
+declarations below, including optional, target-specific, build and test dependencies.
+
+<<< ../../scripts/check_crate_boundaries.py#forbidden-crate-edges
+
+The CLI composes the entry points. The IPC client distinguishes failure to
+connect from a missing reply after submission. The runtime owns the native
+process and terminal. The daemon authorizes shared changes made through the ports.
 
 Managed provider protocols currently live under the daemon's
 `ops/codex_voice_analyst/` module and are shared by Actor and Voice Analyst
@@ -218,18 +207,7 @@ layer diagrams.
 
 ### Event Envelope
 
-```jsonc
-{
-  "v": 1,
-  "id": "event-id",
-  "ts": "2025-01-01T00:00:00.000000Z",
-  "kind": "chat.message",
-  "group_id": "g_xxx",
-  "scope_key": "s_xxx",
-  "by": "user",
-  "data": {}
-}
-```
+[CCCS event envelope](../standards/CCCS_V1.md#_4-event-envelope-normative) defines the fields, ordering and forward compatibility.
 
 ### Known Kinds
 
@@ -275,37 +253,13 @@ layer diagrams.
 
 ### `chat.message` Data
 
-```ts
-data: {
-  text: string
-  format?: "plain" | "markdown"
-  insight?: string | null
-  message_mode: "send" | "request_reply" | "mail"
-  to?: string[]
-  reply_to?: string | null
-  quote_text?: string | null
-  attachments?: AttachmentRefV1[]
-  refs?: ReferenceV1[]
-}
-```
-
-The authoritative shape and validation rules live in
-[CCCS v1](../standards/CCCS_V1.md#61-chatmessage).
+The [chat message contract](../standards/CCCS_V1.md#_6-1-chat-message) defines
+`message_mode`, reply links, attachments and references.
 
 ### Recipient Semantics (`to` field)
 
-| Token | Semantics |
-|-------|-----------|
-| omitted / `[]` | Materialize the group's `default_send_to` as `@foreman` or `@all` before append |
-| `user` / `@user` | The human user |
-| `@chet` | The instance's global assistant Chet (must be the sole recipient; Send or Send + Reply only, not Mail) |
-| `@all` | All actors |
-| `@peers` | All peers |
-| `@foreman` | Foreman |
-| `<actor_id>` | Specific actor |
-
-A message addresses either the human user or one or more actors, never both.
-`request_reply` requires concrete actor recipients, and `mail` is actor-only.
+The Group's `default_send_to` resolves an omitted recipient list before append.
+[Recipient routing](../standards/CCCS_V1.md#_5-recipient-routing-semantics) defines tokens, audience domains and delivery-mode restrictions.
 
 ## Files and Attachments
 
@@ -331,13 +285,9 @@ A message addresses either the human user or one or more actors, never both.
 
 ### Permission Matrix
 
-| Action | user | foreman | peer |
-|--------|------|---------|------|
-| actor_add | ✓ | ✓ | ✗ |
-| actor_start | ✓ | ✓ (any) | ✗ |
-| actor_stop | ✓ | ✓ (any) | ✓ (self) |
-| actor_restart | ✓ | ✓ (any) | ✓ (self) |
-| actor_remove | ✓ | ✓ (peer only) | ✓ (self) |
+The daemon applies the following rules to the caller, action and target.
+
+<<< ../../crates/cccc-core/src/permissions.rs#actor_lifecycle_permission
 
 ## MCP Server
 
@@ -403,15 +353,6 @@ The daemon IPC standard describes the configuration and field mapping under
 
 ## Source Structure
 
-```
-crates/
-├── cccc-contracts/        # Versioned wire types
-├── cccc-core/             # Durable state and kernel
-├── cccc-daemon/           # Control plane, delivery and managed provider adapters
-├── cccc-runtime/          # Native process and terminal mechanisms
-├── cccc-session-node/     # Encrypted device-session gateway and remote node connector
-├── cccc-client/           # Daemon IPC transport
-├── cccc-web/              # Web API, embedded UI and integration hosts
-├── cccc-mcp/              # MCP server
-└── cccc-cli/              # Public cccc executable
-```
+The [workspace manifest](https://github.com/dweb-channel/4c/blob/main/Cargo.toml)
+lists the source directories. Use the metadata command under [Logical Modules](#logical-modules)
+to include platform-specific helpers and resolve renamed package dependencies.

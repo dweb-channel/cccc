@@ -150,5 +150,48 @@ where
         )
         .into());
     }
-    Ok(serde_json::from_str(&line)?)
+    let response: DaemonResponse = serde_json::from_str(&line)?;
+    if response.ok == response.error.is_some() {
+        return Err(ClientError::Protocol(serde::de::Error::custom(
+            "daemon response requires an error exactly when ok is false",
+        )));
+    }
+    Ok(response)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_response_has_an_error_exactly_when_it_reports_failure() {
+        let request: DaemonRequest = serde_json::from_str(r#"{"op":"ping"}"#).expect("request");
+        for (reply, valid) in [
+            (r#"{"ok":true}"#, true),
+            (r#"{"ok":true,"error":null}"#, true),
+            (
+                r#"{"ok":false,"error":{"code":"future","message":"later"}}"#,
+                true,
+            ),
+            (r#"{"ok":false}"#, false),
+            (r#"{"ok":false,"error":null}"#, false),
+            (
+                r#"{"ok":true,"error":{"code":"future","message":"later"}}"#,
+                false,
+            ),
+        ] {
+            let (client, mut peer) = tokio::io::duplex(1024);
+            peer.write_all(reply.as_bytes()).await.expect("write reply");
+            peer.write_all(b"\n").await.expect("finish reply frame");
+            let result = exchange(&mut BufReader::new(client), &request).await;
+            if valid {
+                assert!(result.is_ok(), "{reply}: {result:?}");
+            } else {
+                assert!(
+                    matches!(result, Err(ClientError::Protocol(_))),
+                    "{reply}: {result:?}"
+                );
+            }
+        }
+    }
 }

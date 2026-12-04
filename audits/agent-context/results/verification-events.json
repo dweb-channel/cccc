@@ -1,0 +1,139 @@
+{
+  "primary_result": "scorecard.json",
+  "registered_probe_and_tasks_unchanged": true,
+  "changed_anonymous_packet_count": 1,
+  "original_infrastructure_limited_scorecard": [
+    {
+      "arm": "A",
+      "ids": [
+        "6d4845dd98c26bb7",
+        "7077918f34784a46",
+        "a7a3061885143f30"
+      ],
+      "median": 20,
+      "n": 3,
+      "replicates": [
+        1,
+        2,
+        3
+      ],
+      "scores": [
+        20,
+        20,
+        20
+      ],
+      "task": "archive"
+    },
+    {
+      "arm": "B",
+      "ids": [
+        "a9e0f4b491d85402",
+        "7e71c9abdb7b197f",
+        "4cd079dd0014a225"
+      ],
+      "median": 20,
+      "n": 3,
+      "replicates": [
+        1,
+        2,
+        3
+      ],
+      "scores": [
+        20,
+        20,
+        20
+      ],
+      "task": "archive"
+    },
+    {
+      "arm": "C",
+      "ids": [
+        "d4fd6efa7959da63",
+        "a03efcf499e4f577",
+        "bdaa17b1b528f42b"
+      ],
+      "median": 20,
+      "n": 3,
+      "replicates": [
+        1,
+        2,
+        3
+      ],
+      "scores": [
+        20,
+        20,
+        20
+      ],
+      "task": "archive"
+    },
+    {
+      "arm": "A",
+      "ids": [
+        "bf13cb12a9a5745c",
+        "b2db4462f295f69e",
+        "a4b5c00797ff1237"
+      ],
+      "median": 20,
+      "n": 3,
+      "replicates": [
+        1,
+        2,
+        3
+      ],
+      "scores": [
+        20,
+        20,
+        20
+      ],
+      "task": "membership"
+    },
+    {
+      "arm": "B",
+      "ids": [
+        "ede70d00f722118c",
+        "5c80858695ec0a6e",
+        "ccd77506897a6521"
+      ],
+      "median": 20,
+      "n": 3,
+      "replicates": [
+        1,
+        2,
+        3
+      ],
+      "scores": [
+        20,
+        20,
+        3
+      ],
+      "task": "membership"
+    },
+    {
+      "arm": "C",
+      "ids": [
+        "bb0175d354c39ae2",
+        "da8d3025c136fd6c",
+        "b51a481597027899"
+      ],
+      "median": 18,
+      "n": 3,
+      "replicates": [
+        1,
+        2,
+        3
+      ],
+      "scores": [
+        18,
+        18,
+        20
+      ],
+      "task": "membership"
+    }
+  ],
+  "initial_replay_crlf_rejections": 6,
+  "replay_fix": "working-tree EOL bytes projected from immutable Git objects; original transcripts verified unchanged",
+  "two_actual_regressions_control": {
+    "mutation": "2 failed, 32 passed",
+    "candidate": "34 passed"
+  }
+}

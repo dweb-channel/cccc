@@ -109,6 +109,12 @@ jobs:
           path: web/dist
       - uses: dtolnay/rust-toolchain@1.91.0
       - uses: Swatinem/rust-cache@v2
+      - name: Verify public wire contracts
+        run: |
+          cargo test --package cccc-pair-contracts --locked --tests
+          cargo test --package cccc-pair-client --locked --lib a_response_has_an_error_exactly_when_it_reports_failure
+          cargo test --package cccc-pair-daemon --locked --lib v1_envelope_validation_precedes_dispatch_and_stream_upgrade
+          cargo test --package cccc-pair-core --locked --lib mcp_task_choices_match_values_accepted_by_context_sync
       - name: Verify foreground terminal lifecycle on macOS
         run: >-
           cargo test --package cccc --test tui_lifecycle --locked

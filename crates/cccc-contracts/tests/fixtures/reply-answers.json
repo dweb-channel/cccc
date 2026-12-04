@@ -1,0 +1,5 @@
+[
+  {"v": 1, "option_id": "A"},
+  {"v": 1, "text": "  Send a short summary first.\n"},
+  {"v": 2, "option_id": "B", "note": "I will review it this afternoon."}
+]

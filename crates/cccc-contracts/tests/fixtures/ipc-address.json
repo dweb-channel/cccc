@@ -1,0 +1,11 @@
+{
+  "v": 1,
+  "transport": "unix",
+  "path": "/home/alice/.cccc/daemon/ccccd.sock",
+  "host": "",
+  "port": 0,
+  "pid": 12345,
+  "version": "0.4.64",
+  "source_id": "1c8311ced795cc69800ea2204acd0f4dee1b059c36ae773428be086625e4d925",
+  "ts": "2026-01-13T12:34:56Z"
+}
