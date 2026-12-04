@@ -7,12 +7,11 @@ import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import zhSettings from "../../../i18n/locales/zh/settings.json";
 import { TrackerSettingsTab } from "./TrackerSettingsTab";
 
-const mocks = vi.hoisted(() => ({ getTrackerSettings: vi.fn(), saveTrackerSettings: vi.fn() }));
+const mocks = vi.hoisted(() => ({ request: vi.fn() }));
 
-vi.mock("../../../services/api/trackers", async (original) => ({
-  ...(await original<typeof import("../../../services/api/trackers")>()),
-  getTrackerSettings: mocks.getTrackerSettings,
-  saveTrackerSettings: mocks.saveTrackerSettings,
+vi.mock("../../../services/api/base", async (original) => ({
+  ...(await original<typeof import("../../../services/api/base")>()),
+  apiJson: mocks.request,
 }));
 
 const i18n = createInstance();
@@ -52,8 +51,7 @@ beforeEach(async () => {
       resources: { zh: { settings: zhSettings } },
       interpolation: { escapeValue: false },
     });
-  mocks.getTrackerSettings.mockReset();
-  mocks.saveTrackerSettings.mockReset();
+  mocks.request.mockReset();
 });
 
 afterEach(async () => {
@@ -64,7 +62,7 @@ afterEach(async () => {
 });
 
 it("默认展示两行来源概览且不暴露邮箱或编辑表单", async () => {
-  mocks.getTrackerSettings.mockResolvedValue({
+  mocks.request.mockResolvedValue({
     ok: true,
     result: {
       github_repo: "waterbang/cccc",
@@ -87,12 +85,11 @@ it("默认展示两行来源概览且不暴露邮箱或编辑表单", async () =
   expect(jira.textContent).toContain("https://acme.atlassian.net");
   expect(jira.textContent).toContain("ENG");
   expect(jira.textContent).toContain("Jira Cloud");
-  // 概览态不铺开表单，也不在 Jira 概览里平铺邮箱
   expect(host.querySelectorAll("form").length).toBe(0);
   expect(jira.textContent).not.toContain("hidden-in-overview@acme.com");
 });
 
-it("独立修改与清除 GitHub 时保留已配置的 Jira", async () => {
+it("保存与清除 GitHub 时通过真实 API 层仅发送 github_repo 字段", async () => {
   const savedJira = {
     configured: true as const,
     mode: "cloud" as const,
@@ -100,22 +97,13 @@ it("独立修改与清除 GitHub 时保留已配置的 Jira", async () => {
     email: "dev@acme.com",
     project: "ENG",
   };
-  mocks.getTrackerSettings.mockResolvedValue({
-    ok: true,
-    result: { github_repo: "org/old", jira: savedJira },
-  });
-  mocks.saveTrackerSettings.mockResolvedValueOnce({
-    ok: true,
-    result: { github_repo: "org/new", jira: savedJira },
-  });
-  mocks.saveTrackerSettings.mockResolvedValueOnce({
-    ok: true,
-    result: { github_repo: null, jira: savedJira },
-  });
+  mocks.request
+    .mockResolvedValueOnce({ ok: true, result: { github_repo: "org/old", jira: savedJira } })
+    .mockResolvedValueOnce({ ok: true, result: { github_repo: "org/new", jira: savedJira } })
+    .mockResolvedValueOnce({ ok: true, result: { github_repo: null, jira: savedJira } });
 
   await renderTab();
 
-  // 展开 GitHub 并修改
   await act(async () => {
     providerEl("github").querySelector<HTMLButtonElement>("button")!.click();
   });
@@ -127,18 +115,10 @@ it("独立修改与清除 GitHub 时保留已配置的 Jira", async () => {
       .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
   });
 
-  expect(mocks.saveTrackerSettings).toHaveBeenNthCalledWith(1, "g1", {
-    github_repo: "org/new",
-    jira: {
-      site: "https://acme.atlassian.net",
-      mode: "cloud",
-      email: "dev@acme.com",
-      project: "ENG",
-      token: "",
-    },
-  });
+  const saveBody = JSON.parse(mocks.request.mock.calls[1][1].body);
+  expect(saveBody).toEqual({ github_repo: "org/new" });
+  expect("jira" in saveBody).toBe(false);
 
-  // 再次展开并清除 GitHub，Jira 仍应保留
   await act(async () => {
     providerEl("github").querySelector<HTMLButtonElement>("button")!.click();
   });
@@ -147,18 +127,147 @@ it("独立修改与清除 GitHub 时保留已配置的 Jira", async () => {
   )!;
   await act(async () => clearBtn.click());
 
-  expect(mocks.saveTrackerSettings).toHaveBeenNthCalledWith(2, "g1", {
-    github_repo: "",
-    jira: {
-      site: "https://acme.atlassian.net",
-      mode: "cloud",
-      email: "dev@acme.com",
-      project: "ENG",
-      token: "",
-    },
-  });
+  const clearBody = JSON.parse(mocks.request.mock.calls[2][1].body);
+  expect(clearBody).toEqual({ github_repo: null });
+  expect("jira" in clearBody).toBe(false);
   expect(providerEl("github").textContent).toContain("未配置");
   expect(providerEl("jira").textContent).toContain("https://acme.atlassian.net");
+});
+
+it("交错修改时仅发送变更侧字段，保留另一侧外部更新且不重送凭据", async () => {
+  // 模拟服务端真实存储状态，允许外部协作者在页面加载后修改另一侧配置
+  const serverState: {
+    github_repo: string | null;
+    jira: {
+      configured: true;
+      mode: "cloud" | "server";
+      site: string;
+      email: string;
+      project: string;
+      secretToken: string;
+    } | null;
+  } = {
+    github_repo: "org/initial",
+    jira: {
+      configured: true,
+      mode: "cloud",
+      site: "https://acme.atlassian.net",
+      email: "dev@acme.com",
+      project: "ENG",
+      secretToken: "external-secret-token",
+    },
+  };
+
+  mocks.request.mockImplementation(
+    async (_path: string, init?: { method?: string; body?: string }) => {
+      if (!init?.method || init.method === "GET") {
+        return {
+          ok: true,
+          result: {
+            github_repo: serverState.github_repo,
+            jira: serverState.jira
+              ? {
+                  configured: true,
+                  mode: serverState.jira.mode,
+                  site: serverState.jira.site,
+                  email: serverState.jira.email,
+                  project: serverState.jira.project,
+                }
+              : null,
+          },
+        };
+      }
+      const patch = JSON.parse(init.body ?? "{}");
+      // 严格按服务端协议：仅当键存在时才更新对应字段，省略键保留服务端最新值
+      if ("github_repo" in patch) {
+        serverState.github_repo = patch.github_repo;
+      }
+      if ("jira" in patch) {
+        if (patch.jira === null) {
+          serverState.jira = null;
+        } else {
+          serverState.jira = {
+            configured: true,
+            mode: patch.jira.mode,
+            site: patch.jira.site,
+            email: patch.jira.email ?? "",
+            project: patch.jira.project,
+            secretToken: patch.jira.token || serverState.jira?.secretToken || "",
+          };
+        }
+      }
+      return {
+        ok: true,
+        result: {
+          github_repo: serverState.github_repo,
+          jira: serverState.jira
+            ? {
+                configured: true,
+                mode: serverState.jira.mode,
+                site: serverState.jira.site,
+                email: serverState.jira.email,
+                project: serverState.jira.project,
+              }
+            : null,
+        },
+      };
+    },
+  );
+
+  await renderTab();
+
+  // 外部协作者此时将服务端 Jira 更新为 CORE 并更换了密钥
+  serverState.jira = {
+    configured: true,
+    mode: "cloud",
+    site: "https://acme.atlassian.net",
+    email: "dev@acme.com",
+    project: "CORE",
+    secretToken: "rotated-by-peer",
+  };
+
+  // 当前页仅修改并保存 GitHub：不得携带旧 Jira 快照覆盖服务端 CORE
+  await act(async () => {
+    providerEl("github").querySelector<HTMLButtonElement>("button")!.click();
+  });
+  await act(async () =>
+    setInputValue(host.querySelector<HTMLInputElement>("#tracker-github-repo")!, "org/mine"),
+  );
+  await act(async () => {
+    providerEl("github")
+      .querySelector("form")!
+      .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+  });
+
+  const ghPutBody = JSON.parse(mocks.request.mock.calls[1][1].body);
+  expect(ghPutBody).toEqual({ github_repo: "org/mine" });
+  expect("jira" in ghPutBody).toBe(false);
+  expect(serverState.jira?.project).toBe("CORE");
+  expect(serverState.jira?.secretToken).toBe("rotated-by-peer");
+  expect(providerEl("jira").textContent).toContain("CORE");
+
+  // 外部协作者此时又将服务端 GitHub 更新为 org/external
+  serverState.github_repo = "org/external";
+
+  // 当前页仅修改 Jira 项目键并留空令牌保存：不得携带旧 GitHub 快照，且不重送凭据
+  await act(async () => {
+    providerEl("jira").querySelector<HTMLButtonElement>("button")!.click();
+  });
+  await act(async () =>
+    setInputValue(host.querySelector<HTMLInputElement>("#tracker-jira-project")!, "OPS"),
+  );
+  await act(async () => {
+    providerEl("jira")
+      .querySelector("form")!
+      .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+  });
+
+  const jiraPutBody = JSON.parse(mocks.request.mock.calls[2][1].body);
+  expect("github_repo" in jiraPutBody).toBe(false);
+  expect(jiraPutBody.jira.token).toBe("");
+  expect(serverState.github_repo).toBe("org/external");
+  expect(serverState.jira?.secretToken).toBe("rotated-by-peer");
+  expect(providerEl("github").textContent).toContain("org/external");
 });
 
 it("验证 Jira Cloud/Server 切换、凭据保留语义与独立清除", async () => {
@@ -169,22 +278,19 @@ it("验证 Jira Cloud/Server 切换、凭据保留语义与独立清除", async 
     email: "dev@acme.com",
     project: "ENG",
   };
-  mocks.getTrackerSettings.mockResolvedValue({
-    ok: true,
-    result: { github_repo: "waterbang/cccc", jira: initialJira },
-  });
-  mocks.saveTrackerSettings.mockResolvedValueOnce({
-    ok: true,
-    result: { github_repo: "waterbang/cccc", jira: { ...initialJira, project: "OPS" } },
-  });
-  mocks.saveTrackerSettings.mockResolvedValueOnce({
-    ok: true,
-    result: { github_repo: "waterbang/cccc", jira: null },
-  });
+  mocks.request
+    .mockResolvedValueOnce({
+      ok: true,
+      result: { github_repo: "waterbang/cccc", jira: initialJira },
+    })
+    .mockResolvedValueOnce({
+      ok: true,
+      result: { github_repo: "waterbang/cccc", jira: { ...initialJira, project: "OPS" } },
+    })
+    .mockResolvedValueOnce({ ok: true, result: { github_repo: "waterbang/cccc", jira: null } });
 
   await renderTab();
 
-  // 展开 Jira：GitHub 概览行仍在上方可见
   await act(async () => {
     providerEl("jira").querySelector<HTMLButtonElement>("button")!.click();
   });
@@ -194,7 +300,6 @@ it("验证 Jira Cloud/Server 切换、凭据保留语义与独立清除", async 
   expect(tokenInput.required).toBe(false);
   expect(providerEl("jira").textContent).toContain(zhSettings.tracker.tokenSaved);
 
-  // 仅修改项目键并留空令牌直接保存
   const projectInput = host.querySelector<HTMLInputElement>("#tracker-jira-project")!;
   await act(async () => setInputValue(projectInput, "OPS"));
   await act(async () => {
@@ -202,8 +307,8 @@ it("验证 Jira Cloud/Server 切换、凭据保留语义与独立清除", async 
       .querySelector("form")!
       .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
   });
-  expect(mocks.saveTrackerSettings).toHaveBeenNthCalledWith(1, "g1", {
-    github_repo: "waterbang/cccc",
+  const jiraUpdateBody = JSON.parse(mocks.request.mock.calls[1][1].body);
+  expect(jiraUpdateBody).toEqual({
     jira: {
       site: "https://acme.atlassian.net",
       mode: "cloud",
@@ -212,8 +317,8 @@ it("验证 Jira Cloud/Server 切换、凭据保留语义与独立清除", async 
       token: "",
     },
   });
+  expect("github_repo" in jiraUpdateBody).toBe(false);
 
-  // 再次展开并修改站点，触发重新输入令牌要求
   await act(async () => {
     providerEl("jira").querySelector<HTMLButtonElement>("button")!.click();
   });
@@ -222,7 +327,6 @@ it("验证 Jira Cloud/Server 切换、凭据保留语义与独立清除", async 
   expect(host.querySelector<HTMLInputElement>("#tracker-jira-token")!.required).toBe(true);
   expect(providerEl("jira").textContent).toContain(zhSettings.tracker.tokenReenter);
 
-  // 切换为 Jira Server / Data Center：邮箱隐藏，标签变为 PAT
   const serverRadio = [
     ...providerEl("jira").querySelectorAll<HTMLButtonElement>('[role="radio"]'),
   ].find((b) => b.textContent === "Jira Server / Data Center")!;
@@ -230,28 +334,21 @@ it("验证 Jira Cloud/Server 切换、凭据保留语义与独立清除", async 
   expect(host.querySelector("#tracker-jira-email")).toBeNull();
   expect(providerEl("jira").textContent).toContain(zhSettings.tracker.pat);
 
-  // 清除 Jira 时保留 GitHub
   const clearJiraBtn = [...providerEl("jira").querySelectorAll<HTMLButtonElement>("button")].find(
     (b) => b.textContent === zhSettings.tracker.clear,
   )!;
   await act(async () => clearJiraBtn.click());
-  expect(mocks.saveTrackerSettings).toHaveBeenNthCalledWith(2, "g1", {
-    github_repo: "waterbang/cccc",
-    jira: null,
-  });
+  const jiraClearBody = JSON.parse(mocks.request.mock.calls[2][1].body);
+  expect(jiraClearBody).toEqual({ jira: null });
+  expect("github_repo" in jiraClearBody).toBe(false);
   expect(providerEl("jira").textContent).toContain("未配置");
   expect(providerEl("github").textContent).toContain("waterbang/cccc");
 });
 
 it("在保存返回 invalid_args 时显示本地化校验错误", async () => {
-  mocks.getTrackerSettings.mockResolvedValue({
-    ok: true,
-    result: { github_repo: null, jira: null },
-  });
-  mocks.saveTrackerSettings.mockResolvedValue({
-    ok: false,
-    error: { code: "invalid_args", message: "raw error" },
-  });
+  mocks.request
+    .mockResolvedValueOnce({ ok: true, result: { github_repo: null, jira: null } })
+    .mockResolvedValueOnce({ ok: false, error: { code: "invalid_args", message: "raw error" } });
 
   await renderTab();
   await act(async () => {
