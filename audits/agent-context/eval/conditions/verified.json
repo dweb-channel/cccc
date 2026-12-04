@@ -1,0 +1,82 @@
+{
+  "checks": [
+    {
+      "all_document_bytes_verified": true,
+      "commit": "4b2e9dbd7774c928663a0f25bf23fe42bce8b734",
+      "condition": "A",
+      "external_refs_or_alternates": false,
+      "fsck_unreachable_object_count": 0,
+      "git_status_initially_clean": true,
+      "other_conditions_accessible": false,
+      "source_parent_accessible": false,
+      "task": "archive"
+    },
+    {
+      "all_document_bytes_verified": true,
+      "commit": "1dab52bc0dab1662a46d70da1e3bf8862d593a83",
+      "condition": "B",
+      "external_refs_or_alternates": false,
+      "fsck_unreachable_object_count": 0,
+      "git_status_initially_clean": true,
+      "other_conditions_accessible": false,
+      "source_parent_accessible": false,
+      "task": "archive"
+    },
+    {
+      "all_document_bytes_verified": true,
+      "commit": "06d5a52d3753578879cdae50b7a782866f32a073",
+      "condition": "C",
+      "external_refs_or_alternates": false,
+      "fsck_unreachable_object_count": 0,
+      "git_status_initially_clean": true,
+      "other_conditions_accessible": false,
+      "source_parent_accessible": false,
+      "task": "archive"
+    },
+    {
+      "all_document_bytes_verified": true,
+      "commit": "0e1d99c28baf6f70a8e6b4be772002ea09cce27c",
+      "condition": "A",
+      "external_refs_or_alternates": false,
+      "fsck_unreachable_object_count": 0,
+      "git_status_initially_clean": true,
+      "other_conditions_accessible": false,
+      "source_parent_accessible": false,
+      "task": "membership"
+    },
+    {
+      "all_document_bytes_verified": true,
+      "commit": "1efdb6c1901684b8046d2039afca02610f733cf6",
+      "condition": "B",
+      "external_refs_or_alternates": false,
+      "fsck_unreachable_object_count": 0,
+      "git_status_initially_clean": true,
+      "other_conditions_accessible": false,
+      "source_parent_accessible": false,
+      "task": "membership"
+    },
+    {
+      "all_document_bytes_verified": true,
+      "commit": "87a887aeaec95c2e2d7260ef221efa74e334aa28",
+      "condition": "C",
+      "external_refs_or_alternates": false,
+      "fsck_unreachable_object_count": 0,
+      "git_status_initially_clean": true,
+      "other_conditions_accessible": false,
+      "source_parent_accessible": false,
+      "task": "membership"
+    }
+  ],
+  "manifest_sha256": "9e4ac523b3797e403038f460a0699918c650925cbb1fc1529c87e584d5e8999a",
+  "scope": {
+    "code_and_fixtures": "Historical implementation, test fixtures, executable skill helpers/metadata and legal notices are hash-identical between treatments for each task. C has no SKILL.md registration or extra Markdown destination.",
+    "excluded": "Generated graph/cache/build, personal voice notes, explicit .env and private external links, unrelated worktrees and globally installed settings are outside the experiment.",
+    "full_text_counts": {
+      "versioned:.md": 144,
+      "working-directory:.csv": 23,
+      "working-directory:.md": 42,
+      "working-directory:.yaml": 1
+    },
+    "local_superpowers_plan_or_spec_count": 21
+  }
+}

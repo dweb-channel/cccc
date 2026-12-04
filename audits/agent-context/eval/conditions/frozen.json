@@ -1,0 +1,148 @@
+{
+  "common_local_files": [
+    ".claude/skills/ui-ux-pro-max/scripts/core.py",
+    ".claude/skills/ui-ux-pro-max/scripts/design_system.py",
+    ".claude/skills/ui-ux-pro-max/scripts/search.py",
+    ".ts-agent/skills/claude-statusline/evals/evals.json",
+    ".ts-agent/skills/claude-statusline/scripts/egress-ip.sh",
+    ".ts-agent/skills/claude-statusline/scripts/install.sh",
+    ".ts-agent/skills/claude-statusline/scripts/statusline-command.sh",
+    ".ts-agent/skills/claude-statusline/scripts/statusline-config.sh",
+    ".ts-agent/skills/claude-statusline/scripts/subagent-statusline.sh",
+    ".ts-agent/skills/claude-statusline/scripts/usage-lib.sh",
+    ".ts-agent/skills/claude-statusline/scripts/usage-loop.sh",
+    ".ts-agent/skills/claude-statusline/scripts/usage-report-html.sh",
+    ".ts-agent/skills/claude-statusline/scripts/usage-report-query.sh",
+    ".ts-agent/skills/claude-statusline/scripts/usage-tool.sh",
+    ".ts-agent/skills/claude-statusline/tests/lint.sh",
+    ".ts-agent/skills/claude-statusline/tests/render-matrix.sh",
+    ".ts-agent/skills/claude-statusline/tests/smoke.sh",
+    ".ts-agent/skills/claude-statusline/ts-skill.json"
+  ],
+  "local_input_archive_sha256": "988db8fc5f5c9c8afe4fc0c42731775db4e1079c042e8f7266be60795b74d260",
+  "tasks": {
+    "archive": {
+      "conditions": {
+        "A": {
+          "available_bytes": 3633224,
+          "commit": "4b2e9dbd7774c928663a0f25bf23fe42bce8b734",
+          "common_paths": 2982,
+          "common_tree_sha256": "2d7ab3127b8a458c265535eb860707f6943220701dd375a51bccf9e89aa88349",
+          "document_tree_sha256": "1bb36145df0b948ad7cf2dc252da191d3bce8cf88554d1f46f95af348266b657",
+          "documents": 210,
+          "injected_bytes": 7506,
+          "injected_text_sha256": "77f230ca70a8711ac9598a2287644224262639a9f4280c0b71d60119bbd46734",
+          "registered_skills": 10,
+          "tree": "441511cf81151c23f827a77f191c96670061c008"
+        },
+        "B": {
+          "available_bytes": 2322,
+          "commit": "1dab52bc0dab1662a46d70da1e3bf8862d593a83",
+          "common_paths": 2982,
+          "common_tree_sha256": "2d7ab3127b8a458c265535eb860707f6943220701dd375a51bccf9e89aa88349",
+          "document_tree_sha256": "a24ce909500c6d1dcb5aeb4e2ddd3cfe67f529654c14fe90dadece8ff59b0d98",
+          "documents": 3,
+          "injected_bytes": 145,
+          "injected_text_sha256": "47cb6fdae1de3a83ac3edb9959559acf16abf5a4aae71abb104841d64f6b30df",
+          "registered_skills": 0,
+          "tree": "1ba14c4dfd813eff88e4f6dca1c082dac99bb30b"
+        },
+        "C": {
+          "available_bytes": 58,
+          "commit": "06d5a52d3753578879cdae50b7a782866f32a073",
+          "common_paths": 2982,
+          "common_tree_sha256": "2d7ab3127b8a458c265535eb860707f6943220701dd375a51bccf9e89aa88349",
+          "document_tree_sha256": "abc5d610c50fbd516f85cc95a2029a6e3e612f7dbd35c7b9e508a623d8708cd2",
+          "documents": 1,
+          "injected_bytes": 58,
+          "injected_text_sha256": "add9afcb162d865276efeadec7f80033bd2032d65fb45532217e25e0c93a3fdf",
+          "registered_skills": 0,
+          "tree": "9478899483259f5739feb4063b785531597d1773"
+        }
+      },
+      "domain_source_lines": {
+        "docs/guide/quality-gates.md": [
+          {
+            "end": 76,
+            "excerpt_end": 5,
+            "excerpt_start": 1,
+            "start": 72
+          },
+          {
+            "end": 146,
+            "excerpt_end": 16,
+            "excerpt_start": 7,
+            "start": 137
+          }
+        ],
+        "docs/rust-migration.md": [
+          {
+            "end": 119,
+            "excerpt_end": 7,
+            "excerpt_start": 1,
+            "start": 113
+          },
+          {
+            "end": 142,
+            "excerpt_end": 19,
+            "excerpt_start": 9,
+            "start": 132
+          }
+        ]
+      },
+      "historical_parent": "d539b3243034f9b794b13de6d4ce350788da3bfd"
+    },
+    "membership": {
+      "conditions": {
+        "A": {
+          "available_bytes": 3633224,
+          "commit": "0e1d99c28baf6f70a8e6b4be772002ea09cce27c",
+          "common_paths": 3377,
+          "common_tree_sha256": "7b024196f2a6ea1ecbef04d91488ad762018726f58df5197876d1d7fd2c507b2",
+          "document_tree_sha256": "1bb36145df0b948ad7cf2dc252da191d3bce8cf88554d1f46f95af348266b657",
+          "documents": 210,
+          "injected_bytes": 7769,
+          "injected_text_sha256": "57989095fa0ac554ac5805870164fbbedf83d3b68f2003cbdccc6d670a1708cb",
+          "registered_skills": 10,
+          "tree": "0b78952070c245cbcac14cf3a8196e59f466030d"
+        },
+        "B": {
+          "available_bytes": 4192,
+          "commit": "1efdb6c1901684b8046d2039afca02610f733cf6",
+          "common_paths": 3377,
+          "common_tree_sha256": "7b024196f2a6ea1ecbef04d91488ad762018726f58df5197876d1d7fd2c507b2",
+          "document_tree_sha256": "ec496f53bb7b70acac0ce325c80e80713491c7ed606e53e12b8afe8dde0b70b3",
+          "documents": 2,
+          "injected_bytes": 129,
+          "injected_text_sha256": "b7a911b1fe2539b2a26dd6ca9c2708b90606bbd5b729b70bacd80e27d30f1634",
+          "registered_skills": 0,
+          "tree": "868b8c14cd389d5e62fba8780211cefe987fb10e"
+        },
+        "C": {
+          "available_bytes": 58,
+          "commit": "87a887aeaec95c2e2d7260ef221efa74e334aa28",
+          "common_paths": 3377,
+          "common_tree_sha256": "7b024196f2a6ea1ecbef04d91488ad762018726f58df5197876d1d7fd2c507b2",
+          "document_tree_sha256": "abc5d610c50fbd516f85cc95a2029a6e3e612f7dbd35c7b9e508a623d8708cd2",
+          "documents": 1,
+          "injected_bytes": 58,
+          "injected_text_sha256": "add9afcb162d865276efeadec7f80033bd2032d65fb45532217e25e0c93a3fdf",
+          "registered_skills": 0,
+          "tree": "9f8b29017355f6fbd6425a9fe1e5f99ce9905da5"
+        }
+      },
+      "domain_source_lines": {
+        "docs/standards/CCCC_DAEMON_IPC_V1.md": [
+          {
+            "end": 6251,
+            "excerpt_end": 65,
+            "excerpt_start": 1,
+            "start": 6187
+          }
+        ]
+      },
+      "historical_parent": "ee55d95a49c2f517ec565686d816b9619fb95448"
+    }
+  },
+  "text_revision": "9338e675d862b9ecd8a05f67ed9024533387b5ba"
+}
