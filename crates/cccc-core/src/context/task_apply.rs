@@ -1,4 +1,5 @@
 use cccc_contracts::utc_now;
+use chrono::{DateTime, SecondsFormat, TimeDelta, Utc};
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 use std::io;
@@ -14,6 +15,15 @@ const WAITING_ON: &[&str] = &["none", "user", "actor", "external"];
 /// compared with it rather than with the title, which can be edited later; a digest keeps no
 /// copy of the first title once the task is renamed.
 const REQUEST_TITLE_SHA256: &str = "client_request_title_sha256";
+
+/// Claim fields are written only by `task.claim`/`task.release`; a create or
+/// update carrying them writes nothing, so a claim cannot be forged.
+const CLAIM_FIELDS: &[&str] = &["claimed_by", "claimed_at", "claim_expires_at"];
+/// Default claim lease: long enough for a working stretch, short enough that
+/// a dead holder's task is claimable again the same session.
+const DEFAULT_LEASE_SECONDS: i64 = 30 * 60;
+const MIN_LEASE_SECONDS: i64 = 60;
+const MAX_LEASE_SECONDS: i64 = 24 * 60 * 60;
 
 /// The task a `task.create` names: the one it created, or the one the same
 /// caller already created under the same `client_request_id` (`replayed`).
@@ -89,7 +99,10 @@ pub(super) fn create(
         "ever_executed",
         "open_blocked_by",
         REQUEST_TITLE_SHA256,
-    ] {
+    ]
+    .into_iter()
+    .chain(CLAIM_FIELDS.iter().copied())
+    {
         task.remove(key);
     }
     let number = doc
@@ -305,10 +318,158 @@ pub(super) fn move_task(doc: &mut ContextDoc, op: &Map<String, Value>) -> io::Re
     } else {
         task.remove("archived_from");
     }
+    if matches!(status, "done" | "archived") {
+        // Finished work holds no claim; whoever reopens it claims it afresh.
+        clear_claim(task);
+    }
     task.insert("status".into(), Value::String(status.into()));
     mark_executed(task);
     task.insert("updated_at".into(), Value::String(utc_now()));
     Ok(())
+}
+
+pub(super) fn claim(doc: &mut ContextDoc, op: &Map<String, Value>, by: &str) -> io::Result<()> {
+    claim_at(doc, op, by, Utc::now())
+}
+
+/// Take or renew the execution claim on a task. The claim is a lease: while
+/// it is unexpired, another actor's claim fails naming the holder and the
+/// expiry, so two agents cannot silently take the same task. The holder
+/// renews by claiming again; once the lease lapses — a crashed or idle
+/// holder — anyone may take over. Claiming is advisory for existing flows
+/// (update/move without a claim keep working), but enforced among claimants.
+/// Runs under the context store's exclusive lock, so the check and the write
+/// are atomic against other writers.
+fn claim_at(
+    doc: &mut ContextDoc,
+    op: &Map<String, Value>,
+    by: &str,
+    now: DateTime<Utc>,
+) -> io::Result<()> {
+    let unexpected = op
+        .keys()
+        .filter(|key| {
+            !matches!(
+                key.as_str(),
+                "op" | "task_id" | "lease_seconds" | "if_task_rev"
+            )
+        })
+        .cloned()
+        .collect::<Vec<_>>();
+    if !unexpected.is_empty() {
+        return Err(io::Error::other(format!(
+            "task.claim only accepts task_id and lease_seconds: {}",
+            unexpected.join(", ")
+        )));
+    }
+    let lease_seconds = match op.get("lease_seconds") {
+        None | Some(Value::Null) => DEFAULT_LEASE_SECONDS,
+        Some(value) => value
+            .as_i64()
+            .filter(|seconds| (MIN_LEASE_SECONDS..=MAX_LEASE_SECONDS).contains(seconds))
+            .ok_or_else(|| {
+                io::Error::other(format!(
+                    "lease_seconds must be an integer between {MIN_LEASE_SECONDS} and {MAX_LEASE_SECONDS}"
+                ))
+            })?,
+    };
+    let task_id = required(op, "task_id")?.trim().to_owned();
+    let task = find_mut(doc, &task_id)?;
+    if !matches!(
+        task.get("status").and_then(Value::as_str),
+        Some("planned" | "active")
+    ) {
+        return Err(io::Error::other(
+            "task.claim requires a planned or active task",
+        ));
+    }
+    if let Some((holder, expires_at)) = live_claim(task, now)
+        && holder != by
+    {
+        return Err(io::Error::other(format!(
+            "task {task_id} is claimed by {holder} until {}; \
+             retry after the lease expires or ask them to release it",
+            format_ts(expires_at)
+        )));
+    }
+    task.insert("claimed_by".into(), Value::String(by.into()));
+    task.insert("claimed_at".into(), Value::String(format_ts(now)));
+    task.insert(
+        "claim_expires_at".into(),
+        Value::String(format_ts(now + TimeDelta::seconds(lease_seconds))),
+    );
+    // An unowned task the claimant takes up becomes theirs to answer for,
+    // matching the existing peer claim-by-assigning-itself rule.
+    if task
+        .get("assignee")
+        .and_then(Value::as_str)
+        .is_none_or(|assignee| assignee.trim().is_empty())
+    {
+        task.insert("assignee".into(), Value::String(by.into()));
+    }
+    task.insert("updated_at".into(), Value::String(format_ts(now)));
+    Ok(())
+}
+
+pub(super) fn release(doc: &mut ContextDoc, op: &Map<String, Value>, by: &str) -> io::Result<()> {
+    let unexpected = op
+        .keys()
+        .filter(|key| !matches!(key.as_str(), "op" | "task_id" | "force" | "if_task_rev"))
+        .cloned()
+        .collect::<Vec<_>>();
+    if !unexpected.is_empty() {
+        return Err(io::Error::other(format!(
+            "task.release only accepts task_id and force: {}",
+            unexpected.join(", ")
+        )));
+    }
+    let force = match op.get("force") {
+        None | Some(Value::Null) => false,
+        Some(Value::Bool(value)) => *value,
+        Some(_) => return Err(io::Error::other("force must be a boolean")),
+    };
+    let task_id = required(op, "task_id")?.trim().to_owned();
+    let task = find_mut(doc, &task_id)?;
+    // Releasing an unclaimed task is a no-op, so cleanup paths can call it
+    // without first reading the task. Only the holder releases their own
+    // claim; `force` (foreman/user, enforced by the daemon) clears another's.
+    if let Some(holder) = task.get("claimed_by").and_then(Value::as_str)
+        && holder != by
+        && !force
+    {
+        return Err(io::Error::other(format!(
+            "task {task_id} is claimed by {holder}; only the holder can release it"
+        )));
+    }
+    clear_claim(task);
+    task.insert("updated_at".into(), Value::String(utc_now()));
+    Ok(())
+}
+
+/// The unexpired claim on a task, if any. A stored expiry that does not
+/// parse counts as lapsed, so legacy or hand-edited state never locks a
+/// task forever.
+fn live_claim(task: &Map<String, Value>, now: DateTime<Utc>) -> Option<(&str, DateTime<Utc>)> {
+    let holder = task
+        .get("claimed_by")
+        .and_then(Value::as_str)
+        .filter(|holder| !holder.trim().is_empty())?;
+    let expires_at = task
+        .get("claim_expires_at")
+        .and_then(Value::as_str)
+        .and_then(|value| DateTime::parse_from_rfc3339(value).ok())
+        .map(|value| value.with_timezone(&Utc))?;
+    (expires_at > now).then_some((holder, expires_at))
+}
+
+fn clear_claim(task: &mut Map<String, Value>) {
+    for field in CLAIM_FIELDS {
+        task.remove(*field);
+    }
+}
+
+fn format_ts(value: DateTime<Utc>) -> String {
+    value.to_rfc3339_opts(SecondsFormat::Micros, true)
 }
 
 pub(super) fn restore(doc: &mut ContextDoc, op: &Map<String, Value>) -> io::Result<()> {
@@ -769,5 +930,150 @@ mod tests {
         .expect("valid test fixture");
         assert!(doc.tasks[0]["source"].is_null());
         assert_eq!(doc.tasks[0]["id"], "T001");
+    }
+
+    fn at(seconds: i64) -> DateTime<Utc> {
+        DateTime::from_timestamp(1_800_000_000 + seconds, 0).expect("timestamp")
+    }
+
+    fn claimed_doc() -> ContextDoc {
+        let mut doc = ContextDoc::default();
+        create(
+            &mut doc,
+            &operation(json!({"title":"work",
+                "claimed_by":"forged","claim_expires_at":"2999-01-01T00:00:00Z"})),
+            "user",
+        )
+        .expect("create");
+        // A create cannot forge a claim.
+        assert!(doc.tasks[0].get("claimed_by").is_none());
+        doc
+    }
+
+    #[test]
+    fn a_live_claim_blocks_another_actor_until_it_expires() {
+        let mut doc = claimed_doc();
+        claim_at(
+            &mut doc,
+            &operation(json!({"task_id":"T001","lease_seconds":600})),
+            "codex-1",
+            at(0),
+        )
+        .expect("first claim");
+        assert_eq!(doc.tasks[0]["claimed_by"], "codex-1");
+        assert_eq!(doc.tasks[0]["assignee"], "codex-1");
+        assert_eq!(doc.tasks[0]["claim_expires_at"], format_ts(at(600)));
+
+        let Err(error) = claim_at(
+            &mut doc,
+            &operation(json!({"task_id":"T001"})),
+            "claude-1",
+            at(599),
+        ) else {
+            panic!("a live claim must block another actor");
+        };
+        assert!(error.to_string().contains("codex-1"), "{error}");
+        assert!(error.to_string().contains(&format_ts(at(600))), "{error}");
+        assert_eq!(doc.tasks[0]["claimed_by"], "codex-1");
+
+        // Once the lease lapses the task is claimable again; the assignee
+        // of record stays who it was.
+        claim_at(
+            &mut doc,
+            &operation(json!({"task_id":"T001"})),
+            "claude-1",
+            at(600),
+        )
+        .expect("claim after expiry");
+        assert_eq!(doc.tasks[0]["claimed_by"], "claude-1");
+        assert_eq!(doc.tasks[0]["assignee"], "codex-1");
+        assert_eq!(
+            doc.tasks[0]["claim_expires_at"],
+            format_ts(at(600 + DEFAULT_LEASE_SECONDS))
+        );
+    }
+
+    #[test]
+    fn the_holder_renews_and_releases_their_own_claim() {
+        let mut doc = claimed_doc();
+        let claim_op = operation(json!({"task_id":"T001","lease_seconds":600}));
+        claim_at(&mut doc, &claim_op, "codex-1", at(0)).expect("claim");
+        claim_at(&mut doc, &claim_op, "codex-1", at(500)).expect("renew");
+        assert_eq!(doc.tasks[0]["claim_expires_at"], format_ts(at(1100)));
+
+        // Another actor cannot release it; the holder can, and releasing
+        // again is a no-op.
+        assert!(release(&mut doc, &operation(json!({"task_id":"T001"})), "claude-1").is_err());
+        release(&mut doc, &operation(json!({"task_id":"T001"})), "codex-1").expect("release");
+        assert!(doc.tasks[0].get("claimed_by").is_none());
+        release(&mut doc, &operation(json!({"task_id":"T001"})), "claude-1")
+            .expect("release of an unclaimed task");
+        claim_at(&mut doc, &claim_op, "claude-1", at(501)).expect("claim after release");
+        // Force clears another actor's claim (daemon restricts it to
+        // foreman/user).
+        release(
+            &mut doc,
+            &operation(json!({"task_id":"T001","force":true})),
+            "user",
+        )
+        .expect("force release");
+        assert!(doc.tasks[0].get("claimed_by").is_none());
+    }
+
+    #[test]
+    fn finishing_a_task_releases_its_claim() {
+        let mut doc = claimed_doc();
+        claim_at(
+            &mut doc,
+            &operation(json!({"task_id":"T001"})),
+            "codex-1",
+            at(0),
+        )
+        .expect("claim");
+        move_task(
+            &mut doc,
+            &operation(json!({"task_id":"T001","status":"active"})),
+        )
+        .expect("active keeps the claim");
+        assert_eq!(doc.tasks[0]["claimed_by"], "codex-1");
+        move_task(
+            &mut doc,
+            &operation(json!({"task_id":"T001","status":"done"})),
+        )
+        .expect("done");
+        assert!(doc.tasks[0].get("claimed_by").is_none());
+        assert!(
+            claim_at(
+                &mut doc,
+                &operation(json!({"task_id":"T001"})),
+                "codex-1",
+                at(1)
+            )
+            .is_err(),
+            "a done task cannot be claimed"
+        );
+    }
+
+    #[test]
+    fn claim_input_is_validated() {
+        let mut doc = claimed_doc();
+        for invalid in [
+            json!({"task_id":"T001","lease_seconds":30}),
+            json!({"task_id":"T001","lease_seconds":90000}),
+            json!({"task_id":"T001","lease_seconds":"600"}),
+            json!({"task_id":"T001","notes":"ignored"}),
+            json!({"lease_seconds":600}),
+        ] {
+            assert!(claim_at(&mut doc, &operation(invalid), "codex-1", at(0)).is_err());
+        }
+        assert!(
+            release(
+                &mut doc,
+                &operation(json!({"task_id":"T001","force":"yes"})),
+                "codex-1"
+            )
+            .is_err()
+        );
+        assert!(doc.tasks[0].get("claimed_by").is_none());
     }
 }
