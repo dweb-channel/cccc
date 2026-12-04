@@ -167,7 +167,7 @@ fn coordination(
 }
 
 fn summary_task(task: &Map<String, Value>) -> Map<String, Value> {
-    const FIELDS: [&str; 21] = [
+    const FIELDS: [&str; 23] = [
         "id",
         "rev",
         "title",
@@ -176,6 +176,8 @@ fn summary_task(task: &Map<String, Value>) -> Map<String, Value> {
         "status",
         "archived_from",
         "assignee",
+        "claimed_by",
+        "claim_expires_at",
         "priority",
         "blocked_by",
         "open_blocked_by",

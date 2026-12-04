@@ -428,7 +428,10 @@ fn authorize(
                 ));
             }
         }
-        "task.update" | "task.move" | "task.restore" | "task.delete" if role == ActorRole::Peer => {
+        "task.update" | "task.move" | "task.restore" | "task.delete" | "task.claim"
+        | "task.release"
+            if role == ActorRole::Peer =>
+        {
             let Some(task_id) = operation
                 .get("task_id")
                 .and_then(Value::as_str)
@@ -463,9 +466,12 @@ fn authorize(
                         .any(|field| task.get(*field).and_then(Value::as_str) == Some(by))
                 });
             // Open work nobody holds can be taken up by a peer, for itself only.
-            // History stays with those who held it.
-            let claims_unowned = name == "task.update"
+            // History stays with those who held it. A claim on such a task is
+            // the same taking-up; the core then arbitrates between claimants
+            // by lease, so a second peer's claim fails there naming the holder.
+            let claims_unowned = (name == "task.update"
                 && operation.get("assignee").and_then(Value::as_str) == Some(by)
+                || name == "task.claim")
                 && document
                     .tasks
                     .iter()
@@ -480,7 +486,38 @@ fn authorize(
                                 .is_none_or(|value| value.trim().is_empty())
                         })
                     });
-            if !owns_tasks && !claims_unowned {
+            // The claim holder may release (or renew, via task.claim) even
+            // when someone else is the assignee of record; force is reserved
+            // for the foreman and the user.
+            let holds_claim = matches!(name, "task.claim" | "task.release")
+                && document
+                    .tasks
+                    .iter()
+                    .filter(|task| task.get("id").and_then(Value::as_str) == Some(task_id))
+                    .all(|task| task.get("claimed_by").and_then(Value::as_str) == Some(by));
+            // A task under someone's claim may be claimed by a peer so the
+            // core can arbitrate the lease: a live lease fails there naming
+            // the holder, a lapsed one (dead or idle holder) is taken over.
+            // Assigned work nobody claimed stays with its assignee.
+            let claim_arbitration = name == "task.claim"
+                && document
+                    .tasks
+                    .iter()
+                    .filter(|task| task.get("id").and_then(Value::as_str) == Some(task_id))
+                    .all(|task| {
+                        task.get("claimed_by")
+                            .and_then(Value::as_str)
+                            .is_some_and(|holder| !holder.trim().is_empty())
+                    });
+            if name == "task.release"
+                && operation.get("force").and_then(Value::as_bool) == Some(true)
+            {
+                return Err(OpError::new(
+                    "permission_denied",
+                    "peers may not force-release another actor's claim",
+                ));
+            }
+            if !owns_tasks && !claims_unowned && !holds_claim && !claim_arbitration {
                 return Err(OpError::new(
                     "permission_denied",
                     format!("{name} requires the assignee, handoff target, foreman, or user"),
