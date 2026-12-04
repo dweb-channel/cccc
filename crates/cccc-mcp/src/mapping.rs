@@ -312,13 +312,14 @@ fn task_action(
                 operations.push(Value::Object(movement));
             }
         }
-        "move" | "restore" | "delete" => {
+        "move" | "restore" | "delete" | "claim" | "release" => {
             retain_fields(
                 &mut args,
-                if action_name == "move" {
-                    &["task_id", "status", "if_task_rev"]
-                } else {
-                    &["task_id", "if_task_rev"]
+                match action_name {
+                    "move" => &["task_id", "status", "if_task_rev"][..],
+                    "claim" => &["task_id", "lease_seconds", "if_task_rev"][..],
+                    "release" => &["task_id", "force", "if_task_rev"][..],
+                    _ => &["task_id", "if_task_rev"][..],
                 },
             );
             args.insert(
@@ -327,6 +328,8 @@ fn task_action(
                     match action_name {
                         "move" => "task.move",
                         "restore" => "task.restore",
+                        "claim" => "task.claim",
+                        "release" => "task.release",
                         _ => "task.delete",
                     }
                     .into(),
@@ -553,6 +556,16 @@ mod tests {
                 "archive keeps update source",
                 json!({"action":"update","group_id":"g_test","by":"lead","task_id":"T1","source":source,"status":"archived"}),
                 json!([{"op":"task.update","task_id":"T1","source":source},{"op":"task.move","task_id":"T1","status":"archived"}]),
+            ),
+            (
+                "claim carries the lease",
+                json!({"action":"claim","group_id":"g_test","by":"peer","task_id":"T001","lease_seconds":900,"notes":"dropped"}),
+                json!([{"op":"task.claim","task_id":"T001","lease_seconds":900}]),
+            ),
+            (
+                "release carries force",
+                json!({"action":"release","group_id":"g_test","by":"lead","task_id":"T001","force":true}),
+                json!([{"op":"task.release","task_id":"T001","force":true}]),
             ),
         ] {
             let (op, args) = daemon_call(

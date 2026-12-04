@@ -334,6 +334,42 @@ Rules:
   or the local `user` recovery authority may reconcile stale working-state hints
   explicitly.
 
+#### `task.claim`
+
+```ts
+{ op: "task.claim"; task_id: string; lease_seconds?: number; if_task_rev?: number }
+```
+
+Permission: assignee / handoff target / foreman / user; a peer may also claim
+open work nobody holds, or a task under another actor's claim so the lease can
+be arbitrated.
+
+Rules:
+- The task MUST be `planned` or `active`.
+- The claim is an execution lease persisted on the task as `claimed_by`,
+  `claimed_at` and `claim_expires_at`. `lease_seconds` defaults to 1800 and
+  MUST be between 60 and 86400.
+- While a claim is unexpired, another actor's claim MUST fail, naming the
+  holder and the expiry. The holder renews by claiming again. After the
+  lease lapses, any permitted actor may take over.
+- Claiming an unowned task sets `assignee` to the claimant. Claim fields
+  carried by `task.create` or `task.update` are ignored, never stored.
+- Claiming is advisory for existing flows: `task.update` and `task.move`
+  without a claim keep working. The lease is enforced among claimants.
+
+#### `task.release`
+
+```ts
+{ op: "task.release"; task_id: string; force?: boolean; if_task_rev?: number }
+```
+
+Permission: the claim holder, foreman, or user. `force` (clearing another
+actor's claim) is foreman/user only.
+
+Rules:
+- Releasing an unclaimed task is a no-op.
+- Moving a task to `done` or `archived` clears its claim automatically.
+
 ### 3.3 Agent State
 
 Agent states are keyed by `actor_id`.
