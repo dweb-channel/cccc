@@ -19,6 +19,7 @@ pub fn daemon_call(
         "cccc_message_history" => "message_history",
         "cccc_message_send" => {
             reject_reply_target(&mut args)?;
+            crate::argument_normalization::check_recipients(&args)?;
             alias(&mut args, "idempotency_key", "client_id");
             normalize_message_author(&mut args);
             let default = default_new_message_mode(&args, false);
@@ -38,6 +39,7 @@ pub fn daemon_call(
             }
         }
         "cccc_tracked_send" => {
+            crate::argument_normalization::check_recipients(&args)?;
             normalize_message_author(&mut args);
             "tracked_send"
         }
@@ -47,6 +49,8 @@ pub fn daemon_call(
             normalize_message_author(&mut args);
             let mode = message_mode(&mut args, "send")?;
             args.insert("message_mode".into(), Value::String(mode));
+            crate::argument_normalization::check_recipients(&args)?;
+            require_reply_target(&args)?;
             "reply"
         }
         "cccc_message_deliver" => {
@@ -390,6 +394,23 @@ fn reject_reply_target(args: &mut Map<String, Value>) -> Result<(), String> {
         args.remove(key);
     }
     Ok(())
+}
+
+/// A reply answers an existing event: without its `event_id` there is nothing
+/// to answer, and the daemon would refuse it. Fail here, before any dispatch,
+/// with the tool name the caller used.
+fn require_reply_target(args: &Map<String, Value>) -> Result<(), String> {
+    let target = args
+        .get("reply_to")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty());
+    match target {
+        Some(_) => Ok(()),
+        None => Err(
+            "invalid_args: cccc_message_reply requires event_id of the message to answer".into(),
+        ),
+    }
 }
 
 /// Qualified remote routes are selected before any legacy/local Group lookup.
@@ -771,6 +792,11 @@ mod tests {
             for mode in std::iter::once(None).chain(modes.into_iter().map(Some)) {
                 let mut input =
                     json!({"group_id":"g_test","to":["peer"],"text":"Synthetic message"});
+                if tool == "cccc_message_reply" {
+                    // A reply needs the event it answers; the mode default is
+                    // what this test exercises, not the missing target.
+                    input["event_id"] = json!("event-1");
+                }
                 if let Some(mode) = mode {
                     input["mode"] = json!(mode);
                 }
@@ -1059,6 +1085,68 @@ mod tests {
                 assert!(!args.contains_key("event_id") && !args.contains_key("reply_to"));
             }
         }
+    }
+
+    #[test]
+    fn message_reply_requires_the_event_it_answers() {
+        for missing in [
+            json!({"group_id":"g_test","actor_id":"backend","text":"done"}),
+            json!({"group_id":"g_test","actor_id":"backend","text":"done","event_id":"  "}),
+            json!({"group_id":"g_test","actor_id":"backend","text":"done","reply_to":null}),
+            json!({"group_id":"g_test","actor_id":"backend","text":"done","event_id":7}),
+        ] {
+            let error = daemon_call(
+                "cccc_message_reply",
+                missing.as_object().expect("args").clone(),
+            )
+            .expect_err("a reply needs the event it answers");
+            assert!(error.contains("event_id"), "{error}");
+        }
+        // Either spelling of the target is accepted.
+        for target in [json!({"event_id":"event-1"}), json!({"reply_to":"event-1"})] {
+            let mut args = json!({"group_id":"g_test","actor_id":"backend","text":"done"})
+                .as_object()
+                .expect("args")
+                .clone();
+            args.extend(target.as_object().expect("target").clone());
+            let (op, args) = daemon_call("cccc_message_reply", args).expect("reply");
+            assert_eq!(op, "reply");
+            assert_eq!(args["reply_to"], "event-1");
+        }
+    }
+
+    #[test]
+    fn message_send_refuses_a_blank_recipient_instead_of_defaulting() {
+        for to in [
+            json!(""),
+            json!("   "),
+            json!(["peer", ""]),
+            json!([" "]),
+            json!(7),
+        ] {
+            let args =
+                json!({"group_id":"g_test","actor_id":"backend","to":to,"text":"hi","mode":"send"})
+                    .as_object()
+                    .expect("args")
+                    .clone();
+            let error = daemon_call("cccc_message_send", args).expect_err("blank to");
+            assert!(error.contains("invalid_recipient"), "{error}");
+        }
+        // An omitted `to` still reaches the daemon default recipient.
+        let args = json!({"group_id":"g_test","actor_id":"backend","text":"hi","mode":"send"})
+            .as_object()
+            .expect("args")
+            .clone();
+        let (op, _) = daemon_call("cccc_message_send", args).expect("omitted to defaults");
+        assert_eq!(op, "send");
+        // Tracked sends carry the same recipient rule.
+        let args =
+            json!({"group_id":"g_test","actor_id":"backend","title":"t","to":"","text":"hi"})
+                .as_object()
+                .expect("args")
+                .clone();
+        let error = daemon_call("cccc_tracked_send", args).expect_err("blank to");
+        assert!(error.contains("invalid_recipient"), "{error}");
     }
 
     #[test]

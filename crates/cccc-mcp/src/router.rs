@@ -130,8 +130,18 @@ async fn call_scoped(
         &mut arguments,
         context.is_some_and(|context| context.native_binding.is_some()),
     );
-    if matches!(name, "cccc_message_send" | "cccc_file_send") {
+    // Every message write names its recipients up front: a blank or mistyped
+    // `to` is refused here, before authorization or dispatch, rather than
+    // silently falling through to the daemon default recipient. Replies keep
+    // their own mode default, so they are checked but do not enter the
+    // send-mode default below.
+    if matches!(
+        name,
+        "cccc_message_send" | "cccc_file_send" | "cccc_tracked_send" | "cccc_message_reply"
+    ) {
         crate::argument_normalization::check_recipients(&arguments)?;
+    }
+    if matches!(name, "cccc_message_send" | "cccc_file_send") {
         if !arguments.contains_key("mode") {
             let native = context.is_some_and(|context| context.native_binding.is_some());
             let mode = crate::argument_normalization::default_new_message_mode(&arguments, native);
