@@ -393,6 +393,19 @@ mod tests {
     use super::*;
     use serde_json::json;
 
+    #[test]
+    fn limits_match_cccs_v1_section_6_4() {
+        // The boundary tests below are parameterized by these constants, so
+        // pin the constants themselves to the CCCS v1 section 6.4 numbers:
+        // context 4000, prompt 500, label 80, consequence/reason 240,
+        // answer 4000. Changing a limit is a standard change, not a tweak.
+        assert_eq!(MAX_CONTEXT_CHARS, 4000);
+        assert_eq!(MAX_PROMPT_CHARS, 500);
+        assert_eq!(MAX_LABEL_CHARS, 80);
+        assert_eq!(MAX_NOTE_CHARS, 240);
+        assert_eq!(MAX_ANSWER_CHARS, 4000);
+    }
+
     fn choice() -> Value {
         json!({
             "v": 1,
