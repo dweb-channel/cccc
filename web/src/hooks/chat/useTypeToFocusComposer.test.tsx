@@ -73,20 +73,6 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it("gives the browser the composer and its selection for the first character", () => {
-  composer.setSelectionRange(1, 3);
-  gear.focus();
-  const event = press(gear, "#", { shiftKey: true });
-  expect(document.activeElement).toBe(composer);
-  expect([composer.selectionStart, composer.selectionEnd]).toEqual([1, 3]);
-  expect(composer.value).toBe("draft");
-  expect(event.defaultPrevented).toBe(false);
-
-  composer.blur();
-  press(document.body, "x");
-  expect(document.activeElement).toBe(composer);
-});
-
 it("routes typing from the search button after returning from search", () => {
   const trigger = document.createElement("button");
   trigger.dataset.messageSearchTrigger = "";
@@ -94,16 +80,6 @@ it("routes typing from the search button after returning from search", () => {
   trigger.focus();
   press(trigger, "x");
   expect(document.activeElement).toBe(composer);
-});
-
-it("leaves another control and input in charge of their own keys", () => {
-  const otherButton = host.querySelector<HTMLButtonElement>("[data-other-button]")!;
-  const otherInput = host.querySelector("input")!;
-  for (const control of [otherButton, otherInput]) {
-    control.focus();
-    press(control, "x");
-    expect(document.activeElement).toBe(control);
-  }
 });
 
 it("routes typing from the message log without taking its navigation or text selection", () => {

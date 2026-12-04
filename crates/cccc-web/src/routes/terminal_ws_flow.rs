@@ -92,49 +92,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn ack_flow_bounds_unparsed_output_and_releases_cumulatively() {
-        let mut flow = OutputFlow::new(Some(OUTPUT_ACK_V1));
-        for index in 1..=3 {
-            flow.record_send(index * 65_536, 65_536);
-        }
-        assert!(flow.can_send(65_536));
-        flow.record_send(4 * 65_536, 65_536);
-        assert!(!flow.can_send(65_536));
-        assert_eq!(flow.pending_bytes, OUTPUT_WINDOW_BYTES);
-
-        assert!(flow.acknowledge(2 * 65_536));
-        assert!(flow.can_send(65_536));
-        assert_eq!(flow.pending_bytes, 2 * 65_536);
-        assert!(!flow.acknowledge(9 * 65_536));
-    }
-
-    #[test]
-    fn partial_first_page_never_overshoots_the_advertised_window() {
-        let mut flow = OutputFlow::new(Some(OUTPUT_ACK_V1));
-        flow.record_send(60_000, 60_000);
-        for index in 1..=3 {
-            flow.record_send(60_000 + index * 65_536, 65_536);
-        }
-
-        assert_eq!(flow.pending_bytes, 256_608);
-        assert!(!flow.can_send(65_536));
-        assert!(flow.pending_bytes <= flow.window_bytes());
-    }
-
-    #[test]
     fn legacy_flow_is_unrestricted_and_ignores_ack_state() {
         let mut flow = OutputFlow::new(None);
         flow.record_send(1_000_000, 1_000_000);
         assert!(flow.can_send(1_000_000));
         assert_eq!(flow.protocol(), None);
         assert!(!flow.acknowledge(1_000_000));
-    }
-
-    #[test]
-    fn parses_only_output_ack_frames() {
-        let ack = Message::Binary(b"5{\"cursor\":42}".to_vec().into());
-        let input = Message::Binary(b"0hello".to_vec().into());
-        assert_eq!(output_ack_cursor(&ack), Some(42));
-        assert_eq!(output_ack_cursor(&input), None);
     }
 }

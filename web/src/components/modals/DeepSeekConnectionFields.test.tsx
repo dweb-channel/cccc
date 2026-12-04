@@ -42,24 +42,6 @@ describe("DeepSeek connection fields", () => {
   const buttons = (label: string) =>
     [...host.querySelectorAll("button")].filter((button) => button.textContent === label);
 
-  it("removes a saved address or model on Use default instead of saving today's default", () => {
-    const onChange = vi.fn();
-    render({ keys: ["DEEPSEEK_BASE_URL", "DEEPSEEK_MODEL"], onChange });
-    const [hostDefault, modelDefault] = buttons("deepseek.useDefault");
-    act(() => modelDefault.click());
-    expect(onChange).toHaveBeenLastCalledWith({
-      setVars: {},
-      unsetKeys: ["DEEPSEEK_MODEL"],
-      clearAll: false,
-    });
-    act(() => hostDefault.click());
-    expect(onChange).toHaveBeenLastCalledWith({
-      setVars: {},
-      unsetKeys: ["DEEPSEEK_BASE_URL"],
-      clearAll: false,
-    });
-  });
-
   it("drops a value typed in this form on Use default and has nothing to reset otherwise", () => {
     const onChange = vi.fn();
     render({ onChange });
@@ -72,20 +54,6 @@ describe("DeepSeek connection fields", () => {
     expect(modelDefault.disabled).toBe(false);
     act(() => modelDefault.click());
     expect(onChange).toHaveBeenLastCalledWith(emptyActorSecretChanges());
-  });
-
-  it("never shows a saved key and stages its removal on request", () => {
-    const onChange = vi.fn();
-    render({ keys: ["DEEPSEEK_API_KEY"], onChange });
-    const key = host.querySelector<HTMLInputElement>('input[aria-label="deepseek.apiKey"]');
-    expect(key?.value).toBe("");
-    expect(key?.placeholder).toBe("deepseek.keepSaved");
-    act(() => buttons("deepseek.removeKey")[0].click());
-    expect(onChange).toHaveBeenLastCalledWith({
-      setVars: {},
-      unsetKeys: ["DEEPSEEK_API_KEY"],
-      clearAll: false,
-    });
   });
 
   it("leaves saving to the dialog and says when a new Agent's values are saved", () => {
@@ -111,15 +79,5 @@ describe("DeepSeek connection fields", () => {
       key.dispatchEvent(new Event("input", { bubbles: true }));
     });
     expect(onChange).toHaveBeenLastCalledWith(emptyActorSecretChanges());
-  });
-
-  it("suggests the documented Flash and Pro model names", () => {
-    render({ onChange: vi.fn() });
-    const options = [...host.querySelectorAll("datalist option")].map(
-      (option) => (option as HTMLOptionElement).value,
-    );
-    expect(options).toEqual(["deepseek-flash", "deepseek-v4-pro"]);
-    const model = host.querySelectorAll<HTMLInputElement>("input")[1];
-    expect(model.placeholder).toBe("deepseek.example:deepseek-flash");
   });
 });

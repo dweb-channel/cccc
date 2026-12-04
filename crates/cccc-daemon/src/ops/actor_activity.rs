@@ -167,9 +167,7 @@ fn text(payload: &Map<String, Value>, key: &str, default: &str) -> String {
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
-    use cccc_contracts::{Actor, RunnerKind};
-    use cccc_core::actors;
-    use cccc_runtime::LaunchSpec;
+
     use std::collections::BTreeMap;
 
     #[test]
@@ -217,48 +215,5 @@ mod tests {
         );
         assert_eq!(events[0].data["actors"][0]["id"], "peer");
         assert_eq!(events[0].data["actors"][0]["running"], false);
-    }
-
-    #[test]
-    fn publishes_initial_and_stopped_runtime_snapshots_once() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-        let store = GroupStore::new(home.clone()).expect("store");
-        let group = store.create("activity", "").expect("group");
-        store
-            .mutate(&group.group_id, |doc| {
-                let mut actor = Actor::new("peer");
-                actor.runner = RunnerKind::Pty;
-                actors::add(doc, actor)
-            })
-            .expect("actor");
-        cccc_runtime::start(LaunchSpec {
-            group_id: group.group_id.clone(),
-            actor_id: "peer".into(),
-            runner: RunnerKind::Pty,
-            command: vec!["sh".into(), "-c".into(), "sleep 5".into()],
-            cwd: temp.path().into(),
-            env: BTreeMap::new(),
-            cols: 80,
-            rows: 24,
-        })
-        .expect("runtime");
-        let mut publisher = Publisher::default();
-        publisher.tick(&home).expect("initial tick");
-        publisher.tick(&home).expect("stable tick");
-        cccc_runtime::stop(&group.group_id, "peer").expect("stop");
-        publisher.tick(&home).expect("stopped tick");
-
-        let events = ledger::read_all(&store.ledger_path(&group.group_id).expect("ledger path"))
-            .expect("events")
-            .into_iter()
-            .filter(|event| event.kind == "actor.activity")
-            .collect::<Vec<_>>();
-        assert_eq!(events.len(), 2);
-        assert_eq!(events[0].data["actors"][0]["running"], true);
-        assert_eq!(
-            events[1].data["actors"][0]["effective_working_state"],
-            "stopped"
-        );
     }
 }

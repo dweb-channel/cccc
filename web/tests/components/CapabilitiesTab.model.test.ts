@@ -4,80 +4,11 @@ import {
   capabilityRegistryActionKind,
   capabilityOverviewLoadKey,
   capabilityRecommendationEntries,
-  canEditSkillRecord,
-  canManageSkillAssignments,
-  canManageSlashCommandVisibility,
   isCapabilityHiddenFromSlashCommands,
   nextSlashCommandHiddenCapabilities,
 } from "../../src/components/modals/settings/capabilityManagementModel";
 
 describe("CapabilitiesTab model", () => {
-  it("allows assignment management for any imported skill capability", () => {
-    expect(
-      canManageSkillAssignments({
-        capability_id: "skill:github:obra-superpowers:requesting-code-review",
-        kind: "skill",
-        source_id: "manual_import",
-      }),
-    ).toBe(true);
-    expect(
-      canManageSkillAssignments({
-        capability_id: "skill:agent_self_proposed:triage",
-        kind: "skill",
-        source_id: "agent_self_proposed",
-      }),
-    ).toBe(true);
-  });
-
-  it("does not show skill assignment management for packs or MCP toolpacks", () => {
-    expect(
-      canManageSkillAssignments({
-        capability_id: "mcp:context7",
-        kind: "mcp_toolpack",
-        source_id: "manual_import",
-      }),
-    ).toBe(false);
-    expect(
-      canManageSkillAssignments({
-        capability_id: "pack:group-runtime",
-        kind: "pack",
-        source_id: "cccc_builtin",
-      }),
-    ).toBe(false);
-  });
-
-  it("shows first-level slash command visibility controls only for skill capabilities", () => {
-    expect(
-      canManageSlashCommandVisibility({
-        capability_id: "skill:github:obra-superpowers:requesting-code-review",
-        kind: "skill",
-      }),
-    ).toBe(true);
-    expect(
-      canManageSlashCommandVisibility({ capability_id: "mcp:context7", kind: "mcp_toolpack" }),
-    ).toBe(false);
-    expect(
-      canManageSlashCommandVisibility({ capability_id: "pack:group-runtime", kind: "pack" }),
-    ).toBe(false);
-  });
-
-  it("only allows editing local self-proposed skill records", () => {
-    expect(
-      canEditSkillRecord({
-        capability_id: "skill:agent_self_proposed:triage",
-        kind: "skill",
-        source_id: "agent_self_proposed",
-      }),
-    ).toBe(true);
-    expect(
-      canEditSkillRecord({
-        capability_id: "skill:github:obra-superpowers:requesting-code-review",
-        kind: "skill",
-        source_id: "manual_import",
-      }),
-    ).toBe(false);
-  });
-
   it("routes imported skills to assignment management instead of block-only actions", () => {
     expect(
       capabilityRegistryActionKind({

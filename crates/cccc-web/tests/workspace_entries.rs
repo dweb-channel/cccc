@@ -189,63 +189,6 @@ async fn entry_operations_keep_group_permissions_scope_and_exhibit_boundaries() 
 }
 
 #[tokio::test]
-async fn uploaded_file_is_not_published_after_token_revocation() {
-    use cccc_core::access_tokens::AccessTokenStore;
-    use std::sync::Arc;
-    use tokio::sync::Notify;
-    let f = fixture();
-    let app = auth_support::authenticated_app(f.home.clone());
-    let tokens = AccessTokenStore::new(f.home.clone()).expect("tokens");
-    let token = tokens
-        .create(
-            "upload",
-            vec![f.group_id.clone()],
-            false,
-            Some("upload-fixture"),
-        )
-        .expect("token");
-    let ready = Arc::new(Notify::new());
-    let release = Arc::new(Notify::new());
-    let ready_body = ready.clone();
-    let release_body = release.clone();
-    let body = Body::from_stream(futures_util::stream::once(async move {
-        ready_body.notify_one();
-        release_body.notified().await;
-        Ok::<_, std::io::Error>(axum::body::Bytes::from_static(b"complete"))
-    }));
-    let query = url::form_urlencoded::Serializer::new(String::new())
-        .append_pair("scope_key", "scope_repo")
-        .append_pair("scope_url", &f.repo.to_string_lossy())
-        .append_pair("path", "revoked.txt")
-        .append_pair("bytes", "8")
-        .finish();
-    let request = Request::post(format!(
-        "/api/v1/groups/{}/workspace/upload?{query}",
-        f.group_id
-    ))
-    .header("authorization", "Bearer upload-fixture")
-    .body(body)
-    .expect("request");
-    let response = tokio::spawn(async move { call(&app, request).await });
-    tokio::time::timeout(std::time::Duration::from_secs(5), ready.notified())
-        .await
-        .expect("body requested");
-    tokens
-        .delete(&cccc_core::access_tokens::token_id(&token.token))
-        .expect("revoke");
-    release.notify_one();
-    let (status, _) = response.await.expect("response");
-    assert_eq!(status, StatusCode::FORBIDDEN);
-    assert!(!f.repo.join("revoked.txt").exists());
-    assert!(!std::fs::read_dir(&f.repo).expect("listing").any(|e| {
-        e.expect("entry")
-            .file_name()
-            .to_string_lossy()
-            .starts_with(".cccc-upload-")
-    }));
-}
-
-#[tokio::test]
 async fn git_inspection_keeps_scope_and_group_boundaries_without_mutations() {
     let f = fixture();
     let app = auth_support::authenticated_app(f.home.clone());

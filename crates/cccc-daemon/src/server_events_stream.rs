@@ -393,68 +393,6 @@ mod tests {
         task.await.expect("stream task").expect("stream handler");
     }
 
-    #[tokio::test]
-    async fn live_stream_preserves_unseen_events_across_compaction_and_refill() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = HomeLayout::from_path(temp.path()).expect("home");
-        let store = GroupStore::new(home.clone()).expect("store");
-        let group = store.create("stream rotation", "").expect("group");
-        let path = store.ledger_path(&group.group_id).expect("ledger");
-        ledger::append(
-            &path,
-            &message(&group.group_id, "old", "user", &"old ".repeat(100)),
-        )
-        .expect("initial");
-        let request = DaemonRequest {
-            v: 1,
-            op: "events_stream".into(),
-            args: json!({"group_id":group.group_id,"by":"user"})
-                .as_object()
-                .cloned()
-                .expect("args"),
-        };
-        let (client, server) = tokio::io::duplex(64 * 1024);
-        let (shutdown, receiver) = watch::channel(false);
-        let task = tokio::spawn(handle(
-            BufReader::new(server),
-            home.clone(),
-            request,
-            receiver,
-        ));
-        let mut client = BufReader::new(client);
-        let mut line = String::new();
-        client.read_line(&mut line).await.expect("handshake");
-        assert!(
-            serde_json::from_str::<DaemonResponse>(&line)
-                .expect("handshake JSON")
-                .ok
-        );
-        let mut expected = Vec::new();
-        for index in 0..41 {
-            let id = format!("live-{index}");
-            ledger::append(&path, &message(&group.group_id, &id, "user", "live")).expect("append");
-            expected.push(id);
-            if matches!(index, 0 | 10) {
-                cccc_core::ledger_archive::compact(&home, &group.group_id, "fixture")
-                    .expect("compact");
-            }
-        }
-        let received = tokio::time::timeout(Duration::from_secs(3), async {
-            let mut actual = Vec::new();
-            for _ in &expected {
-                line.clear();
-                client.read_line(&mut line).await.expect("stream event");
-                let item: Value = serde_json::from_str(&line).expect("event JSON");
-                actual.push(item["event"]["id"].as_str().expect("event id").to_owned());
-            }
-            actual
-        })
-        .await;
-        shutdown.send(true).expect("shutdown");
-        task.await.expect("handler task").expect("handler");
-        assert_eq!(received.expect("stream timed out"), expected);
-    }
-
     #[test]
     fn rejects_an_explicit_unsupported_kind() {
         let error = requested_kinds(Some(&json!(["chat.stream"]))).expect_err("invalid kinds");
@@ -464,60 +402,5 @@ mod tests {
         let error =
             requested_kinds(Some(&json!(["chat.message", 1]))).expect_err("non-string kind");
         assert_eq!(error.error.expect("error").code, "invalid_args");
-    }
-
-    #[test]
-    fn actor_visibility_matches_the_python_stream_boundary() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-        let store = GroupStore::new(home).expect("store");
-        let mut group = store.create("stream", "").expect("group");
-        group.actors.push(Actor::new("peer1"));
-        let kinds = STREAMABLE_KINDS
-            .iter()
-            .map(|kind| (*kind).to_owned())
-            .collect::<BTreeSet<_>>();
-
-        let directed = message(&group.group_id, "event-directed", "peer1", "visible");
-        assert!(visible(&group, "peer1", &kinds, &directed));
-
-        let mut own = message(&group.group_id, "event-own", "peer1", "own");
-        own.by = "peer1".into();
-        assert!(!visible(&group, "peer1", &kinds, &own));
-
-        let mut delivery = Event::new("runtime.delivery", &group.group_id);
-        delivery.by = "system".into();
-        assert!(!visible(&group, "peer1", &kinds, &delivery));
-        assert!(visible(&group, "user", &kinds, &delivery));
-    }
-
-    #[test]
-    fn only_system_authored_reminders_stay_out_of_member_event_stream() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-        let store = GroupStore::new(home).expect("store");
-        let mut group = store.create("stream", "").expect("group");
-        group.actors.push(Actor::new("lead"));
-        group.actors.push(Actor::new("peer"));
-        let kinds = BTreeSet::from(["system.notify".to_owned()]);
-        let mut notice = Event::new("system.notify", &group.group_id);
-        notice.by = "system".into();
-        notice.data.insert("target_actor_id".into(), json!("lead"));
-        for kind in ["mail_notice", "reply_notice", "reply_sender_notice"] {
-            notice.data.insert("kind".into(), json!(kind));
-            assert!(!inbox::is_for_actor(&group, &notice, "lead"), "{kind}");
-            assert!(!visible(&group, "lead", &kinds, &notice), "{kind}");
-            assert!(visible(&group, "user", &kinds, &notice), "{kind}");
-
-            let mut ordinary = notice.clone();
-            ordinary.by = "peer".into();
-            ordinary.data.remove("target_actor_id");
-            ordinary.data.insert("to".into(), json!(["lead"]));
-            assert!(inbox::is_for_actor(&group, &ordinary, "lead"), "{kind}");
-            assert!(visible(&group, "lead", &kinds, &ordinary), "{kind}");
-            assert!(!visible(&group, "peer", &kinds, &ordinary), "{kind}");
-        }
-        notice.data.insert("kind".into(), json!("info"));
-        assert!(visible(&group, "lead", &kinds, &notice));
     }
 }

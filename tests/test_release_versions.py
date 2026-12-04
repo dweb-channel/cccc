@@ -15,15 +15,8 @@ MODULE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(MODULE)
 
 
-def _write_workspace(
-    root: Path,
-    *,
-    version: str = "0.4.61",
-    member_version_line: str = "version.workspace = true",
-    dep_version: str = "=0.4.61",
-    target_dep_version: str = "=0.4.61",
-    lock_core_version: str | None = None,
-) -> None:
+def _write_workspace(root: Path) -> None:
+    version = "0.4.61"
     (root / "Cargo.toml").write_text(
         "[workspace]\n"
         'members = ["crates/cccc-core", "crates/cccc-proxy", "crates/cccc-win", "crates/cccc-cli"]\n\n'
@@ -35,7 +28,7 @@ def _write_workspace(
     (root / "crates" / "cccc-core" / "Cargo.toml").write_text(
         "[package]\n"
         'name = "cccc-pair-core"\n'
-        f"{member_version_line}\n\n"
+        "version.workspace = true\n\n"
         '[target.\'cfg(windows)\'.dependencies]\n'
         'cccc-win = { path = "../cccc-win" }\n',
         encoding="utf-8",
@@ -54,15 +47,14 @@ def _write_workspace(
     (root / "crates" / "cccc-cli" / "Cargo.toml").write_text(
         '[package]\nname = "cccc"\nversion.workspace = true\n\n'
         "[dependencies]\n"
-        f'cccc-core = {{ package = "cccc-pair-core", version = "{dep_version}", path = "../cccc-core" }}\n\n'
+        f'cccc-core = {{ package = "cccc-pair-core", version = "={version}", path = "../cccc-core" }}\n\n'
         '[target.\'cfg(any(target_os = "macos", windows))\'.dependencies]\n'
-        f'cccc-proxy = {{ version = "{target_dep_version}", path = "../cccc-proxy" }}\n',
+        f'cccc-proxy = {{ version = "={version}", path = "../cccc-proxy" }}\n',
         encoding="utf-8",
     )
-    core_lock = lock_core_version if lock_core_version is not None else version
     (root / "Cargo.lock").write_text(
         "version = 4\n\n"
-        f'[[package]]\nname = "cccc-pair-core"\nversion = "{core_lock}"\n\n'
+        f'[[package]]\nname = "cccc-pair-core"\nversion = "{version}"\n\n'
         f'[[package]]\nname = "cccc-proxy"\nversion = "{version}"\n\n'
         f'[[package]]\nname = "cccc-win"\nversion = "{version}"\n\n'
         f'[[package]]\nname = "cccc"\nversion = "{version}"\n',
@@ -91,37 +83,29 @@ def test_rust_binary_version_rejects_failed_probe(tmp_path: Path) -> None:
             raise AssertionError("failed binary probe must be rejected")
 
 
-def test_repository_workspace_version_parity_passes() -> None:
-    assert MODULE.main(["--root", str(REPO_ROOT)]) == 0
-
-
-def test_workspace_parity_accepts_inherited_members_exact_pins_and_path_only_deps(tmp_path: Path) -> None:
+def test_workspace_parity_rejects_each_independent_manifest_or_lock_drift(tmp_path: Path) -> None:
     _write_workspace(tmp_path)
+    cli = tmp_path / "crates/cccc-cli/Cargo.toml"
+    cases = [
+        (tmp_path / "crates/cccc-core/Cargo.toml", "version.workspace = true", 'version = "0.4.60"',
+         "must inherit workspace.package.version"),
+        (cli, 'version = "=0.4.61", path = "../cccc-core"', 'version = "=0.4.60", path = "../cccc-core"',
+         "internal dependency version mismatch.*cccc-core"),
+        (cli, 'version = "=0.4.61", path = "../cccc-proxy"', 'version = "=0.4.60", path = "../cccc-proxy"',
+         "internal dependency version mismatch.*cccc-proxy"),
+        (tmp_path / "Cargo.lock", 'name = "cccc-pair-core"\nversion = "0.4.61"',
+         'name = "cccc-pair-core"\nversion = "0.4.60"', "lockfile version mismatch.*cccc-pair-core"),
+    ]
+    for file, valid, invalid, diagnostic in cases:
+        original = file.read_text(encoding="utf-8")
+        assert original.count(valid) == 1, (file, valid)
+        file.write_text(original.replace(valid, invalid), encoding="utf-8")
+        try:
+            with pytest.raises(ValueError, match=diagnostic):
+                MODULE.main(["--root", str(tmp_path)])
+        finally:
+            file.write_text(original, encoding="utf-8")
     assert MODULE.main(["--root", str(tmp_path)]) == 0
-
-
-def test_workspace_parity_rejects_member_without_workspace_version_inheritance(tmp_path: Path) -> None:
-    _write_workspace(tmp_path, member_version_line='version = "0.4.60"')
-    with pytest.raises(ValueError, match="must inherit workspace.package.version"):
-        MODULE.main(["--root", str(tmp_path)])
-
-
-def test_workspace_parity_rejects_stale_internal_dependency_pin(tmp_path: Path) -> None:
-    _write_workspace(tmp_path, dep_version="=0.4.60")
-    with pytest.raises(ValueError, match="internal dependency version mismatch.*cccc-core"):
-        MODULE.main(["--root", str(tmp_path)])
-
-
-def test_workspace_parity_rejects_stale_target_internal_dependency_pin(tmp_path: Path) -> None:
-    _write_workspace(tmp_path, target_dep_version="=0.4.60")
-    with pytest.raises(ValueError, match="internal dependency version mismatch.*cccc-proxy"):
-        MODULE.main(["--root", str(tmp_path)])
-
-
-def test_workspace_parity_rejects_stale_lockfile_member_version(tmp_path: Path) -> None:
-    _write_workspace(tmp_path, lock_core_version="0.4.60")
-    with pytest.raises(ValueError, match="lockfile version mismatch.*cccc-pair-core"):
-        MODULE.main(["--root", str(tmp_path)])
 
 
 def test_explicit_version_flag_validates_the_tag_without_reading_workspace(tmp_path: Path) -> None:
@@ -137,6 +121,7 @@ def test_the_release_identity_comes_from_cargo_alone(tmp_path: Path) -> None:
     # No Python package metadata takes part: a workspace without any is a complete release
     # identity, and a stale pyproject version beside it cannot contradict Cargo.
     _write_workspace(tmp_path)
+    assert MODULE.main(["--root", str(tmp_path), "--tag", "v0.4.61"]) == 0
     (tmp_path / "pyproject.toml").write_text(
         '[project]\nname = "cccc-pair"\nversion = "9.9.9"\n', encoding="utf-8"
     )

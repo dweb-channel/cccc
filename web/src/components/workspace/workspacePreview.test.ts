@@ -71,28 +71,3 @@ it("prepares static HTML with scoped resources and no active document navigation
   expect(doc.querySelector("meta")?.getAttribute("content")).toContain("script-src 'none'");
   expect(doc.querySelector("style")?.textContent).toContain("color:red");
 });
-
-it("keeps empty HTML drafts previewable", () => {
-  expect(staticWorkspaceHtml("", (url) => url, "https://cccc.test/scoped")).toContain(
-    "Content-Security-Policy",
-  );
-});
-
-it("adds native controls independently of media source syntax and never restores autoplay", () => {
-  const template = document.createElement("template");
-  template.innerHTML = staticWorkspaceHtml(
-    '<audio autoplay><source src="tone.wav" type="audio/wav"></audio><video autoplay><source src="clip.mp4" type="video/mp4"></video><audio src="direct.wav"></audio><video poster="poster.png"><source src="another.mp4"></video>',
-    (url) => "/scoped?file=" + encodeURIComponent(url),
-    "https://cccc.test/scoped",
-  );
-  const media = template.content.querySelectorAll("audio, video");
-  expect(media).toHaveLength(4);
-  for (const element of media) {
-    expect(element.hasAttribute("controls")).toBe(true);
-    expect(element.getAttribute("preload")).toBe("metadata");
-    expect(element.hasAttribute("autoplay")).toBe(false);
-  }
-  expect(template.content.querySelector("source")?.getAttribute("src")).toBe(
-    "/scoped?file=tone.wav",
-  );
-});

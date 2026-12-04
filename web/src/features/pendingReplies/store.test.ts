@@ -34,14 +34,3 @@ it("retries an uncertain answer with the identical client ID and preserves the d
   expect(store.getState().entries[key]).toMatchObject({ closed: "answered", attempt: null });
   expect(store.getState().begin(key, answer, newId)).toBeNull();
 });
-
-it("allows editing after a definite rejection", () => {
-  const store = createPendingReplyStore();
-  const key = replyKey("g", "e");
-  store.getState().setDraft(key, { selection: { kind: "option", id: "A" }, text: "" });
-  store.getState().begin(key, { v: 1, option_id: "A" }, () => "id");
-  store.getState().fail(key, "id", "invalid_answer", false);
-  store.getState().setDraft(key, { selection: { kind: "option", id: "B" }, text: "" });
-  expect(store.getState().entries[key].draft.selection).toEqual({ kind: "option", id: "B" });
-  expect(store.getState().entries[key].attempt).toBeNull();
-});

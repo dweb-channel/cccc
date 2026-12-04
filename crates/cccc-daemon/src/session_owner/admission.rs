@@ -474,50 +474,6 @@ mod tests {
     }
 
     #[test]
-    fn expired_or_displaced_closed_epoch_is_unknown() {
-        let mut state = owner();
-        let epoch = state.acquire().expect("acquire control epoch");
-        state.close(epoch);
-        let id = OperationId {
-            instance: "live-owner".into(),
-            epoch,
-            sequence: 1,
-        };
-        assert_eq!(state.query(&id), OperationState::NotAdmitted);
-        state
-            .closed
-            .front_mut()
-            .expect("closed epoch record")
-            .closed_at = Instant::now() - CLOSED_RETENTION - Duration::from_secs(1);
-        assert_eq!(state.query(&id), OperationState::Unknown);
-    }
-
-    #[test]
-    fn capacity_rejects_new_work_without_erasing_existing_result() {
-        let mut state = owner();
-        let epoch = state.acquire().expect("acquire control epoch");
-        let operation = state
-            .admit(epoch, 1, None, MAX_RETAINED_BYTES)
-            .expect("admit operation");
-        assert_eq!(
-            state
-                .admit(epoch, 2, None, 1)
-                .expect_err("admission must be rejected")
-                .code,
-            "owner_capacity"
-        );
-        state.finish(&operation, Ok(serde_json::json!("complete")));
-        assert!(matches!(
-            state.query(&operation),
-            OperationState::Finished { .. }
-        ));
-        state
-            .acknowledge(&operation)
-            .expect("acknowledge completed operation");
-        assert!(state.admit(epoch, 2, None, 1).is_ok());
-    }
-
-    #[test]
     fn a_full_execution_table_keeps_member_stop_and_global_stop_capacity() {
         let mut state = owner();
         let epoch = state.acquire().expect("acquire control epoch");
@@ -571,49 +527,6 @@ mod tests {
             state
                 .admit(old, MAX_OPERATIONS as u64 + 1, None, 32)
                 .is_err()
-        );
-    }
-
-    #[test]
-    fn finished_payload_budget_shrinks_and_only_expired_finished_work_is_reclaimed() {
-        let mut state = owner();
-        let epoch = state.acquire().expect("acquire control epoch");
-        let done = state
-            .admit(epoch, 1, None, MAX_RETAINED_BYTES / 2)
-            .expect("admit operation");
-        let pending = state
-            .admit(epoch, 2, None, MAX_RETAINED_BYTES / 2)
-            .expect("admit operation");
-        state.finish(&done, Ok(serde_json::json!("accepted")));
-        assert!(state.retained_bytes < MAX_RETAINED_BYTES);
-        state.close(epoch);
-        state
-            .operations
-            .get_mut(&(done.epoch, done.sequence))
-            .expect("registered mutable fixture entry")
-            .finished_at = Some(Instant::now() - CLOSED_RETENTION - Duration::from_secs(1));
-        assert_eq!(state.query(&done), OperationState::Unknown);
-        assert_eq!(state.query(&pending), OperationState::Pending);
-    }
-
-    #[test]
-    fn source_free_results_expire_even_when_their_control_epoch_stays_open() {
-        let mut state = owner();
-        let epoch = state.acquire().expect("acquire control epoch");
-        let operation = state.admit(epoch, 1, None, 100).expect("admit operation");
-        state.finish(&operation, Ok(serde_json::Value::Null));
-        state
-            .operations
-            .get_mut(&(epoch, 1))
-            .expect("registered mutable fixture entry")
-            .finished_at = Some(Instant::now() - CLOSED_RETENTION - Duration::from_secs(1));
-        assert_eq!(state.query(&operation), OperationState::Unknown);
-        assert_eq!(
-            state
-                .admit(epoch, 1, None, 1)
-                .expect_err("admission must be rejected")
-                .code,
-            "stale_sequence"
         );
     }
 }

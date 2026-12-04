@@ -232,10 +232,10 @@ impl Replay {
         repeated
     }
 
-    fn expect_no_repeat(&self) {
+    fn expect_no_repeat(&self, reason: &str) {
         let before = self.notices().len();
         self.tick();
-        assert_eq!(self.notices().len(), before);
+        assert_eq!(self.notices().len(), before, "{reason}");
     }
 
     fn resolve(&self, resolution: &str) {
@@ -346,117 +346,73 @@ fn append_old_actor_lifecycle(home: &HomeLayout, group_id: &str, kind: &str) {
 }
 
 #[test]
-fn mail_notice_repeat_daemon_accepts_repeat_with_later_mail() {
-    let replay = Replay::captured(3610, Some(3600));
-    let repeated = replay.repeat();
-    assert_eq!(repeated.data["context"]["count"], 2);
-    replay.expect_no_repeat();
-    let inbox = request(
-        &replay.home,
-        "inbox_peek",
-        json!({"group_id":replay.group_id,"actor_id":"recipient","by":"recipient"}),
-    );
-    assert_eq!(
-        inbox["messages"]
-            .as_array()
-            .expect("captured notice replay invariant")
-            .len(),
-        2
-    );
-}
-
-#[test]
-fn mail_notice_repeat_daemon_preserves_interval_and_default() {
-    for (age, repeat) in [(3590, Some(3600)), (3610, None), (3610, Some(0))] {
-        let replay = Replay::captured(age, repeat);
-        replay.expect_no_repeat();
-    }
-}
-
-fn closes_repeat(resolution: &str) {
-    let replay = Replay::captured(3610, Some(3600));
-    replay.repeat(); // Positive control: this exact recipient and history can repeat.
-    replay.resolve(resolution);
-    // Expire the new notice too, so the assertion cannot pass just because
-    // that notice's interval still holds its batching claim.
-    request(
-        &replay.home,
-        "group_settings_update",
-        json!({"group_id":replay.group_id,"by":"user","patch":{"mail_notice_repeat_seconds":1}}),
-    );
-    std::thread::sleep(Duration::from_millis(1200));
-    replay.expect_no_repeat();
-    if resolution == "generation" {
-        let sent = request(
+fn mail_notice_repeat_daemon_stops_after_read_reply_or_delivery() {
+    // Independent ledgers share one expiry interval after their three real resolutions.
+    let cases = ["read", "reply", "delivery"].map(|resolution| {
+        let replay = Replay::captured(3610, Some(3600));
+        replay.repeat();
+        replay.resolve(resolution);
+        request(
             &replay.home,
-            "send",
-            json!({"group_id":replay.group_id,"by":"user","to":["recipient"],"text":"New generation Mail","message_mode":"mail"}),
+            "group_settings_update",
+            json!({"group_id":replay.group_id,"by":"user","patch":{"mail_notice_repeat_seconds":1}}),
         );
-        std::thread::sleep(Duration::from_millis(1200));
-        let before = replay.notices().len();
-        replay.tick();
-        let notices = replay.notices();
-        assert_eq!(
-            notices.len(),
-            before + 1,
-            "new generation is still notice-eligible"
-        );
-        assert_eq!(
-            notices
-                .last()
-                .expect("captured notice replay invariant")
-                .data["context"]["source_event_ids"],
-            json!([sent["event"]["id"]])
-        );
+        (resolution, replay)
+    });
+    std::thread::sleep(Duration::from_millis(1200));
+    for (resolution, replay) in cases {
+        replay.expect_no_repeat(resolution);
     }
-}
-
-#[test]
-fn mail_notice_repeat_daemon_stops_after_read() {
-    closes_repeat("read");
-}
-#[test]
-fn mail_notice_repeat_daemon_stops_after_reply() {
-    closes_repeat("reply");
-}
-#[test]
-fn mail_notice_repeat_daemon_stops_after_mail_delivery() {
-    closes_repeat("delivery");
-}
-#[test]
-fn mail_notice_repeat_daemon_stops_after_actor_generation_change() {
-    closes_repeat("generation");
 }
 
 #[test]
 fn mail_notice_repeat_daemon_continues_while_the_same_mail_is_unread() {
-    for replaced in [false, true] {
-        let replay = Replay::captured(3610, Some(1));
-        if replaced {
-            // Keep a warm cache across removal/re-addition of the same Actor ID.
-            replay.repeat();
-            replay.resolve("generation");
-            request(
-                &replay.home,
-                "send",
-                json!({"group_id":replay.group_id,"by":"user","to":["recipient"],"text":"New generation Mail","message_mode":"mail"}),
+    let existing = Replay::captured(3610, Some(1));
+    existing.repeat();
+    let replaced = Replay::captured(3610, Some(1));
+    replaced.repeat();
+    replaced.resolve("generation");
+    std::thread::sleep(Duration::from_millis(1200));
+    replaced.expect_no_repeat("the old generation is no longer eligible");
+
+    let sent = request(
+        &replaced.home,
+        "send",
+        json!({"group_id":replaced.group_id,"by":"user","to":["recipient"],"text":"New generation Mail","message_mode":"mail"}),
+    );
+    let old_count = replaced.notices().len();
+    std::thread::sleep(Duration::from_millis(1200));
+    replaced.tick();
+    let notices = replaced.notices();
+    assert_eq!(
+        notices.len(),
+        old_count + 1,
+        "new generation is notice-eligible"
+    );
+    let initial = notices.last().expect("new generation initial");
+    assert_eq!(
+        initial.data["context"]["source_event_ids"],
+        json!([sent["event"]["id"]])
+    );
+    replaced.accepted(&initial.id);
+
+    let cases = [
+        ("unchanged", &existing, json!(existing.mail_ids)),
+        ("replaced", &replaced, json!([sent["event"]["id"]])),
+    ];
+    for _ in 0..4 {
+        std::thread::sleep(Duration::from_millis(1200));
+        for (label, replay, source_ids) in &cases {
+            let before = replay.notices().len();
+            replay.tick();
+            let notices = replay.notices();
+            assert_eq!(notices.len(), before + 1, "{label} generation");
+            let notice = notices.last().expect("repeat while unread");
+            assert_eq!(
+                &notice.data["context"]["source_event_ids"], source_ids,
+                "{label}"
             );
-            std::thread::sleep(Duration::from_millis(1200));
-            let before = replay.notices().len();
-            replay.tick();
-            let notices = replay.notices();
-            assert_eq!(notices.len(), before + 1);
-            replay.accepted(&notices.last().expect("new generation initial").id);
-        } else {
-            replay.repeat(); // Initial notice for the two-Mail pending batch.
-        }
-        for _ in 0..4 {
-            std::thread::sleep(Duration::from_millis(1200));
-            let before = replay.notices().len();
-            replay.tick();
-            let notices = replay.notices();
-            assert_eq!(notices.len(), before + 1);
-            replay.accepted(&notices.last().expect("repeat while unread").id);
+            replay.accepted(&notice.id);
         }
     }
 }
@@ -534,21 +490,4 @@ fn op_to_lifecycle(op: &str) -> &str {
         "actor_new_session" => "actor.new_session",
         _ => unreachable!("runtime lifecycle test operation: {op}"),
     }
-}
-
-#[test]
-fn mail_notice_repeat_daemon_captured_later_boundary_read_stops_before_repeat() {
-    let replay = Replay::captured_fixture(3610, Some(3600), true);
-    replay.expect_no_repeat();
-    let inbox = request(
-        &replay.home,
-        "inbox_peek",
-        json!({"group_id":replay.group_id,"actor_id":"recipient","by":"recipient"}),
-    );
-    assert!(
-        inbox["messages"]
-            .as_array()
-            .expect("captured read Inbox")
-            .is_empty()
-    );
 }

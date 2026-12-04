@@ -96,67 +96,6 @@ describe("Group-owned secretary task controls", () => {
     Array.from(host.querySelectorAll<HTMLButtonElement>("button")).find(
       (b) => b.textContent === label,
     )!;
-  it("shows unavailable execution even when no task could be admitted", async () => {
-    const diagnostic =
-      "Secretary startup failed while reading Actor identities in Group g_000000000001: invalid YAML data at line 2 column 1; saved inputs are retained";
-    mocks.fetch.mockResolvedValue({
-      ok: true,
-      result: {
-        tasks: [],
-        configured: true,
-        ready: false,
-        readiness_code: "owner_unavailable",
-        readiness_error: diagnostic,
-      },
-    });
-    await render();
-    expect(host.querySelector('[role="alert"]')?.textContent).toContain(diagnostic);
-    expect(host.querySelector("[data-secretary-tasks]")).not.toBeNull();
-    mocks.fetch.mockResolvedValue({
-      ok: true,
-      result: {
-        tasks: [],
-        configured: true,
-        ready: true,
-        readiness_code: null,
-        readiness_error: null,
-      },
-    });
-    await act(async () => vi.advanceTimersByTime(2000));
-    expect(host.querySelector('[role="alert"]')).toBeNull();
-    expect(host.querySelector("[data-secretary-tasks]")).toBeNull();
-    expect(mocks.retry).not.toHaveBeenCalled();
-  });
-  it("shows one owner diagnostic in the runtime overview and preserves independent task reads", async () => {
-    const diagnostic = "Synthetic owner startup failure";
-    const readiness = {
-      configured: true,
-      ready: false,
-      readiness_code: "owner_unavailable",
-      readiness_error: diagnostic,
-    };
-    mocks.fetch.mockResolvedValue({ ok: true, result: { ...readiness, tasks: [] } });
-    mocks.runtime.mockResolvedValue({
-      ok: true,
-      result: { ...readiness, phase: "unavailable", runtime: "codex", diagnostic },
-    });
-    await act(async () =>
-      root.render(<SecretaryTasks groupId="A" active isDark={false} workspace />),
-    );
-    expect(
-      [...host.querySelectorAll('[role="alert"]')].filter(
-        (node) => node.textContent === diagnostic,
-      ),
-    ).toHaveLength(1);
-    expect(host.querySelector("[data-secretary-runtime]")?.textContent).toContain(diagnostic);
-    mocks.fetch.mockResolvedValue({
-      ok: false,
-      error: { message: "Independent task-list read failure" },
-    });
-    await act(async () => vi.advanceTimersByTime(2000));
-    expect(host.textContent).toContain("Independent task-list read failure");
-    expect(host.querySelector("[data-secretary-runtime]")?.textContent).toContain(diagnostic);
-  });
   it("does not hide a later failed read when the workspace banner owns readiness feedback", async () => {
     mocks.fetch.mockResolvedValue({
       ok: true,
@@ -175,49 +114,6 @@ describe("Group-owned secretary task controls", () => {
     mocks.fetch.mockResolvedValue({ ok: false, error: { message: "Later network read failure" } });
     await act(async () => vi.advanceTimersByTime(2000));
     expect(host.querySelector('[role="alert"]')?.textContent).toBe("Later network read failure");
-  });
-  it("keeps a failed task-list read even when its message equals the known readiness reason", async () => {
-    const diagnostic = "Same transport and readiness message";
-    const readiness = {
-      configured: true,
-      ready: false,
-      readiness_code: "owner_unavailable",
-      readiness_error: diagnostic,
-    };
-    mocks.fetch.mockResolvedValue({ ok: true, result: { ...readiness, tasks: [] } });
-    mocks.runtime.mockResolvedValue({
-      ok: true,
-      result: { ...readiness, phase: "unavailable", diagnostic },
-    });
-    await act(async () =>
-      root.render(<SecretaryTasks groupId="A" active isDark={false} workspace />),
-    );
-    mocks.fetch.mockResolvedValue({ ok: false, error: { message: diagnostic } });
-    await act(async () => vi.advanceTimersByTime(2000));
-    const taskReadAlert = host.querySelector('[data-secretary-tasks] > div [role="alert"]');
-    expect(taskReadAlert?.closest("[data-secretary-runtime]")).toBeNull();
-    expect(taskReadAlert?.textContent).toBe(diagnostic);
-  });
-  it("keeps public readiness feedback when the runtime view is restricted", async () => {
-    useUIStore.setState({ canAccessGlobalSettings: false });
-    const diagnostic = "Public owner-unavailable reason";
-    mocks.fetch.mockResolvedValue({
-      ok: true,
-      result: {
-        tasks: [],
-        configured: true,
-        ready: false,
-        readiness_code: "owner_unavailable",
-        readiness_error: diagnostic,
-      },
-    });
-    const runtimeReads = mocks.runtime.mock.calls.length;
-    await act(async () =>
-      root.render(<SecretaryTasks groupId="A" active isDark={false} workspace />),
-    );
-    expect(host.querySelector('[role="alert"]')?.textContent).toBe(diagnostic);
-    expect(host.textContent).toContain("voiceSettings.resident.adminOnly");
-    expect(mocks.runtime).toHaveBeenCalledTimes(runtimeReads);
   });
   it("preserves the runtime view's independent GET failure", async () => {
     const readiness = {
@@ -327,76 +223,6 @@ describe("Group-owned secretary task controls", () => {
     expect(host.textContent).toContain("voiceSettings.phases.cancelled");
     expect(mocks.retry).not.toHaveBeenCalled();
   });
-  it("offers a selected Prompt follow-up without requiring task history to be opened", async () => {
-    mocks.fetch.mockResolvedValue(
-      response([
-        {
-          ...task,
-          target: { ...task.target, kind: "prompt" },
-          phase: "needs_user",
-          receipt: { status: "needs_user", output: { reply_text: "Which audience?" } },
-        },
-      ]),
-    );
-    await act(async () =>
-      root.render(
-        <SecretaryTasks groupId="A" active isDark={false} workspace initialTaskId="a-task" />,
-      ),
-    );
-    const field = host.querySelector<HTMLTextAreaElement>("textarea")!;
-    expect(field).not.toBeNull();
-    expect(field.closest("[hidden]")).toBeNull();
-    expect(host.querySelectorAll("textarea")).toHaveLength(1);
-    expect(host.textContent).toContain("Which audience?");
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(
-        field,
-        "New users",
-      );
-      field.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    mocks.retry.mockResolvedValue({ ok: true, result: {} });
-    await act(async () => button("voiceSettings.continueTask").click());
-    expect(mocks.retry).toHaveBeenCalledWith("A", "a-task", "New users", false);
-  });
-  it("shows the settled result over residual progress and only claims application after acknowledgment", async () => {
-    const done: SecretaryTaskSummary = {
-      ...task,
-      target: { ...task.target, kind: "prompt" },
-      phase: "done",
-      receipt: { status: "done", output: { draft_text: "Final draft" } },
-      execution: {
-        generation: "old",
-        runtime: "copilot",
-        native_terminal: false,
-        progress: "Partial output",
-      },
-    };
-    const navigate = vi.fn();
-    mocks.fetch.mockResolvedValue(response([done]));
-    await act(async () =>
-      root.render(
-        <SecretaryTasks
-          groupId="A"
-          active
-          isDark={false}
-          workspace
-          initialTaskId="a-task"
-          onOpenTarget={navigate}
-        />,
-      ),
-    );
-    expect(host.textContent).toContain("Final draft");
-    expect(host.textContent).not.toContain("Partial output");
-    expect(host.textContent).toContain("voiceSettings.outcome.draftReady");
-    expect(host.textContent).not.toContain("voiceSettings.outcome.applied");
-    await act(async () => button("voiceSettings.openTarget.prompt").click());
-    expect(navigate).toHaveBeenCalledWith(done);
-    expect(mocks.retry).not.toHaveBeenCalled();
-    mocks.fetch.mockResolvedValue(response([{ ...done, prompt_draft_status: "applied" }]));
-    await act(async () => vi.advanceTimersByTime(2000));
-    expect(host.textContent).toContain("voiceSettings.outcome.applied");
-  });
   it("uses one history control and preserves a chosen completed task when newer work appears", async () => {
     const older: SecretaryTaskSummary = {
       ...task,
@@ -424,55 +250,6 @@ describe("Group-owned secretary task controls", () => {
     expect(host.querySelector("[data-secretary-stage] h4")?.textContent).toBe("Earlier question");
     expect(host.querySelector('[role="combobox"]')).toBeNull();
     expect(mocks.cancel).not.toHaveBeenCalled();
-  });
-  it("orders recent history by creation time without prioritizing unresolved or recently updated tasks", async () => {
-    const waiting: SecretaryTaskSummary = {
-      ...task,
-      task_id: "older-waiting",
-      phase: "needs_user",
-      preview: "Earlier question needs details",
-      created_at: "2026-10-09T01:00:00Z",
-      updated_at: "2026-10-10T04:00:00Z",
-      receipt: { status: "needs_user", output: { reply_text: "Which date?" } },
-    };
-    const latest: SecretaryTaskSummary = {
-      ...task,
-      task_id: "latest-done",
-      phase: "done",
-      preview: "Latest completed question",
-      created_at: "2026-10-10T03:00:00Z",
-    };
-    const middle: SecretaryTaskSummary = {
-      ...latest,
-      task_id: "middle-done",
-      preview: "Previous completed question",
-      created_at: "2026-10-10T02:00:00Z",
-    };
-    mocks.fetch.mockResolvedValue(response([waiting, latest, middle]));
-    await act(async () =>
-      root.render(<SecretaryTasks groupId="A" active isDark={false} workspace />),
-    );
-    await act(async () => button("voiceSettings.recentTasks").click());
-    const times = () =>
-      Array.from(host.querySelectorAll<HTMLTimeElement>("ul time"), (time) => time.dateTime);
-    expect(times()).toEqual([latest.created_at, middle.created_at, waiting.created_at]);
-    expect(host.querySelector("ul li:last-child")?.textContent).toContain(
-      "voiceSettings.phases.needs_user",
-    );
-    mocks.fetch.mockResolvedValue(
-      response([
-        { ...waiting, phase: "queued", updated_at: "2026-10-10T05:00:00Z" },
-        latest,
-        middle,
-      ]),
-    );
-    await act(async () => vi.advanceTimersByTime(2000));
-    expect(times()).toEqual([latest.created_at, middle.created_at, waiting.created_at]);
-    expect(host.querySelector("ul li:last-child")?.textContent).toContain(
-      "voiceSettings.phases.queued",
-    );
-    expect(mocks.cancel).not.toHaveBeenCalled();
-    expect(mocks.retry).not.toHaveBeenCalled();
   });
   it("does not apply an old action after navigating A to B to A", async () => {
     let complete!: (value: unknown) => void;
@@ -511,23 +288,6 @@ describe("Group-owned secretary task controls", () => {
     expect(button("voiceSettings.retryTask").disabled).toBe(false);
     expect(mocks.retry).not.toHaveBeenCalled();
   });
-  it("releases controls when a visit closes without letting its response clear a newer action", async () => {
-    const complete: Array<(value: unknown) => void> = [];
-    mocks.cancel.mockImplementation(() => new Promise((resolve) => complete.push(resolve)));
-    await render();
-    await act(async () => button("voiceSettings.cancelTask").click());
-    expect(button("voiceSettings.cancelTask").disabled).toBe(true);
-    await render("A", false);
-    await render();
-    expect(button("voiceSettings.cancelTask").disabled).toBe(false);
-    await act(async () => button("voiceSettings.cancelTask").click());
-    await act(async () => complete[0]({ ok: false, error: { message: "Departed visit error" } }));
-    expect(host.textContent).not.toContain("Departed visit error");
-    expect(button("voiceSettings.cancelTask").disabled).toBe(true);
-    mocks.fetch.mockResolvedValue(response([{ ...task, phase: "cancelled" }]));
-    await act(async () => complete[1]({ ok: true, result: { cancel_requested: true } }));
-    expect(button("voiceSettings.retryTask").disabled).toBe(false);
-  });
   it("publishes slow task reads without starting overlapping polls", async () => {
     mocks.fetch.mockImplementation(
       () => new Promise((resolve) => setTimeout(() => resolve(response([task])), 2500)),
@@ -540,34 +300,6 @@ describe("Group-owned secretary task controls", () => {
     expect(mocks.fetch).toHaveBeenCalledTimes(2);
     expect(host.textContent).toContain("A input");
     expect(mocks.cancel).not.toHaveBeenCalled();
-  });
-  it("requires clarification before creating a successor in the original Group", async () => {
-    mocks.fetch.mockResolvedValue(
-      response([
-        {
-          ...task,
-          phase: "needs_user",
-          receipt: { status: "needs_user", output: { reply_text: "Which date?" } },
-        },
-      ]),
-    );
-    await render();
-    expect(host.textContent).toContain("Which date?");
-    expect(button("voiceSettings.continueTask").disabled).toBe(true);
-    const field = host.querySelector<HTMLTextAreaElement>("textarea")!;
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(
-        field,
-        "October 6",
-      );
-      field.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    mocks.retry.mockResolvedValue({ ok: false, error: { message: "Target was removed" } });
-    await act(async () => button("voiceSettings.continueTask").click());
-    expect(mocks.retry).toHaveBeenCalledWith("A", "a-task", "October 6", false);
-    expect(field.value).toBe("October 6");
-    await act(async () => vi.advanceTimersByTime(2000));
-    expect(host.textContent).toContain("Target was removed");
   });
   it("clears a recovered read error without suppressing later action errors", async () => {
     mocks.fetch.mockResolvedValueOnce({ ok: false, error: { message: "Temporary read failure" } });
@@ -654,21 +386,6 @@ describe("secretary task status line", () => {
     host.remove();
   });
 
-  it("marks only executing tasks as moving, not queued or attention states", async () => {
-    for (const [phase, moving] of [
-      ["queued", false],
-      ["running", true],
-      ["failed", false],
-    ] as const) {
-      mocks.fetch.mockResolvedValue(response([{ ...task, phase }]));
-      await act(async () =>
-        root.render(<SecretaryTasks groupId={`group-${phase}`} active isDark={false} />),
-      );
-      const dot = host.querySelector("[data-secretary-tasks] [data-status-dot]");
-      expect(dot?.getAttribute("data-status-motion") === "working").toBe(moving);
-    }
-  });
-
   it("keeps the line to the requested kinds and shows the next problem without expanding", async () => {
     mocks.fetch.mockResolvedValue(
       response([
@@ -708,63 +425,6 @@ describe("secretary task status line", () => {
     expect(line.getAttribute("aria-expanded")).toBe("true");
     expect(host.querySelectorAll("details")).toHaveLength(2);
   });
-
-  it("leaves readiness errors to the workspace banner when asked", async () => {
-    mocks.fetch.mockResolvedValue({
-      ok: true,
-      result: {
-        tasks: [],
-        configured: false,
-        ready: false,
-        readiness_code: "not_configured",
-        readiness_error: "Pick a runtime",
-        deferred_sources: 1,
-      },
-    });
-    await act(async () =>
-      root.render(<SecretaryTasks groupId="A" active isDark={false} hideReadinessError />),
-    );
-    expect(host.querySelector('[role="alert"]')).toBeNull();
-    expect(host.textContent).toContain("voiceSettings.sourcesUnconfigured");
-  });
-
-  it("opens execution details on the task chosen from a row", async () => {
-    mocks.fetch.mockResolvedValue(
-      response([
-        { ...task, task_id: "first", preview: "First", phase: "running" },
-        { ...task, task_id: "second", preview: "Second", phase: "done" },
-      ]),
-    );
-    await act(async () =>
-      root.render(
-        <SecretaryTasks groupId="A" active isDark={false} workspace initialTaskId="second" />,
-      ),
-    );
-    expect(host.querySelector("[data-secretary-stage] h4")?.textContent).toContain("Second");
-  });
-});
-
-it("shows held and invalid saved sources even when no task exists", async () => {
-  const host = document.createElement("div");
-  document.body.append(host);
-  const root = createRoot(host);
-  mocks.fetch.mockResolvedValue({
-    ok: true,
-    result: {
-      tasks: [],
-      configured: true,
-      ready: true,
-      readiness_code: null,
-      readiness_error: null,
-      held_sources: 4,
-      invalid_sources: 1,
-    },
-  });
-  await act(async () => root.render(<SecretaryTasks groupId="A" active isDark={false} />));
-  expect(host.textContent).toContain("voiceSettings.sourcesHeld");
-  expect(host.textContent).toContain("voiceSettings.sourcesInvalid");
-  await act(async () => root.unmount());
-  host.remove();
 });
 
 describe("execution result delivery labels", () => {

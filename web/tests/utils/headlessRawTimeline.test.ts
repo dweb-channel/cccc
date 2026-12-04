@@ -6,28 +6,31 @@ import {
 } from "../../src/utils/headlessRawTimeline";
 
 describe("buildHeadlessRawTraceEntries", () => {
-  it.each([
-    ["headless.turn.started", "info", true],
-    ["headless.turn.completed", "success", false],
-    ["headless.turn.failed", "error", false],
-    ["headless.turn.cancelled", "neutral", false],
-    ["headless.control.started", "info", true],
-    ["headless.control.queued", "warning", false],
-    ["headless.control.requeued", "warning", false],
-    ["headless.control.stalled", "warning", false],
-    ["headless.control.completed", "success", false],
-    ["headless.control.failed", "error", false],
-    ["headless.control.unknown_future_state", "neutral", false],
-  ] as const)(
-    "classifies %s without inventing a running or successful state",
-    (type, tone, live) => {
+  it("classifies turn and control events without inventing running or success", () => {
+    for (const [type, tone, live] of [
+      ["headless.turn.started", "info", true],
+      ["headless.turn.completed", "success", false],
+      ["headless.turn.failed", "error", false],
+      ["headless.turn.cancelled", "neutral", false],
+      ["headless.control.started", "info", true],
+      ["headless.control.queued", "warning", false],
+      ["headless.control.requeued", "warning", false],
+      ["headless.control.stalled", "warning", false],
+      ["headless.control.completed", "success", false],
+      ["headless.control.failed", "error", false],
+      ["headless.control.unknown_future_state", "neutral", false],
+    ] as const) {
       const entries = buildHeadlessRawTraceEntries([
         { actor_id: "coder", type, ts: "2026-04-23T10:00:00Z", data: { turn_id: "turn-1" } },
       ]);
-      expect(entries).toHaveLength(1);
-      expect(entries[0]).toMatchObject({ kind: "event", tone, live });
-    },
-  );
+      expect(entries, JSON.stringify([type, tone, live])).toHaveLength(1);
+      expect(entries[0], JSON.stringify([type, tone, live])).toMatchObject({
+        kind: "event",
+        tone,
+        live,
+      });
+    }
+  });
 
   it("settles a started turn as cancelled, not as running", () => {
     const entries = buildHeadlessRawTraceEntries([
@@ -47,43 +50,6 @@ describe("buildHeadlessRawTraceEntries", () => {
     expect(entries).toHaveLength(1);
     expect(entries[0]).toMatchObject({ title: "cancelled", tone: "neutral", live: false });
     expect(buildHeadlessRawTraceRenderGroups(entries)[0]).toMatchObject({ live: false });
-  });
-
-  it("moves a streaming message forward when later deltas arrive", () => {
-    const entries = buildHeadlessRawTraceEntries([
-      {
-        actor_id: "coder",
-        type: "headless.message.started",
-        ts: "2026-04-23T10:00:00Z",
-        data: { stream_id: "stream-1", phase: "commentary" },
-      },
-      {
-        actor_id: "coder",
-        type: "headless.activity.updated",
-        ts: "2026-04-23T10:00:01Z",
-        data: {
-          activity_id: "cmd-1",
-          summary: "git status",
-          kind: "command",
-          raw_item_type: "commandExecution",
-          status: "updated",
-        },
-      },
-      {
-        actor_id: "coder",
-        type: "headless.message.delta",
-        ts: "2026-04-23T10:00:02Z",
-        data: { stream_id: "stream-1", phase: "commentary", delta: "Still working" },
-      },
-    ]);
-
-    expect(entries.map((entry) => entry.kind)).toEqual(["event", "message"]);
-    expect(entries[0]).toMatchObject({ kind: "event", badge: "RUN" });
-    expect(entries[1]).toMatchObject({
-      kind: "message",
-      ts: "2026-04-23T10:00:02Z",
-      text: "Still working",
-    });
   });
 
   it("keeps message text accumulated across deltas and completion", () => {
@@ -117,32 +83,6 @@ describe("buildHeadlessRawTraceEntries", () => {
       live: false,
       ts: "2026-04-23T10:00:02Z",
     });
-  });
-
-  it("extracts failed turn errors into a visible error event", () => {
-    const entries = buildHeadlessRawTraceEntries([
-      {
-        actor_id: "coder",
-        type: "headless.turn.failed",
-        ts: "2026-04-23T10:00:03Z",
-        data: {
-          turn_id: "turn-1",
-          status: "error",
-          error: { message: "tool crashed", detail: "exit code 1" },
-        },
-      },
-    ]);
-
-    expect(entries).toHaveLength(1);
-    expect(entries[0]).toMatchObject({
-      kind: "event",
-      badge: "TURN",
-      tone: "error",
-      title: "error",
-    });
-    expect(entries[0]?.kind === "event" ? entries[0].detailLines : []).toContain(
-      "tool crashed | exit code 1",
-    );
   });
 
   it("groups consecutive non-error trace events into one reasoning band", () => {

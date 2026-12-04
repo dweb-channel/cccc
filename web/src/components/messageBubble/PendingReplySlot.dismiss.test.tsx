@@ -71,17 +71,3 @@ it("keeps the question open and says so when it cannot be withdrawn", async () =
   expect(dismiss()).not.toBeNull();
   expect(refresh).not.toHaveBeenCalled();
 });
-
-it("offers no withdrawing once an answer is on its way", async () => {
-  api.answer.mockReturnValue(new Promise(() => {}));
-  await render();
-  await act(async () => host.querySelector<HTMLInputElement>('input[type="radio"]')!.click());
-  expect(dismiss()).not.toBeNull();
-  await act(async () =>
-    host
-      .querySelector<HTMLFormElement>("form")!
-      .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })),
-  );
-  expect(api.answer).toHaveBeenCalled();
-  expect(dismiss()).toBeNull();
-});

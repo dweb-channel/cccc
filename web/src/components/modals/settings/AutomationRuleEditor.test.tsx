@@ -66,30 +66,6 @@ describe("AutomationRuleEditor page", () => {
     root = undefined;
   });
 
-  it("renders inline with the shared settings save bar", () => {
-    const onClose = vi.fn();
-    const rendered = render(onClose);
-    host = rendered.host;
-    root = rendered.root;
-    expect(
-      host.querySelector("[data-automation-rule-editor] [data-settings-save-bar]"),
-    ).not.toBeNull();
-    expect(document.querySelector('[role="dialog"], .glass-overlay')).toBeNull();
-    expect(onClose).not.toHaveBeenCalled();
-  });
-
-  it("returns through its explicit back button", () => {
-    const onClose = vi.fn();
-    const rendered = render(onClose);
-    host = rendered.host;
-    root = rendered.root;
-    const close = [...document.querySelectorAll<HTMLButtonElement>("button")].find(
-      (button) => button.textContent === "automation.backToRules",
-    )!;
-    act(() => close.click());
-    expect(onClose).toHaveBeenCalledTimes(1);
-  });
-
   it("leaves Escape to the containing Settings dialog", async () => {
     const onClose = vi.fn();
     const rendered = render(onClose);

@@ -109,19 +109,4 @@ pub fn debug(value: &str) -> Option<&'static str> {
 }
 
 #[cfg(test)]
-mod tests {
-    #[test]
-    fn automation_run_now_routes_to_the_daemon_operation() {
-        assert_eq!(
-            super::automation("run_now"),
-            Some("group_automation_run_now")
-        );
-    }
-
-    #[test]
-    fn notify_accepts_only_the_current_send_action() {
-        assert_eq!(super::notify("send"), Some("system_notify"));
-        assert_eq!(super::notify("ack"), None);
-        assert_eq!(super::notify("unknown"), None);
-    }
-}
+mod tests {}

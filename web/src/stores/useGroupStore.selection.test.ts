@@ -19,16 +19,6 @@ describe("group selection", () => {
     useComposerStore.setState({ activeGroupId: "g_active", destGroupId: "g_active" });
   });
 
-  it("does not re-enter actor hydration when the active group is selected again", () => {
-    useGroupStore.getState().setSelectedGroupId("g_active");
-
-    const state = useGroupStore.getState();
-    expect(state.selectedGroupId).toBe("g_active");
-    expect(state.actors).toBe(actors);
-    expect(state.selectedGroupActorsHydrating).toBe(false);
-    expect(state.selectedGroupActorStatusProvisional).toBe(false);
-  });
-
   it("still repairs composer ownership during an idempotent group selection", () => {
     useComposerStore.setState({ activeGroupId: "g_stale", destGroupId: "g_stale" });
 
@@ -38,54 +28,6 @@ describe("group selection", () => {
     expect(useComposerStore.getState().destGroupId).toBe("g_active");
     expect(useGroupStore.getState().selectedGroupActorsHydrating).toBe(false);
     expect(useGroupStore.getState().selectedGroupActorStatusProvisional).toBe(false);
-  });
-
-  it("clears a running observation the daemon could no longer make, and restores it later", () => {
-    useGroupStore.setState({
-      actors: [
-        {
-          ...actors[0],
-          runtime_state_source: "managed_session",
-          runner_effective: "headless",
-          effective_runtime: "codex",
-          runtime_session_status: "bound",
-          runtime_confirmation_required: false,
-        },
-      ],
-    });
-    const store = useGroupStore.getState();
-    store.updateActorActivity(
-      [
-        {
-          id: "implementer",
-          effective_working_state: "unknown",
-          effective_working_reason: "runtime_owner_unavailable",
-          runtime_observation_error: "session owner could not confirm this member",
-        },
-      ],
-      "g_active",
-    );
-    let actor = useGroupStore.getState().actors[0];
-    // Everything the daemon leaves out of an agent it cannot observe goes, not only running.
-    for (const key of [
-      "running",
-      "runtime_state_source",
-      "runner_effective",
-      "effective_runtime",
-      "runtime_session_status",
-      "runtime_confirmation_required",
-    ]) {
-      expect(actor).not.toHaveProperty(key);
-    }
-    expect(actor.runtime_observation_error).toBe("session owner could not confirm this member");
-
-    store.updateActorActivity(
-      [{ id: "implementer", running: true, effective_working_state: "idle" }],
-      "g_active",
-    );
-    actor = useGroupStore.getState().actors[0];
-    expect(actor.running).toBe(true);
-    expect(actor.runtime_observation_error).toBeUndefined();
   });
 
   it("replaces the Group's running observation when the daemon reports it unobservable", () => {

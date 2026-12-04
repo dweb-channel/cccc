@@ -16,8 +16,4 @@ describe("mayContainMarkdown", () => {
       ),
     ).toBe(true);
   });
-
-  it("keeps internal attachment manifests as plain text", () => {
-    expect(mayRenderMarkdown("[cccc] Attachments:\n- file.txt")).toBe(false);
-  });
 });

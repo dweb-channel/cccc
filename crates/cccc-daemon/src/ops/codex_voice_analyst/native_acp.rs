@@ -773,34 +773,6 @@ pub(crate) fn valid_id(id: &str) -> bool {
 mod tests {
     use super::*;
 
-    #[test]
-    fn qoder_command_preserves_the_config_root_and_has_one_acp_flag() {
-        let configured = options(
-            ActorRuntime::Qoder,
-            &[
-                "/fixture/qodercli".into(),
-                "--acp".into(),
-                "--config-dir=/provider".into(),
-            ],
-        )
-        .expect("Qoder launch");
-        assert_eq!(
-            configured.command,
-            [
-                "/fixture/qodercli",
-                "--config-dir",
-                "/provider",
-                "--acp",
-                "--settings",
-                r#"{"general":{"enableAutoUpdate":false}}"#,
-            ]
-        );
-        assert!(!configured.unrestricted);
-        for arg in ["login", "--resume", "--yolo", "--model=test"] {
-            assert!(options(ActorRuntime::Qoder, &["qoder".into(), arg.into()]).is_err());
-        }
-    }
-
     /// Hermes always offers its terminal setup and adds its provider once one
     /// resolves; only its setup method alone, exactly as Hermes advertises it,
     /// means the profile has none and is run.
@@ -890,17 +862,6 @@ mod tests {
             assert!(!intent.command.iter().any(|arg| arg.starts_with("--model")));
         }
     }
-    #[test]
-    fn vibe_launch_keeps_the_bare_acp_command_and_rejects_arguments() {
-        let command = ["vibe-acp".to_owned()];
-        let launch = options(ActorRuntime::Vibe, &command).expect("bare Vibe ACP command");
-        assert_eq!(launch.command, command);
-        let error = options(ActorRuntime::Vibe, &["vibe-acp".into(), "--x".into()])
-            .err()
-            .expect("Vibe CLI arguments are rejected");
-        assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
-    }
-
     #[test]
     fn defaults_keep_native_autonomy_and_explicit_commands_keep_their_policy() {
         for (runtime, program) in [

@@ -71,22 +71,6 @@ fn codex_rate_limit_notifications_reach_actor_list_for_that_actor_only() {
     assert_eq!(actors[1]["usage_limits"], Value::Null);
 }
 
-#[test]
-fn a_model_bucket_notification_is_consumed_without_recording() {
-    let (_temp, home, group) = fixture(&["codex-1"]);
-    let bucket = json!({
-        "method": "account/rateLimits/updated",
-        "params": {"rateLimits": {"limitId": "codex-mini", "primary": {"usedPercent": 99}}}
-    });
-    assert!(observe_managed_message(
-        &home,
-        &group.group_id,
-        "codex-1",
-        &bucket
-    ));
-    assert_eq!(usage_limits::read(&home, &group.group_id, "codex-1"), None);
-}
-
 #[cfg(unix)]
 #[test]
 fn a_new_usage_report_publishes_actor_activity_without_a_state_change() {

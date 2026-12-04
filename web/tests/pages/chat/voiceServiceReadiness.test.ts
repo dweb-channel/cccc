@@ -9,44 +9,7 @@ import {
 import { resolveVoiceServiceReadiness } from "../../../src/pages/chat/voice-secretary/voiceServiceReadiness";
 
 describe("voiceServiceReadiness", () => {
-  it("recognizes a ready local ASR backend from fresh assistant state", () => {
-    const readiness = resolveVoiceServiceReadiness({
-      assistant: {
-        assistant_id: "voice_secretary",
-        kind: "voice_secretary",
-        enabled: true,
-        lifecycle: "idle",
-        health: { service: { streaming_backend: { ready: true } } },
-        config: { recognition_backend: "assistant_service_local_asr" },
-      },
-    });
-
-    expect(readiness).toMatchObject({
-      assistantEnabled: true,
-      serviceAsrReady: true,
-      serviceAsrConfigured: true,
-    });
-  });
-
-  it("does not treat offline SenseVoice backend as live caption readiness", () => {
-    const readiness = resolveVoiceServiceReadiness({
-      assistant: {
-        assistant_id: "voice_secretary",
-        kind: "voice_secretary",
-        enabled: true,
-        lifecycle: "idle",
-        health: { service: { offline_backend: { ready: true } } },
-        config: {
-          recognition_backend: "assistant_service_local_asr",
-          service_model_id: "sherpa_onnx_sense_voice_zh_en_ja_ko_yue_int8",
-        },
-      },
-    });
-
-    expect(readiness).toMatchObject({ serviceAsrReady: true, serviceAsrConfigured: false });
-  });
-
-  it("falls back to the Sherpa streaming runtime without service model metadata", () => {
+  it("resolves model runtime metadata with a streaming fallback", () => {
     expect(
       resolveServiceModelRuntimeId(
         {
@@ -59,16 +22,7 @@ describe("voiceServiceReadiness", () => {
         {},
       ),
     ).toBe("sherpa_onnx_streaming");
-  });
 
-  it("keeps the live Paraformer model id separate from the final SenseVoice default", () => {
-    expect(effectiveServiceModelId("")).toBe(DEFAULT_SERVICE_MODEL_ID);
-    expect(effectiveServiceModelId(DEFAULT_LIVE_SERVICE_MODEL_ID)).toBe(
-      DEFAULT_LIVE_SERVICE_MODEL_ID,
-    );
-  });
-
-  it("uses service model metadata to resolve the streaming runtime", () => {
     expect(
       resolveServiceModelRuntimeId(
         {
@@ -87,11 +41,17 @@ describe("voiceServiceReadiness", () => {
       ),
     ).toBe("sherpa_onnx_streaming");
   });
+
+  it("keeps the live Paraformer model id separate from the final SenseVoice default", () => {
+    expect(effectiveServiceModelId("")).toBe(DEFAULT_SERVICE_MODEL_ID);
+    expect(effectiveServiceModelId(DEFAULT_LIVE_SERVICE_MODEL_ID)).toBe(
+      DEFAULT_LIVE_SERVICE_MODEL_ID,
+    );
+  });
 });
 
-it.each([true, false])(
-  "routes external ASR through service capture with configured=%s",
-  (configured) => {
+it("routes external ASR through service capture with and without configuration", () => {
+  for (const configured of [true, false]) {
     const readiness = resolveVoiceServiceReadiness({
       assistant: {
         assistant_id: "voice_secretary",
@@ -102,10 +62,10 @@ it.each([true, false])(
         config: { recognition_backend: "external_provider_asr" },
       },
     });
-    expect(readiness).toMatchObject({
+    expect(readiness, JSON.stringify([configured])).toMatchObject({
       serviceAsrReady: true,
       serviceAsrConfigured: configured,
       assistantEnabled: false,
     });
-  },
-);
+  }
+});

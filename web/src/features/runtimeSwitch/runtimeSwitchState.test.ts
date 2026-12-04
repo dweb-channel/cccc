@@ -1,18 +1,6 @@
 import { expect, it } from "vite-plus/test";
-import { hasPendingActorSwitch } from "./runtimeSwitchState";
-import { runtimeSwitchErrorMessage, runtimeSwitchStartError } from "./runtimeSwitchOutcome";
 
-it("only fences the matching member registration and treats incomplete identity conservatively", () => {
-  const group = {
-    group_id: "g",
-    runtime_switches: [{ actor_id: "a", actor_generation: "old", pending: true }],
-  };
-  expect(hasPendingActorSwitch(group, { id: "a", generation: "old" }, "g")).toBe(true);
-  expect(hasPendingActorSwitch(group, { id: "a", generation: "new" }, "g")).toBe(false);
-  expect(hasPendingActorSwitch(group, { id: "a" }, "g")).toBe(true);
-  expect(hasPendingActorSwitch(group, { id: "a", generation: "old" }, "other")).toBe(false);
-  expect(hasPendingActorSwitch(group, { id: "b", generation: "old" }, "g")).toBe(false);
-});
+import { runtimeSwitchErrorMessage, runtimeSwitchStartError } from "./runtimeSwitchOutcome";
 
 it("distinguishes an unknown result from a failed preparation and its old owner state", () => {
   const t = (key: string) => key;

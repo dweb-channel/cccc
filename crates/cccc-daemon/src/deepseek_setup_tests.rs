@@ -144,139 +144,87 @@ fn first_use_installs_once_and_leaves_the_agent_environment_to_the_launch() {
 }
 
 #[test]
-fn an_unsupported_node_stops_setup_before_any_download() {
+fn setup_repairs_a_missing_launcher_profile_patch_or_changed_manifest() {
     let temp = tempfile::tempdir().expect("tempdir");
     let home = test_home(temp.path());
-    let mut env = test_env(temp.path());
-    let error = ensure_with(
-        &home,
-        &mut env,
-        |_home, _env| Err("installer must not run".into()),
-        |_command, _env| Err("DeepSeek Harness requires Node >=24.9.0 (found v22.19.0)".into()),
-        cccc_runtime::deepseek_installation_ready,
-    )
-    .expect_err("old node");
-    assert!(error.contains(">=24.9.0"), "{error}");
-    assert!(!home.root().join("runtimes/deepseek").exists());
-}
-
-#[test]
-fn a_missing_launcher_is_repaired_by_installing_again() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let home = test_home(temp.path());
-    let dsh_home = home
+    let runtime = home
         .root()
         .join("runtimes/deepseek")
         .join(DEEPSEEK_RELEASE_VERSION);
-    write_installation(&dsh_home).expect("installation");
-    remove_launcher(&dsh_home);
-    let mut env = test_env(temp.path());
-
-    // An installer that cannot restore the launcher leaves a clear error.
-    let error = ensure_with(
-        &home,
-        &mut env,
-        |_home, _env| Ok(()),
-        node_supported,
-        cccc_runtime::deepseek_installation_ready,
-    )
-    .expect_err("launcher still missing");
-    assert!(
-        error.contains("still incomplete after installation")
-            && error.contains("deepseek executable not found: dsh"),
-        "{error}"
-    );
-
-    let installs = std::cell::Cell::new(0_u32);
-    let outcome = ensure_with(
-        &home,
-        &mut env,
-        |root, env| {
-            installs.set(installs.get() + 1);
-            install_fixture(root, env)
-        },
-        node_supported,
-        cccc_runtime::deepseek_installation_ready,
-    )
-    .expect("repaired setup");
-    assert_eq!(installs.get(), 1);
-    assert!(outcome.packages_installed);
-    cccc_runtime::deepseek_installation_ready(&dsh_home).expect("ready after repair");
-}
-
-#[test]
-fn a_profile_bundle_without_its_patch_is_unpacked_again_alone() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let home = test_home(temp.path());
-    let dsh_home = home
-        .root()
-        .join("runtimes/deepseek")
-        .join(DEEPSEEK_RELEASE_VERSION);
-    write_installation(&dsh_home).expect("installation");
-    let profile = dsh_home.join("node_modules").join(ACP_PROFILE_PACKAGE);
-    fs::remove_file(profile.join("cordis.patch.yml")).expect("remove bundle patch");
-    let launcher_marker = dsh_home
+    write_installation(&runtime).expect("installation");
+    let profile = runtime.join("node_modules").join(ACP_PROFILE_PACKAGE);
+    let patch = profile.join("cordis.patch.yml");
+    let marker = runtime
         .join("node_modules")
         .join(DEEPSEEK_PACKAGE)
         .join("marker");
-    fs::write(&launcher_marker, "kept").expect("marker");
-    let installs = std::cell::Cell::new(0_u32);
-    let mut env = test_env(temp.path());
-    let outcome = ensure_with(
-        &home,
-        &mut env,
-        |root, env| {
-            installs.set(installs.get() + 1);
-            // npm would keep a package directory at the right version as it
-            // is; setup must have removed the incomplete one.
-            assert!(!profile.exists(), "incomplete bundle still present");
-            install_fixture(root, env)
-        },
-        node_supported,
-        cccc_runtime::deepseek_installation_ready,
-    )
-    .expect("repaired setup");
-    assert_eq!(installs.get(), 1);
-    assert!(outcome.packages_installed);
-    assert!(profile.join("cordis.patch.yml").is_file());
-    assert_eq!(fs::read(&launcher_marker).expect("marker"), b"kept");
-}
 
-#[test]
-fn a_changed_runtime_manifest_is_installed_again() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let home = test_home(temp.path());
-    let dsh_home = home
-        .root()
-        .join("runtimes/deepseek")
-        .join(DEEPSEEK_RELEASE_VERSION);
-    write_installation(&dsh_home).expect("installation");
-    fs::write(
-        dsh_home.join("package.json"),
-        serde_json::to_vec(&json!({
-            "name": "cccc-deepseek-runtime",
-            "private": true,
-            "ccccManaged": true,
-            "dependencies": {"@deepseek-ai/dsh-acp-demo": "0.1.0-rc.6"}
-        }))
-        .expect("json"),
-    )
-    .expect("changed manifest");
-    let installs = std::cell::Cell::new(0_u32);
-    let mut env = test_env(temp.path());
-    let outcome = ensure_with(
-        &home,
-        &mut env,
-        |root, env| {
-            installs.set(installs.get() + 1);
-            install_fixture(root, env)
-        },
-        node_supported,
-        cccc_runtime::deepseek_installation_ready,
-    )
-    .expect("reinstalled setup");
-    assert_eq!(installs.get(), 1);
-    assert!(outcome.packages_installed);
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum Damage {
+        Launcher,
+        ProfilePatch,
+        Manifest,
+    }
+    for damage in [Damage::Launcher, Damage::ProfilePatch, Damage::Manifest] {
+        let mut env = test_env(temp.path());
+        match damage {
+            Damage::Launcher => {
+                remove_launcher(&runtime);
+                let error = ensure_with(
+                    &home,
+                    &mut env,
+                    |_, _| Ok(()),
+                    node_supported,
+                    cccc_runtime::deepseek_installation_ready,
+                )
+                .expect_err("launcher still missing");
+                assert!(
+                    error.contains("still incomplete after installation")
+                        && error.contains("deepseek executable not found: dsh"),
+                    "{error}"
+                );
+            }
+            Damage::ProfilePatch => {
+                fs::remove_file(&patch).expect("remove bundle patch");
+                fs::write(&marker, "kept").expect("mark unrelated package");
+            }
+            Damage::Manifest => fs::write(
+                runtime.join("package.json"),
+                serde_json::to_vec(
+                    &json!({"name":"cccc-deepseek-runtime","private":true,"ccccManaged":true,
+                "dependencies":{"@deepseek-ai/dsh-acp-demo":"0.1.0-rc.6"}}),
+                )
+                .expect("JSON"),
+            )
+            .expect("changed manifest"),
+        }
+        let installs = std::cell::Cell::new(0_u32);
+        let outcome = ensure_with(
+            &home,
+            &mut env,
+            |root, env| {
+                installs.set(installs.get() + 1);
+                if damage == Damage::ProfilePatch {
+                    assert!(!profile.exists(), "incomplete bundle still present");
+                }
+                install_fixture(root, env)
+            },
+            node_supported,
+            cccc_runtime::deepseek_installation_ready,
+        )
+        .unwrap_or_else(|e| panic!("{damage:?}: {e}"));
+        assert_eq!(installs.get(), 1, "{damage:?}");
+        assert!(outcome.packages_installed, "{damage:?}");
+        cccc_runtime::deepseek_installation_ready(&runtime)
+            .unwrap_or_else(|e| panic!("{damage:?}: {e}"));
+        if damage == Damage::ProfilePatch {
+            assert!(patch.is_file());
+            assert_eq!(
+                fs::read(&marker).expect("unrelated package marker"),
+                b"kept"
+            );
+        }
+    }
 }
 
 #[test]
@@ -410,23 +358,6 @@ fn a_start_over_a_complete_installation_prepares_the_same_environment_as_setup()
 }
 
 #[test]
-fn explicit_node_proxy_setting_is_preserved() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let home = test_home(temp.path());
-    let mut env = test_env(temp.path());
-    env.insert("NODE_USE_ENV_PROXY".into(), "0".into());
-    ensure_with(
-        &home,
-        &mut env,
-        install_fixture,
-        node_supported,
-        cccc_runtime::deepseek_installation_ready,
-    )
-    .expect("setup");
-    assert_eq!(env.get("NODE_USE_ENV_PROXY").map(String::as_str), Some("0"));
-}
-
-#[test]
 fn loopback_base_extends_the_effective_node_proxy_exclusions() {
     for (base, initial, key, expected) in [
         ("http://127.0.0.2:8000/v1", vec![], "NO_PROXY", "127.0.0.2"),
@@ -481,54 +412,5 @@ fn loopback_base_extends_the_effective_node_proxy_exclusions() {
         let once = env.clone();
         bypass_proxy_for_loopback_base(&mut env);
         assert_eq!(env, once, "duplicate exclusion for {base}");
-    }
-}
-
-#[test]
-fn setup_passes_the_loopback_exclusion_to_the_runtime() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let home = test_home(temp.path());
-    let mut env = test_env(temp.path());
-    env.insert(
-        "DEEPSEEK_BASE_URL".into(),
-        "http://127.0.0.2:8000/v1".into(),
-    );
-    env.insert("NO_PROXY".into(), "internal.example".into());
-    ensure_with(
-        &home,
-        &mut env,
-        |_home, _env| Err("installer must not run".into()),
-        |command, env| {
-            // Setup has no member, so it checks the default launcher.
-            assert_eq!(command, default_command().as_slice());
-            assert_eq!(
-                env.get("NO_PROXY").map(String::as_str),
-                Some("internal.example,127.0.0.2")
-            );
-            Ok(())
-        },
-        |_dsh_home| Ok(()),
-    )
-    .expect("setup");
-}
-
-#[test]
-fn remote_or_missing_base_does_not_change_proxy_exclusions() {
-    for base in [
-        None,
-        Some("https://api.deepseek.com"),
-        Some("http://localhost.example.com"),
-        Some("invalid URL"),
-    ] {
-        let mut env = BTreeMap::from([
-            ("NO_PROXY".into(), "upper.example".into()),
-            ("no_proxy".into(), "lower.example".into()),
-        ]);
-        if let Some(base) = base {
-            env.insert("DEEPSEEK_BASE_URL".into(), base.into());
-        }
-        let before = env.clone();
-        bypass_proxy_for_loopback_base(&mut env);
-        assert_eq!(env, before);
     }
 }

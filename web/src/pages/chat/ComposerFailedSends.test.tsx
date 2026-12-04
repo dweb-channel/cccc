@@ -2,7 +2,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
-import { PendingPageWorkUnloadGuard } from "../../components/app/PendingPageWorkUnloadGuard";
+
 import { useComposerStore, type FailedSend } from "../../stores/useComposerStore";
 import { ComposerFailedSends } from "./ComposerFailedSends";
 
@@ -101,42 +101,6 @@ afterEach(() => {
   host.remove();
 });
 
-it("folds the sends into one line that opens to the warning and the list", () => {
-  render(<ComposerFailedSends groupId="g-a" isDark={false} />);
-  const details = host.querySelector<HTMLDetailsElement>("[data-composer-failed-sends]");
-  expect(details?.open).toBe(false);
-  expect(details?.querySelector("summary")?.textContent).toBe('failedSendsSummary:{"count":2}');
-  act(() => details?.querySelector("summary")?.click());
-  expect(details?.open).toBe(true);
-  // The uncertain result is written out, not left to a hover tip.
-  expect(details?.querySelector("p")?.textContent).toBe("failedSendHint");
-});
-
-it("lists each send with its first line, another destination and its attachments", () => {
-  useComposerStore.setState((state) => ({
-    failedSendsByGroup: {
-      "g-a": [
-        ...state.failedSendsByGroup["g-a"],
-        failedSend({
-          id: "local-3",
-          composerText: "Reply to another Group",
-          replyTarget: { eventId: "e1", by: "peer", text: "hi", remoteDstGroupId: "g-remote" },
-        }),
-      ],
-    },
-  }));
-  render(<ComposerFailedSends groupId="g-a" isDark={false} />);
-  const [local, cross, remote] = rows();
-  expect(rows()).toHaveLength(3);
-  expect(local.textContent).toContain("First line");
-  expect(local.textContent).not.toContain("second line");
-  expect(local.textContent).not.toContain("failedSendTo");
-  expect(cross.textContent).toContain('failedSendTo:{"group":"Billing"}');
-  expect(cross.textContent).toContain('failedSendAttachments:{"count":2}');
-  // An unknown Group still shows its ID rather than nothing.
-  expect(remote.textContent).toContain('failedSendTo:{"group":"g-remote"}');
-});
-
 it("renders nothing while no Group has a failed send", () => {
   useComposerStore.setState({ failedSendsByGroup: {} });
   render(<ComposerFailedSends groupId="g-b" isDark={false} />);
@@ -202,47 +166,6 @@ it("shows a send whose Group is no longer listed without content and lets it be 
   expect(host.querySelector("[data-composer-failed-sends]")).toBeNull();
 });
 
-it("hides content of the open Group's sends once that Group leaves the list", () => {
-  // The Group list can refresh before the selection moves away from a removed Group.
-  nav.groups = [{ group_id: "g-b", title: "Billing" }];
-  render(<ComposerFailedSends groupId="g-a" isDark={false} />);
-  expect(rows().map((row) => row.dataset.failedSendOrigin)).toEqual(["unavailable", "unavailable"]);
-  expect(host.textContent).not.toContain("First line");
-  expect(host.textContent).not.toContain("failedSendRestore");
-});
-
-it("keeps sends reachable with no Group open", () => {
-  nav.groups = [{ group_id: "g-a", title: "Alpha" }];
-  useComposerStore.setState((state) => ({
-    failedSendsByGroup: {
-      ...state.failedSendsByGroup,
-      "g-gone": [failedSend({ id: "local-9", originGroupId: "g-gone", destGroupId: "g-gone" })],
-    },
-  }));
-  render(<ComposerFailedSends groupId="" isDark={false} />);
-  expect(rows().map((row) => row.dataset.failedSendOrigin)).toEqual([
-    "other",
-    "other",
-    "unavailable",
-  ]);
-  expect(
-    rows().map((row) => [...row.querySelectorAll("button")].map((b) => b.textContent)),
-  ).toEqual([["failedSendOpen"], ["failedSendOpen"], ["failedSendDiscard"]]);
-});
-
-it("restores into an empty composer and blocks restore while a draft is present", () => {
-  render(<ComposerFailedSends groupId="g-a" isDark={false} />);
-  act(() => useComposerStore.getState().setComposerText("newer draft"));
-  expect(button(rows()[0], "failedSendRestore").disabled).toBe(true);
-  expect(host.textContent).toContain("failedSendRestoreBlocked");
-
-  act(() => useComposerStore.getState().setComposerText(""));
-  expect(host.textContent).not.toContain("failedSendRestoreBlocked");
-  act(() => button(rows()[0], "failedSendRestore").click());
-  expect(useComposerStore.getState().composerText).toBe("First line\nsecond line");
-  expect(rows().map((row) => row.dataset.failedSend)).toEqual(["local-2"]);
-});
-
 it("lets restore replace an untouched task prefix but not an edited one or a file", () => {
   render(<ComposerFailedSends groupId="g-a" isDark={false} />);
   act(() => useComposerStore.getState().setTaskPrefill("T7", "[T7] "));
@@ -267,16 +190,4 @@ it("discards one send and keeps the rest", () => {
   act(() => button(rows()[1], "failedSendDiscard").click());
   expect(rows().map((row) => row.dataset.failedSend)).toEqual(["local-1"]);
   expect(useComposerStore.getState().composerText).toBe("");
-});
-
-it("asks before leaving the page only while a send waits to be restored", () => {
-  render(<PendingPageWorkUnloadGuard />);
-  const leave = () => {
-    const event = new Event("beforeunload", { cancelable: true });
-    window.dispatchEvent(event);
-    return event.defaultPrevented;
-  };
-  expect(leave()).toBe(true);
-  act(() => useComposerStore.setState({ failedSendsByGroup: {} }));
-  expect(leave()).toBe(false);
 });

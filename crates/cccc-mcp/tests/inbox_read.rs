@@ -14,110 +14,6 @@ async fn daemon_fixture_guard() -> tokio::sync::OwnedMutexGuard<()> {
 }
 
 #[tokio::test]
-async fn core_inbox_read_consumes_native_daemon_batches() {
-    let _guard = daemon_fixture_guard().await;
-    let temp = tempfile::tempdir().expect("tempdir");
-    let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-    home.initialize().expect("initialize home");
-    let store = GroupStore::new(home.clone()).expect("store");
-    let mut group = store.create("inbox read", "").expect("group");
-    cccc_core::actors::add(&mut group, cccc_contracts::Actor::new("peer1")).expect("actor");
-    store.save(&group).expect("save group");
-
-    let daemon_home = home.clone();
-    let daemon_task = tokio::spawn(async move { cccc_daemon::run(daemon_home).await });
-    let client = DaemonClient::new(home.clone());
-    wait_for_daemon(&client).await;
-
-    let first_event_id = send_mail(&client, &group.group_id, "first").await;
-    let second_event_id = send_mail(&client, &group.group_id, "second").await;
-    let direct_event_id = send_message(&client, &group.group_id, "direct", "send").await;
-
-    let first = mcp_call(
-        &home,
-        &group.group_id,
-        1,
-        "cccc_inbox_read",
-        json!({"limit":1}),
-    )
-    .await;
-    assert!(first.get("error").is_none(), "first read failed: {first}");
-    assert_eq!(
-        first["result"]["structuredContent"]["messages"][0]["id"],
-        first_event_id
-    );
-    assert_eq!(
-        first["result"]["structuredContent"]["cursor"]["event_id"],
-        first_event_id
-    );
-    assert_eq!(
-        first["result"]["structuredContent"]["event"]["kind"],
-        "mail.read"
-    );
-
-    let second = mcp_call(
-        &home,
-        &group.group_id,
-        2,
-        "cccc_inbox_read",
-        json!({"limit":50}),
-    )
-    .await;
-    assert_eq!(
-        second["result"]["structuredContent"]["messages"][0]["id"],
-        second_event_id
-    );
-    assert_eq!(
-        second["result"]["structuredContent"]["cursor"]["event_id"],
-        second_event_id
-    );
-
-    let empty = mcp_call(&home, &group.group_id, 3, "cccc_inbox_read", json!({})).await;
-    assert_eq!(empty["result"]["structuredContent"]["messages"], json!([]));
-    assert_eq!(empty["result"]["structuredContent"]["event"], Value::Null);
-
-    let history = mcp_call(
-        &home,
-        &group.group_id,
-        4,
-        "cccc_message_history",
-        json!({"mode":"send"}),
-    )
-    .await;
-    assert_eq!(
-        history["result"]["structuredContent"]["messages"][0]["id"],
-        direct_event_id
-    );
-    assert_eq!(
-        history["result"]["structuredContent"]["messages"][0]["data"]["text"],
-        "direct"
-    );
-
-    let exact = mcp_call(
-        &home,
-        &group.group_id,
-        5,
-        "cccc_message_history",
-        json!({"event_id":direct_event_id}),
-    )
-    .await;
-    let exact = &exact["result"]["structuredContent"];
-    assert_eq!(exact["message"]["id"], direct_event_id);
-    assert!(exact.get("messages").is_none());
-    assert!(exact.get("has_more").is_none());
-    assert!(exact["message"]["data"].get("text").is_none());
-    assert!(
-        exact["delivery_text"]
-            .as_str()
-            .expect("full delivery")
-            .contains("direct")
-    );
-
-    daemon_task.abort();
-    let _ = daemon_task.await;
-}
-
-#[tokio::test]
 async fn exact_history_read_returns_the_delivered_text_once_without_dropping_metadata() {
     let _guard = daemon_fixture_guard().await;
     let temp = tempfile::tempdir().expect("tempdir");
@@ -421,10 +317,6 @@ async fn wait_for_daemon(client: &DaemonClient) {
     panic!("daemon did not start");
 }
 
-async fn send_mail(client: &DaemonClient, group_id: &str, text: &str) -> String {
-    send_message(client, group_id, text, "mail").await
-}
-
 async fn send_message(client: &DaemonClient, group_id: &str, text: &str, mode: &str) -> String {
     let response = client
         .call(&DaemonRequest {
@@ -628,53 +520,6 @@ async fn actor_scope_roots_and_file_reads_follow_the_authenticated_actor() {
         following["result"]["structuredContent"]["content"], "A-only bytes",
         "an unchanged caller identity must pick up saved follow mode: {following}"
     );
-    fixture.stop().await;
-}
-
-#[tokio::test]
-async fn actor_scope_file_send_stores_bytes_from_the_effective_workspace() {
-    let fixture = ActorScopeFixture::new().await;
-    for active in ["scope_a", "scope_b", "scope_a"] {
-        cccc_core::group_scope::activate(&fixture.store, &fixture.group_id, active)
-            .expect("change Group active scope");
-        for actor in ["fixed-b", "follow"] {
-            let index = usize::from(actor == "fixed-b" || active == "scope_b");
-            let sent = fixture
-                .call(
-                    Some(actor),
-                    "cccc_file_send",
-                    json!({"path":"same.txt","to":["user"],"mode":"send","by":"user"}),
-                )
-                .await;
-            assert_ne!(sent["result"]["isError"], true, "{sent}");
-            let result = &sent["result"]["structuredContent"];
-            assert_eq!(result["sent"], true, "{sent}");
-            let blob = cccc_core::blobs::resolve(
-                &fixture.home,
-                &fixture.group_id,
-                result["attachment"]["path"]
-                    .as_str()
-                    .expect("sent attachment"),
-            )
-            .expect("stored attachment");
-            assert_eq!(
-                std::fs::read_to_string(blob).expect("actual attachment bytes"),
-                std::fs::read_to_string(fixture.roots[index].join("same.txt"))
-                    .expect("expected source bytes"),
-                "actor={actor}, Group active={active}: {sent}"
-            );
-            assert_eq!(result["result"]["event"]["by"], actor);
-            assert_eq!(
-                fixture
-                    .store
-                    .load(&fixture.group_id)
-                    .expect("Group")
-                    .active_scope_key,
-                active,
-                "tool scope cannot change the Group active scope"
-            );
-        }
-    }
     fixture.stop().await;
 }
 

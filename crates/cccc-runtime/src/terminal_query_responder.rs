@@ -253,7 +253,7 @@ mod tests {
     use super::{
         TERMINAL_BACKGROUND, TERMINAL_FOREGROUND, TerminalQueryReply, TerminalQueryResponder,
     };
-    use crate::{TerminalProgramReport, TerminalProgramState, TerminalProgramWait};
+    use crate::TerminalProgramState;
 
     fn response_data(responses: Vec<super::TerminalQueryResponse>) -> Vec<Vec<u8>> {
         responses
@@ -263,26 +263,6 @@ mod tests {
                 TerminalQueryReply::PrivateCursorPosition => None,
             })
             .collect()
-    }
-
-    #[test]
-    fn program_report_survives_utf8_and_split_control_sequences() {
-        let mut responder = TerminalQueryResponder::default();
-        // U+6771 contains a continuation byte matching the C1 OSC opener.
-        assert!(responder.process(&"東".as_bytes()[..2]).is_empty());
-        assert!(responder.process(b"\xb1\x1b]7501;?\x1b").is_empty());
-        assert_eq!(
-            response_data(responder.process(b"\\")),
-            vec![super::terminal_program_status::QUERY_REPLY.to_vec()],
-        );
-        responder.process(b"\x1b]7501;state=working\x18\x1b]7501;state=blocked:kind=auth\x07");
-        assert_eq!(
-            responder.program_report(),
-            Some(TerminalProgramReport {
-                state: TerminalProgramState::Blocked,
-                waiting_for: Some(TerminalProgramWait::Auth),
-            }),
-        );
     }
 
     #[test]
@@ -308,34 +288,19 @@ mod tests {
     }
 
     #[test]
-    fn answers_split_foreground_and_background_queries() {
+    fn color_queries_survive_fragmentation_and_ignore_updates_in_the_stream() {
         let mut responder = TerminalQueryResponder::default();
-
         assert!(responder.process(b"\x1b]10;?").is_empty());
         assert_eq!(
-            response_data(responder.process(b";?\x1b\\")),
-            [TERMINAL_FOREGROUND.to_vec(), TERMINAL_BACKGROUND.to_vec()]
-        );
-    }
-
-    #[test]
-    fn supports_bell_and_c1_osc_terminators() {
-        let mut responder = TerminalQueryResponder::default();
-
-        assert_eq!(
-            response_data(responder.process(b"\x1b]11;?\x07\x9d10;?\x9c")),
-            [TERMINAL_BACKGROUND.to_vec(), TERMINAL_FOREGROUND.to_vec()]
-        );
-    }
-
-    #[test]
-    fn ignores_color_updates_and_unrelated_osc_sequences() {
-        let mut responder = TerminalQueryResponder::default();
-
-        assert!(
-            responder
-                .process(b"\x1b]10;rgb:ffff/ffff/ffff\x1b\\\x1b]2;title\x07")
-                .is_empty()
+            response_data(responder.process(
+                b";?\x1b\\\x1b]10;rgb:ffff/ffff/ffff\x1b\\\x1b]2;title\x07\x1b]11;?\x07\x9d10;?\x9c",
+            )),
+            [
+                TERMINAL_FOREGROUND.to_vec(),
+                TERMINAL_BACKGROUND.to_vec(),
+                TERMINAL_BACKGROUND.to_vec(),
+                TERMINAL_FOREGROUND.to_vec(),
+            ]
         );
     }
 

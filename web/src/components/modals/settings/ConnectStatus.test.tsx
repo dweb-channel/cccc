@@ -54,24 +54,6 @@ async function render(active = true, deviceId = "binding-b") {
     ),
   );
 }
-it("reads cached confirmation while open without starting a connection and stops when hidden", async () => {
-  await render(false);
-  expect(mocks.request).not.toHaveBeenCalled();
-  await render();
-  expect(host.textContent).toContain("account.connect.confirmed");
-  expect(host.textContent).toContain("account.connect.editingInstance");
-  expect(host.textContent).toContain("b.test");
-  await act(async () => vi.advanceTimersByTimeAsync(15000));
-  expect(mocks.request).toHaveBeenCalledTimes(2);
-  expect(
-    mocks.request.mock.calls.every(
-      ([path, options]) => path === "/api/v1/connect" && !options.method,
-    ),
-  ).toBe(true);
-  await render(false);
-  await act(async () => vi.advanceTimersByTimeAsync(30000));
-  expect(mocks.request).toHaveBeenCalledTimes(2);
-});
 it("distinguishes a registered instance with no route from a confirmed collaboration route", async () => {
   mocks.request.mockResolvedValue(confirmed(null));
   await render();

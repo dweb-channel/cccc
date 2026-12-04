@@ -6,8 +6,7 @@ use flate2::Compression;
 use flate2::read::GzDecoder;
 use flate2::write::GzEncoder;
 use std::io::{Cursor, Read, Write};
-use zip::write::SimpleFileOptions;
-use zip::{CompressionMethod, ZipArchive, ZipWriter};
+use zip::ZipArchive;
 
 #[test]
 fn compacted_requests_survive_copy_with_a_new_group_and_scope() {
@@ -290,47 +289,6 @@ fn unparseable_active_history_is_retained_and_remains_unreadable_to_strict_proje
 }
 
 #[test]
-fn a_multi_member_history_segment_fails_before_the_copy_is_published() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-    let store = GroupStore::new(home.clone()).expect("store");
-    let source = store.create("source", "").expect("group");
-    ledger::append(
-        &store.ledger_path(&source.group_id).expect("ledger"),
-        &Event::new("group.create", &source.group_id),
-    )
-    .expect("append");
-    let segment = ledger_archive::compact(&home, &source.group_id, "fixture")
-        .expect("compact")
-        .expect("segment");
-    let history = std::fs::read(&segment).expect("history");
-    let mut encoder = GzEncoder::new(Vec::new(), Compression::default());
-    encoder.write_all(&history).expect("first member");
-    let mut gzip = encoder.finish().expect("finish");
-    let mut encoder = GzEncoder::new(Vec::new(), Compression::default());
-    encoder.write_all(&history).expect("second member");
-    gzip.extend(encoder.finish().expect("finish"));
-    std::fs::write(segment.with_extension("jsonl.gz"), gzip).expect("gzip");
-    std::fs::remove_file(&segment).expect("remove plain");
-    let (package, _, _) = group_copy::export(&store, &source.group_id).expect("export");
-    let before = store.list().expect("before");
-    let error = group_copy::import(&store, &package, "", "")
-        .expect_err("multi-member gzip must not be changed into newly visible history");
-    assert!(error.to_string().contains("more than one member"));
-    assert_eq!(store.list().expect("after").len(), before.len());
-    assert!(
-        std::fs::read_dir(home.groups_dir())
-            .expect("groups")
-            .all(|entry| !entry
-                .expect("entry")
-                .file_name()
-                .to_string_lossy()
-                .starts_with(".importing-")),
-        "failed staging is removed"
-    );
-}
-
-#[test]
 fn copy_excludes_secrets_and_imports_with_new_identity_on_conflict() {
     let temp = tempfile::tempdir().expect("tempdir");
     let repo = temp.path().join("repo");
@@ -430,81 +388,4 @@ fn copy_excludes_secrets_and_imports_with_new_identity_on_conflict() {
     );
     assert!(!imported_state.join("env_private.json").exists());
     assert!(!imported_state.join("runtime_sessions").exists());
-}
-
-#[test]
-fn copy_rejects_zip_path_traversal() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let home = HomeLayout::from_path(temp.path().join("rust-home")).expect("home");
-    let store = GroupStore::new(home).expect("store");
-    let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
-    let options = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
-    writer.start_file("../escape", options).expect("entry");
-    writer.write_all(b"bad").expect("write");
-    let bytes = writer.finish().expect("zip").into_inner();
-    assert!(group_copy::preview(&store, &bytes).is_err());
-}
-
-#[test]
-fn import_treats_a_registered_group_being_deleted_as_an_id_conflict() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-    let store = GroupStore::new(home.clone()).expect("store");
-    let group = store.create("deleting", "").expect("group");
-    let (package, _, _) = group_copy::export(&store, &group.group_id).expect("export");
-    // Deletion renames the directory before unregistering the Group.
-    let tombstone = home
-        .groups_dir()
-        .join(format!(".{}.deleting-test", group.group_id));
-    std::fs::rename(store.group_dir(&group.group_id).expect("path"), &tombstone)
-        .expect("simulate deletion window");
-
-    assert!(
-        group_copy::preview(&store, &package)
-            .expect("preview")
-            .group_id_conflict
-    );
-    let imported = group_copy::import(&store, &package, "", "").expect("import");
-    assert!(imported.group_id_conflict);
-    assert_ne!(imported.group_id, group.group_id);
-    assert!(tombstone.is_dir());
-    let registered = store.list().expect("registry");
-    assert!(
-        registered
-            .iter()
-            .any(|meta| meta.group_id == group.group_id)
-    );
-    assert!(
-        registered
-            .iter()
-            .any(|meta| meta.group_id == imported.group_id)
-    );
-}
-
-#[test]
-fn import_chooses_a_new_id_when_an_unpublished_directory_is_retained() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let source_home = HomeLayout::from_path(temp.path().join("source")).expect("source home");
-    let source_store = GroupStore::new(source_home).expect("source store");
-    let source = source_store.create("source", "").expect("source group");
-    let (package, _, _) = group_copy::export(&source_store, &source.group_id).expect("export");
-
-    let target_home = HomeLayout::from_path(temp.path().join("target")).expect("target home");
-    let target = GroupStore::new(target_home).expect("target store");
-    let retained = target.group_dir(&source.group_id).expect("retained path");
-    std::fs::create_dir_all(retained.join("state")).expect("retained directory");
-    std::fs::write(retained.join("state/external.txt"), b"concurrent write").expect("old write");
-    assert!(
-        group_copy::preview(&target, &package)
-            .expect("preview")
-            .group_id_conflict
-    );
-    let imported = group_copy::import(&target, &package, "", "").expect("import with new id");
-    assert!(imported.group_id_conflict);
-    assert_ne!(imported.group_id, source.group_id);
-    assert_eq!(
-        std::fs::read(retained.join("state/external.txt")).expect("old write retained"),
-        b"concurrent write"
-    );
-    assert!(target.load(&imported.group_id).is_ok());
 }

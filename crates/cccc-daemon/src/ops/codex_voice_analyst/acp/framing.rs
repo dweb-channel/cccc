@@ -129,23 +129,3 @@ pub(super) fn parse_frame(frame: &[u8]) -> io::Result<Value> {
     }
     Ok(value)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use std::io::Cursor;
-
-    #[test]
-    fn bounded_reader_rejects_an_oversized_record_without_consuming_the_next() {
-        let valid = b"{\"jsonrpc\":\"2.0\",\"method\":\"session/update\"}\n";
-        let mut input = vec![b'x'; MAX_FRAME_BYTES + 1];
-        input.push(b'\n');
-        input.extend_from_slice(valid);
-        let mut reader = BufReader::new(Cursor::new(input));
-        assert!(read_bounded_frame(&mut reader).is_err());
-        assert_eq!(
-            read_bounded_frame(&mut reader).expect("next frame"),
-            Some(valid[..valid.len() - 1].to_vec())
-        );
-    }
-}

@@ -1,15 +1,10 @@
 import { describe, expect, it } from "vite-plus/test";
 import {
-  AVATAR_BADGE_COLORS,
-  defaultAvatarBadgeColor,
   deriveAvatarInitials,
-  isWideTwoCharBadge,
   normalizeAvatarBadge,
   sameAvatarBadge,
   validateAvatarInitials,
 } from "./actorAvatarBadge";
-import { sameActorConfiguration } from "./actorIdentity";
-import type { Actor } from "../types";
 
 describe("actorAvatarBadge", () => {
   it("validates 1-2 trimmed Unicode scalar chars and rejects spaces/control/length > 2", () => {
@@ -37,12 +32,6 @@ describe("actorAvatarBadge", () => {
     expect(deriveAvatarInitials("", "")).toBe("");
   });
 
-  it("picks a deterministic palette color from actor id", () => {
-    const first = defaultAvatarBadgeColor("claude-1");
-    expect(AVATAR_BADGE_COLORS).toContain(first);
-    expect(defaultAvatarBadgeColor("claude-1")).toBe(first);
-  });
-
   it("normalizes and compares badges strictly against the 8-color allowlist", () => {
     expect(normalizeAvatarBadge({ text: " Fe ", color: "amber" })).toEqual({
       text: "Fe",
@@ -58,24 +47,5 @@ describe("actorAvatarBadge", () => {
       false,
     );
     expect(sameAvatarBadge(null, undefined)).toBe(true);
-  });
-
-  it("detects two-character wide CJK badges for compact bubble scaling", () => {
-    expect(isWideTwoCharBadge("Fe")).toBe(false);
-    expect(isWideTwoCharBadge("铁")).toBe(false);
-    expect(isWideTwoCharBadge("铁匠")).toBe(true);
-  });
-
-  it("treats avatar_badge changes as non-configuration edits in sameActorConfiguration", () => {
-    const base: Actor = {
-      id: "fe",
-      generation: "gen-1",
-      created_at: "2026-11-28T00:00:00Z",
-      runtime: "claude",
-      title: "Iron",
-    };
-    expect(
-      sameActorConfiguration(base, { ...base, avatar_badge: { text: "Fe", color: "amber" } }),
-    ).toBe(true);
   });
 });

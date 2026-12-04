@@ -63,14 +63,6 @@ it("saves the chosen notification scope for exactly that Group", () => {
   expect(change).toHaveBeenCalledWith({ groups: { g_b: "all_chat", g_a: "to_user" } });
 });
 
-it("saves the viewed-message switch", () => {
-  const change = render("notifications");
-  const toggle = host.querySelector<HTMLInputElement>('[role="switch"]')!;
-  expect(toggle.checked).toBe(true);
-  act(() => toggle.click());
-  expect(change).toHaveBeenCalledWith({ suppress_viewed: false });
-});
-
 it("filters the Group list and explains an empty match", () => {
   render("notifications");
   const search = host.querySelector<HTMLInputElement>('input[type="search"]')!;

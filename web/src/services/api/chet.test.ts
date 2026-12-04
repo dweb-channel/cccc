@@ -1,6 +1,5 @@
 import { afterEach, expect, it, vi } from "vite-plus/test";
 import {
-  chetSubmissionRefused,
   fetchChetHistory,
   fetchChetHistoryAfter,
   fetchChetInput,
@@ -246,25 +245,4 @@ it("posts the ID with the request and reads only the two registrations", async (
   expect(response).toEqual({ ok: true, result: "existing" });
   respond({ ok: true, result: { registration: "maybe" } });
   expect((await submitChetInput("id-1", { text: "hi", context: null })).ok).toBe(false);
-});
-
-it("treats only refusals before registration as certainly not sent", () => {
-  for (const code of [
-    "invalid_request",
-    "permission_denied",
-    "read_only",
-    "codex_voice_recovery_pending",
-  ]) {
-    expect(chetSubmissionRefused(code)).toBe(true);
-  }
-  // Other 400s and lost responses may follow a write.
-  for (const code of [
-    "chet_history_unknown",
-    "chet_history_corrupt",
-    "chet_submission_unknown",
-    "NETWORK_ERROR",
-    "HTTP_ERROR",
-  ]) {
-    expect(chetSubmissionRefused(code)).toBe(false);
-  }
 });

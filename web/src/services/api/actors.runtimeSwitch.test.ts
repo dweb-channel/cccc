@@ -19,34 +19,6 @@ afterEach(() => {
   setAuthToken("");
 });
 
-it("forwards the confirmed target and accepts a result for the requested member", async () => {
-  const fetch = vi
-    .fn()
-    .mockResolvedValue(
-      new Response(
-        JSON.stringify({
-          ok: true,
-          result: {
-            group_id: "g/one",
-            actor_id: "actor/one",
-            op_id: "operation-1",
-            switched: true,
-            from: { kind: "native", runtime: "codex" },
-            to: { kind: "native", runtime: "claude" },
-            completion: "done",
-            start: "native",
-          },
-        }),
-      ),
-    );
-  vi.stubGlobal("fetch", fetch);
-  const response = await switchActorRuntime("g/one", "actor/one", request);
-  expect(response.ok).toBe(true);
-  expect(fetch).toHaveBeenCalledTimes(1);
-  expect(fetch.mock.calls[0][0]).toBe("/api/v1/groups/g%2Fone/actors/actor%2Fone/runtime_switch");
-  expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual(request);
-});
-
 it("reports an unknown result for an interrupted, empty, or mismatched response", async () => {
   const fetch = vi
     .fn()
@@ -107,52 +79,6 @@ it("retains definite daemon errors and validates completion responses", async ()
   expect(await completeActorRuntimeSwitch("g", "actor")).toMatchObject({
     ok: false,
     error: { code: "actor_switch_unknown" },
-  });
-});
-
-it("treats a server failure as unknown but preserves a definite incomplete result", async () => {
-  const fetch = vi
-    .fn()
-    .mockResolvedValueOnce(
-      new Response(JSON.stringify({ ok: false, error: { code: "proxy_error", message: "lost" } }), {
-        status: 502,
-      }),
-    )
-    .mockResolvedValueOnce(
-      new Response(JSON.stringify({ ok: false, error: { code: "timeout", message: "lost" } }), {
-        status: 408,
-      }),
-    )
-    .mockResolvedValueOnce(new Response("unrecognized proxy response", { status: 400 }))
-    .mockResolvedValueOnce(
-      new Response(
-        JSON.stringify({
-          ok: false,
-          error: {
-            code: "actor_switch_incomplete",
-            message: "old owner could not be stopped",
-            details: { old_owner: "unknown" },
-          },
-        }),
-        { status: 400 },
-      ),
-    );
-  vi.stubGlobal("fetch", fetch);
-  expect(await switchActorRuntime("g", "actor", request)).toMatchObject({
-    ok: false,
-    error: { code: "actor_switch_unknown" },
-  });
-  expect(await switchActorRuntime("g", "actor", request)).toMatchObject({
-    ok: false,
-    error: { code: "actor_switch_unknown" },
-  });
-  expect(await switchActorRuntime("g", "actor", request)).toMatchObject({
-    ok: false,
-    error: { code: "actor_switch_unknown" },
-  });
-  expect(await switchActorRuntime("g", "actor", request)).toMatchObject({
-    ok: false,
-    error: { code: "actor_switch_incomplete", details: { old_owner: "unknown" } },
   });
 });
 

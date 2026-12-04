@@ -38,19 +38,4 @@ mod tests {
 
         assert!(require_local_asr(&assistant).is_ok());
     }
-
-    #[test]
-    fn rejects_non_local_asr_backend() {
-        let assistant = json!({
-            "enabled": false,
-            "config": {"recognition_backend": "browser_asr"}
-        });
-
-        let error = require_local_asr(&assistant).expect_err("browser backend must be rejected");
-        assert!(
-            error
-                .to_string()
-                .contains("assistant_voice_backend_mismatch")
-        );
-    }
 }

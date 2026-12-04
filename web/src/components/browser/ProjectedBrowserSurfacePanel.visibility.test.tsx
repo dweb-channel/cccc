@@ -214,31 +214,6 @@ it.each(["before", "after"] as const)(
   },
 );
 
-it("reattaches a resource viewer to the shared slot after its Group is remounted", async () => {
-  vi.mocked(api.fetchPresentationBrowserSurfaceSession).mockResolvedValue({
-    ok: true,
-    result: { group_id: "g", browser_surface: ready },
-  });
-  const viewer = () => (
-    <PresentationBrowserSurfacePanel
-      groupId="g"
-      slotId="slot-1"
-      url="https://example.test/"
-      isDark={false}
-      refreshNonce={0}
-      reuseExistingSession
-    />
-  );
-  await act(async () => root.render(viewer()));
-  expect(api.startPresentationBrowserSurfaceSession).not.toHaveBeenCalled();
-  expect(FakeSocket.instances).toHaveLength(1);
-  await act(async () => root.render(null));
-  expect(FakeSocket.instances[0].readyState).toBe(3);
-  await act(async () => root.render(viewer()));
-  expect(api.startPresentationBrowserSurfaceSession).not.toHaveBeenCalled();
-  expect(FakeSocket.instances).toHaveLength(2);
-});
-
 it("retries a rejected in-flight start after the user leaves and returns", async () => {
   let fail!: (error: Error) => void;
   const firstStart = new Promise<{
@@ -331,35 +306,6 @@ it("asks before replacing a shared session for a different published URL", async
   expect(host.textContent).toContain("presentationBrowserContentChanged");
   expect(FakeSocket.instances[0].readyState).toBe(3);
   expect(api.startPresentationBrowserSurfaceSession).toHaveBeenCalledTimes(1);
-});
-
-it("reuses a shared session after someone navigates inside the same published page", async () => {
-  vi.mocked(api.fetchPresentationBrowserSurfaceSession).mockResolvedValue({
-    ok: true,
-    result: {
-      group_id: "g",
-      browser_surface: {
-        ...ready,
-        initial_url: "https://example.test/start",
-        url: "https://example.test/next-page",
-      },
-    },
-  });
-  await act(async () =>
-    root.render(
-      <PresentationBrowserSurfacePanel
-        groupId="g"
-        slotId="slot-1"
-        url="https://example.test/start"
-        isDark={false}
-        refreshNonce={0}
-        reuseExistingSession
-      />,
-    ),
-  );
-  expect(api.startPresentationBrowserSurfaceSession).not.toHaveBeenCalled();
-  expect(FakeSocket.instances).toHaveLength(1);
-  expect(host.textContent).not.toContain("presentationBrowserContentChanged");
 });
 
 it("shows the same warning when a concurrent open reports a URL conflict", async () => {

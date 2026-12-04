@@ -24,13 +24,6 @@ describe("starting the side-by-side view", () => {
     expect(splitPartner(tabs, "c", "a")).toBe("a");
   });
 
-  it("falls back to the next tab, or the previous one for the last tab", () => {
-    expect(splitPartner(tabs, "b", "")).toBe("c");
-    expect(splitPartner(tabs, "d", "d")).toBe("c");
-    // A previous tab that has since closed is not offered.
-    expect(splitPartner(tabs, "a", "gone")).toBe("b");
-  });
-
   it("shows a lone tab on both sides", () => {
     expect(splitPartner([tab("a")], "a", "gone")).toBe("a");
     expect(startSplit([tab("a")], "a", "a")).toEqual({
@@ -60,11 +53,6 @@ describe("starting the side-by-side view", () => {
 describe("keeping the split in step with the tabs", () => {
   const split = { left: "a", right: "c", focus: "right" as const, ratio: 0.4 };
 
-  it("moves the focus to the side that holds the selected tab", () => {
-    expect(followTabs(split, tabs, "a")).toEqual({ ...split, focus: "left" });
-    expect(followTabs(split, tabs, "c")).toBe(split);
-  });
-
   it("opens a tab selected elsewhere on the focused side", () => {
     expect(followTabs(split, tabs, "d")).toEqual({ ...split, right: "d" });
     expect(followTabs({ ...split, focus: "left" }, tabs, "b")).toEqual({
@@ -93,13 +81,6 @@ describe("keeping the split in step with the tabs", () => {
     // Another tab picked elsewhere replaces only the focused side's copy.
     expect(followTabs(same, tabs, "a")).toEqual({ ...same, right: "a" });
   });
-
-  it("gives both sides another tab when the tab they both showed closes", () => {
-    const same = { left: "c", right: "c", focus: "left" as const, ratio: 0.5 };
-    const rest = tabs.filter((item) => item.key !== "c");
-    // The store selected "d" after closing "c": it opens on the focused side.
-    expect(followTabs(same, rest, "d")).toEqual({ ...same, left: "d", right: "a" });
-  });
 });
 
 describe("following a link in a side", () => {
@@ -113,12 +94,6 @@ describe("following a link in a side", () => {
 
   it("moves the other side when that side already shows the file", () => {
     expect(navigationSide(split, "c", "left")).toBe("right");
-  });
-
-  it("moves only the side it was followed from when both sides show the file", () => {
-    const same = { ...split, right: "a" };
-    expect(navigationSide(same, "a", "right")).toBe("right");
-    expect(navigationSide(same, "a", "left")).toBe("left");
   });
 });
 

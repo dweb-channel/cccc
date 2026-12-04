@@ -5,9 +5,11 @@ use std::io;
 
 use super::model::ContextDoc;
 
+// #region task-values
 const TASK_STATUSES: &[&str] = &["planned", "active", "done", "archived"];
 const TASK_TYPES: &[&str] = &["free", "standard", "optimization"];
 const WAITING_ON: &[&str] = &["none", "user", "actor", "external"];
+// #endregion task-values
 /// The digest of the title a task was created with under a `client_request_id`. A retry is
 /// compared with it rather than with the title, which can be edited later; a digest keeps no
 /// copy of the first title once the task is renamed.
@@ -463,6 +465,10 @@ fn enum_value<'a>(
         .ok_or_else(|| io::Error::other(format!("invalid {key}")))?;
     Ok(Some(value))
 }
+
+#[cfg(test)]
+#[path = "task_field_contract_tests.rs"]
+mod task_field_contract_tests;
 
 #[cfg(test)]
 mod tests {

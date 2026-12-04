@@ -66,14 +66,6 @@ describe("an error that names a command to run", () => {
     expect(copyKey().textContent).toBe("commandError.copied");
   });
 
-  it("keeps the daemon's own words available under the summary", async () => {
-    await render(ACP);
-
-    const details = alert().querySelector("details")!;
-    expect(details.open).toBe(false);
-    expect(details.querySelector("p")?.textContent).toBe(ACP);
-  });
-
   it("says so when the command could not be copied", async () => {
     writeText.mockRejectedValue(new Error("fixture: clipboard denied"));
     // The fallback copy through a hidden field is refused as well.

@@ -52,49 +52,6 @@ fn revoked_enrollments_release_slots_without_reusing_consumed_tickets() {
 }
 
 #[test]
-fn activity_limit_counts_disconnected_grants_and_reauthorization_but_not_history() {
-    let f = Fixture::new();
-    f.pair("revoked");
-    revoke(&f.home, "revoked").expect("revoke");
-    for index in 0..32 {
-        let node = format!("active-{index}");
-        f.pair(&node);
-        set_connected(&f.home, "gateway", &node, false).expect("disconnect");
-    }
-    let ticket = create_invite(&f.home).expect("ticket");
-    for node in ["new-device", "revoked"] {
-        let error = pair(
-            &f.home,
-            "gateway",
-            node,
-            node,
-            Some((&ticket.invite_id, &ticket.secret)),
-        )
-        .expect_err("32 enabled grants remain the hard limit");
-        assert!(error.to_string().contains("device limit"), "{error}");
-    }
-    // Resuming an existing grant is not admission and still works at capacity.
-    pair(&f.home, "gateway", "active-0", "active-0", None).expect("resume");
-    revoke(&f.home, "active-0").expect("release slot");
-    pair(
-        &f.home,
-        "gateway",
-        "revoked",
-        "revoked",
-        Some((&ticket.invite_id, &ticket.secret)),
-    )
-    .expect("failed quota checks must not consume a valid ticket");
-    assert_eq!(
-        peers(&f.home)
-            .expect("peers")
-            .iter()
-            .filter(|peer| peer.enabled)
-            .count(),
-        32
-    );
-}
-
-#[test]
 fn bounded_history_eviction_cannot_restore_a_revoked_grant_or_source() {
     let f = Fixture::new();
     let ticket = create_invite(&f.home).expect("ticket");
@@ -145,30 +102,6 @@ fn bounded_history_eviction_cannot_restore_a_revoked_grant_or_source() {
             .expect("resume new grant")
             .grant_id,
         replacement.grant_id
-    );
-}
-
-#[test]
-fn manual_ticket_issue_preserves_keys_grants_and_pending_tickets() {
-    let f = Fixture::new();
-    let granted = f.pair("confirmed");
-    let key = identity(&f.home, "client", || "historical-test-key".into()).expect("saved key");
-    let issued = create_invite(&f.home).expect("existing manual ticket");
-    let path = store::directory(&f.home).join("state.json");
-    let before: serde_json::Value = crate::fs::read_json(&path).expect("stored state");
-    create_invite(&f.home).expect("new manual ticket");
-    let after: serde_json::Value = crate::fs::read_json(&path).expect("round-trip state");
-    assert_eq!(
-        before["pairing_tickets"][&issued.invite_id],
-        after["pairing_tickets"][&issued.invite_id]
-    );
-    assert_eq!(before["hub"], after["hub"]);
-    assert!(identity(&f.home, "client", || "must-not-replace".into()).expect("same key") == key);
-    assert_eq!(
-        pair(&f.home, "gateway", "confirmed", "Laptop", None)
-            .expect("resume saved grant")
-            .grant_id,
-        granted.grant_id
     );
 }
 

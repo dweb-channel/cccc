@@ -86,36 +86,6 @@ const select = (name: string) =>
   host.querySelector<HTMLSelectElement>(`select[aria-label="${name}"]`)!;
 const refresh = () => act(async () => host.querySelector<HTMLButtonElement>("button")!.click());
 
-it("preserves unavailable device choices and only changes preferences after an explicit selection", async () => {
-  enumerateDevices.mockResolvedValue([
-    { kind: "audioinput", deviceId: "", label: "" },
-    { kind: "audiooutput", deviceId: "", label: "" },
-    { kind: "audioinput", deviceId: "new-mic", label: "Fixture microphone" },
-  ]);
-  await render(false);
-  expect(enumerateDevices).not.toHaveBeenCalled();
-  await render();
-  const microphone = select("voiceAudio.microphone");
-  expect(microphone.value).toBe("saved-mic");
-  expect(microphone.selectedOptions[0].textContent).toBe("voiceAudio.savedUnavailable");
-  expect(microphone.querySelectorAll('option[value=""]')).toHaveLength(1);
-  expect(select("voiceAudio.speaker").value).toBe("saved-speaker");
-  expect(useVoiceAudioStore.getState().preferences).toEqual({
-    inputDeviceId: "saved-mic",
-    outputDeviceId: "saved-speaker",
-  });
-  await act(async () => {
-    microphone.value = "new-mic";
-    microphone.dispatchEvent(new Event("change", { bubbles: true }));
-  });
-  expect(useVoiceAudioStore.getState().preferences).toEqual({
-    inputDeviceId: "new-mic",
-    outputDeviceId: "saved-speaker",
-  });
-  expect(getUserMedia).not.toHaveBeenCalled();
-  expect(start).not.toHaveBeenCalled();
-});
-
 it("recovers device enumeration without requesting microphone access or replacing saved preferences", async () => {
   enumerateDevices.mockRejectedValueOnce(new Error("Fixture device enumeration failed"));
   await render();

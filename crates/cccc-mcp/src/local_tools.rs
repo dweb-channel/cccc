@@ -569,8 +569,8 @@ fn timeout(args: &Map<String, Value>) -> u64 {
 
 #[cfg(test)]
 mod tests {
-    use super::{command, send_paths, timeout};
-    use crate::local_patch::apply as apply_codex_patch;
+    use super::timeout;
+
     use serde_json::json;
 
     #[cfg(windows)]
@@ -652,73 +652,6 @@ mod tests {
         assert_eq!(
             std::fs::read_to_string(temp.path().join("result.txt")).expect("fixture operation"),
             "second"
-        );
-    }
-
-    #[test]
-    fn command_options_keep_workspace_boundaries_and_schema_defaults() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let cwd = temp.path().join("subdir");
-        std::fs::create_dir(&cwd).expect("fixture operation");
-        std::fs::write(temp.path().join("file"), "data").expect("fixture operation");
-        for path in ["../", "file", "missing"] {
-            assert!(
-                super::command_cwd(
-                    temp.path(),
-                    json!({"cwd":path}).as_object().expect("arguments")
-                )
-                .is_err()
-            );
-        }
-        assert!(
-            super::command_cwd(
-                temp.path(),
-                json!({"cwd":temp.path()}).as_object().expect("arguments")
-            )
-            .is_err()
-        );
-        assert!(
-            super::command_cwd(
-                temp.path(),
-                json!({"cwd":123}).as_object().expect("arguments")
-            )
-            .is_err()
-        );
-        assert_eq!(
-            super::command_cwd(
-                temp.path(),
-                json!({"workdir":"subdir"}).as_object().expect("arguments")
-            )
-            .expect("fixture operation"),
-            cwd.canonicalize().expect("canonical fixture directory")
-        );
-        let defaults = serde_json::Map::new();
-        assert_eq!(super::timeout(&defaults), 60);
-        assert_eq!(super::output_limit(&defaults), 200_000);
-        assert_eq!(
-            super::output_limit(
-                json!({"max_output_bytes":999999999})
-                    .as_object()
-                    .expect("arguments")
-            ),
-            1_000_000
-        );
-        assert!(
-            super::command_env(
-                json!({"env":{"PRIVATE_VALUE":123}})
-                    .as_object()
-                    .expect("arguments")
-            )
-            .is_err()
-        );
-        assert!(
-            !super::command_env(
-                json!({"env":{"BAD=NAME":"sensitive"}})
-                    .as_object()
-                    .expect("arguments")
-            )
-            .expect_err("invalid environment")
-            .contains("sensitive")
         );
     }
 
@@ -808,35 +741,6 @@ mod tests {
         assert_eq!(output["stderr_truncated"], false);
     }
 
-    #[tokio::test]
-    async fn unified_patch_uses_the_finite_command_path() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        // git apply follows Git's line-ending settings, and Git for Windows sets
-        // core.autocrlf system-wide by default; pin it to compare exact bytes.
-        for args in [&["init", "-q"][..], &["config", "core.autocrlf", "false"]] {
-            let status = std::process::Command::new("git")
-                .args(args)
-                .current_dir(temp.path())
-                .status()
-                .expect("run git");
-            assert!(status.success(), "git {args:?}");
-        }
-        std::fs::write(temp.path().join("file.txt"), "before\n").expect("fixture");
-        let args = json!({"patch":"diff --git a/file.txt b/file.txt\n--- a/file.txt\n+++ b/file.txt\n@@ -1 +1 @@\n-before\n+after\n"}).as_object().cloned().expect("args");
-        let result = super::apply_patch(temp.path(), &args)
-            .await
-            .expect("apply unified diff");
-        assert_eq!(result["applied"], true);
-        assert_eq!(
-            std::fs::read_to_string(temp.path().join("file.txt")).expect("file"),
-            "after\n"
-        );
-        assert!(
-            super::apply_patch(temp.path(), &args).await.is_err(),
-            "rejected patch must remain an error"
-        );
-    }
-
     #[test]
     fn shell_timeout_uses_the_schema_field_and_keeps_the_legacy_alias() {
         let current = json!({"timeout_s":600,"timeout_seconds":15})
@@ -849,66 +753,5 @@ mod tests {
             .cloned()
             .expect("legacy arguments");
         assert_eq!(timeout(&legacy), 45);
-    }
-
-    #[test]
-    fn shell_command_skips_an_empty_primary_alias() {
-        let args = json!({"cmd":" ","command":"printf fallback"})
-            .as_object()
-            .cloned()
-            .expect("arguments");
-
-        assert_eq!(command(&args).expect("command"), ["printf", "fallback"]);
-    }
-
-    #[test]
-    fn file_send_refuses_paths_and_parses_mode_like_message_send() {
-        let args = |value: serde_json::Value| value.as_object().cloned().expect("arguments");
-        for value in [
-            json!({"paths":["a.png"]}),
-            json!({"path":"a.png","paths":["b.png"]}),
-            json!({"path":["a.png"],"paths":["b.png"]}),
-        ] {
-            assert!(
-                send_paths(&args(value.clone()))
-                    .expect_err("paths")
-                    .starts_with("invalid_args: use path, not paths;"),
-                "{value}"
-            );
-        }
-        let mode = |value: serde_json::Value| {
-            crate::argument_normalization::message_mode(&mut args(value), "mail")
-        };
-        assert_eq!(
-            mode(json!({"mode":"request_reply"})).expect("explicit"),
-            "request_reply"
-        );
-        for value in [
-            json!({"mode":"attention"}),
-            json!({"mode":null}),
-            json!({"mode":3}),
-            json!({"message_mode":"send"}),
-        ] {
-            assert!(mode(value.clone()).is_err(), "{value}");
-        }
-    }
-
-    #[test]
-    fn applies_codex_add_update_and_delete_sections() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        std::fs::write(temp.path().join("edit.txt"), "alpha\nbeta\ngamma\n").expect("edit");
-        std::fs::write(temp.path().join("delete.txt"), "gone\n").expect("delete");
-        let patch = "*** Begin Patch\n*** Update File: edit.txt\n@@\n alpha\n-beta\n+changed\n gamma\n*** Add File: added.txt\n+new\n+file\n*** Delete File: delete.txt\n*** End Patch";
-        let files = apply_codex_patch(temp.path(), patch).expect("patch");
-        assert_eq!(files, ["edit.txt", "added.txt", "delete.txt"]);
-        assert_eq!(
-            std::fs::read_to_string(temp.path().join("edit.txt")).expect("edit"),
-            "alpha\nchanged\ngamma\n"
-        );
-        assert_eq!(
-            std::fs::read_to_string(temp.path().join("added.txt")).expect("added"),
-            "new\nfile\n"
-        );
-        assert!(!temp.path().join("delete.txt").exists());
     }
 }

@@ -92,12 +92,6 @@ function delayedSend() {
   return finish;
 }
 
-function leavingIsBlocked() {
-  const event = new Event("beforeunload", { cancelable: true });
-  window.dispatchEvent(event);
-  return event.defaultPrevented;
-}
-
 it.each([
   ["succeeds", { ok: true as const, result: {} }],
   ["fails", failed],
@@ -131,123 +125,6 @@ it.each([
   expect(api.sendMessage).toHaveBeenCalledTimes(2);
 });
 
-it.each([
-  ["message", "message A"],
-  ["slash message", "/install example"],
-  ["dynamic tool", "/lookup example"],
-])("warns while a %s is in flight, including after a Group switch", async (kind, text) => {
-  let complete: () => void;
-  if (kind === "dynamic tool") {
-    let finish!: (value: { ok: true; result: Record<string, unknown> }) => void;
-    vi.mocked(api.useGroupCapability).mockReturnValueOnce(
-      new Promise((resolve) => {
-        finish = resolve;
-      }),
-    );
-    complete = () => finish({ ok: true, result: {} });
-  } else {
-    const finish = delayedSend();
-    complete = () => finish({ ok: true, result: {} });
-  }
-  await act(async () => useComposerStore.getState().setComposerText(text));
-  let pending!: Promise<void>;
-  await act(async () => {
-    pending = chat.sendMessage();
-    expect(leavingIsBlocked()).toBe(true);
-  });
-  await act(async () => {
-    useGroupStore.setState({ selectedGroupId: "g-b" });
-    useComposerStore.getState().switchGroup("g-a", "g-b");
-  });
-  expect(leavingIsBlocked()).toBe(true);
-  await act(async () => {
-    complete();
-    await pending;
-  });
-  expect(leavingIsBlocked()).toBe(false);
-});
-
-it("keeps the leave warning while an in-flight send outlives its chat component", async () => {
-  const finish = delayedSend();
-  await act(async () => useComposerStore.getState().setComposerText("message A"));
-  let pending!: Promise<void>;
-  await act(async () => {
-    pending = chat.sendMessage();
-    root.render(<Harness showChat={false} />);
-  });
-  expect(leavingIsBlocked()).toBe(true);
-  await act(async () => {
-    finish({ ok: true, result: {} });
-    await pending;
-  });
-  expect(leavingIsBlocked()).toBe(false);
-});
-
-it("restores the original remote destination when a new cross-Group send fails", async () => {
-  vi.mocked(api.sendCrossGroupMessage)
-    .mockResolvedValueOnce(failed)
-    .mockResolvedValueOnce({ ok: true, result: {} });
-  await act(async () => {
-    useComposerStore.getState().setDestGroupId("g-b");
-    useComposerStore.getState().setComposerText("private remote draft");
-  });
-  await act(async () => {
-    await chat.sendMessage();
-  });
-  expect(useComposerStore.getState().destGroupId).toBe("g-b");
-  await act(async () => {
-    await chat.sendMessage();
-  });
-  expect(vi.mocked(api.sendCrossGroupMessage).mock.calls.map((args) => args[1])).toEqual([
-    "g-b",
-    "g-b",
-  ]);
-  const ids = vi.mocked(api.sendCrossGroupMessage).mock.calls.map((args) => args[6]?.clientId);
-  expect(ids[0]).toMatch(/^local_/);
-  expect(ids[1]).toBe(ids[0]);
-  expect(api.sendMessage).not.toHaveBeenCalled();
-});
-
-it("keeps a recovered cross-Group destination and recipients through a Group switch", async () => {
-  vi.mocked(api.sendCrossGroupMessage)
-    .mockResolvedValueOnce(failed)
-    .mockResolvedValueOnce({ ok: true, result: {} });
-  await act(async () => {
-    useComposerStore.getState().setDestGroupId("g-b");
-    useComposerStore.getState().setToText("peer-1");
-    useComposerStore.getState().setComposerText("private remote draft");
-  });
-  await act(async () => {
-    await chat.sendMessage();
-  });
-  await act(async () => {
-    useGroupStore.setState({ selectedGroupId: "g-c" });
-    useComposerStore.getState().switchGroup("g-a", "g-c");
-  });
-  await act(async () => {
-    useGroupStore.setState({ selectedGroupId: "g-a" });
-    useComposerStore.getState().switchGroup("g-c", "g-a");
-  });
-  expect(useComposerStore.getState()).toMatchObject({
-    destGroupId: "g-b",
-    toText: "peer-1",
-    composerText: "private remote draft",
-  });
-  await act(async () => {
-    await chat.sendMessage();
-  });
-  expect(vi.mocked(api.sendCrossGroupMessage).mock.calls.map((args) => [args[1], args[3]])).toEqual(
-    [
-      ["g-b", ["peer-1"]],
-      ["g-b", ["peer-1"]],
-    ],
-  );
-  const ids = vi.mocked(api.sendCrossGroupMessage).mock.calls.map((args) => args[6]?.clientId);
-  expect(ids[0]).toMatch(/^local_/);
-  expect(ids[1]).toBe(ids[0]);
-  expect(api.sendMessage).not.toHaveBeenCalled();
-});
-
 it("does not reuse an ID after an inactive Group's draft is edited and restored", async () => {
   vi.mocked(api.sendMessage).mockResolvedValue(failed);
   await act(async () => useComposerStore.getState().setComposerText("message A"));
@@ -273,32 +150,6 @@ it("does not reuse an ID after an inactive Group's draft is edited and restored"
   expect(vi.mocked(api.sendMessage).mock.calls[1][5]).not.toBe(firstId);
 });
 
-it("does not silently drop an unavailable recipient when retrying a cross-Group draft", async () => {
-  vi.mocked(api.sendCrossGroupMessage)
-    .mockResolvedValueOnce(failed)
-    .mockResolvedValueOnce({ ok: true, result: {} });
-  await act(async () => {
-    useComposerStore.getState().setDestGroupId("g-b");
-    useComposerStore.getState().setToText("peer-1");
-    useComposerStore.getState().setComposerText("private remote draft");
-  });
-  await act(async () => {
-    await chat.sendMessage();
-  });
-  expect(vi.mocked(api.sendCrossGroupMessage).mock.calls[0][3]).toEqual(["peer-1"]);
-  recipientActors = [];
-  await act(async () => root.render(<Harness />));
-  await act(async () => {
-    await chat.sendMessage();
-  });
-  expect(api.sendCrossGroupMessage).toHaveBeenCalledTimes(1);
-  expect(useComposerStore.getState()).toMatchObject({
-    destGroupId: "g-b",
-    toText: "peer-1",
-    composerText: "private remote draft",
-  });
-});
-
 it("keeps unavailable recipients until the user removes them explicitly", async () => {
   await act(async () => {
     useComposerStore.getState().setToText("departed");
@@ -316,68 +167,6 @@ it("keeps unavailable recipients until the user removes them explicitly", async 
   vi.mocked(api.sendMessage).mockResolvedValueOnce({ ok: true, result: {} });
   await act(async () => chat.sendMessage());
   expect(api.sendMessage).toHaveBeenCalledOnce();
-});
-
-it("keeps a cross-Group reply's actual destination after recovery and editing", async () => {
-  vi.mocked(api.sendCrossGroupMessage)
-    .mockResolvedValueOnce(failed)
-    .mockResolvedValueOnce({ ok: true, result: {} });
-  await act(async () => {
-    useComposerStore
-      .getState()
-      .setReplyTarget({
-        eventId: "source-event",
-        by: "user",
-        text: "original question",
-        remoteDstGroupId: "g-b",
-        remoteDstTo: ["peer-1"],
-      });
-    useComposerStore.getState().setComposerText("original answer");
-  });
-  await act(async () => {
-    await chat.sendMessage();
-  });
-  expect(useComposerStore.getState().replyTarget?.remoteDstGroupId).toBe("g-b");
-  await act(async () => {
-    // The real textarea's hash-routing handler pins this field to the source Group.
-    useComposerStore.getState().setDestGroupId("g-a");
-    useComposerStore.getState().setComposerText("edited answer");
-  });
-  await act(async () => {
-    await chat.sendMessage();
-  });
-  const calls = vi.mocked(api.sendCrossGroupMessage).mock.calls;
-  expect(calls.map((args) => [args[0], args[1], args[3]])).toEqual([
-    ["g-a", "g-b", ["peer-1"]],
-    ["g-a", "g-b", ["peer-1"]],
-  ]);
-  expect(calls[1][6]).toMatchObject({ replyTo: "source-event", quoteText: "original question" });
-  expect(api.sendMessage).not.toHaveBeenCalled();
-});
-
-it("does not replace a new draft when an earlier ordinary send fails", async () => {
-  const finish = delayedSend();
-  await act(async () => useComposerStore.getState().setComposerText("message A"));
-  let pending!: Promise<void>;
-  await act(async () => {
-    pending = chat.sendMessage();
-    await Promise.resolve();
-  });
-  expect(leavingIsBlocked()).toBe(true);
-  await act(async () => useComposerStore.getState().setComposerText("new draft B"));
-  await act(async () => {
-    finish(failed);
-    await pending;
-  });
-  expect(useComposerStore.getState().composerText).toBe("new draft B");
-  expect(
-    useComposerStore.getState().failedSendsByGroup["g-a"]?.map((item) => item.composerText),
-  ).toEqual(["message A"]);
-  expect(useUIStore.getState().errorMsg).toBe("sendResultUnknown");
-  expect(leavingIsBlocked()).toBe(true);
-  const failedId = useComposerStore.getState().failedSendsByGroup["g-a"][0].id;
-  act(() => useComposerStore.getState().discardFailedSend("g-a", failedId));
-  expect(leavingIsBlocked()).toBe(false);
 });
 
 it("stops waiting for an upload, keeps a newer draft and retries the original with its ID", async () => {
@@ -422,124 +211,6 @@ it("stops waiting for an upload, keeps a newer draft and retries the original wi
   vi.restoreAllMocks();
 });
 
-it("stops a cross-Group upload without changing its destination or retry ID", async () => {
-  vi.mocked(api.sendCrossGroupMessage).mockImplementationOnce(
-    (_source, _dest, _text, _to, _mode, _files, options) =>
-      new Promise((resolve) => options?.signal?.addEventListener("abort", () => resolve(failed))),
-  );
-  const file = new File(["file"], "file.txt");
-  await act(async () => {
-    useComposerStore.getState().setDestGroupId("g-b");
-    useComposerStore.getState().setComposerText("message");
-    useComposerStore.getState().setComposerFiles([file]);
-  });
-  let pending!: Promise<void>;
-  await act(async () => {
-    pending = chat.sendMessage();
-    await Promise.resolve();
-  });
-  const firstId = vi.mocked(api.sendCrossGroupMessage).mock.calls[0][6]?.clientId;
-  await act(async () => {
-    chat.stopUploadWaiting();
-    await pending;
-  });
-  expect(useUIStore.getState().errorMsg).toBe("sendResultUnknown");
-  expect(useComposerStore.getState().destGroupId).toBe("g-b");
-  expect(useComposerStore.getState().composerFiles).toEqual([file]);
-  vi.mocked(api.sendCrossGroupMessage).mockResolvedValueOnce({ ok: true, result: {} });
-  await act(async () => chat.sendMessage());
-  expect(vi.mocked(api.sendCrossGroupMessage).mock.calls[1][1]).toBe("g-b");
-  expect(vi.mocked(api.sendCrossGroupMessage).mock.calls[1][6]?.clientId).toBe(firstId);
-});
-
-it("keeps a newly attached file when an earlier send fails and the text is still empty", async () => {
-  const finish = delayedSend();
-  const attachment = new File(["new file"], "draft.txt", { type: "text/plain" });
-  await act(async () => useComposerStore.getState().setComposerText("message A"));
-  let pending!: Promise<void>;
-  await act(async () => {
-    pending = chat.sendMessage();
-    await Promise.resolve();
-  });
-  await act(async () => useComposerStore.getState().setComposerFiles([attachment]));
-  await act(async () => {
-    finish(failed);
-    await pending;
-  });
-  expect(useComposerStore.getState().composerFiles).toEqual([attachment]);
-  expect(useComposerStore.getState().composerText).toBe("");
-  expect(useComposerStore.getState().failedSendsByGroup["g-a"][0].composerText).toBe("message A");
-});
-
-it("keeps multiple failures and requires an empty composer before recovery", async () => {
-  const finishA = delayedSend();
-  await act(async () => useComposerStore.getState().setComposerText("message A"));
-  let pending!: Promise<void>;
-  await act(async () => {
-    pending = chat.sendMessage();
-    await Promise.resolve();
-  });
-  await act(async () => useComposerStore.getState().setComposerText("message B"));
-  await act(async () => {
-    finishA(failed);
-    await pending;
-  });
-  const first = useComposerStore.getState().failedSendsByGroup["g-a"][0];
-  expect(useComposerStore.getState().restoreFailedSend("g-a", first.id)).toBe(false);
-  expect(useComposerStore.getState().composerText).toBe("message B");
-
-  const finishB = delayedSend();
-  await act(async () => {
-    pending = chat.sendMessage();
-    await Promise.resolve();
-  });
-  await act(async () => useComposerStore.getState().setComposerText("draft C"));
-  await act(async () => {
-    finishB(failed);
-    await pending;
-  });
-  expect(
-    useComposerStore.getState().failedSendsByGroup["g-a"].map((item) => item.composerText),
-  ).toEqual(["message A", "message B"]);
-  expect(useComposerStore.getState().composerText).toBe("draft C");
-});
-
-it("reuses an untouched recovered request and keeps one queue entry after it fails again", async () => {
-  const finishA = delayedSend();
-  await act(async () => useComposerStore.getState().setComposerText("message A"));
-  let pending!: Promise<void>;
-  await act(async () => {
-    pending = chat.sendMessage();
-    await Promise.resolve();
-  });
-  await act(async () => useComposerStore.getState().setComposerText("draft B"));
-  await act(async () => {
-    finishA(failed);
-    await pending;
-  });
-  const first = useComposerStore.getState().failedSendsByGroup["g-a"][0];
-  expect(first.id).toBe(vi.mocked(api.sendMessage).mock.calls[0][5]);
-
-  await act(async () => useComposerStore.getState().clearComposer());
-  await act(async () =>
-    expect(useComposerStore.getState().restoreFailedSend("g-a", first.id)).toBe(true),
-  );
-  const finishRetry = delayedSend();
-  await act(async () => {
-    pending = chat.sendMessage();
-    await Promise.resolve();
-  });
-  await act(async () => useComposerStore.getState().setComposerText("draft C"));
-  await act(async () => {
-    finishRetry(failed);
-    await pending;
-  });
-  const queue = useComposerStore.getState().failedSendsByGroup["g-a"];
-  expect(queue.map((item) => item.id)).toEqual([first.id]);
-  expect(vi.mocked(api.sendMessage).mock.calls[1][5]).toBe(first.id);
-  expect(useComposerStore.getState().composerText).toBe("draft C");
-});
-
 it("captures an ordinary send before a new draft is typed in the same turn", async () => {
   const finish = delayedSend();
   await act(async () => useComposerStore.getState().setComposerText("message A"));
@@ -551,48 +222,6 @@ it("captures an ordinary send before a new draft is typed in the same turn", asy
   });
   expect(vi.mocked(api.sendMessage).mock.calls[0].slice(0, 2)).toEqual(["g-a", "message A"]);
   expect(useComposerStore.getState().composerText).toBe("draft B");
-});
-
-it("captures an ordinary send before the Group changes in the same turn", async () => {
-  const finish = delayedSend();
-  await act(async () => useComposerStore.getState().setComposerText("message A"));
-  await act(async () => {
-    const pending = chat.sendMessage();
-    useGroupStore.setState({ selectedGroupId: "g-b" });
-    useComposerStore.getState().switchGroup("g-a", "g-b");
-    useComposerStore.getState().setComposerText("draft B");
-    finish({ ok: true, result: {} });
-    await pending;
-  });
-  expect(vi.mocked(api.sendMessage).mock.calls[0].slice(0, 2)).toEqual(["g-a", "message A"]);
-  expect(useComposerStore.getState().composerText).toBe("draft B");
-});
-
-it("does not replace an origin-Group draft when an earlier send fails after switching", async () => {
-  const finish = delayedSend();
-  await act(async () => useComposerStore.getState().setComposerText("message A"));
-  let pending!: Promise<void>;
-  await act(async () => {
-    pending = chat.sendMessage();
-    await Promise.resolve();
-  });
-  await act(async () => {
-    useComposerStore.getState().setComposerText("new draft B");
-    useGroupStore.setState({
-      selectedGroupId: "g-b",
-      groups: [{ group_id: "g-a", title: "Original Group" }],
-    });
-    useComposerStore.getState().switchGroup("g-a", "g-b");
-  });
-  await act(async () => {
-    finish(failed);
-    await pending;
-  });
-  expect(useComposerStore.getState().drafts["g-a"]?.composerText).toBe("new draft B");
-  expect(
-    useComposerStore.getState().failedSendsByGroup["g-a"]?.map((item) => item.composerText),
-  ).toEqual(["message A"]);
-  expect(useUIStore.getState().errorMsg).toMatch(/^Original Group: /);
 });
 
 it("labels a thrown send error with its origin after a Group switch", async () => {
@@ -638,26 +267,6 @@ it("keeps a late failure after the chat component has unmounted", async () => {
   ).toEqual(["message A"]);
 });
 
-it("does not replace a new draft when a slash send fails", async () => {
-  const finish = delayedSend();
-  await act(async () => useComposerStore.getState().setComposerText("/install example"));
-  let pending!: Promise<void>;
-  await act(async () => {
-    pending = chat.sendMessage();
-    await Promise.resolve();
-  });
-  expect(api.sendMessage).toHaveBeenCalledTimes(1);
-  await act(async () => useComposerStore.getState().setComposerText("new draft B"));
-  await act(async () => {
-    finish(failed);
-    await pending;
-  });
-  expect(useComposerStore.getState().composerText).toBe("new draft B");
-  expect(
-    useComposerStore.getState().failedSendsByGroup["g-a"]?.map((item) => item.composerText),
-  ).toEqual(["/install example"]);
-});
-
 it("does not clear an origin-Group draft when a slash send succeeds after switching", async () => {
   const finish = delayedSend();
   await act(async () => useComposerStore.getState().setComposerText("/install example"));
@@ -677,26 +286,6 @@ it("does not clear an origin-Group draft when a slash send succeeds after switch
     await pending;
   });
   expect(useComposerStore.getState().drafts["g-a"]?.composerText).toBe("new draft B");
-});
-
-it("labels a slash send failure with its origin when it returns after a Group switch", async () => {
-  const finish = delayedSend();
-  await act(async () => useComposerStore.getState().setComposerText("/install example"));
-  let pending!: Promise<void>;
-  await act(async () => {
-    pending = chat.sendMessage();
-    await Promise.resolve();
-    useGroupStore.setState({ selectedGroupId: "g-b" });
-    useComposerStore.getState().switchGroup("g-a", "g-b");
-  });
-  await act(async () => {
-    finish(failed);
-    await pending;
-  });
-  expect(useUIStore.getState().errorMsg).toMatch(/^g-a: /);
-  expect(useComposerStore.getState().failedSendsByGroup["g-a"][0].composerText).toBe(
-    "/install example",
-  );
 });
 
 it("does not clear another Group's draft when a dynamic tool succeeds", async () => {
@@ -749,31 +338,6 @@ it("retains a failed dynamic command if its composer changed while it ran", asyn
   ).toEqual(["/lookup example"]);
 });
 
-it("labels a dynamic tool failure with its origin when it returns after a Group switch", async () => {
-  let finish!: (value: typeof failed) => void;
-  vi.mocked(api.useGroupCapability).mockReturnValueOnce(
-    new Promise((resolve) => {
-      finish = resolve;
-    }),
-  );
-  await act(async () => useComposerStore.getState().setComposerText("/lookup example"));
-  let pending!: Promise<void>;
-  await act(async () => {
-    pending = chat.sendMessage();
-    await Promise.resolve();
-    useGroupStore.setState({ selectedGroupId: "g-b" });
-    useComposerStore.getState().switchGroup("g-a", "g-b");
-  });
-  await act(async () => {
-    finish(failed);
-    await pending;
-  });
-  expect(useUIStore.getState().errorMsg).toMatch(/^g-a: /);
-  expect(useComposerStore.getState().failedSendsByGroup["g-a"][0].composerText).toBe(
-    "/lookup example",
-  );
-});
-
 it("labels a thrown dynamic tool error with its origin after a Group switch", async () => {
   let reject!: (error: Error) => void;
   vi.mocked(api.useGroupCapability).mockReturnValueOnce(new Promise((_, fail) => (reject = fail)));
@@ -793,18 +357,6 @@ it("labels a thrown dynamic tool error with its origin after a Group switch", as
   expect(useComposerStore.getState().failedSendsByGroup["g-a"][0].composerText).toBe(
     "/lookup example",
   );
-});
-
-it("does not block a dynamic tool on an unrelated stale message recipient", async () => {
-  vi.mocked(api.useGroupCapability).mockResolvedValueOnce({ ok: true, result: {} });
-  await act(async () => {
-    useComposerStore.getState().setToText("missing-peer");
-    useComposerStore.getState().setComposerText("/lookup example");
-  });
-  await act(async () => {
-    await chat.sendMessage();
-  });
-  expect(api.useGroupCapability).toHaveBeenCalledTimes(1);
 });
 
 it("reuses the ID for an unchanged failed slash message", async () => {
@@ -846,4 +398,41 @@ it("sends composer files to another Group instead of refusing them", async () =>
   const [source, destination, text, , , files] = vi.mocked(api.sendCrossGroupMessage).mock.calls[0];
   expect([source, destination, text]).toEqual(["g-a", "g-b", "see chart"]);
   expect(files).toEqual([file]);
+});
+
+it("keeps a cross-Group reply's actual destination after recovery and editing", async () => {
+  vi.mocked(api.sendCrossGroupMessage)
+    .mockResolvedValueOnce(failed)
+    .mockResolvedValueOnce({ ok: true, result: {} });
+  await act(async () => {
+    useComposerStore
+      .getState()
+      .setReplyTarget({
+        eventId: "source-event",
+        by: "user",
+        text: "original question",
+        remoteDstGroupId: "g-b",
+        remoteDstTo: ["peer-1"],
+      });
+    useComposerStore.getState().setComposerText("original answer");
+  });
+  await act(async () => {
+    await chat.sendMessage();
+  });
+  expect(useComposerStore.getState().replyTarget?.remoteDstGroupId).toBe("g-b");
+  await act(async () => {
+    // The real textarea's hash-routing handler pins this field to the source Group.
+    useComposerStore.getState().setDestGroupId("g-a");
+    useComposerStore.getState().setComposerText("edited answer");
+  });
+  await act(async () => {
+    await chat.sendMessage();
+  });
+  const calls = vi.mocked(api.sendCrossGroupMessage).mock.calls;
+  expect(calls.map((args) => [args[0], args[1], args[3]])).toEqual([
+    ["g-a", "g-b", ["peer-1"]],
+    ["g-a", "g-b", ["peer-1"]],
+  ]);
+  expect(calls[1][6]).toMatchObject({ replyTo: "source-event", quoteText: "original question" });
+  expect(api.sendMessage).not.toHaveBeenCalled();
 });

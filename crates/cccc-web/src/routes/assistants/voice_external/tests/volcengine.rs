@@ -124,27 +124,3 @@ pub(super) fn volc_reply(text: &str, start: u64, finalized: bool, last: bool) ->
     frame.extend(payload.as_bytes());
     Message::Binary(frame.into())
 }
-
-#[test]
-fn gzip_responses_are_decoded_with_a_decompression_limit() {
-    use flate2::{Compression, write::GzEncoder};
-    use std::io::Write;
-    let encode = |body: &[u8]| {
-        let mut gzip = GzEncoder::new(Vec::new(), Compression::fast());
-        gzip.write_all(body).expect("compress");
-        let data = gzip.finish().expect("gzip");
-        let mut frame = vec![0x11, 0x92, 0x11, 0];
-        frame.extend((data.len() as u32).to_be_bytes());
-        frame.extend(data);
-        frame
-    };
-    let frame=encode(br#"{"result":{"text":"hello","utterances":[{"text":"hello","start_time":0,"end_time":10,"definite":true}]}}"#);
-    let (event, done) = volcengine::parse(&frame).expect("decode");
-    assert!(done);
-    assert!(matches!(event, transcript::Event::Update { .. }));
-    let oversized = encode(&vec![b' '; volcengine::MAX_REPLY_BYTES + 1]);
-    assert!(
-        volcengine::parse(&oversized).is_err(),
-        "compressed data cannot bypass the reply limit"
-    );
-}

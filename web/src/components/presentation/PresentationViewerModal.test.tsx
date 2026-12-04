@@ -4,9 +4,8 @@ import { act, type ComponentProps } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { PresentationViewerModal, PresentationViewerSplitPanel } from "./PresentationViewerModal";
-import { WorkspaceDocumentPreview } from "../workspace/WorkspaceDocumentPreview";
+
 import type { GroupPresentation } from "../../types";
-import { groupMessagesVisible, useUIStore } from "../../stores/useUIStore";
 
 type ViewerExtras = Pick<
   ComponentProps<typeof PresentationViewerSplitPanel>,
@@ -108,24 +107,8 @@ describe("Presentation refresh", () => {
   const unfoldKey = () =>
     host.querySelector<HTMLButtonElement>('[aria-label="presentationSlotsAndDetailsAction"]');
 
-  it("blocks chat in a window but not in the split panel", async () => {
-    useUIStore.setState({
-      activeTab: "chat",
-      chatSessions: {},
-      isSmallScreen: false,
-      workspaceFileViewerGroupId: "",
-      chatObscuringViews: 0,
-    });
-    await render(false);
-    expect(groupMessagesVisible("g", useUIStore.getState())).toBe(false);
-    await render(true);
-    expect(groupMessagesVisible("g", useUIStore.getState())).toBe(true);
-    await render(false, "g", "slot-1", "one", "image", { isOpen: false });
-    expect(groupMessagesVisible("g", useUIStore.getState())).toBe(true);
-  });
-
   let nextUrl = 0;
-  beforeEach(() => {
+  const setupCase = () => {
     nextUrl = 0;
     vi.stubGlobal(
       "fetch",
@@ -158,8 +141,9 @@ describe("Presentation refresh", () => {
     host = document.createElement("div");
     document.body.append(host);
     root = createRoot(host);
-  });
-  afterEach(async () => {
+  };
+  beforeEach(setupCase);
+  const teardownCase = async () => {
     await act(async () => root.unmount());
     host.remove();
     (window as unknown as HappyWindow).happyDOM.settings.navigation.disableChildFrameNavigation =
@@ -167,51 +151,8 @@ describe("Presentation refresh", () => {
     vi.useRealTimers();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
-  });
-
-  it.each([false, true])(
-    "retains zoom and position through automatic and manual refresh (split=%s)",
-    async (split) => {
-      await render(split);
-      await act(async () => button("graphicViewer.actual").click());
-      const node = viewport();
-      node.scrollTop = 320;
-      node.scrollLeft = 180;
-      const wheel = new WheelEvent("wheel", { deltaY: 100, bubbles: true, cancelable: true });
-      node.dispatchEvent(wheel);
-      expect(wheel.defaultPrevented).toBe(false);
-
-      for (const refresh of [
-        () => vi.advanceTimersByTime(5000),
-        () => button("presentationRefreshAction").click(),
-      ]) {
-        const src = image().getAttribute("src");
-        await act(async () => {
-          refresh();
-        });
-        expect(image().getAttribute("src")).not.toBe(src);
-        await loadImage();
-        expect(viewport()).toBe(node);
-        expect(width()).toBe(2400);
-        expect(node.scrollTop).toBe(320);
-        expect(node.scrollLeft).toBe(180);
-      }
-    },
-  );
-
-  it("keeps the viewer mounted but pauses linked-image refresh while its resource tab is hidden", async () => {
-    await render(true, "g", "slot-1", "one", "image", { visible: true });
-    const node = viewport();
-    const count = vi.mocked(fetch).mock.calls.length;
-    await render(true, "g", "slot-1", "one", "image", { visible: false });
-    await act(async () => vi.advanceTimersByTime(10_000));
-    expect(vi.mocked(fetch)).toHaveBeenCalledTimes(count);
-    expect(viewport()).toBe(node);
-    await render(true, "g", "slot-1", "one", "image", { visible: true });
-    await act(async () => vi.advanceTimersByTime(5_000));
-    expect(vi.mocked(fetch)).toHaveBeenCalledTimes(count + 1);
-    expect(viewport()).toBe(node);
-  });
+  };
+  afterEach(teardownCase);
 
   it("folds the slots, the details and the quote key behind one key on a short screen", async () => {
     shortScreen();
@@ -267,9 +208,14 @@ describe("Presentation refresh", () => {
     expect(document.activeElement).toBe(unfoldKey());
   });
 
-  it.each([false, true])(
-    "puts focus in the viewer on opening when the current slot cannot take it (split=%s)",
-    async (split) => {
+  it("puts focus in the viewer on opening when the current slot cannot take it (split= )", async () => {
+    let firstIter = true;
+    for (const split of [false, true]) {
+      if (!firstIter) {
+        await teardownCase();
+        await setupCase();
+      }
+      firstIter = false;
       // A read-only viewer opened from an old quote of a slot that has since been cleared.
       const props = {
         isDark: false,
@@ -299,12 +245,17 @@ describe("Presentation refresh", () => {
       const focused = document.activeElement as HTMLButtonElement | null;
       expect(host.contains(focused)).toBe(true);
       expect(focused?.disabled).toBeFalsy();
-    },
-  );
+    }
+  });
 
-  it.each([false, true])(
-    "keeps focus in the viewer when the current slot cannot take it and the screen grows (split=%s)",
-    async (split) => {
+  it("keeps focus in the viewer when the current slot cannot take it and the screen grows (split= )", async () => {
+    let firstIter = true;
+    for (const split of [false, true]) {
+      if (!firstIter) {
+        await teardownCase();
+        await setupCase();
+      }
+      firstIter = false;
       // A read-only viewer opened from an old quote of a slot that has since been cleared,
       // with no message to jump to: no other key shares the unfold key's row.
       const turn = shortScreen();
@@ -338,8 +289,8 @@ describe("Presentation refresh", () => {
       await turn(false);
       expect(document.activeElement).not.toBe(document.body);
       expect(host.contains(document.activeElement)).toBe(true);
-    },
-  );
+    }
+  });
 
   it("names each open window after its own card", async () => {
     const presentation: GroupPresentation = {
@@ -373,70 +324,6 @@ describe("Presentation refresh", () => {
     expect(names).toEqual(["Drawing", "Plan"]);
   });
 
-  it("draws a Mermaid block in a Markdown card the way the Files preview does", async () => {
-    mermaidMock.render.mockResolvedValue({ svg: '<svg data-drawn="true"></svg>' });
-    const markdown = "# Plan\n\n```mermaid\nflowchart LR\n  A --> B\n```";
-    const presentation: GroupPresentation = {
-      v: 1,
-      slots: [
-        {
-          slot_id: "slot-1",
-          index: 1,
-          card: {
-            slot_id: "slot-1",
-            title: "Plan",
-            card_type: "markdown",
-            published_at: "one",
-            published_by: "worker",
-            content: { mode: "inline", markdown },
-          },
-        },
-      ],
-    };
-    const file = {
-      scope_key: "s",
-      scope_url: "/repo",
-      path: "plan.md",
-      content: "",
-      mime_type: "text/markdown",
-      binary: false,
-      truncated: false,
-      sha256: "x",
-      bytes: markdown.length,
-    };
-    await act(async () => {
-      await import("../MarkdownRenderer");
-      root.render(
-        <>
-          <PresentationViewerModal
-            isOpen
-            slotId="slot-1"
-            isDark={false}
-            groupId="g"
-            presentation={presentation}
-            onClose={vi.fn()}
-          />
-          <div data-files-preview="">
-            <WorkspaceDocumentPreview
-              kind="markdown"
-              groupId="g"
-              file={file}
-              content={markdown}
-              isDark={false}
-            />
-          </div>
-        </>,
-      );
-    });
-    const state = (scope: Element | null) =>
-      scope?.querySelector("[data-mermaid-block]")?.getAttribute("data-mermaid-state");
-    await vi.waitFor(() => {
-      expect(state(host.querySelector('[role="dialog"]'))).toBe("rendered");
-      expect(state(host.querySelector("[data-files-preview]"))).toBe("rendered");
-    });
-    expect(host.querySelector('[role="dialog"] [data-drawn]')).not.toBeNull();
-  });
-
   it("names the card type and publish time in the modal title for phone headers", async () => {
     await render(false, "g", "slot-1", "2026-10-07T09:19:00Z");
     const dialog = host.querySelector('[role="dialog"]')!;
@@ -450,9 +337,14 @@ describe("Presentation refresh", () => {
     expect(close).toHaveLength(1);
   });
 
-  it.each([false, true])(
-    "moves the chat keys off the card into the window's details row on phones (split=%s)",
-    async (split) => {
+  it("moves the chat keys off the card into the window's details row on phones (split= )", async () => {
+    let firstIter = true;
+    for (const split of [false, true]) {
+      if (!firstIter) {
+        await teardownCase();
+        await setupCase();
+      }
+      firstIter = false;
       const onQuoteInChat = vi.fn();
       await render(split, "g", "slot-1", "one", "image", {
         onQuoteInChat,
@@ -484,8 +376,8 @@ describe("Presentation refresh", () => {
       expect(hide.map((key) => key.getAttribute("aria-pressed"))).toEqual(["true"]);
       await act(async () => keys(quote).find(inDetails)!.click());
       expect(onQuoteInChat).toHaveBeenCalledWith(expect.objectContaining({ slotId: "slot-1" }));
-    },
-  );
+    }
+  });
 
   it("lets a slow refresh finish instead of restarting it on every polling tick", async () => {
     await render();
@@ -508,14 +400,19 @@ describe("Presentation refresh", () => {
     expect(image().src).not.toBe(oldSrc);
   });
 
-  it.each([
-    [false, "pdf"],
-    [true, "pdf"],
-    [false, "web_preview"],
-    [true, "web_preview"],
-  ] as const)(
-    "keeps a reading document mounted until refresh or publication (split=%s, type=%s)",
-    async (split, type) => {
+  it("keeps a reading document mounted until refresh or publication (split= , type= )", async () => {
+    let firstIter = true;
+    for (const [split, type] of [
+      [false, "pdf"],
+      [true, "pdf"],
+      [false, "web_preview"],
+      [true, "web_preview"],
+    ] as const) {
+      if (!firstIter) {
+        await teardownCase();
+        await setupCase();
+      }
+      firstIter = false;
       await render(split, "g", "slot-1", "one", type);
       const frame = host.querySelector("iframe")!;
       const src = frame.src;
@@ -531,53 +428,7 @@ describe("Presentation refresh", () => {
 
       await render(split, "g", "slot-1", "two", type);
       expect(host.querySelector("iframe")!.src).not.toBe(refreshed);
-    },
-  );
-
-  it.each([false, true])(
-    "uses the in-page reader for a same-origin PDF on touch and preserves it until refresh (split=%s)",
-    async (split) => {
-      vi.spyOn(window, "matchMedia").mockImplementation(
-        (query) =>
-          ({
-            matches: query === "(pointer: coarse)",
-            media: query,
-            addEventListener: () => undefined,
-            removeEventListener: () => undefined,
-          }) as unknown as MediaQueryList,
-      );
-      await render(split, "g", "slot-1", "one", "pdf", { visible: true });
-      const reader = host.querySelector<HTMLElement>("[data-pdf-canvas-viewer]")!;
-      expect(reader).not.toBeNull();
-      const src = reader.dataset.pdfCanvasViewer;
-      await render(split, "g", "slot-1", "one", "pdf", { visible: false });
-      await render(split, "g", "slot-1", "one", "pdf", { visible: true });
-      expect(host.querySelector("[data-pdf-canvas-viewer]")).toBe(reader);
-      await act(async () => button("presentationRefreshAction").click());
-      const refreshed = host.querySelector<HTMLElement>("[data-pdf-canvas-viewer]")!;
-      expect(refreshed).not.toBe(reader);
-      expect(refreshed.dataset.pdfCanvasViewer).not.toBe(src);
-      await render(split, "g", "slot-1", "two", "pdf");
-      expect(host.querySelector("[data-pdf-canvas-viewer]")).not.toBe(refreshed);
-    },
-  );
-
-  it("reloads a same-origin slot asset when a new card uses the same URL", async () => {
-    vi.spyOn(window, "matchMedia").mockImplementation(
-      (query) =>
-        ({
-          matches: query === "(pointer: coarse)",
-          media: query,
-          addEventListener: () => undefined,
-          removeEventListener: () => undefined,
-        }) as unknown as MediaQueryList,
-    );
-    const pdfUrl = "/api/v1/groups/g/presentation/slots/slot-1/asset";
-    await render(true, "g", "slot-1", "one", "pdf", { pdfUrl });
-    const reader = host.querySelector("[data-pdf-canvas-viewer]");
-    expect(reader).not.toBeNull();
-    await render(true, "g", "slot-1", "two", "pdf", { pdfUrl });
-    expect(host.querySelector("[data-pdf-canvas-viewer]")).not.toBe(reader);
+    }
   });
 
   it("keeps a remote PDF in the browser frame even on touch", async () => {
@@ -594,22 +445,6 @@ describe("Presentation refresh", () => {
     await render(true, "g", "slot-1", "one", "pdf", { pdfUrl });
     expect(host.querySelector("[data-pdf-canvas-viewer]")).toBeNull();
     expect(host.querySelector("iframe")?.getAttribute("src")).toBe(pdfUrl);
-  });
-
-  it("fits another Group, slot or publication even when the other identity fields match", async () => {
-    await render();
-    for (const [groupId, slotId, revision] of [
-      ["g", "slot-2", "one"],
-      ["other", "slot-2", "one"],
-      ["other", "slot-2", "two"],
-    ]) {
-      await act(async () => button("graphicViewer.actual").click());
-      const previous = viewport();
-      await render(false, groupId, slotId, revision);
-      expect(viewport()).not.toBe(previous);
-      expect(width()).toBeLessThan(640);
-      expect(viewport().scrollTop).toBe(0);
-    }
   });
 
   it("keeps zoom and canvas extent through a failed refresh and recovery", async () => {

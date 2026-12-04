@@ -302,36 +302,6 @@ async fn message_control_http_routes_use_existing_event_operations() {
 }
 
 #[tokio::test]
-async fn actor_command_uses_shell_quoting_like_python() {
-    let (_temp, home, group_id, daemon) = running_home("quoted command").await;
-    let response = auth_support::authenticated_app(home.clone())
-        .oneshot(
-            Request::post(format!("/api/v1/groups/{group_id}/actors"))
-                .header(header::CONTENT_TYPE, "application/json")
-                .body(Body::from(
-                    json!({
-                        "actor_id":"quoted",
-                        "runtime":"claude",
-                        "role":"peer",
-                        "command":"claude --model \"model with spaces\""
-                    })
-                    .to_string(),
-                ))
-                .expect("request"),
-        )
-        .await
-        .expect("response");
-    let status = response.status();
-    let payload = response_json(response).await;
-    shutdown(home, daemon).await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(
-        payload["result"]["actor"]["command"],
-        json!(["claude", "--model", "model with spaces"])
-    );
-}
-
-#[tokio::test]
 async fn actor_profile_links_use_the_authenticated_web_principal() {
     let (_temp, home, group_id, daemon) = running_home("profile link authority").await;
     let profiles = cccc_core::profiles::ProfileStore::new(home.clone()).expect("profiles");

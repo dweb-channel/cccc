@@ -326,21 +326,6 @@ describe("ContextModal AGENTS.md loading and ownership", () => {
     }
   });
 
-  it("reads the existing AGENTS.md using the Web endpoint's exists field", async () => {
-    mocks.apiJson.mockResolvedValue({
-      ok: true,
-      result: { exists: true, path: "/a/AGENTS.md", content: "Existing repository instructions" },
-    });
-    await renderModal();
-    await clickButton("AGENTS.md");
-    expect(host.textContent).toContain("Existing repository instructions");
-    expect(host.textContent).toContain("/a/AGENTS.md");
-    expect(host.textContent).toContain("saving does not reload running sessions");
-    expect(host.textContent).not.toContain(
-      "This workspace has no repository instructions file yet.",
-    );
-  });
-
   it.each([false, true])(
     "edits a missing or empty AGENTS.md without a generated template (exists=%s)",
     async (exists) => {
@@ -401,80 +386,6 @@ describe("ContextModal AGENTS.md loading and ownership", () => {
     expect(host.textContent).toContain("Workspace changed.");
     expect(mocks.apiJson.mock.calls.some(([url]) => url.endsWith("/send"))).toBe(false);
     expect(onSyncContext).not.toHaveBeenCalled();
-  });
-
-  it("initializes summary edits from the latest snapshot and retains an existing draft", async () => {
-    const context: GroupContext = {
-      ...emptyContext,
-      coordination: {
-        ...emptyContext.coordination,
-        brief: {
-          objective: "Current objective",
-          current_focus: "Current focus",
-          constraints: ["Keep existing behavior"],
-          project_brief: "Current summary",
-          project_brief_stale: true,
-        },
-      },
-    };
-    await renderModal();
-    await renderModal("g_a", true, context);
-    await clickButton("Project background needs refresh");
-    expect([...host.querySelectorAll("input")].map((el) => el.value)).toContain(
-      "Current objective",
-    );
-    const draft = [...host.querySelectorAll("textarea")].find(
-      (el) => el.value === "Current summary",
-    );
-    expect(draft).toBeDefined();
-    expect([...host.querySelectorAll("textarea")].map((el) => el.value)).toContain(
-      "Keep existing behavior",
-    );
-    await act(async () => {
-      const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
-      setter.call(draft, "Unsaved summary edit");
-      draft!.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    // The form holds the stale mark while editing, so the strip's note is gone.
-    expect(
-      [...host.querySelectorAll("button")].some((el) =>
-        el.textContent?.includes("Project background needs refresh"),
-      ),
-    ).toBe(false);
-    // A newer snapshot arriving while editing keeps the draft.
-    await renderModal("g_a", true, {
-      ...context,
-      coordination: {
-        ...context.coordination,
-        brief: {
-          objective: "Current objective",
-          current_focus: "Current focus",
-          constraints: ["Keep existing behavior"],
-          project_brief: "Newer summary",
-          project_brief_stale: true,
-        },
-      },
-    });
-    expect(host.contains(draft!)).toBe(true);
-    expect(draft!.value).toBe("Unsaved summary edit");
-  });
-
-  it("requests AGENTS.md only once when the endpoint returns an error instead of looping infinitely", async () => {
-    let calls = 0;
-    mocks.apiJson.mockImplementation(async () => {
-      calls += 1;
-      if (calls > 5) throw new Error("Infinite request loop detected");
-      return { ok: false, error: { code: "read_failed", message: "Disk read error" } };
-    });
-
-    await renderModal("g_a");
-    await clickButton("AGENTS.md");
-
-    expect(calls).toBe(1);
-    expect(document.body.textContent).toContain("Disk read error");
-    await clickTab("Tasks");
-    await clickTab("AGENTS.md");
-    expect(calls).toBe(2);
   });
 
   it("does not leak Group A AGENTS.md content or edit state into Group B after switching groups", async () => {

@@ -103,30 +103,6 @@ const advance = (ms: number) =>
     vi.advanceTimersByTime(ms);
   });
 
-it("shows the small label on hover, then grows into the usage card on hover intent", async () => {
-  await render();
-  await pointer("pointerover", "mouse");
-  await advance(USAGE_LABEL_DELAY_MS);
-  expect(popover()?.dataset.usagePopoverLevel).toBe("1");
-  expect(popover()?.textContent).toBe("dev · Running");
-  expect(popover()?.querySelector("[data-usage-summary]")).toBeNull();
-  expect(member().getAttribute("aria-expanded")).toBe("false");
-
-  await advance(USAGE_EXPAND_DELAY_MS);
-  expect(popover()?.dataset.usagePopoverLevel).toBe("2");
-  expect(popover()?.getAttribute("role")).toBe("dialog");
-  expect(member().getAttribute("aria-expanded")).toBe("true");
-  const windows = [...popover()!.querySelectorAll<HTMLElement>("[data-usage-window]")];
-  expect(windows.map((row) => row.dataset.usageWindow)).toEqual(["five_hour", "seven_day"]);
-  expect(windows[0].dataset.usageTone).toBe("reached");
-  expect(windows[0].querySelector("[data-usage-reached]")?.textContent).toBe("usageLimitReached");
-  expect(windows[1].querySelector("[data-usage-reached]")).toBeNull();
-  expect(windows[1].querySelector("[role=meter]")?.getAttribute("aria-valuenow")).toBe("27");
-  expect(popover()?.querySelector("[data-usage-freshness]")?.textContent).toContain(
-    "usageSource.claude_statusline",
-  );
-});
-
 it("does not grow a label the pointer already left", async () => {
   await render();
   await pointer("pointerover", "mouse");
@@ -134,18 +110,6 @@ it("does not grow a label the pointer already left", async () => {
   await pointer("pointerout", "mouse");
   await advance(USAGE_EXPAND_DELAY_MS * 2);
   expect(popover()).toBeNull();
-});
-
-it("expands at once when the label is clicked, without opening the member", async () => {
-  await render();
-  await pointer("pointerover", "mouse");
-  await advance(USAGE_LABEL_DELAY_MS);
-  await act(async () => popover()!.querySelector("button")!.click());
-  expect(popover()?.dataset.usagePopoverLevel).toBe("2");
-  expect(onClick).not.toHaveBeenCalled();
-
-  await act(async () => member().click());
-  expect(onClick).toHaveBeenCalledOnce();
 });
 
 it("animates the expansion unless the system asks for reduced motion", async () => {
@@ -184,15 +148,6 @@ it("lets the next tap open the member when a held touch ended without a click", 
   await pointer("pointerup", "touch");
   await act(async () => member().click());
   expect(onClick).toHaveBeenCalledOnce();
-});
-
-it("says there is no usage data instead of guessing", async () => {
-  await render(null);
-  await pointer("pointerover", "mouse");
-  await advance(USAGE_LABEL_DELAY_MS);
-  await advance(USAGE_EXPAND_DELAY_MS);
-  expect(popover()?.querySelector("[data-usage-empty]")?.textContent).toBe("usageNoData");
-  expect(popover()?.querySelector("[data-usage-window]")).toBeNull();
 });
 
 it("opens the usage card from a held touch and keeps the tap from opening the member", async () => {

@@ -2350,6 +2350,25 @@
     "save": "Save connections",
     "saving": "Saving…",
     "saved": "Connections saved.",
-    "invalid": "Check the repository, Jira site, project key and credentials."
+    "invalid": "Check the repository, Jira site, project key and credentials.",
+    "configured": "Configured",
+    "unconfigured": "Not configured",
+    "configure": "Configure",
+    "edit": "Edit",
+    "collapse": "Collapse",
+    "cancel": "Cancel",
+    "clear": "Clear configuration",
+    "githubSummaryEmpty": "No repository set. Uses local gh login.",
+    "githubSummaryUsingGh": "Uses local gh login",
+    "githubHelp": "Enter owner/repository. Leave empty or clear to remove.",
+    "saveGithub": "Save GitHub",
+    "jiraSummaryEmpty": "Supports Jira Cloud and Jira Server / Data Center.",
+    "tokenStoredBadge": "Token saved",
+    "tokenKeepPlaceholder": "Leave empty to keep saved token",
+    "tokenReenter": "Site, deployment, or account changed. Enter a token to save.",
+    "showToken": "Show",
+    "hideToken": "Hide",
+    "saveJira": "Save Jira",
+    "importHint": "Applies to this group only. Use it in Project Context → Import from GitHub or Jira."
   }
 }

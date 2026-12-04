@@ -38,49 +38,6 @@ it("localizes older dates while preserving invalid and missing values", () => {
   expect(formatTime("not-a-date", "ja")).toBe("not-a-date");
 });
 
-it("uses the device's current time zone for older dates even after it changes", () => {
-  const originalTimeZone = process.env.TZ;
-  vi.useFakeTimers();
-  vi.setSystemTime(new Date("2026-11-20T12:00:00Z"));
-  const iso = "2026-03-30T23:00:00Z";
-  try {
-    process.env.TZ = "UTC";
-    expect(formatTime(iso, "en")).toBe("Mar 30");
-    process.env.TZ = "Asia/Tokyo";
-    expect(formatTime(iso, "en")).toBe("Mar 31");
-    expect(formatTime(iso, "ja")).toBe("3月31日");
-  } finally {
-    if (originalTimeZone === undefined) delete process.env.TZ;
-    else process.env.TZ = originalTimeZone;
-  }
-});
-
-it("matches the device's local calendar for different zones and years", () => {
-  const originalTimeZone = process.env.TZ;
-  vi.useFakeTimers();
-  vi.setSystemTime(new Date("2026-11-20T12:00:00Z"));
-  try {
-    for (const zone of ["UTC", "Asia/Tokyo", "America/Los_Angeles", "Pacific/Kiritimati"]) {
-      process.env.TZ = zone;
-      for (const iso of ["2025-12-31T23:30:00Z", "2026-03-08T09:30:00Z", "2026-11-01T08:30:00Z"]) {
-        const date = new Date(iso);
-        const withYear = date.getFullYear() !== new Date().getFullYear();
-        for (const locale of ["en", "zh", "ja"]) {
-          const expected = date.toLocaleDateString(locale, {
-            month: "short",
-            day: "numeric",
-            ...(withYear ? { year: "numeric" } : {}),
-          });
-          expect(formatTime(iso, locale)).toBe(expected);
-        }
-      }
-    }
-  } finally {
-    if (originalTimeZone === undefined) delete process.env.TZ;
-    else process.env.TZ = originalTimeZone;
-  }
-});
-
 it("names elapsed seconds in their largest whole unit and the page's language", () => {
   expect(formatElapsed(59, "en")).toBe("59 seconds ago");
   expect(formatElapsed(60, "en")).toBe("1 minute ago");

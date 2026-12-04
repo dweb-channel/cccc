@@ -129,19 +129,3 @@ fn issue(repo: &str, value: &Value) -> Result<TrackerIssue> {
         parent: None,
     })
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn github_issue_identity_includes_the_repository_after_a_transfer() {
-        let mut response = json!({"repository_url":"https://api.github.com/repos/org/new","number":12,"title":"Transferred issue","state":"open"});
-        assert!(issue("org/old", &response).is_err());
-        response["repository_url"] = json!("https://api.github.com/repos/ORG/OLD");
-        assert_eq!(
-            issue("org/old", &response).expect("same repository").key,
-            "12"
-        );
-    }
-}

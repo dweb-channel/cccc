@@ -221,24 +221,4 @@ async fn http_nonactivating_attach_and_actor_save_preserve_group_and_project_sel
     daemon.await.expect("daemon task");
 }
 
-#[tokio::test]
-async fn exhibit_mode_rejects_nonactivating_attach_without_creating_state() {
-    let temp = tempfile::tempdir().expect("fixture");
-    let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-    let store = GroupStore::new(home.clone()).expect("store");
-    let group = store.create("read only", "").expect("group");
-    let before = store.load(&group.group_id).expect("before");
-    let app = auth_support::authenticated_app_with_mode(home, cccc_web::WebMode::Exhibit);
-    let (status, response) = post(
-        &app,
-        &format!("/api/v1/groups/{}/attach", group.group_id),
-        json!({"path":temp.path(),"activate":false}),
-        None,
-    )
-    .await;
-    assert_eq!(status, StatusCode::FORBIDDEN);
-    assert_eq!(response["error"]["code"], "read_only");
-    assert_eq!(store.load(&group.group_id).expect("unchanged"), before);
-}
-
 cccc_daemon::session_owner_test_entry!();

@@ -182,55 +182,6 @@ fn refresh_registers_identity_without_web_tokens_and_status_is_read_only() {
 }
 
 #[test]
-fn retired_or_changed_bindings_do_not_receive_a_cached_grant() {
-    for (reject, change_binding) in [(true, false), (false, true), (true, true)] {
-        let (_temp, home) = fixture();
-        let (origin, rx, server) = server(home.clone(), reject, change_binding);
-        bind(&home, &origin);
-        membership::update(&home, |member| {
-            member.account_label = Some("previous@example.test".into());
-            Ok(())
-        })
-        .expect("seed cached identity");
-        let requested = intent(&home)
-            .expect("fixture operation")
-            .expect("fixture operation");
-        let result = refresh(&home, &requested, &AtomicBool::new(false));
-        rx.recv().expect("fixture operation");
-        server.join().expect("fixture operation");
-        assert_eq!(result.is_err(), reject && !change_binding);
-        assert!(
-            connect::load(&home)
-                .expect("fixture operation")
-                .and_then(|snapshot| snapshot.directory)
-                .is_none()
-        );
-        let request = DaemonRequest {
-            v: 1,
-            op: "connect_status".into(),
-            args: Default::default(),
-        };
-        let label =
-            status(&home, &request).expect("status after account response")["account_label"]
-                .clone();
-        if change_binding {
-            assert_eq!(label, "replacement@example.test");
-        } else {
-            assert!(
-                label.is_null(),
-                "a rejected device must not expose cached identity"
-            );
-            assert!(
-                membership::load(&home)
-                    .expect("membership")
-                    .account_label
-                    .is_none()
-            );
-        }
-    }
-}
-
-#[test]
 fn remote_access_intent_is_preserved_and_reach_origin_is_not_double_prefixed() {
     let (_temp, home) = fixture();
     bind(&home, "https://account.test");

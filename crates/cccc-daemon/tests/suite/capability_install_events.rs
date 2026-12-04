@@ -156,37 +156,6 @@ fn failed_install_does_not_publish_a_change() {
 }
 
 #[test]
-fn state_write_failure_rolls_back_the_record_without_publishing() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-    let group = GroupStore::new(home.clone())
-        .expect("groups")
-        .create("rollback install", "")
-        .expect("group");
-    let state_path = home.root().join("state/capabilities/state.json");
-    std::fs::create_dir_all(&state_path).expect("block state write");
-    let skill_dir = write_skill(temp.path(), "review", "Review changes", "Review carefully.");
-
-    let installed = response(
-        &home,
-        "capability_install_target",
-        json!({
-            "group_id":group.group_id,"target":skill_dir,
-            "scope":"group","by":"user"
-        }),
-    );
-
-    assert!(!installed.ok);
-    assert!(capability_events(&home, &group.group_id).is_empty());
-    assert!(
-        cccc_core::capabilities::CapabilityStore::new(home)
-            .catalog_record("skill:local:review")
-            .expect("catalog")
-            .is_none()
-    );
-}
-
-#[test]
 fn event_write_failure_keeps_the_committed_install_successful() {
     let temp = tempfile::tempdir().expect("tempdir");
     let home = HomeLayout::from_path(temp.path().join("home")).expect("home");

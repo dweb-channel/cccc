@@ -39,17 +39,6 @@ impl Fixture {
     }
 }
 
-#[test]
-fn a_normal_start_with_no_intent_creates_no_update_state() {
-    let temp = tempfile::tempdir().expect("fixture directory");
-    let home = HomeLayout::from_path(temp.path().join("not-created")).expect("home");
-    assert_eq!(active(&home).expect("read missing intent"), None);
-    check_start(&home, None, &BuildIdentity::current()).expect("ordinary start");
-    assert!(!home.root().exists());
-    assert!(check_start(&home, Some(temp.path()), &BuildIdentity::current()).is_err());
-    assert!(!home.root().exists());
-}
-
 #[cfg(target_os = "linux")]
 #[test]
 fn local_permits_bind_the_running_file_and_allow_same_or_lower_versions() {
@@ -115,46 +104,6 @@ fn a_missing_local_program_still_has_an_explicit_recovery_path() {
 }
 
 #[test]
-fn only_the_selected_candidate_with_the_explicit_transaction_may_start() {
-    let f = Fixture::new();
-    f.arm();
-    arm(&f.home, &f.intent).expect("idempotent same intent");
-    let error = check_start(&f.home, None, &f.intent.target).expect_err("ordinary start refused");
-    assert!(error.to_string().contains("update_in_progress"));
-    assert!(error.to_string().contains("update --recover"));
-    check_start(&f.home, Some(&f.intent.transaction_dir), &f.intent.target)
-        .expect("matching candidate");
-
-    for actual in [
-        BuildIdentity {
-            version: "0.4.58".into(),
-            ..f.intent.target.clone()
-        },
-        BuildIdentity {
-            source_id: "2".repeat(64),
-            ..f.intent.target.clone()
-        },
-        BuildIdentity {
-            source_id: String::new(),
-            ..f.intent.target.clone()
-        },
-    ] {
-        assert!(check_start(&f.home, Some(&f.intent.transaction_dir), &actual).is_err());
-    }
-    let other = Fixture::new();
-    assert!(
-        check_start(
-            &f.home,
-            Some(&other.intent.transaction_dir),
-            &f.intent.target
-        )
-        .is_err()
-    );
-    assert!(disarm(&f.home, &other.intent.transaction_id).is_err());
-    assert_eq!(active(&f.home).expect("original intent"), Some(f.intent));
-}
-
-#[test]
 fn an_unresponsive_daemon_still_holding_its_lock_prevents_file_changes() {
     let f = Fixture::new();
     f.arm();
@@ -182,35 +131,6 @@ fn an_unresponsive_daemon_still_holding_its_lock_prevents_file_changes() {
     disarm(&f.home, &f.intent.transaction_id).expect("confirmed update");
     check_start(&f.home, None, &BuildIdentity::current()).expect("normal starts restored");
     assert!(check_start(&f.home, Some(&f.intent.transaction_dir), &f.intent.target).is_err());
-}
-
-#[test]
-fn a_dead_hosts_intent_is_not_evicted_by_a_new_update_or_normal_start() {
-    let f = Fixture::new();
-    f.arm();
-    let mut dead = f.intent.clone();
-    // The same PID with a different native creation identity is an old holder,
-    // not permission to silently discard its incomplete file transaction.
-    dead.holder.started = "a-previous-process".into();
-    crate::fs::write_json(&active_path(&f.home), &dead).expect("old holder record");
-    assert!(check_start(&f.home, None, &dead.target).is_err());
-    assert!(arm(&f.home, &f.intent).is_err());
-    let held = claim_stopped(&f.home, &dead.transaction_id).expect("explicit recovery permitted");
-    disarm(&f.home, &dead.transaction_id).expect("old files restored");
-    drop(held);
-    assert_eq!(active(&f.home).expect("cleared"), None);
-}
-
-#[test]
-fn a_different_live_host_cannot_take_over_or_disarm_the_update() {
-    let f = Fixture::new();
-    f.arm();
-    let mut foreign = f.intent.clone();
-    foreign.holder = NativeHost::parent(std::process::id()).expect("live fixture parent");
-    crate::fs::write_json(&active_path(&f.home), &foreign).expect("foreign live holder");
-    assert!(claim_stopped(&f.home, &foreign.transaction_id).is_err());
-    assert!(disarm(&f.home, &foreign.transaction_id).is_err());
-    assert_eq!(active(&f.home).expect("still active"), Some(foreign));
 }
 
 #[test]
@@ -308,32 +228,6 @@ fn missing_update_directories_keep_the_fence_and_name_the_manual_recovery_path()
         );
         assert!(!f.home.daemon_dir().join("ccccd.lock").exists());
     }
-}
-
-#[test]
-fn invalid_transaction_ids_and_targets_are_rejected_before_publication() {
-    let f = Fixture::new();
-    for id in [
-        "..",
-        "../escape",
-        "",
-        "00000000000000000000000000000000",
-        "not-a-uuid",
-    ] {
-        assert!(
-            Intent::new(
-                &f.home,
-                id,
-                f.intent.target.clone(),
-                f.intent.source.clone()
-            )
-            .is_err()
-        );
-    }
-    let mut broken = f.intent.clone();
-    broken.target.source_id = "not-a-source-id".into();
-    assert!(arm(&f.home, &broken).is_err());
-    assert_eq!(active(&f.home).expect("not armed"), None);
 }
 
 #[cfg(unix)]

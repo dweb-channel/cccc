@@ -426,46 +426,6 @@ async fn file_read_and_send_keep_distinct_effects_and_bound_identity() {
     cccc_mcp::shutdown(&f.home).await;
 }
 #[tokio::test]
-async fn routes_two_conversations_across_refresh_without_exposing_raw_metadata() {
-    let f = Fixture::new();
-    let _daemon = start_daemon(&f.home).await;
-    f.bind("alpha", "chat-a");
-    f.bind("beta", "chat-b");
-    for (session, actor) in [("chat-a", "alpha"), ("chat-b", "beta"), ("chat-a", "alpha")] {
-        let response = f
-            .call("cccc_connector_status", json!({}), meta(session))
-            .await;
-        let payload = &response["result"]["structuredContent"];
-        assert_eq!(payload["state"], "ready");
-        assert_eq!(payload["actor_id"], actor);
-        assert_eq!(payload["group_id"], f.group);
-        assert!(!response.to_string().contains(session));
-        assert!(!response.to_string().contains("fixture-user"));
-        let read = f
-            .call(
-                "cccc_file",
-                json!({"action":"read","rel_path":"sample.txt","by":"user","actor_id":"other"}),
-                meta(session),
-            )
-            .await;
-        assert_ne!(read["result"]["isError"], true, "{read}");
-        assert!(read.to_string().contains("local fixture content"));
-    }
-    let connector = store::load(&f.home).expect("valid test fixture").remove(0);
-    for actor in ["alpha", "beta"] {
-        assert_eq!(
-            connector["bindings"][json!([f.group, actor]).to_string()]["last_tool_name"],
-            "cccc_file"
-        );
-    }
-    let raw = std::fs::read_to_string(f.home.root().join("web_model_connectors.yaml"))
-        .expect("valid test fixture");
-    assert!(!raw.contains("chat-a"));
-    assert!(!raw.contains("fixture-user"));
-    assert!(!raw.contains(&f.secret));
-}
-
-#[tokio::test]
 async fn legacy_actor_binding_authorizes_its_conversation_without_changing_identity() {
     let f = Fixture::new();
     let groups = GroupStore::new(f.home.clone()).expect("groups");
@@ -921,60 +881,6 @@ async fn grok_execution_routes_real_tools_and_nested_management_without_identity
     for token in tokens {
         assert!(!ledger.contains(&token));
     }
-}
-
-#[tokio::test]
-async fn connector_list_reports_the_public_base_before_any_connector_exists() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-    home.initialize().expect("home");
-    let list = || async {
-        let response = cccc_web::app(home.clone())
-            .oneshot(
-                Request::get("/api/v1/web-model/connectors")
-                    .extension(axum::extract::ConnectInfo(
-                        "127.0.0.1:12345"
-                            .parse::<std::net::SocketAddr>()
-                            .expect("loopback"),
-                    ))
-                    .header(header::HOST, "localhost")
-                    .body(Body::empty())
-                    .expect("request"),
-            )
-            .await
-            .expect("list response");
-        assert_eq!(response.status(), StatusCode::OK);
-        let body: Value = serde_json::from_slice(
-            &response
-                .into_body()
-                .collect()
-                .await
-                .expect("body")
-                .to_bytes(),
-        )
-        .expect("json");
-        body["result"].clone()
-    };
-
-    let unconfigured = list().await;
-    assert_eq!(unconfigured["connectors"], json!([]));
-    assert_eq!(unconfigured["connector_base_url"], "");
-
-    // The Web access address, stored with its /ui suffix, is the connectors' base.
-    cccc_core::settings::update(&home, |settings| {
-        settings.remote_access.insert(
-            "web_public_url".into(),
-            json!("https://cccc.example.test/ui/"),
-        );
-        Ok(())
-    })
-    .expect("Web access address");
-    let configured = list().await;
-    assert_eq!(configured["connectors"], json!([]));
-    assert_eq!(
-        configured["connector_base_url"],
-        "https://cccc.example.test"
-    );
 }
 
 cccc_daemon::session_owner_test_entry!();

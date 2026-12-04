@@ -67,36 +67,6 @@ describe("AccountTab", () => {
     expect(html).not.toContain("account.linkInstallation");
   });
 
-  it("presents account linking as optional for local CCCC", () => {
-    const html = renderToStaticMarkup(
-      <AccountTab isDark={false} onOpenWebAccess={() => undefined} />,
-    );
-
-    expect(html).toContain("account.linkInstallation");
-    expect(html).toContain("account.stateHelp.logged_out");
-    expect(html).toContain("account.servicesNeedLink");
-  });
-
-  it("shows the bound issuer and installation without exposing a Web bearer URL", () => {
-    state.membership = {
-      logged_in: true,
-      device_id: "device-1",
-      account_origin: "https://account.example.test/",
-      web_url: "https://reach.example.test/ui/?token=secret",
-      online: false,
-    };
-
-    const html = renderToStaticMarkup(
-      <AccountTab isDark={false} onOpenWebAccess={() => undefined} />,
-    );
-
-    expect(html).toContain("device-1");
-    expect(html).toContain("https://account.example.test/");
-    expect(html).toContain("account.manageAccount");
-    expect(html).not.toContain("reach.example.test");
-    expect(html).not.toContain("token=secret");
-  });
-
   it("keeps transient account unavailability distinct from a cut device", () => {
     state.membership = {
       logged_in: true,

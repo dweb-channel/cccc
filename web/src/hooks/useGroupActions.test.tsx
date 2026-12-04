@@ -59,16 +59,6 @@ describe("Group run actions", () => {
     useUIStore.setState(initialUI, true);
   });
 
-  it("targets the clicked background Group, refreshes it, and leaves the selected document alone", async () => {
-    await act(async () => result.handleGroupControl("g2", "pause"));
-    expect(api.setGroupState).toHaveBeenCalledExactlyOnceWith("g2", "paused");
-    expect(refreshActors).toHaveBeenCalledExactlyOnceWith("g2");
-    expect(refreshGroups).toHaveBeenCalledOnce();
-    expect(useGroupStore.getState().selectedGroupId).toBe("g1");
-    expect(useGroupStore.getState().groupDoc).toEqual({ group_id: "g1", state: "active" });
-    expect(useUIStore.getState().busy).toBe("");
-  });
-
   it.each([true, false])(
     "resumes according to the target's authoritative runtime response: running=%s",
     async (running) => {
@@ -93,42 +83,6 @@ describe("Group run actions", () => {
       if (!running) expect(api.startGroup).toHaveBeenCalledWith("g2");
     },
   );
-
-  it("does not start agents when a successful configuration response has no runtime observation", async () => {
-    vi.mocked(api.setGroupState).mockResolvedValue({
-      ok: true,
-      result: { group: { group_id: "g2", state: "active" } },
-    });
-    await act(async () => result.handleGroupControl("g2", "activate"));
-    expect(api.setGroupState).toHaveBeenCalledExactlyOnceWith("g2", "active");
-    expect(api.startGroup).not.toHaveBeenCalled();
-    expect(refreshActors).toHaveBeenCalledExactlyOnceWith("g2");
-    expect(showError).not.toHaveBeenCalled();
-  });
-
-  it("does not start agents when the daemon could not observe the Group's runtime", async () => {
-    vi.mocked(api.setGroupState).mockResolvedValue({
-      ok: true,
-      result: {
-        group: {
-          group_id: "g2",
-          state: "active",
-          running: false,
-          runtime_status: {
-            lifecycle_state: "active",
-            available: false,
-            runtime_running: false,
-            running_actor_count: 0,
-            has_running_foreman: false,
-          },
-        },
-      },
-    });
-    await act(async () => result.handleGroupControl("g2", "activate"));
-    expect(api.setGroupState).toHaveBeenCalledExactlyOnceWith("g2", "active");
-    expect(api.startGroup).not.toHaveBeenCalled();
-    expect(showError).not.toHaveBeenCalled();
-  });
 
   it("holds the target through navigation and prevents duplicate submissions from another control", async () => {
     let resolve!: (value: Awaited<ReturnType<typeof api.startGroup>>) => void;

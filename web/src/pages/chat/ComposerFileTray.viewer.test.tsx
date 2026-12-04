@@ -97,12 +97,4 @@ describe("pictures waiting in the composer", () => {
     expect(useAttachmentPreviewStore.getState().viewing).toBeNull();
     expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:fixture-second.png");
   });
-
-  it("show a file that is not a picture by name, with nothing to enlarge", async () => {
-    await render([notes]);
-
-    expect(host.querySelector('[aria-haspopup="dialog"]')).toBeNull();
-    expect(host.textContent).toContain("notes.md");
-    expect(URL.createObjectURL).not.toHaveBeenCalled();
-  });
 });

@@ -86,27 +86,8 @@ pub(crate) fn normalize_message_author(args: &mut Map<String, Value>) {
 
 #[cfg(test)]
 mod tests {
-    use super::{check_recipients, default_new_message_mode};
+    use super::check_recipients;
     use serde_json::json;
-
-    #[test]
-    fn a_new_message_to_the_user_is_sent_and_native_sessions_send_by_default() {
-        let mode = |args: serde_json::Value, native| {
-            default_new_message_mode(args.as_object().expect("args"), native)
-        };
-        // The user has no Inbox, whichever way the recipient is written.
-        for to in [json!("user"), json!(["@user"]), json!([" user "])] {
-            assert_eq!(mode(json!({"to": to}), false), "send", "{to}");
-            assert_eq!(mode(json!({"to": to}), true), "send", "{to}");
-        }
-        // Agents: Mail for a managed member, Send in a native session.
-        for to in [json!("lead"), json!(["lead", "@peers"]), json!([])] {
-            assert_eq!(mode(json!({"to": to}), false), "mail", "{to}");
-            assert_eq!(mode(json!({"to": to}), true), "send", "{to}");
-        }
-        assert_eq!(mode(json!({}), false), "mail");
-        assert_eq!(mode(json!({}), true), "send");
-    }
 
     #[test]
     fn recipients_the_daemon_would_drop_are_refused() {

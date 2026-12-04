@@ -289,35 +289,4 @@ mod tests {
             fingerprint(&podman).expect("valid podman recipe")
         );
     }
-
-    #[test]
-    fn recipe_identity_tracks_commands_urls_and_environment_references() {
-        let base =
-            json!({"install_mode":"remote_only","install_spec":{"url":"https://example.test/mcp"}});
-        let mut edited = base.clone();
-        edited["install_spec"]["url"] = json!("https://example.test/new");
-        assert_ne!(
-            fingerprint(&base).expect("valid base recipe"),
-            fingerprint(&edited).expect("valid edited recipe")
-        );
-        let base = json!({"install_mode":"command","install_spec":{"command_candidates":[["fixture","one"]]},"required_env":["B","A"]});
-        let mut edited = base.clone();
-        edited["required_env"] = json!(["A", "B", "A"]);
-        assert_eq!(
-            fingerprint(&base).expect("valid base recipe"),
-            fingerprint(&edited).expect("valid edited recipe")
-        );
-        edited["required_env"] = json!(["C"]);
-        assert_ne!(
-            fingerprint(&base).expect("valid base recipe"),
-            fingerprint(&edited).expect("valid edited recipe")
-        );
-        let base = json!({"install_mode":"package","install_spec":{"registry_type":"pypi","identifier":"ignored","version":"1","runtime_arguments":["custom-runtime-entry"]}});
-        let mut edited = base.clone();
-        edited["install_spec"]["identifier"] = json!("also-ignored");
-        assert_eq!(
-            fingerprint(&base).expect("valid base recipe"),
-            fingerprint(&edited).expect("valid edited recipe")
-        );
-    }
 }

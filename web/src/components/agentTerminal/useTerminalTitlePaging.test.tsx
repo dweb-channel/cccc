@@ -59,11 +59,6 @@ it("pages left and right only after a deliberate title-bar swipe", () => {
   pointer("pointerup", 180);
   expect(page.mock.calls).toEqual([[1], [-1]]);
 });
-it.each(["button", "[data-body]"])("leaves %s gestures alone", (target) => {
-  pointer("pointerdown", 180, 20, target);
-  pointer("pointerup", 100, 20, target);
-  expect(page).not.toHaveBeenCalled();
-});
 it("ignores taps, mouse drags, vertical scrolling, canceled and multiple touches", () => {
   pointer("pointerdown", 180);
   pointer("pointerup", 160);

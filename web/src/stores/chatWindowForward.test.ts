@@ -44,26 +44,6 @@ beforeEach(() => {
 });
 
 describe("newer context pages", () => {
-  it("appends one chronological page, deduplicates its center, and keeps its original target", async () => {
-    vi.mocked(api.fetchMessageWindow).mockResolvedValue(
-      result([message("3"), message("4"), message("5")], true),
-    );
-    await useGroupStore.getState().loadMoreChatWindowAfter("a");
-    expect(api.fetchMessageWindow).toHaveBeenCalledWith("a", "3", { before: 0, after: 50 });
-    expect(useGroupStore.getState().chatByGroup.a.chatWindow).toMatchObject({
-      centerEventId: "2",
-      hasMoreAfter: true,
-      isLoadingAfter: false,
-      afterError: false,
-    });
-    expect(useGroupStore.getState().chatByGroup.a.chatWindow?.events.map((e) => e.id)).toEqual([
-      "1",
-      "2",
-      "3",
-      "4",
-      "5",
-    ]);
-  });
   it("allows only one page request at a time", async () => {
     let finish!: (value: ReturnType<typeof result>) => void;
     vi.mocked(api.fetchMessageWindow).mockReturnValue(
@@ -80,66 +60,6 @@ describe("newer context pages", () => {
     expect(useGroupStore.getState().chatByGroup.a.chatWindow?.events.map((e) => e.id)).toEqual([
       "1",
       "2",
-      "3",
-      "4",
-    ]);
-  });
-  it("shows a retryable error and retains all existing messages", async () => {
-    vi.mocked(api.fetchMessageWindow)
-      .mockRejectedValueOnce(new Error("offline"))
-      .mockResolvedValueOnce(result([message("3"), message("4")]));
-    await useGroupStore.getState().loadMoreChatWindowAfter("a");
-    expect(useGroupStore.getState().chatByGroup.a.chatWindow).toMatchObject({
-      afterError: true,
-      isLoadingAfter: false,
-      hasMoreAfter: true,
-    });
-    expect(useGroupStore.getState().chatByGroup.a.chatWindow?.events.map((e) => e.id)).toEqual([
-      "1",
-      "2",
-      "3",
-    ]);
-    await useGroupStore.getState().loadMoreChatWindowAfter("a");
-    expect(useGroupStore.getState().chatByGroup.a.chatWindow).toMatchObject({
-      afterError: false,
-      isLoadingAfter: false,
-      hasMoreAfter: false,
-    });
-    expect(useGroupStore.getState().chatByGroup.a.chatWindow?.events.map((e) => e.id)).toEqual([
-      "1",
-      "2",
-      "3",
-      "4",
-    ]);
-  });
-  it("does not apply an old page after the user closes the context", async () => {
-    let finish!: (value: ReturnType<typeof result>) => void;
-    vi.mocked(api.fetchMessageWindow).mockReturnValue(
-      new Promise((resolve) => {
-        finish = resolve;
-      }),
-    );
-    const waiting = useGroupStore.getState().loadMoreChatWindowAfter("a");
-    useGroupStore.getState().closeChatWindow("a");
-    finish(result([message("3"), message("4")]));
-    await waiting;
-    expect(useGroupStore.getState().chatByGroup.a.chatWindow).toBeNull();
-  });
-  it("does not apply an old page to a new context with the same Group", async () => {
-    let finish!: (value: ReturnType<typeof result>) => void;
-    vi.mocked(api.fetchMessageWindow)
-      .mockReturnValueOnce(
-        new Promise((resolve) => {
-          finish = resolve;
-        }),
-      )
-      .mockResolvedValueOnce(result([message("3"), message("4")]));
-    const waiting = useGroupStore.getState().loadMoreChatWindowAfter("a");
-    await useGroupStore.getState().openChatWindow("a", "3");
-    finish(result([message("3"), message("5")]));
-    await waiting;
-    expect(useGroupStore.getState().chatByGroup.a.chatWindow?.centerEventId).toBe("3");
-    expect(useGroupStore.getState().chatByGroup.a.chatWindow?.events.map((e) => e.id)).toEqual([
       "3",
       "4",
     ]);

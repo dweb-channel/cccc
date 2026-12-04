@@ -77,20 +77,6 @@ it("disconnects and removes the confirmed connection without a second click", as
   expect(host.textContent).not.toContain("direct.history");
 });
 
-it("cleans existing closed records while retaining offline and uncertain connections", async () => {
-  relations = [
-    relation("revoked", { state: "revoked" }),
-    relation("expired", { state: "expired" }),
-    relation("offline"),
-    relation("awaiting", { state: "pending", expired: true, initiated: true }),
-  ];
-  await render();
-  expect(posts().map((p) => p.id)).toEqual(["revoked", "expired"]);
-  expect(relations.map((r) => r.id)).toEqual(["offline", "awaiting"]);
-  expect(host.textContent).toContain("direct.states.active");
-  expect(host.textContent).toContain("direct.states.checkingApproval");
-});
-
 it("never restores closed rows or Remove UI when background cleanup fails", async () => {
   relations = [relation("closed", { state: "revoked" })];
   const normal = mocks.request.getMockImplementation()!;

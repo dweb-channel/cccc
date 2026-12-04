@@ -6,26 +6,21 @@ import {
   type TrackerSettings,
   type TrackerSettingsInput,
 } from "../../../services/api/trackers";
-import { inputClass, labelClass, primaryButtonClass } from "./types";
+import { SettingsCard, SettingsPage } from "./SettingsKit";
+import { TrackerGithubSection } from "./TrackerGithubSection";
+import { TrackerJiraSection } from "./TrackerJiraSection";
 
-const emptyJira = { site: "", mode: "cloud" as const, email: "", project: "", token: "" };
-function form(settings: TrackerSettings): TrackerSettingsInput {
-  const jira = settings.jira;
-  return {
-    github_repo: settings.github_repo ?? "",
-    jira: jira
-      ? { site: jira.site, mode: jira.mode, email: jira.email, project: jira.project, token: "" }
-      : null,
-  };
-}
+type ProviderKind = "github" | "jira";
+
 export function TrackerSettingsTab({ groupId }: { groupId: string }) {
   const { t } = useTranslation("settings");
-  const [draft, setDraft] = useState<TrackerSettingsInput | null>(null);
   const [saved, setSaved] = useState<TrackerSettings | null>(null);
+  const [expanded, setExpanded] = useState<ProviderKind | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [success, setSuccess] = useState(false);
   const active = useRef(true);
+
   useEffect(() => {
     active.current = true;
     let current = true;
@@ -33,25 +28,32 @@ export function TrackerSettingsTab({ groupId }: { groupId: string }) {
       if (!current) return;
       if (result.ok) {
         setSaved(result.result);
-        setDraft(form(result.result));
-      } else setError(result.error.message);
+      } else {
+        setError(result.error.message);
+      }
     });
     return () => {
       current = false;
       active.current = false;
     };
   }, [groupId]);
-  function change(patch: Partial<TrackerSettingsInput>) {
-    setDraft((d) => (d ? { ...d, ...patch } : null));
-    setSuccess(false);
+
+  function clearStatus() {
     setError("");
+    setSuccess(false);
   }
-  async function submit() {
-    if (!draft || busy) return;
+
+  function toggleProvider(provider: ProviderKind) {
+    clearStatus();
+    setExpanded((prev) => (prev === provider ? null : provider));
+  }
+
+  // 仅提交变更侧字段（省略未改动的来源），避免并发修改覆盖另一侧配置
+  async function persistPatch(patch: TrackerSettingsInput) {
+    if (busy) return;
     setBusy(true);
-    setError("");
-    setSuccess(false);
-    const result = await saveTrackerSettings(groupId, draft);
+    clearStatus();
+    const result = await saveTrackerSettings(groupId, patch);
     if (!active.current) return;
     setBusy(false);
     if (!result.ok) {
@@ -59,125 +61,62 @@ export function TrackerSettingsTab({ groupId }: { groupId: string }) {
       return;
     }
     setSaved(result.result);
-    setDraft(form(result.result));
+    setExpanded(null);
     setSuccess(true);
   }
-  const jira = draft?.jira;
-  const sameIdentity =
-    !!jira &&
-    !!saved?.jira &&
-    jira.site.trim().replace(/\/+$/, "") === saved.jira.site &&
-    jira.mode === saved.jira.mode &&
-    (jira.mode === "server" || jira.email.trim() === saved.jira.email);
+
   return (
-    <section className="max-w-2xl space-y-4">
-      <h3 className="text-lg font-semibold">{t("tabs.trackers")}</h3>
-      <p className="text-sm text-[var(--color-text-secondary)]">{t("tracker.scope")}</p>
-      {error && <p role="alert">{error}</p>}
-      {!draft && !error && <p role="status">{t("tracker.loading")}</p>}
-      {draft && (
-        <form
-          className="space-y-4"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void submit();
-          }}
+    <SettingsPage title={t("tabs.trackers")} description={t("tracker.scope")}>
+      {error && (
+        <div
+          role="alert"
+          className="rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300"
         >
-          <fieldset disabled={busy} className="space-y-4">
-            <label className={labelClass()}>
-              {t("tracker.repo")}
-              <input
-                className={inputClass()}
-                value={draft.github_repo}
-                placeholder="owner/repository"
-                onChange={(e) => change({ github_repo: e.target.value })}
-              />
-            </label>
-            <label className="flex min-h-11 items-center gap-2 font-medium">
-              <input
-                type="checkbox"
-                checked={!!jira}
-                onChange={(e) => change({ jira: e.target.checked ? { ...emptyJira } : null })}
-              />
-              {t("tracker.connectJira")}
-            </label>
-            {jira && (
-              <div className="space-y-3">
-                <label className={labelClass()}>
-                  {t("tracker.deployment")}
-                  <select
-                    className={inputClass()}
-                    value={jira.mode}
-                    onChange={(e) =>
-                      change({
-                        jira: { ...jira, mode: e.target.value as "cloud" | "server", token: "" },
-                      })
-                    }
-                  >
-                    <option value="cloud">Jira Cloud</option>
-                    <option value="server">Jira Server / Data Center</option>
-                  </select>
-                </label>
-                <label className={labelClass()}>
-                  {t("tracker.site")}
-                  <input
-                    type="url"
-                    required
-                    className={inputClass()}
-                    value={jira.site}
-                    placeholder="https://example.atlassian.net"
-                    onChange={(e) => change({ jira: { ...jira, site: e.target.value } })}
-                  />
-                </label>
-                <label className={labelClass()}>
-                  {t("tracker.project")}
-                  <input
-                    required
-                    className={inputClass()}
-                    value={jira.project}
-                    placeholder="ENG"
-                    onChange={(e) => change({ jira: { ...jira, project: e.target.value } })}
-                  />
-                </label>
-                {jira.mode === "cloud" && (
-                  <label className={labelClass()}>
-                    {t("tracker.email")}
-                    <input
-                      required
-                      type="email"
-                      className={inputClass()}
-                      value={jira.email}
-                      onChange={(e) => change({ jira: { ...jira, email: e.target.value } })}
-                    />
-                  </label>
-                )}
-                <label className={labelClass()}>
-                  {jira.mode === "cloud" ? t("tracker.apiToken") : t("tracker.pat")}
-                  <input
-                    type="password"
-                    required={!sameIdentity}
-                    autoComplete="new-password"
-                    className={inputClass()}
-                    value={jira.token}
-                    onChange={(e) => change({ jira: { ...jira, token: e.target.value } })}
-                  />
-                </label>
-                {sameIdentity && (
-                  <p className="text-sm text-[var(--color-text-secondary)]">
-                    {t("tracker.tokenSaved")}
-                  </p>
-                )}
-              </div>
-            )}
-          </fieldset>
-          <div className="flex items-center gap-3">
-            <button className={primaryButtonClass()} type="submit" disabled={busy}>
-              {busy ? t("tracker.saving") : t("tracker.save")}
-            </button>
-            {success && <span role="status">{t("tracker.saved")}</span>}
-          </div>
-        </form>
+          {error}
+        </div>
       )}
-    </section>
+      {success && (
+        <div
+          role="status"
+          className="rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300"
+        >
+          {t("tracker.saved")}
+        </div>
+      )}
+      {!saved && !error && (
+        <p role="status" className="text-sm text-[var(--color-text-secondary)]">
+          {t("tracker.loading")}
+        </p>
+      )}
+
+      {saved && (
+        <>
+          <SettingsCard tone="default">
+            <div className="divide-y divide-[var(--glass-border-subtle)] overflow-hidden rounded-[14px] border border-[var(--glass-border-subtle)] bg-[var(--color-bg-primary)]">
+              <TrackerGithubSection
+                savedRepo={saved.github_repo}
+                expanded={expanded === "github"}
+                busy={busy}
+                onToggle={() => toggleProvider("github")}
+                onClearStatus={clearStatus}
+                onSaveRepo={(github_repo) => void persistPatch({ github_repo })}
+              />
+              <TrackerJiraSection
+                savedJira={saved.jira}
+                expanded={expanded === "jira"}
+                busy={busy}
+                onToggle={() => toggleProvider("jira")}
+                onClearStatus={clearStatus}
+                onSaveJira={(jira) => void persistPatch({ jira })}
+              />
+            </div>
+          </SettingsCard>
+
+          <p className="px-1 text-xs leading-5 text-[var(--color-text-muted)]">
+            {t("tracker.importHint")}
+          </p>
+        </>
+      )}
+    </SettingsPage>
   );
 }

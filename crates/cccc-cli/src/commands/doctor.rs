@@ -237,65 +237,89 @@ mod tests {
     }
 
     #[test]
-    fn summary_does_not_read_as_a_failure_before_the_first_start() {
-        let text = summary(&json!({
-            "version":"1.2.3",
-            "build":{"source_id":"abcdef0123456789"},
-            "home":"/home/a/.cccc",
-            "installation":{"path_status":"ok","resolved_command":"/usr/bin/cccc"},
-            "daemon":{"running":false,"error":"daemon address unavailable"},
-            "runtimes":[
-                {"display_name":"Claude Code","path":"/usr/bin/claude"},
-                {"display_name":"Codex CLI","path":null},
-            ],
-            "projected_browser":{"browser_available":true,"system_browser_available":true},
-        }));
-
-        assert!(text.starts_with("CCCC 1.2.3 (build abcdef01)\n"));
-        assert!(text.contains("Command    /usr/bin/cccc\n"));
-        assert!(text.contains("Daemon     not reachable; normal before"));
-        assert!(text.contains("Agents     Claude Code\n"));
-        assert!(text.contains("Web Model  browser available"));
-        assert!(!text.contains("error"));
-    }
-
-    #[test]
-    fn summary_names_what_is_missing_or_out_of_date() {
-        let text = summary(&json!({
-            "version":"1.2.3",
-            "build":{"source_id":"abcdef0123456789"},
-            "home":"/home/a/.cccc",
-            "installation":{
-                "path_status":"conflict",
-                "resolved_command":"/opt/old/cccc",
-                "current_executable":"/usr/bin/cccc",
-            },
-            "daemon":{"running":true,"pid":42,"build":{"source_id":"1234567890abcdef"}},
-            "runtimes":[],
-            "projected_browser":{"browser_available":true,"system_browser_available":false},
-        }));
-
-        assert!(text.contains("`cccc` runs /opt/old/cccc, not this copy (/usr/bin/cccc)"));
-        assert!(text.contains("running, pid 42, build 12345678; not this build"));
-        assert!(text.contains("no agent CLI found"));
-        assert!(text.contains("Web Model  browser found, Xvfb missing"));
-    }
-
-    #[test]
-    fn summary_does_not_call_a_daemon_without_a_build_out_of_date() {
-        let text = summary(&json!({
-            "version":"1.2.3",
-            "build":{"source_id":"abcdef0123456789"},
-            "home":"/home/a/.cccc",
-            "installation":{"path_status":"missing"},
-            "daemon":{"running":true,"pid":42,"build":null},
-            "runtimes":[],
-            "projected_browser":{"browser_available":false,"system_browser_available":false},
-        }));
-
-        assert!(text.contains("running, pid 42, build unknown\n"));
-        assert!(!text.contains("restart"));
-        assert!(text.contains("no Chrome, Edge or Chromium found"));
+    fn doctor_summary_explains_installation_and_service_evidence() {
+        let cases: &[(&str, Value, &[(&str, &str)])] = &[
+            (
+                "does not read as a failure before the first start",
+                json!({
+                    "version":"1.2.3",
+                    "build":{"source_id":"abcdef0123456789"},
+                    "home":"/home/a/.cccc",
+                    "installation":{"path_status":"ok","resolved_command":"/usr/bin/cccc"},
+                    "daemon":{"running":false,"error":"daemon address unavailable"},
+                    "runtimes":[
+                        {"display_name":"Claude Code","path":"/usr/bin/claude"},
+                        {"display_name":"Codex CLI","path":null},
+                    ],
+                    "projected_browser":{"browser_available":true,"system_browser_available":true},
+                }),
+                &[
+                    ("starts_with", "CCCC 1.2.3 (build abcdef01)\n"),
+                    ("contains", "Command    /usr/bin/cccc\n"),
+                    ("contains", "Daemon     not reachable; normal before"),
+                    ("contains", "Agents     Claude Code\n"),
+                    ("contains", "Web Model  browser available"),
+                    ("absent", "error"),
+                ],
+            ),
+            (
+                "names what is missing or out of date",
+                json!({
+                    "version":"1.2.3",
+                    "build":{"source_id":"abcdef0123456789"},
+                    "home":"/home/a/.cccc",
+                    "installation":{
+                        "path_status":"conflict",
+                        "resolved_command":"/opt/old/cccc",
+                        "current_executable":"/usr/bin/cccc",
+                    },
+                    "daemon":{"running":true,"pid":42,"build":{"source_id":"1234567890abcdef"}},
+                    "runtimes":[],
+                    "projected_browser":{"browser_available":true,"system_browser_available":false},
+                }),
+                &[
+                    (
+                        "contains",
+                        "`cccc` runs /opt/old/cccc, not this copy (/usr/bin/cccc)",
+                    ),
+                    (
+                        "contains",
+                        "running, pid 42, build 12345678; not this build",
+                    ),
+                    ("contains", "no agent CLI found"),
+                    ("contains", "Web Model  browser found, Xvfb missing"),
+                ],
+            ),
+            (
+                "does not call a daemon without a build out of date",
+                json!({
+                    "version":"1.2.3",
+                    "build":{"source_id":"abcdef0123456789"},
+                    "home":"/home/a/.cccc",
+                    "installation":{"path_status":"missing"},
+                    "daemon":{"running":true,"pid":42,"build":null},
+                    "runtimes":[],
+                    "projected_browser":{"browser_available":false,"system_browser_available":false},
+                }),
+                &[
+                    ("contains", "running, pid 42, build unknown\n"),
+                    ("absent", "restart"),
+                    ("contains", "no Chrome, Edge or Chromium found"),
+                ],
+            ),
+        ];
+        for (case, input, checks) in cases {
+            let text = summary(input);
+            for &(predicate, expected) in *checks {
+                let matches = match predicate {
+                    "contains" => text.contains(expected),
+                    "starts_with" => text.starts_with(expected),
+                    "absent" => !text.contains(expected),
+                    _ => unreachable!("unknown test predicate"),
+                };
+                assert!(matches, "{case}: {predicate} {expected:?} in {text:?}");
+            }
+        }
     }
 
     #[test]

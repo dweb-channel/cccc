@@ -6,12 +6,41 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), and versions
 
 ## [Unreleased]
 
+## [0.4.65]
+
+Changes since the [dweb-channel/4c v0.4.64 release](https://github.com/dweb-channel/4c/releases/tag/v0.4.64).
+
 ### Changed
 
+- CCCC Connect shows **No remote address** for a discovered instance that has
+  not published an address. Its setup instructions distinguish managed access
+  from a custom domain or reverse proxy. The sidebar and details show the same
+  short identifier for instances that share a name.
+- Message-search filters support type-ahead and forward or backward tabbing.
+  In the composer, clicking a suggestion or pressing Enter or Tab inserts the
+  selected agent, Group, task or command into the draft. Keyboard selection can
+  continue into later pages of slash commands.
+- The desktop Group sidebar divider supports keyboard resizing. Project Context
+  places its section tabs in the header and presents the working brief in a
+  compact strip.
+- **Group settings → Issue sources** now shows a summary for each provider.
+  GitHub and Jira have separate editors. Saving or clearing one updates only
+  that source, preserving any changes to the other source from another window.
+- The task board's existing GitHub and Jira importer offers a source switch
+  and separate guidance for an unconfigured source or an unavailable server
+  route. Session Access separates local sessions and other computers. Audio
+  devices have a collapsible summary, and Web model connectors have collapsible
+  browser previews and diagnostics.
+- Release builds reuse compatible dependency caches. A tag can publish the
+  previously verified release artifacts from the same commit.
 - Hide legacy `--reload` and `--log-level` options from `cccc web --help` while still accepting them on the command line for compatibility with existing scripts.
 
 ### Fixed
 
+- **Check for an address** rereads the local Connect directory. When an address
+  appears, the selected instance proceeds through its usual connection checks.
+- The desktop member dock fits its contents and stays centered. The
+  audio-device disclosure uses the shared chevron and turns when expanded.
 - Project `delivery.mail_notice_repeat_seconds` into the web Group settings response instead of letting stale flat `settings` values hide it.
 
 ## [0.4.64]

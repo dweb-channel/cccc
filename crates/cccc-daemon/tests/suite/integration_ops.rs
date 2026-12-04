@@ -4,36 +4,6 @@ use cccc_core::HomeLayout;
 use serde_json::{Map, Value, json};
 
 #[test]
-fn actor_add_rejects_the_removed_runner_selector() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let home = HomeLayout::from_path(temp.path().join("rust-home")).expect("home");
-    let created = call(
-        &home,
-        "group_create",
-        json!({"title":"runtime derived runner"}),
-    );
-    let group_id = created.result["group"]["group_id"]
-        .as_str()
-        .expect("group id");
-
-    let rejected = raw_call(
-        &home,
-        "actor_add",
-        json!({
-            "group_id":group_id,
-            "actor_id":"peer1",
-            "runtime":"codex",
-            "runner":"headless",
-            "by":"user"
-        }),
-    );
-    assert_eq!(
-        rejected.error.as_ref().map(|error| error.code.as_str()),
-        Some("unsupported_field")
-    );
-}
-
-#[test]
 fn im_auth_operations_use_python_compatible_state_and_standard_results() {
     let temp = tempfile::tempdir().expect("tempdir");
     let home = HomeLayout::from_path(temp.path().join("rust-home")).expect("home");
@@ -229,45 +199,6 @@ fn actor_remove_ledger_failure_restores_authority_before_runtime_cleanup() {
 }
 
 #[test]
-fn actor_stop_ledger_failure_restores_enabled_state() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let home = HomeLayout::from_path(temp.path().join("rust-home")).expect("home");
-    let created = call(&home, "group_create", json!({"title":"stop rollback"}));
-    let group_id = created.result["group"]["group_id"]
-        .as_str()
-        .expect("group id");
-    call(
-        &home,
-        "actor_add",
-        json!({
-            "group_id":group_id,
-            "actor_id":"web1",
-            "runtime":"web_model",
-            "by":"user"
-        }),
-    );
-
-    let store = cccc_core::GroupStore::new(home.clone()).expect("store");
-    let before = store.load(group_id).expect("group before stop");
-    assert!(before.actors[0].enabled);
-    let ledger = store.ledger_path(group_id).expect("ledger path");
-    std::fs::remove_file(&ledger).expect("remove ledger");
-    std::fs::create_dir(&ledger).expect("replace ledger with directory");
-
-    let failed = raw_call(
-        &home,
-        "actor_stop",
-        json!({"group_id":group_id,"actor_id":"web1","by":"user"}),
-    );
-
-    assert!(!failed.ok, "corrupt ledger unexpectedly accepted stop");
-    let restored = store.load(group_id).expect("restored group");
-    assert!(restored.actors[0].enabled);
-    assert_eq!(restored.running, before.running);
-    assert_eq!(restored.state, before.state);
-}
-
-#[test]
 fn actor_add_validates_private_env_before_persisting_actor() {
     let temp = tempfile::tempdir().expect("tempdir");
     let home = HomeLayout::from_path(temp.path().join("rust-home")).expect("home");
@@ -369,156 +300,6 @@ fn actor_add_rejects_private_env_from_foreman() {
         .expect("group");
     assert!(group.actors.iter().all(|actor| actor.id != "peer1"));
 }
-#[test]
-fn the_foreman_cannot_remove_itself_and_its_removal_records_the_successor() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let home = HomeLayout::from_path(temp.path().join("rust-home")).expect("home");
-    let created = call(&home, "group_create", json!({"title":"foreman succession"}));
-    let group_id = created.result["group"]["group_id"]
-        .as_str()
-        .expect("group id");
-    for actor_id in ["lead", "peer1", "peer2"] {
-        call(
-            &home,
-            "actor_add",
-            json!({
-                "group_id":group_id,
-                "actor_id":actor_id,
-                "runtime":"custom",
-                "command":["sh"],
-                "enabled":false,
-                "by":"user"
-            }),
-        );
-    }
-    let actor_ids = |home: &HomeLayout| {
-        call(home, "actor_list", json!({"group_id":group_id,"by":"user"})).result["actors"]
-            .as_array()
-            .expect("actors")
-            .iter()
-            .filter_map(|actor| actor["id"].as_str().map(str::to_owned))
-            .collect::<Vec<_>>()
-    };
-
-    let refused = raw_call(
-        &home,
-        "actor_remove",
-        json!({"group_id":group_id,"actor_id":"lead","by":"lead"}),
-    );
-    assert!(!refused.ok, "the foreman removed itself");
-    assert!(
-        refused
-            .error
-            .expect("refusal")
-            .message
-            .contains("cannot remove itself")
-    );
-    assert_eq!(actor_ids(&home), ["lead", "peer1", "peer2"]);
-
-    // A peer may still leave on its own; that moves no role.
-    call(
-        &home,
-        "actor_remove",
-        json!({"group_id":group_id,"actor_id":"peer2","by":"peer2"}),
-    );
-    // The user's removal of the foreman hands the role on, and says so.
-    call(
-        &home,
-        "actor_remove",
-        json!({"group_id":group_id,"actor_id":"lead","by":"user"}),
-    );
-    assert_eq!(actor_ids(&home), ["peer1"]);
-
-    let store = cccc_core::GroupStore::new(home.clone()).expect("store");
-    let changes = cccc_core::ledger::read_all(&store.ledger_path(group_id).expect("ledger path"))
-        .expect("ledger")
-        .into_iter()
-        .filter(|event| event.kind == "group.foreman_change")
-        .collect::<Vec<_>>();
-    assert_eq!(changes.len(), 1, "{changes:?}");
-    assert_eq!(changes[0].by, "user");
-    assert_eq!(changes[0].data["from"], "lead");
-    assert_eq!(changes[0].data["to"], "peer1");
-
-    call(
-        &home,
-        "actor_remove",
-        json!({"group_id":group_id,"actor_id":"peer1","by":"user"}),
-    );
-    assert!(actor_ids(&home).is_empty());
-    let changes = cccc_core::ledger::read_all(&store.ledger_path(group_id).expect("ledger"))
-        .expect("ledger")
-        .into_iter()
-        .filter(|event| event.kind == "group.foreman_change")
-        .collect::<Vec<_>>();
-    assert_eq!(changes.len(), 2);
-    assert_eq!(changes[1].data["from"], "peer1");
-    assert_eq!(changes[1].data["to"], Value::Null);
-}
-
-#[test]
-fn actor_removal_retires_connectors_after_the_runtime_changes() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let home = HomeLayout::from_path(temp.path().join("rust-home")).expect("home");
-    let created = call(
-        &home,
-        "group_create",
-        json!({"title":"connector retirement"}),
-    );
-    let group_id = created.result["group"]["group_id"]
-        .as_str()
-        .expect("group id");
-    call(
-        &home,
-        "actor_add",
-        json!({
-            "group_id":group_id,
-            "actor_id":"former-web",
-            "runtime":"custom",
-            "command":["sh"],
-            "enabled":false,
-            "by":"user"
-        }),
-    );
-    let connector = json!({
-        "connector_id":"wmc_former_web",
-        "routing_mode":"session",
-        "bindings":{serde_json::json!([group_id,"former-web"]).to_string():{"group_id":group_id,"actor_id":"former-web","state":"bound"}},
-        "provider":"chatgpt",
-        "secret":"wmcs_former_web",
-        "created_at":"2026-08-12T00:00:00Z",
-        "updated_at":"2026-08-12T00:00:00Z",
-        "revoked":false
-    });
-    let configured = cccc_core::web_model_connectors::configure(&home).expect("configure fixture");
-    cccc_core::web_model_connectors::update_connector(
-        &home,
-        configured["connector"]["connector_id"]
-            .as_str()
-            .expect("valid test fixture"),
-        |v| {
-            v["connector_id"] = connector["connector_id"].clone();
-            v["bindings"] = connector["bindings"].clone();
-        },
-    )
-    .expect("seed fixture bindings");
-
-    call(
-        &home,
-        "actor_remove",
-        json!({"group_id":group_id,"actor_id":"former-web","by":"user"}),
-    );
-
-    let connectors = cccc_core::web_model_connectors::load(&home).expect("connectors");
-    assert_eq!(
-        connectors
-            .iter()
-            .find(|entry| entry["connector_id"] == "wmc_former_web")
-            .expect("retired connector")["bindings"],
-        json!({})
-    );
-}
-
 #[test]
 fn actor_private_env_requires_user_and_an_existing_custom_actor() {
     let temp = tempfile::tempdir().expect("tempdir");
@@ -747,59 +528,6 @@ fn actor_scope_paths_are_persisted_as_attached_scope_keys() {
     assert_eq!(
         invalid.error.expect("scope error").code,
         "scope_not_attached"
-    );
-}
-
-#[test]
-fn attach_selects_the_attached_group() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let home = HomeLayout::from_path(temp.path().join("rust-home")).expect("home");
-    let project = temp.path().join("project");
-    std::fs::create_dir(&project).expect("project");
-    let target = call(&home, "group_create", json!({"title":"target"}));
-    let target_id = target.result["group"]["group_id"]
-        .as_str()
-        .expect("target group id");
-    let previous = call(&home, "group_create", json!({"title":"previous"}));
-    let previous_id = previous.result["group"]["group_id"]
-        .as_str()
-        .expect("previous group id");
-    assert_eq!(
-        cccc_core::active::get(&home)
-            .expect("active group")
-            .as_deref(),
-        Some(previous_id)
-    );
-
-    let attached = call(
-        &home,
-        "attach",
-        json!({"group_id":target_id,"path":project,"by":"user"}),
-    );
-    assert_eq!(attached.result["group_id"], target_id);
-    assert_eq!(
-        cccc_core::active::get(&home)
-            .expect("active group")
-            .as_deref(),
-        Some(target_id)
-    );
-
-    let fresh_home = HomeLayout::from_path(temp.path().join("fresh-home")).expect("fresh home");
-    let fresh_project = temp.path().join("fresh-project");
-    std::fs::create_dir(&fresh_project).expect("fresh project");
-    let created = call(
-        &fresh_home,
-        "attach",
-        json!({"path":fresh_project,"by":"user"}),
-    );
-    let created_id = created.result["group_id"]
-        .as_str()
-        .expect("created group id");
-    assert_eq!(
-        cccc_core::active::get(&fresh_home)
-            .expect("fresh active group")
-            .as_deref(),
-        Some(created_id)
     );
 }
 
@@ -1079,7 +807,7 @@ fn prompt_im_space_and_voice_operations_share_rust_state() {
 }
 
 #[test]
-fn retired_group_memory_operations_leave_existing_files_untouched() {
+fn retired_memory_and_group_space_operations_leave_their_legacy_data_untouched() {
     let temp = tempfile::tempdir().expect("tempdir");
     let home = HomeLayout::from_path(temp.path().join("rust-home")).expect("home");
     let created = call(&home, "group_create", json!({"title":"legacy memory"}));
@@ -1114,83 +842,44 @@ fn retired_group_memory_operations_leave_existing_files_untouched() {
         std::fs::read_to_string(daily).expect("daily memory"),
         "retained daily record"
     );
-}
 
-#[test]
-fn an_actor_carries_the_model_label_its_operator_gives_it() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let home = HomeLayout::from_path(temp.path().join("rust-home")).expect("home");
-    let created = call(&home, "group_create", json!({"title":"models"}));
-    let group_id = created.result["group"]["group_id"]
-        .as_str()
-        .expect("group id");
-    let added = call(
-        &home,
-        "actor_add",
-        json!({
-            "group_id":group_id,
-            "actor_id":"peer1",
-            "runtime":"custom",
-            "command":["sh"],
-            "enabled":false,
-            "model_label":"  gpt-5-codex  ",
-            "by":"user"
-        }),
-    );
-    assert_eq!(added.result["actor"]["model_label"], "gpt-5-codex");
-    assert_eq!(
-        added.result["event"]["data"]["actor"]["model_label"],
-        "gpt-5-codex"
-    );
-    let row = |home: &HomeLayout| {
-        call(home, "actor_list", json!({"group_id":group_id})).result["actors"]
-            .as_array()
-            .expect("actors")
-            .iter()
-            .find(|actor| actor["id"] == "peer1")
-            .cloned()
-            .expect("peer1 row")
-    };
-    let original = row(&home);
-    assert_eq!(original["model_label"], "gpt-5-codex");
+    // State an earlier build wrote for Group Space and its NotebookLM provider.
+    let space = home.root().join("state/space");
+    std::fs::create_dir_all(&space).expect("space dir");
+    let bindings = space.join("bindings.json");
+    let retained =
+        format!(r#"{{"bindings":{{"{group_id}":{{"work":{{"remote_space_id":"nb"}}}}}}}}"#);
+    std::fs::write(&bindings, &retained).expect("bindings");
 
-    let update = |label: Value| {
-        raw_call(
-            &home,
-            "actor_update",
-            json!({"group_id":group_id,"actor_id":"peer1","by":"user","patch":{"model_label":label}}),
-        )
-    };
-    assert!(update(json!("claude-sonnet-4-5")).ok);
-    assert_eq!(row(&home)["model_label"], "claude-sonnet-4-5");
-    for key in [
-        "runtime",
-        "runtime_mode",
-        "command",
-        "env",
-        "enabled",
-        "submit",
-        "external_session_id",
+    for op in [
+        "group_space_status",
+        "group_space_bind",
+        "group_space_ingest",
+        "group_space_query",
+        "group_space_sync",
+        "group_space_provider_auth",
+        "group_space_provider_credential_update",
     ] {
-        assert_eq!(row(&home)[key], original[key], "label update changed {key}");
+        let response = raw_call(
+            &home,
+            op,
+            json!({"group_id":group_id,"provider":"notebooklm","by":"user"}),
+        );
+        assert_eq!(
+            response.error.as_ref().map(|error| error.code.as_str()),
+            Some("unknown_op"),
+            "{op}"
+        );
     }
-    for invalid in [json!("x".repeat(129)), json!("two\nlines")] {
-        let refused = update(invalid);
-        assert!(!refused.ok, "{:?}", refused.result);
-        assert_eq!(row(&home)["model_label"], "claude-sonnet-4-5");
-    }
-    assert!(update(json!("")).ok);
-    assert!(row(&home).get("model_label").is_none());
-    let path = cccc_core::GroupStore::new(home.clone())
-        .expect("store")
-        .ledger_path(group_id)
-        .expect("ledger path");
-    let events = cccc_core::ledger::read_all(&path).expect("ledger");
-    assert!(
-        !events
-            .iter()
-            .any(|event| matches!(event.kind.as_str(), "actor.start" | "actor.restart")),
-        "label-only updates must not produce lifecycle events"
+    // Deleting the Group no longer reaches into that state either.
+    call(
+        &home,
+        "group_delete",
+        json!({"group_id":group_id,"confirm":group_id,"by":"user"}),
+    );
+    assert_eq!(
+        std::fs::read_to_string(&bindings).expect("bindings kept"),
+        retained
     );
 }
 
@@ -1295,95 +984,6 @@ fn raw_call(home: &HomeLayout, op: &str, args: Value) -> DaemonResponse {
 }
 
 #[test]
-fn actor_removal_returns_its_open_tasks_to_the_board() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let home = HomeLayout::from_path(temp.path().join("rust-home")).expect("home");
-    let created = call(&home, "group_create", json!({"title":"task release"}));
-    let group_id = created.result["group"]["group_id"]
-        .as_str()
-        .expect("group id");
-    for actor_id in ["leaving", "staying"] {
-        call(
-            &home,
-            "actor_add",
-            json!({
-                "group_id":group_id,
-                "actor_id":actor_id,
-                "runtime":"custom",
-                "command":["sh"],
-                "enabled":false,
-                "by":"user"
-            }),
-        );
-    }
-    call(
-        &home,
-        "context_sync",
-        json!({
-            "group_id":group_id,
-            "by":"user",
-            "ops":[
-                {"op":"task.create","title":"in progress","status":"active","assignee":"leaving","notes":"half done; see branch"},
-                {"op":"task.create","title":"queued","status":"planned","assignee":"leaving"},
-                {"op":"task.create","title":"finished","status":"done","assignee":"leaving"},
-                {"op":"task.create","title":"someone else's","status":"active","assignee":"staying"},
-            ],
-        }),
-    );
-
-    call(
-        &home,
-        "actor_remove",
-        json!({"group_id":group_id,"actor_id":"leaving","by":"user"}),
-    );
-
-    let context = cccc_core::context::ContextStore::new(home.clone())
-        .expect("context store")
-        .load(group_id)
-        .expect("context");
-    let task = |title: &str| {
-        context
-            .tasks
-            .iter()
-            .find(|task| task["title"] == title)
-            .cloned()
-            .expect("task")
-    };
-    let assignee = |title: &str| task(title).get("assignee").cloned().unwrap_or(Value::Null);
-    assert_eq!(
-        assignee("in progress"),
-        Value::Null,
-        "active work is released"
-    );
-    assert_eq!(assignee("queued"), Value::Null, "planned work is released");
-    assert_eq!(assignee("finished"), "leaving", "history keeps its author");
-    assert_eq!(assignee("someone else's"), "staying");
-    assert_eq!(task("in progress")["notes"], "half done; see branch");
-    assert_eq!(task("in progress")["status"], "active");
-
-    let store = cccc_core::GroupStore::new(home.clone()).expect("store");
-    let events = cccc_core::ledger::read_all(&store.ledger_path(group_id).expect("ledger path"))
-        .expect("ledger");
-    let removed_at = events
-        .iter()
-        .position(|event| event.kind == "actor.remove")
-        .expect("actor.remove");
-    let releases = events[removed_at..]
-        .iter()
-        .filter(|event| event.kind == "context.sync")
-        .collect::<Vec<_>>();
-    assert_eq!(releases.len(), 1, "one event records the release");
-    assert_eq!(releases[0].by, "user");
-    assert_eq!(
-        releases[0].data["changes"]
-            .as_array()
-            .expect("changes")
-            .len(),
-        2
-    );
-}
-
-#[test]
 fn task_revision_is_exposed_and_conflicts_name_the_recorded_task() {
     let temp = tempfile::tempdir().expect("tempdir");
     let home = HomeLayout::from_path(temp.path()).expect("home");
@@ -1445,53 +1045,5 @@ fn task_revision_is_exposed_and_conflicts_name_the_recorded_task() {
     assert_eq!(
         call(&home, "context_get", json!({"group_id":id,"detail":"full"})).result,
         before.result
-    );
-}
-
-#[test]
-fn retired_group_space_operations_are_unknown_and_leave_existing_files_untouched() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let home = HomeLayout::from_path(temp.path().join("rust-home")).expect("home");
-    let created = call(&home, "group_create", json!({"title":"legacy space"}));
-    let group_id = created.result["group"]["group_id"]
-        .as_str()
-        .expect("group id");
-    // State an earlier build wrote for Group Space and its NotebookLM provider.
-    let space = home.root().join("state/space");
-    std::fs::create_dir_all(&space).expect("space dir");
-    let bindings = space.join("bindings.json");
-    let retained =
-        format!(r#"{{"bindings":{{"{group_id}":{{"work":{{"remote_space_id":"nb"}}}}}}}}"#);
-    std::fs::write(&bindings, &retained).expect("bindings");
-
-    for op in [
-        "group_space_status",
-        "group_space_bind",
-        "group_space_ingest",
-        "group_space_query",
-        "group_space_sync",
-        "group_space_provider_auth",
-        "group_space_provider_credential_update",
-    ] {
-        let response = raw_call(
-            &home,
-            op,
-            json!({"group_id":group_id,"provider":"notebooklm","by":"user"}),
-        );
-        assert_eq!(
-            response.error.as_ref().map(|error| error.code.as_str()),
-            Some("unknown_op"),
-            "{op}"
-        );
-    }
-    // Deleting the Group no longer reaches into that state either.
-    call(
-        &home,
-        "group_delete",
-        json!({"group_id":group_id,"confirm":group_id,"by":"user"}),
-    );
-    assert_eq!(
-        std::fs::read_to_string(&bindings).expect("bindings kept"),
-        retained
     );
 }

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { useSSE } from "./useSSE";
 import { useGroupStore } from "../stores";
 import { HeadlessRuntimePanel } from "../components/headless/HeadlessRuntimePanel";
@@ -19,6 +19,13 @@ vi.mock("react-i18next", async (importOriginal) => ({
     i18n: { language: "en" },
   }),
 }));
+
+beforeEach(() =>
+  vi.useFakeTimers({
+    toFake: ["setTimeout", "clearTimeout", "requestAnimationFrame", "cancelAnimationFrame"],
+  }),
+);
+afterEach(() => vi.useRealTimers());
 
 const actor = (id: string): Actor => ({
   id,
@@ -135,7 +142,7 @@ it.each([
       for (const item of events)
         await act(async () => {
           fixture.stream.emit("headless", item);
-          await new Promise((resolve) => setTimeout(resolve, 30));
+          await vi.advanceTimersByTimeAsync(30);
         });
     }
     const bucket = useGroupStore.getState().chatByGroup.g!;
@@ -185,93 +192,113 @@ it.each([
   }
 });
 
-it.each([
-  [50, 0, false],
-  [51, 0, false],
-  [51, 60, true],
-])(
-  "retains %i pre-text activities and %i later activities from replay",
-  async (count, afterCount, overlap) => {
-    const fixture = await openFixture();
-    try {
-      const activities = Array.from({ length: count }, (_, i) =>
-        event(`event-${i}`, "headless.activity.completed", {
-          activity_id: `tool-${i}`,
+it("retains 50 and 51 pre-text activities across raw-window eviction and later updates", async () => {
+  const scenarios = [
+    { id: "fifty", count: 50, after: 0, overlap: false },
+    { id: "fifty-one", count: 51, after: 0, overlap: false },
+    { id: "overlap", count: 51, after: 60, overlap: true },
+  ];
+  const fixture = await openFixture(scenarios.map(({ id }) => actor(id)));
+  function forActor(id: string, key: string, type: string, data: Record<string, unknown>) {
+    return event(id + ":" + key, type, data, { actor: id, stream: "stream-" + id });
+  }
+  const expected = (count: number, after: number) => [
+    ...Array.from({ length: count }, (_, i) => "tool-" + i),
+    ...Array.from({ length: after }, (_, i) => "later-tool-" + i),
+  ];
+  function activities(id: string) {
+    const row = useGroupStore
+      .getState()
+      .chatByGroup.g!.streamingEvents.find(
+        (item) =>
+          item.by === id && (item.data as { stream_id?: string })?.stream_id === "stream-" + id,
+      )!;
+    return (row.data as { activities: { id: string; summary: string }[] }).activities;
+  }
+  const events: HeadlessStreamEvent[] = [];
+  for (const { id, count, after, overlap } of scenarios) {
+    for (let i = 0; i < count; i++) {
+      events.push(
+        forActor(id, "event-" + i, "headless.activity.completed", {
+          activity_id: "tool-" + i,
           kind: "tool",
-          summary: `call ${i}`,
+          summary: "call " + i,
         }),
       );
-      const text = event("text", "headless.message.delta", { delta: "Hello" });
-      const later = Array.from({ length: afterCount }, (_, i) =>
-        event(`later-${i}`, "headless.activity.completed", {
-          activity_id: `later-tool-${i}`,
+    }
+    events.push(forActor(id, "text", "headless.message.delta", { delta: "Hello" }));
+    if (overlap)
+      events.push(
+        forActor(id, "overlap", "headless.activity.completed", {
+          activity_id: "tool-0",
           kind: "tool",
-          summary: `later ${i}`,
+          summary: "finished later",
         }),
       );
-      if (overlap)
-        later.unshift(
-          event("overlap", "headless.activity.completed", {
-            activity_id: "tool-0",
-            kind: "tool",
-            summary: "finished later",
-          }),
-        );
-      await act(async () =>
-        fixture.stream.emit("headless.snapshot", { events: [...activities, text, ...later] }),
+    for (let i = 0; i < after; i++) {
+      events.push(
+        forActor(id, "later-" + i, "headless.activity.completed", {
+          activity_id: "later-tool-" + i,
+          kind: "tool",
+          summary: "later " + i,
+        }),
       );
-      const expected = [
-        ...Array.from({ length: count }, (_, i) => `tool-${i}`),
-        ...Array.from({ length: afterCount }, (_, i) => `later-tool-${i}`),
-      ];
-      const read = () =>
-        useGroupStore
-          .getState()
-          .chatByGroup.g!.streamingEvents.find(
-            (item) => (item.data as { stream_id?: string })?.stream_id === "s",
-          )!;
+    }
+  }
+  try {
+    await act(async () => fixture.stream.emit("headless.snapshot", { events }));
+    for (const { id, count, after, overlap } of scenarios) {
       expect(
-        (read().data as { activities: { id: string }[] }).activities.map((item) => item.id),
-      ).toEqual(expected);
+        activities(id).map((item) => item.id),
+        id,
+      ).toEqual(expected(count, after));
       if (overlap)
-        expect(
-          (read().data as { activities: { id: string; summary: string }[] }).activities.find(
-            (item) => item.id === "tool-0",
-          )?.summary,
-        ).toBe("finished later");
-      await act(async () => {
-        for (let i = 0; i < 405; i++)
+        expect(activities(id).find((item) => item.id === "tool-0")?.summary).toBe("finished later");
+    }
+    await act(async () => {
+      for (const { id } of scenarios) {
+        for (let i = 0; i < 405; i++) {
           fixture.stream.emit(
             "headless",
-            event(`tail-${i}`, "headless.message.delta", { delta: "x" }),
+            forActor(id, "tail-" + i, "headless.message.delta", { delta: "x" }),
           );
-        await new Promise((resolve) => setTimeout(resolve, 30));
-      });
-      expect(useGroupStore.getState().chatByGroup.g!.rawHeadlessEventsByActorId.a).toHaveLength(
-        400,
-      );
+        }
+      }
+      await vi.advanceTimersByTimeAsync(30);
+    });
+    for (const { id, count, after } of scenarios) {
       expect(
-        (read().data as { activities: { id: string }[] }).activities.map((item) => item.id),
-      ).toEqual(expected);
-      await act(async () => {
+        useGroupStore.getState().chatByGroup.g!.rawHeadlessEventsByActorId[id],
+        id,
+      ).toHaveLength(400);
+      expect(
+        activities(id).map((item) => item.id),
+        id,
+      ).toEqual(expected(count, after));
+    }
+    await act(async () => {
+      for (const { id, count } of scenarios) {
         fixture.stream.emit(
           "headless",
-          event("update", "headless.activity.completed", {
-            activity_id: `tool-${count - 1}`,
+          forActor(id, "update", "headless.activity.completed", {
+            activity_id: "tool-" + (count - 1),
             kind: "tool",
             summary: "updated",
           }),
         );
-        await new Promise((resolve) => setTimeout(resolve, 30));
-      });
-      const updated = (read().data as { activities: { id: string; summary: string }[] }).activities;
-      expect(updated).toHaveLength(expected.length);
-      expect(updated.find((item) => item.id === `tool-${count - 1}`)?.summary).toBe("updated");
-    } finally {
-      await fixture.dispose();
+      }
+      await vi.advanceTimersByTimeAsync(30);
+    });
+    for (const { id, count, after } of scenarios) {
+      expect(activities(id), id).toHaveLength(count + after);
+      expect(activities(id).find((item) => item.id === "tool-" + (count - 1))?.summary, id).toBe(
+        "updated",
+      );
     }
-  },
-);
+  } finally {
+    await fixture.dispose();
+  }
+});
 
 it("matches activities to group, actor and stream in replay and keeps them after the raw window advances", async () => {
   const fixture = await openFixture([actor("a"), actor("b")]);
@@ -333,7 +360,7 @@ it("matches activities to group, actor and stream in replay and keeps them after
           stream: "long",
         }),
       );
-      await new Promise((resolve) => setTimeout(resolve, 30));
+      await vi.advanceTimersByTimeAsync(30);
     });
     await act(async () => {
       fixture.stream.emit(
@@ -345,7 +372,7 @@ it("matches activities to group, actor and stream in replay and keeps them after
           { stream: "long", ts: "2026-01-01T00:00:02Z" },
         ),
       );
-      await new Promise((resolve) => setTimeout(resolve, 30));
+      await vi.advanceTimersByTimeAsync(30);
     });
     await act(async () => {
       for (let i = 0; i < 405; i++)
@@ -358,7 +385,7 @@ it("matches activities to group, actor and stream in replay and keeps them after
             { stream: "long", ts: "2026-01-01T00:00:03Z" },
           ),
         );
-      await new Promise((resolve) => setTimeout(resolve, 30));
+      await vi.advanceTimersByTimeAsync(30);
     });
     const current = useGroupStore.getState().chatByGroup.g!;
     expect(current.rawHeadlessEventsByActorId.a).toHaveLength(400);
@@ -382,39 +409,37 @@ it("matches activities to group, actor and stream in replay and keeps them after
   }
 });
 
-it.each(["snapshot", "live"])(
-  "does not leave one synthetic chat row per textless Pi turn in %s",
-  async (delivery) => {
-    const fixture = await openFixture();
-    const events: HeadlessStreamEvent[] = [];
-    for (let i = 0; i < 100; i++) {
-      const stream = `generation:turn-${i}`,
-        ts = new Date(Date.UTC(2026, 0, 1, 0, 0, i)).toISOString();
-      const mk = (type: string, data: Record<string, unknown>) =>
-        event(`${i}:${type}`, type, data, { stream, ts });
-      events.push(
-        mk("headless.activity.completed", {
-          activity_id: `tool-${i}`,
-          kind: "tool",
-          summary: "bash",
-        }),
-      );
-      events.push(mk("headless.message.completed", {}));
-      events.push(mk("headless.turn.completed", { turn_id: `turn-${i}` }));
-    }
-    try {
-      if (delivery === "snapshot")
-        await act(async () => fixture.stream.emit("headless.snapshot", { events }));
-      else
-        await act(async () => {
-          for (const item of events) fixture.stream.emit("headless", item);
-        });
+it("removes textless Pi turns after snapshot and live delivery on the same connection", async () => {
+  const deliveries = ["snapshot", "live"] as const;
+  const fixture = await openFixture(deliveries.map((id) => actor(id)));
+  try {
+    for (const delivery of deliveries) {
+      const events: HeadlessStreamEvent[] = [];
+      for (let i = 0; i < 100; i++) {
+        const stream = "generation:turn-" + i;
+        const ts = new Date(Date.UTC(2026, 0, 1, 0, 0, i)).toISOString();
+        const mk = (type: string, data: Record<string, unknown>) =>
+          event(delivery + ":" + i + ":" + type, type, data, { actor: delivery, stream, ts });
+        events.push(
+          mk("headless.activity.completed", {
+            activity_id: "tool-" + i,
+            kind: "tool",
+            summary: "bash",
+          }),
+        );
+        events.push(mk("headless.message.completed", {}));
+        events.push(mk("headless.turn.completed", { turn_id: "turn-" + i }));
+      }
+      await act(async () => {
+        if (delivery === "snapshot") fixture.stream.emit("headless.snapshot", { events });
+        else for (const item of events) fixture.stream.emit("headless", item);
+      });
       const bucket = useGroupStore.getState().chatByGroup.g!;
-      expect(bucket.rawHeadlessEventsByActorId.a).toHaveLength(300);
-      expect(bucket.streamingEvents).toHaveLength(0);
-      expect(Object.keys(bucket.streamingActivitiesByStreamId)).toHaveLength(0);
-    } finally {
-      await fixture.dispose();
+      expect(bucket.rawHeadlessEventsByActorId[delivery], delivery).toHaveLength(300);
+      expect(bucket.streamingEvents, delivery).toHaveLength(0);
+      expect(Object.keys(bucket.streamingActivitiesByStreamId), delivery).toHaveLength(0);
     }
-  },
-);
+  } finally {
+    await fixture.dispose();
+  }
+});

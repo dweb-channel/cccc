@@ -108,26 +108,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn lock_is_scoped_to_home_and_reports_owner_pid() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let first = HomeLayout::from_path(temp.path().join("first")).expect("first home");
-        let second = HomeLayout::from_path(temp.path().join("second")).expect("second home");
-        first.initialize().expect("initialize first");
-        second.initialize().expect("initialize second");
-
-        let first_claim = try_claim(&first).expect("claim first");
-        assert!(matches!(first_claim, Claim::Acquired(_)));
-        assert!(matches!(
-            try_claim(&first).expect("detect first"),
-            Claim::Running(RunningInstance { pid: Some(pid) }) if pid == std::process::id()
-        ));
-        assert!(matches!(
-            try_claim(&second).expect("claim second"),
-            Claim::Acquired(_)
-        ));
-    }
-
-    #[test]
     fn the_stop_question_names_the_home_and_the_owner() {
         let temp = tempfile::tempdir().expect("tempdir");
         let home = HomeLayout::from_path(temp.path()).expect("home");

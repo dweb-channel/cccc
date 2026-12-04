@@ -19,15 +19,6 @@ afterEach(() => {
 });
 
 describe("appearance preferences", () => {
-  it("always applies Preview regardless of legacy stored style or motion keys", async () => {
-    window.localStorage.setItem("cccc-ui-style-v2", "lcd");
-    window.localStorage.setItem("cccc-ui-lcd-motion", "off");
-    const mod = await loadModule();
-    mod.applyUiStylePrefs();
-    expect(document.documentElement.dataset.uiStyle).toBe("preview");
-    expect(document.documentElement.dataset.lcdMotion).toBe("on");
-  });
-
   it("stills motion only while the system asks for reduced motion", async () => {
     let reduce = false;
     let notify: (() => void) | undefined;

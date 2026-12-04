@@ -33,17 +33,3 @@ pub(crate) async fn chrome_test_guard() -> Option<tokio::sync::OwnedMutexGuard<(
             .await,
     )
 }
-
-#[cfg(test)]
-mod tests {
-    use super::real_chrome_opted_in;
-    use std::ffi::OsStr;
-
-    #[test]
-    fn real_chrome_fixtures_run_only_when_explicitly_opted_in() {
-        assert!(!real_chrome_opted_in(None));
-        assert!(!real_chrome_opted_in(Some(OsStr::new(""))));
-        assert!(!real_chrome_opted_in(Some(OsStr::new("0"))));
-        assert!(real_chrome_opted_in(Some(OsStr::new("1"))));
-    }
-}

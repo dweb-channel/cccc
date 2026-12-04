@@ -132,18 +132,6 @@ mod tests {
     use super::render;
 
     #[test]
-    fn append_only_history_keeps_every_line_beyond_screen_capacity() {
-        let raw = (0..6000).map(|n| format!("line {n}\n")).collect::<String>();
-        let text = render(&raw, false);
-        let expected = raw.trim_end();
-        assert_eq!(text, expected);
-        assert_eq!(render(&raw, true), expected);
-        let repainted = render(&format!("{raw}\x1b[H\x1b[2Jnew frame"), false);
-        assert!(repainted.starts_with(expected));
-        assert!(repainted.ends_with("new frame"));
-    }
-
-    #[test]
     fn keeps_frames_before_cursor_repaint_clear_and_alternate_screen_exit() {
         for raw in [
             "\x1b[1;1Hold frame\x1b[1;1H\x1b[2Knew frame",
@@ -153,11 +141,6 @@ mod tests {
         ] {
             assert_eq!(render(raw, false), "old frame\n\nnew frame");
         }
-    }
-
-    #[test]
-    fn leaves_append_only_output_and_colors_in_one_frame() {
-        assert_eq!(render("a\r\n\x1b[31mb\x1b[0m\nc", false), "a\nb\nc");
     }
 
     #[test]

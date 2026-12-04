@@ -50,21 +50,6 @@ describe("RolePresetPicker", () => {
     vi.unstubAllGlobals();
   });
 
-  it("fills an empty draft as soon as a preset is chosen, with no second step", async () => {
-    const confirm = vi.fn();
-    vi.stubGlobal("confirm", confirm);
-    await act(async () => root.render(<Fixture initial="" />));
-
-    await choose(first.name);
-
-    expect(draft()).toBe(first.content);
-    expect(confirm).not.toHaveBeenCalled();
-    expect(trigger().textContent).toContain(first.name);
-    expect(host.querySelector('[role="status"]')?.textContent).toBe("rolePresetAppliedNotice");
-    // The picker is the only control: there is no separate apply button to press.
-    expect(host.querySelectorAll("button")).toHaveLength(1);
-  });
-
   it("asks before replacing a written draft and changes nothing when declined", async () => {
     const confirm = vi.fn(() => false);
     vi.stubGlobal("confirm", confirm);

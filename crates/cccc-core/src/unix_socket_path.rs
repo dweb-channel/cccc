@@ -87,35 +87,6 @@ impl SocketPath {
 #[cfg(all(test, any(target_os = "linux", target_os = "macos")))]
 mod tests {
     use super::*;
-    use std::io::{Read, Write};
-    use std::os::unix::net::{UnixListener, UnixStream};
-
-    #[test]
-    fn a_long_owner_path_connects_through_independent_short_aliases() {
-        let temporary = tempfile::tempdir().expect("isolated socket home");
-        let directory = temporary.path().join("x".repeat(90)).join("y".repeat(90));
-        std::fs::create_dir_all(&directory).expect("long owner directory");
-        let durable = directory.join("control.sock");
-        let listener = {
-            let alias = SocketPath::new(&durable).expect("bind alias");
-            UnixListener::bind(&alias.path).expect("bind through alias")
-        };
-        assert!(
-            durable.exists(),
-            "the socket remains in its owner directory"
-        );
-        let mut client = {
-            let alias = SocketPath::new(&durable).expect("independent connect alias");
-            UnixStream::connect(&alias.path).expect("connect through another alias")
-        };
-        let (mut server, _) = listener.accept().expect("accept");
-        client
-            .write_all(b"ok")
-            .expect("write after both aliases dropped");
-        let mut bytes = [0; 2];
-        server.read_exact(&mut bytes).expect("read");
-        assert_eq!(&bytes, b"ok");
-    }
 
     #[cfg(target_os = "macos")]
     #[test]

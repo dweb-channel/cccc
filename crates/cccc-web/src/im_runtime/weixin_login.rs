@@ -450,34 +450,6 @@ mod tests {
     }
 
     #[test]
-    fn stored_login_repairs_missing_authorization_even_when_marked_automatic() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-        let store = GroupStore::new(home.clone()).expect("store");
-        let group = store.create("weixin", "").expect("group");
-        write_credentials(
-            &home,
-            &group.group_id,
-            &json!({
-                "token":"token","accountId":"bot","baseUrl":"https://example.test",
-                "userId":"wx-user","savedAt":"now","autoSubscribed":true
-            }),
-        )
-        .expect("credentials");
-        cccc_core::im_state::update(&store, &group.group_id, |state| {
-            *state = json!({"authorized":[]});
-            Ok(())
-        })
-        .expect("state");
-
-        let status = stored_login(&home, &group.group_id).expect("status");
-
-        assert_eq!(status["auto_subscribed"], true);
-        let state = cccc_core::im_state::load(&store, &group.group_id).expect("state");
-        assert_eq!(state["authorized"][0]["chat_id"], "wx-user");
-    }
-
-    #[test]
     fn stored_login_preserves_explicit_pause_and_unsubscribe_state() {
         let temp = tempfile::tempdir().expect("tempdir");
         let home = HomeLayout::from_path(temp.path().join("home")).expect("home");

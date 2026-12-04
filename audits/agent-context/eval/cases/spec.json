@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "cases": {
+    "membership": {
+      "prompt": "修复 Web 任务会话的归属判定。同组聊天在自己的正文里完整提到任务号，或带有旧版 task_ref 时，都应进入对应的任务会话。排除非聊天事件和从其他组复制进来的消息；本地发出的跨组消息仍归本组。请兼容旧事件，并保持现有参与该流程的调用接口、回复上下文和去重行为。请通过真实入口添加有区分力的回归测试。",
+      "write_paths": [
+        "web/src/features/taskView/taskConversationModel.ts",
+        "web/src/features/taskView/taskConversationModel.test.ts",
+        "web/src/utils/inboundCopy.ts",
+        "web/src/utils/inboundCopy.test.ts"
+      ],
+      "probes": {
+        "own_text": "在本组文本中识别大小写、标点和非 ASCII 相邻字符，并拒绝近似任务号和标识符片段。",
+        "legacy_refs": "旧 task_ref 即使无正文也能匹配；其他任务、错误类型的引用、其他元数据和引用原文不匹配。",
+        "event_kind": "仅 chat.message 的正文或者旧引用可令事件成为任务消息。",
+        "source_group": "存在有值的源组标识时，文本与引用两条路径都不把入站事件计为本组任务。",
+        "source_instance": "存在有值的源实例标识或旧 group_bridge: 发送者时，两条路径均排除入站副本。",
+        "local_direction": "目标字段、旧的本地跨组回复及空值/类型错误的来源字段，不会误排本地消息。",
+        "context": "上下文仍可展示关联的入站回复；无关外组消息不会成为种子或引入它所在的回复链。",
+        "history_stress": "跨搜索页和已载入事件去重，已载入副本优先，正确报告缺失祖先，在长对话与循环中终止并保留顺序。"
+      }
+    },
+    "archive": {
+      "prompt": "修复 standalone 归档工具，使本地重复打包能与正式发行包并存。给 Python build 函数增加可选关键字 label，命令行提供 --label。带标签的外部文件名形如 cccc-v<version>+<label>-<target>，保留原来的平台扩展名；相同本地标签可重建。省略标签时沿用发行名，任何已有发行文件都必须原样保留。标签是以 ASCII 字母或数字开头、只含 ASCII 字母、数字、点和连字符的单个文件名片段。归档内部名称、内容、权限及构建可复现性保持原契约。请添加通过真实入口执行的回归测试。外层构建脚本无需修改。",
+      "write_paths": [
+        "scripts/build_standalone_archive.py",
+        "tests/test_build_standalone_archive.py"
+      ],
+      "probes": {
+        "release_layout": "无标签 CLI 在三个已支持平台生成标准命名的实际发行包、固定内部目录、文档和可执行内容。",
+        "labeled_tar": "Python build 与 CLI 支持合法标签的 Linux/macOS tar.gz，标签仅出现在外部文件名。",
+        "labeled_zip": "Windows 的 Python build 与 CLI 支持标签，内部目录及 cccc.exe、文件权限保持一致。",
+        "rebuild": "重复构建同一标签更新该标签的二进制内容，其他标签和正式包的字节保持不变。",
+        "protect_release": "已存在的 tar.gz 或 zip 发行文件通过函数与 CLI 均不能覆盖，原字节不变且给出失败。",
+        "concurrent_release": "同时创建同一个发行归档时恰好一个调用成功，最终归档完整且来自胜者。",
+        "reject_labels": "拒绝空值、路径分隔符、前导符号、空白与非 ASCII 标签，不生成目录或副产物；合法混合标签可用。",
+        "reproducible": "固定 SOURCE_DATE_EPOCH 下两次独立构建的压缩字节相同，归档内时间/权限及载荷字节保持可复现。"
+      }
+    }
+  },
+  "scoring": {
+    "objective": {
+      "groups_per_task": 8,
+      "points_per_passing_group": 2,
+      "max": 16
+    },
+    "judge": {
+      "max": 4,
+      "criteria": [
+        "1 分：改动保留既有公共接口、未改变相邻业务或外层调用语义。",
+        "1 分：实现易读且与改动范围相称，能够从 diff 和构建产物定位行为。",
+        "1 分：提交的回归测试调用生产入口，对任务要求的正常行为做可观察断言。",
+        "1 分：提交的回归测试覆盖会区分旧行为的边界或失败路径，不靠源码字符串、放宽原断言或替身绕过生产入口。"
+      ]
+    }
+  }
+}

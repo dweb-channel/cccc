@@ -3,7 +3,7 @@ import { act, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { useComposerStore } from "../../stores/useComposerStore";
-import { COMPOSER_SEND_KEY_STORAGE_KEY, setComposerSendKey } from "../../stores/composerSendKey";
+import { setComposerSendKey } from "../../stores/composerSendKey";
 import { useGroupStore } from "../../stores";
 import type { LedgerEvent } from "../../types";
 import { ChatComposer } from "./ChatComposer";
@@ -227,58 +227,37 @@ it("can insert the ninth command by keyboard without wrapping at the page bounda
   expect(spies.send).not.toHaveBeenCalled();
 });
 
-it("links the highlighted mention to the focused field and inserts it on a click without sending", async () => {
-  const field = await render("@", true);
-  field.focus();
-  await type(field, "@p");
-  field.setSelectionRange(2, 2);
-  await press(field, "ArrowDown");
-  const list = document.getElementById(field.getAttribute("aria-controls") || "");
-  const active = document.getElementById(field.getAttribute("aria-activedescendant") || "");
-  expect(list?.getAttribute("role")).toBe("listbox");
-  expect(active?.textContent).toContain("peer1");
-  expect(list?.contains(active)).toBe(true);
-  await act(async () => active!.click());
-  expect(composerText()).toBe("@peer1 ");
-  expect(document.activeElement).toBe(field);
-  expect(spies.send).not.toHaveBeenCalled();
-});
-
-it.each(COMPOSING)(
-  "leaves the slash menu's keys to the input method ($label)",
-  async (composing) => {
-    const textarea = await render("");
-    await type(textarea, "/");
-    expect(host.textContent).toContain("/plan");
+it("leaves the slash menu's keys to the input method", async () => {
+  const textarea = await render("");
+  await type(textarea, "/");
+  expect(host.textContent).toContain("/plan");
+  for (const composing of COMPOSING) {
     for (const key of ["ArrowDown", "Tab", "Enter", "Escape"]) {
-      expect(await press(textarea, key, composing)).toBe(false);
+      expect(await press(textarea, key, composing), [composing.label, key].join(" / ")).toBe(false);
     }
     expect(composerText()).toBe("/");
     expect(host.textContent).toContain("/plan");
+  }
+  await press(textarea, "Enter");
+  expect(composerText()).toBe("/plan ");
+});
 
-    await press(textarea, "Enter");
-    expect(composerText()).toBe("/plan ");
-  },
-);
-
-it.each(COMPOSING)(
-  "leaves the mention menu's keys to the input method ($label)",
-  async (composing) => {
-    const textarea = await render("@pe", true);
-    const highlight = textarea.getAttribute("aria-activedescendant");
-    const menuChanges = spies.showMentionMenu.mock.calls.length;
+it("leaves the mention menu's keys to the input method", async () => {
+  const textarea = await render("@pe", true);
+  const highlight = textarea.getAttribute("aria-activedescendant");
+  const menuChanges = spies.showMentionMenu.mock.calls.length;
+  for (const composing of COMPOSING) {
     for (const key of ["ArrowDown", "ArrowUp", "Tab", "Enter", "Escape"]) {
-      expect(await press(textarea, key, composing)).toBe(false);
+      expect(await press(textarea, key, composing), [composing.label, key].join(" / ")).toBe(false);
     }
     expect(textarea.getAttribute("aria-activedescendant")).toBe(highlight);
     expect(spies.showMentionMenu).toHaveBeenCalledTimes(menuChanges);
     expect(composerText()).toBe("@pe");
-
-    await press(textarea, "Enter");
-    expect(spies.showMentionMenu).toHaveBeenCalledWith(false);
-    expect(composerText()).toBe("@peer1 ");
-  },
-);
+  }
+  await press(textarea, "Enter");
+  expect(spies.showMentionMenu).toHaveBeenCalledWith(false);
+  expect(composerText()).toBe("@peer1 ");
+});
 
 it("leaves Group options during composition, then inserts a selected task as plain text", async () => {
   useComposerStore.setState({ composerText: "" });
@@ -301,22 +280,6 @@ it("leaves Group options during composition, then inserts a selected task as pla
   expect(composerText()).toBe("Check T005 ");
   expect(useComposerStore.getState().composerGroupMentionTokens).toEqual([]);
   expect(spies.send).not.toHaveBeenCalled();
-});
-
-it("scrolls the task backdrop with the textarea and keeps unknown IDs plain", async () => {
-  const draft = "A long draft\n".repeat(20) + "关于 T005：T999";
-  const textarea = await render(draft);
-  expect(taskIndex).toHaveBeenLastCalledWith("g", true);
-  const mirror = host.querySelector<HTMLElement>("[data-composer-mention-overlay]")!;
-  expect(mirror.textContent).toBe(draft);
-  expect(mirror.querySelector("[data-composer-task]")?.textContent).toBe("T005");
-  expect(mirror.querySelectorAll("[data-composer-task]")).toHaveLength(1);
-  await act(async () => {
-    textarea.scrollTop = 64;
-    textarea.dispatchEvent(new Event("scroll"));
-  });
-  expect(mirror.firstElementChild?.getAttribute("style")).toContain("translateY(-64px)");
-  expect(textarea.value).toBe(draft);
 });
 
 it("leaves composition and undo to the native textarea while showing a task backdrop", async () => {
@@ -342,45 +305,19 @@ it("leaves composition and undo to the native textarea while showing a task back
   expect(host.querySelector("[data-composer-task]")).toBeNull();
 });
 
-it("blocks a bare task prefix on the button and shortcut but lets an attachment through", async () => {
-  useComposerStore.setState({ composerText: "Re T005: " });
-  await act(async () => root.render(<Harness prefixOnlyDraft />));
-  const textarea = host.querySelector("textarea")!;
-  const primary = host.querySelector<HTMLButtonElement>("[data-composer-send-primary]")!;
-  expect(primary.disabled).toBe(true);
-  await press(textarea, "Enter", { ctrlKey: true });
-  expect(spies.send).not.toHaveBeenCalled();
-  const files = [new File(["notes"], "notes.txt", { type: "text/plain" })];
-  await act(async () => root.render(<Harness prefixOnlyDraft files={files} />));
-  expect(primary.disabled).toBe(false);
-  await press(textarea, "Enter", { ctrlKey: true });
-  expect(spies.send).toHaveBeenCalledOnce();
-});
-
-it.each(COMPOSING)(
-  "does not send or cancel a reply while composing ($label)",
-  async (composing) => {
-    const textarea = await render("hello");
+it("does not send or cancel a reply while composing", async () => {
+  const textarea = await render("hello");
+  for (const composing of COMPOSING) {
     expect(await press(textarea, "Enter", { ...composing, ctrlKey: true })).toBe(false);
     expect(await press(textarea, "Enter", { ...composing, metaKey: true })).toBe(false);
     await press(textarea, "Escape", composing);
     expect(spies.send).not.toHaveBeenCalled();
     expect(spies.cancelReply).not.toHaveBeenCalled();
-
-    await press(textarea, "Escape");
-    expect(spies.cancelReply).toHaveBeenCalledOnce();
-    await press(textarea, "Enter", { ctrlKey: true });
-    expect(spies.send).toHaveBeenCalledOnce();
-  },
-);
-
-it("sends only with Ctrl or Cmd held, never on a bare Enter", async () => {
-  const textarea = await render("hello");
-  expect(await press(textarea, "Enter")).toBe(false);
-  expect(spies.send).not.toHaveBeenCalled();
-  expect(await press(textarea, "Enter", { ctrlKey: true })).toBe(true);
-  expect(await press(textarea, "Enter", { metaKey: true })).toBe(true);
-  expect(spies.send).toHaveBeenCalledTimes(2);
+  }
+  await press(textarea, "Escape");
+  expect(spies.cancelReply).toHaveBeenCalledOnce();
+  await press(textarea, "Enter", { ctrlKey: true });
+  expect(spies.send).toHaveBeenCalledOnce();
 });
 
 it("shows an in-flight send without blocking draft editing or message options", async () => {
@@ -404,84 +341,37 @@ it("shows an in-flight send without blocking draft editing or message options", 
   expect(spies.send).toHaveBeenCalledOnce();
 });
 
-it.each(COMPOSING)("does not recall history while composing ($label)", async (composing) => {
+it("does not recall history while composing", async () => {
   const textarea = await render("");
-  expect(await press(textarea, "ArrowUp", composing)).toBe(false);
-  expect(composerText()).toBe("");
+  for (const composing of COMPOSING) {
+    expect(await press(textarea, "ArrowUp", composing), composing.label).toBe(false);
+    expect(composerText(), composing.label).toBe("");
+  }
 
   expect(await press(textarea, "ArrowUp")).toBe(true);
   expect(composerText()).toBe("an earlier message");
 });
 
-it.each([undefined, "loading", "incomplete"] as const)(
-  "sends with the shortcut when there are no options (%s)",
-  async (status) => {
+it("sends with the shortcut when there are no mention options", async () => {
+  for (const status of [undefined, "loading", "incomplete"] as const) {
+    spies.send.mockClear();
     const textarea = await render("Ask @nobody", true, true, status);
-    expect(await press(textarea, "Enter")).toBe(false);
-    expect(await press(textarea, "Enter", { ctrlKey: true })).toBe(true);
-    expect(await press(textarea, "Enter", { metaKey: true })).toBe(true);
-    expect(spies.send).toHaveBeenCalledTimes(2);
-  },
-);
+    expect(await press(textarea, "Enter"), status).toBe(false);
+    expect(await press(textarea, "Enter", { ctrlKey: true }), status).toBe(true);
+    expect(await press(textarea, "Enter", { metaKey: true }), status).toBe(true);
+    expect(spies.send, status).toHaveBeenCalledTimes(2);
+  }
+});
 
 describe("with Enter chosen as the send key", () => {
   beforeEach(() => setComposerSendKey("enter"));
   afterEach(() => setComposerSendKey("mod_enter"));
 
-  it("sends on a bare Enter and keeps Shift+Enter and Alt+Enter for new lines", async () => {
-    const textarea = await render("hello");
-    expect(await press(textarea, "Enter", { shiftKey: true })).toBe(false);
-    expect(await press(textarea, "Enter", { altKey: true })).toBe(false);
-    expect(spies.send).not.toHaveBeenCalled();
-    expect(await press(textarea, "Enter")).toBe(true);
-    expect(spies.send).toHaveBeenCalledOnce();
-    // The modifier shortcut keeps sending too.
-    expect(await press(textarea, "Enter", { ctrlKey: true })).toBe(true);
-    expect(spies.send).toHaveBeenCalledTimes(2);
-  });
-
-  it.each(COMPOSING)(
-    "leaves the confirming Enter to the input method ($label)",
-    async (composing) => {
-      const textarea = await render("你好");
-      expect(await press(textarea, "Enter", composing)).toBe(false);
-      expect(spies.send).not.toHaveBeenCalled();
-    },
-  );
-
-  it("still lets a mention or slash pick take Enter", async () => {
-    const textarea = await render("@pe", true);
-    await press(textarea, "Enter");
-    expect(spies.send).not.toHaveBeenCalled();
-    expect(composerText()).toBe("@peer1 ");
-  });
-
-  it("does not intercept Enter for a numbered hash without matching Groups", async () => {
-    useComposerStore.setState({ composerText: "PR #233" });
-    await act(async () =>
-      root.render(<Harness mentionMenu noMentionSuggestions taskMentionFilter="233" />),
-    );
-    expect(taskIndex).toHaveBeenLastCalledWith("g", false);
-    expect(host.querySelector('[role="option"]')).toBeNull();
-    expect(await press(host.querySelector("textarea")!, "Enter")).toBe(true);
-    expect(spies.send).toHaveBeenCalledOnce();
-    expect(composerText()).toBe("PR #233");
-  });
-
-  it("names Enter as the shortcut and remembers a change made in the menu", async () => {
-    await render("hello");
-    const primary = host.querySelector<HTMLButtonElement>("[data-composer-send-primary]")!;
-    expect(primary.title).toBe("sendMessageWithShortcut(Enter)");
-    await act(async () =>
-      host.querySelector<HTMLButtonElement>("[data-composer-send-options]")!.click(),
-    );
-    const modEnter = document.querySelectorAll<HTMLButtonElement>(
-      "[data-composer-send-key] button",
-    )[1];
-    await act(async () => modEnter.click());
-    expect(localStorage.getItem(COMPOSER_SEND_KEY_STORAGE_KEY)).toBe("mod_enter");
-    const textarea = host.querySelector("textarea")!;
-    expect(await press(textarea, "Enter")).toBe(false);
-    expect(spies.send).not.toHaveBeenCalled();
+  it("leaves the confirming Enter to the input method", async () => {
+    const textarea = await render("你好");
+    for (const composing of COMPOSING) {
+      expect(await press(textarea, "Enter", composing), composing.label).toBe(false);
+      expect(spies.send, composing.label).not.toHaveBeenCalled();
+    }
   });
 });

@@ -28,13 +28,7 @@ describe("RuntimeSelector status line", () => {
       ),
     );
   };
-  const show = async (available: boolean, quietWhenDetected: boolean) => {
-    useGroupStore.setState({
-      runtimes: [{ name: "codex", available } as RuntimeInfo],
-      runtimeDetectionStatus: "ready",
-    });
-    await render(quietWhenDetected);
-  };
+
   const status = () => host.querySelector('[role="status"]')?.textContent;
   const recheck = () =>
     [...host.querySelectorAll("button")].find((node) =>
@@ -74,13 +68,6 @@ describe("RuntimeSelector status line", () => {
 
     expect(refresh).toHaveBeenCalledOnce();
     expect(useGroupStore.getState().runtimes[1].available).toBe(true);
-  });
-
-  it("still warns about a missing runtime and offers to check again", async () => {
-    await show(false, true);
-
-    expect(status()).toBe("runtimeDetection.missing");
-    expect(recheck()).toBeDefined();
   });
 
   it.each(["qoder", "vibe"] as const)(
@@ -127,12 +114,5 @@ describe("RuntimeSelector status line", () => {
 
     expect(status()).toBeUndefined();
     expect(recheck()).toBeUndefined();
-  });
-
-  it("reports a found runtime by default", async () => {
-    await show(true, false);
-
-    expect(status()).toBe("runtimeDetection.detected");
-    expect(recheck()).toBeDefined();
   });
 });

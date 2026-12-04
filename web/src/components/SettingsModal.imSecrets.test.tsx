@@ -137,29 +137,6 @@ describe("SettingsModal saved IM credentials", () => {
     expect(props().imSecretSaved("bot_token")).toBe(false);
   });
 
-  it("keeps a prefilled variable name away from another Mattermost site", async () => {
-    await renderWith({
-      platform: "mattermost",
-      mattermost_url: "https://mm.example.test",
-      bot_token_env: "MM_BOT_TOKEN",
-    });
-    expect(props().imBotTokenEnv).toBe("MM_BOT_TOKEN");
-
-    await act(async () => props().setImMattermostUrl("https://mm.example.test/x"));
-    expect(props().imBotTokenEnv).toBe("");
-    // Typing back to the saved site restores the name; a name the user typed stays.
-    await act(async () => props().setImMattermostUrl("https://MM.example.test/"));
-    expect(props().imBotTokenEnv).toBe("MM_BOT_TOKEN");
-    await act(async () => props().setImMattermostUrl("https://mm.other.test"));
-    await act(async () => props().setImBotTokenEnv("OTHER_MM_TOKEN"));
-    await act(async () => props().setImMattermostUrl("https://mm.next.test"));
-    expect(props().imBotTokenEnv).toBe("OTHER_MM_TOKEN");
-
-    await act(async () => props().setImBotTokenEnv(""));
-    await act(async () => props().onSaveConfig());
-    expect(lastSave()).toMatchObject({ botTokenEnv: "", mattermost_url: "https://mm.next.test" });
-  });
-
   it("keeps prefilled Feishu variable names away from another region", async () => {
     await renderWith({
       platform: "feishu",

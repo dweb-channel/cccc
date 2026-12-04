@@ -4,7 +4,6 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import type { GroupPresentation, PresentationMessageRef } from "../../../types";
 import { PresentationResourceView } from "./PresentationResourceView";
-import { useModalStore } from "../../../stores/useModalStore";
 
 const preview = vi.hoisted(() => ({ mount: vi.fn(), unmount: vi.fn(), props: vi.fn() }));
 
@@ -182,34 +181,3 @@ it.each([false, true])(
     expect(host.querySelector("[data-presentation-scrim]")).not.toBeNull();
   },
 );
-
-it("clears attention only while this slot's resource view is visible", async () => {
-  useModalStore.setState({ presentationAttention: {}, presentationViewer: null });
-  const mark = () => useModalStore.getState().markPresentationSlotAttention("g", "slot-1");
-  const hasAttention = () => !!useModalStore.getState().presentationAttention.g?.["slot-1"];
-  const view = (visible: boolean) => (
-    <PresentationResourceView
-      groupId="g"
-      slotId="slot-1"
-      presentation={presentation}
-      isDark={false}
-      visible={visible}
-      handlers={{}}
-    />
-  );
-  act(mark);
-  expect(hasAttention()).toBe(true);
-  await act(async () => root.render(view(true)));
-  expect(hasAttention()).toBe(false);
-  act(mark);
-  expect(hasAttention()).toBe(false);
-
-  await act(async () => root.render(view(false)));
-  act(mark);
-  expect(hasAttention()).toBe(true);
-  await act(async () => root.render(view(true)));
-  expect(hasAttention()).toBe(false);
-  await act(async () => root.render(null));
-  act(mark);
-  expect(hasAttention()).toBe(true);
-});

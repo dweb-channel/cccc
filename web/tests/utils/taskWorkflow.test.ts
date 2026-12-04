@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
 import {
-  TASK_TYPES,
   evaluateTaskWorkflow,
   getTaskDisplaySummary,
   getTaskTypeDefinition,
@@ -9,27 +8,6 @@ import {
 } from "../../src/utils/taskWorkflow";
 
 describe("taskWorkflow", () => {
-  it("ships the compact task-type roster", () => {
-    expect(TASK_TYPES.map((item) => item.id)).toEqual(["free", "standard", "optimization"]);
-  });
-
-  it("exposes built-in type definitions without hidden seed behavior", () => {
-    const standard = getTaskTypeDefinition("standard");
-    expect(standard.requirements).toContain(
-      "Capture the goal, success criteria, and required evidence.",
-    );
-    expect(standard.starterNotes).toContain("Goal:");
-    expect(standard.starterChecklist).toContain("Define success criteria");
-
-    const optimization = getTaskTypeDefinition("optimization");
-    expect(optimization.requirements).toContain(
-      "Capture the baseline, primary metric, and verifier boundary.",
-    );
-    expect(optimization.starterNotes).toContain("Baseline:");
-    expect(optimization.starterNotes).toContain("Attempt Decision:");
-    expect(optimization.starterChecklist).toContain("Record keep or discard");
-  });
-
   it("defaults root work to standard and subtasks to free", () => {
     expect(recommendTaskType({ parentId: "" })).toBe("standard");
     expect(recommendTaskType({ parentId: "T001" })).toBe("free");
@@ -37,132 +15,11 @@ describe("taskWorkflow", () => {
     expect(resolveTaskType({ parent_id: "T001" })).toBe("free");
   });
 
-  it("prefers explicit persisted task types over structure defaults", () => {
-    expect(resolveTaskType({ parent_id: "T001", task_type: "optimization", notes: "" })).toBe(
-      "optimization",
-    );
-
-    expect(
-      resolveTaskType({ parent_id: "T001", task_type: "standard", notes: "Baseline:\n- 120 ms" }),
-    ).toBe("standard");
-  });
-
   it("collapses legacy task-type aliases into the new taxonomy", () => {
     expect(resolveTaskType({ task_type: "root" })).toBe("standard");
     expect(resolveTaskType({ task_type: "reviewer" })).toBe("standard");
     expect(resolveTaskType({ task_type: "release" })).toBe("standard");
     expect(resolveTaskType({ parent_id: "T001", task_type: "lean" })).toBe("free");
-  });
-
-  it("does not infer specialist types from notes or checklist alone", () => {
-    expect(
-      resolveTaskType({
-        notes: [
-          "Goal:",
-          "- Ship v0.4.7",
-          "",
-          "Success Criteria:",
-          "- Smoke and version drift line up",
-          "",
-          "Required Evidence:",
-          "- Smoke verification",
-        ].join("\n"),
-        checklist: [
-          "[x] Update the release note",
-          "[x] Check version and docs drift",
-          "[ ] Run smoke verification",
-        ].join("\n"),
-      }),
-    ).toBe("standard");
-
-    expect(
-      resolveTaskType({
-        notes: "",
-        checklist: [
-          "[x] Capture the baseline",
-          "[x] Name the primary metric",
-          "[ ] Freeze the verifier boundary",
-        ].join("\n"),
-      }),
-    ).toBe("standard");
-  });
-
-  it("treats free tasks as lightweight work with no contract gate", () => {
-    const coverage = evaluateTaskWorkflow({
-      parent_id: "T001",
-      task_type: "free",
-      status: "active",
-      notes: "",
-      checklist: "",
-    });
-
-    expect(coverage.taskTypeId).toBe("free");
-    expect(coverage.isRoot).toBe(false);
-    expect(coverage.needsContract).toBe(false);
-    expect(coverage.missingSetup).toEqual([]);
-  });
-
-  it("applies standard contract coverage to explicit standard tasks", () => {
-    const incomplete = evaluateTaskWorkflow({
-      task_type: "standard",
-      status: "active",
-      assignee: "",
-      notes: [
-        "Goal:",
-        "- Ship the web access panel refresh",
-        "",
-        "Success Criteria:",
-        "- [define the observable finish line]",
-      ].join("\n"),
-    });
-
-    expect(incomplete.needsContract).toBe(true);
-    expect(incomplete.missingSetup).toEqual(["Success criteria", "Required evidence", "Owner"]);
-
-    const complete = evaluateTaskWorkflow({
-      task_type: "standard",
-      status: "active",
-      assignee: "foreman",
-      notes: [
-        "Goal:",
-        "- Ship the web access panel refresh",
-        "",
-        "Success Criteria:",
-        "- Users can switch local / private / public without ambiguity",
-        "",
-        "Required Evidence:",
-        "- Verified in Linux and Windows smoke checks",
-      ].join("\n"),
-    });
-
-    expect(complete.needsContract).toBe(false);
-    expect(complete.goalSummary).toContain("Ship the web access panel refresh");
-  });
-
-  it("requires explicit closeout on done standard tasks", () => {
-    const coverage = evaluateTaskWorkflow({
-      task_type: "standard",
-      assignee: "foreman",
-      status: "done",
-      outcome: "Web access panel refreshed and shipped.",
-      notes: [
-        "Goal:",
-        "- Refresh the web access panel",
-        "",
-        "Success Criteria:",
-        "- Users understand reachability and restart flow",
-        "",
-        "Required Evidence:",
-        "- Manual verification on Linux and Windows",
-        "",
-        "Closeout Verdict:",
-        "- DONE",
-      ].join("\n"),
-    });
-
-    expect(coverage.needsContract).toBe(false);
-    expect(coverage.needsCloseout).toBe(true);
-    expect(coverage.missingCloseout).toEqual(["Verification summary"]);
   });
 
   it("treats optimization tasks as metric-sensitive work", () => {

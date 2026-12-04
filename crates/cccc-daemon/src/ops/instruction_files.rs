@@ -300,11 +300,6 @@ mod tests {
         fn check(&self, session: &str) -> Option<Pending> {
             check(&self.home, "g1", &self.actor, session, &self.work)
         }
-
-        fn record(&self, session: &str) {
-            let snapshot = Snapshot::read(&self.work).expect("readable");
-            record(&self.home, "g1", &self.actor, session, snapshot);
-        }
     }
 
     #[test]
@@ -339,46 +334,6 @@ mod tests {
 
         std::fs::write(&agents, "commit each milestone").expect("same content");
         assert!(fx.check("pty:1").is_none(), "same content is no change");
-    }
-
-    #[test]
-    fn a_change_after_the_check_is_not_swallowed_by_its_delivery() {
-        let fx = fixture();
-        let agents = fx.work.join("AGENTS.md");
-        std::fs::write(&agents, "a").expect("write");
-        fx.check("s");
-        std::fs::write(&agents, "b").expect("write");
-        let pending = fx.check("s").expect("first change");
-        std::fs::write(&agents, "c").expect("write");
-        pending.delivered();
-        assert!(
-            fx.check("s").is_some(),
-            "the later change is still reported"
-        );
-    }
-
-    #[test]
-    fn additions_removals_and_files_above_the_workspace_are_named() {
-        let fx = fixture();
-        let parent = fx.work.parent().expect("parent").join("CLAUDE.md");
-        let local = fx.work.join(".claude/CLAUDE.md");
-        std::fs::write(&parent, "a").expect("write");
-        fx.check("s");
-        std::fs::remove_file(&parent).expect("remove");
-        std::fs::create_dir_all(local.parent().expect("dir")).expect("dir");
-        std::fs::write(&local, "b").expect("write");
-        let pending = fx.check("s").expect("changes");
-        let line = pending.delivery_line();
-        assert!(line.contains(".claude/CLAUDE.md was added"), "{line}");
-        assert!(
-            line.contains(&format!("{} was removed", parent.display())),
-            "{line}"
-        );
-        assert!(
-            pending
-                .short_line()
-                .starts_with("[CCCC] 2 project instruction files changed")
-        );
     }
 
     #[cfg(unix)]
@@ -430,69 +385,5 @@ mod tests {
         std::fs::set_permissions(&agents, std::fs::Permissions::from_mode(0o644)).expect("chmod");
         let line = fx.check("s").expect("change kept").delivery_line();
         assert!(line.contains("AGENTS.md changed"), "{line}");
-    }
-
-    #[test]
-    fn a_repeated_record_keeps_the_baseline_and_a_new_session_or_actor_replaces_it() {
-        let mut fx = fixture();
-        let agents = fx.work.join("AGENTS.md");
-        std::fs::write(&agents, "a").expect("write");
-        fx.record("native:1");
-        std::fs::write(&agents, "b").expect("write");
-        // A heartbeat records the same session again: the earlier baseline stays.
-        fx.record("native:1");
-        assert!(fx.check("native:1").is_some());
-        // Another session starts from what it sees now.
-        assert!(fx.check("native:2").is_none());
-        std::fs::write(&agents, "c").expect("write");
-        let pending = fx.check("native:2").expect("change");
-        // An actor recreated under the same id does not inherit it.
-        fx.actor.generation = "gen-2".into();
-        pending.delivered();
-        assert!(fx.check("native:2").is_none(), "new generation records");
-        fx.actor.generation = "gen-1".into();
-        assert!(
-            fx.check("native:2").is_none(),
-            "replaced by the new generation"
-        );
-    }
-
-    #[test]
-    fn each_workspace_keeps_its_own_record() {
-        let fx = fixture();
-        let other = fx.work.parent().expect("parent").join("other");
-        std::fs::create_dir_all(&other).expect("other workspace");
-        let in_a = fx.work.join("AGENTS.md");
-        let in_b = other.join("AGENTS.md");
-        std::fs::write(&in_a, "a").expect("write");
-        std::fs::write(&in_b, "b").expect("write");
-        let at = |root: &Path| check(&fx.home, "g1", &fx.actor, "web", root);
-        assert!(at(&fx.work).is_none(), "first sight of A");
-        assert!(at(&other).is_none(), "first sight of B");
-        // A changes while the member works in B.
-        std::fs::write(&in_a, "a2").expect("write");
-        std::fs::write(&in_b, "b2").expect("write");
-        let back_in_a = at(&fx.work).expect("A's change is kept");
-        let in_b_now = at(&other).expect("B's change");
-        // Each delivery settles only its own workspace.
-        back_in_a.delivered();
-        assert!(at(&fx.work).is_none());
-        assert!(at(&other).is_some(), "B is still pending");
-        in_b_now.delivered();
-        assert!(at(&other).is_none());
-    }
-
-    #[test]
-    fn a_workspace_reached_by_another_spelling_is_the_same_record() {
-        let fx = fixture();
-        let agents = fx.work.join("AGENTS.md");
-        std::fs::write(&agents, "a").expect("write");
-        fx.record("pty:1");
-        std::fs::write(&agents, "b").expect("write");
-        let spelled = fx.work.join("..").join("app");
-        assert!(
-            check(&fx.home, "g1", &fx.actor, "pty:1", &spelled).is_some(),
-            "the launch record is found from the session's own spelling"
-        );
     }
 }

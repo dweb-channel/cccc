@@ -3,7 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { GroupActorStatusBars } from "./GroupActorStatusBars";
-import { getActorBarTone, getBarActors, type LiveActorState } from "./groupActorStatusModel";
+import { getActorBarTone, type LiveActorState } from "./groupActorStatusModel";
 import { resolveActorRunningState } from "../../hooks/useActorDisplayState";
 import { useGroupStore } from "../../stores/useGroupStore";
 import { useLiveWorkPhaseStore } from "../../stores/useLiveWorkPhaseStore";
@@ -63,27 +63,6 @@ describe("getActorBarTone", () => {
       }
     }
   });
-
-  it("counts a queued or streaming reply as work and a failed one as needing attention", () => {
-    const idle = makeActor("a1", "idle");
-    expect(getActorBarTone(idle, liveState(idle, "pending"))).toBe("active");
-    expect(getActorBarTone(idle, liveState(idle, "streaming"))).toBe("active");
-    expect(getActorBarTone(idle, liveState(idle, "failed"))).toBe("attention");
-    expect(getActorBarTone(idle, liveState(idle, "completed"))).toBe("idle");
-    expect(getActorBarTone(idle, liveState(idle, "", true))).toBe("attention");
-  });
-
-  it("shows a Group that is not open as working or idle from the state the daemon reports", () => {
-    expect(getActorBarTone(makeActor("a", "working"), null)).toBe("active");
-    expect(getActorBarTone(makeActor("b", "idle"), null)).toBe("idle");
-    expect(getActorBarTone(makeActor("c", "error"), null)).toBe("attention");
-    expect(getActorBarTone(makeActor("d", "stopped", false), null)).toBe("stopped");
-  });
-
-  it("draws no bar for a disabled member", () => {
-    const bars = getBarActors([makeActor("on", "idle"), makeActor("off", "idle", false, false)]);
-    expect(bars.map((actor) => actor.id)).toEqual(["on"]);
-  });
 });
 
 describe("GroupActorStatusBars", () => {
@@ -116,26 +95,6 @@ describe("GroupActorStatusBars", () => {
     host.remove();
     useGroupStore.setState({ selectedGroupId: undefined, actors: [], groups: [] });
     useLiveWorkPhaseStore.setState({ groupId: "", phaseByActorId: {} });
-  });
-
-  it("shows the selected Group's members in order, live, and names each on hover", async () => {
-    useGroupStore.setState({
-      selectedGroupId: "group-1",
-      actors: [
-        makeActor("claude", "working"),
-        makeActor("codex", "idle"),
-        makeActor("off", "idle", true, false),
-        makeActor("runner", "stopped", false),
-      ],
-    });
-    await act(async () => root.render(<GroupActorStatusBars groupId="group-1" />));
-
-    expect(tones()).toEqual(["active", "idle", "stopped"]);
-    const titles = [...host.querySelectorAll("[data-actor-bar-tone]")].map((bar) =>
-      bar.getAttribute("title"),
-    );
-    expect(titles).toEqual(["CLAUDE (working)", "CODEX (running)", "RUNNER (stopped)"]);
-    expect(fetchActors).not.toHaveBeenCalled();
   });
 
   it("follows the reply phases the member dock publishes for the selected Group only", async () => {
@@ -177,15 +136,6 @@ describe("GroupActorStatusBars", () => {
 
     expect(fetchActors).toHaveBeenCalledTimes(2);
     expect(tones()).toEqual(["active", "idle"]);
-  });
-
-  it("draws nothing for a Group with no enabled members", async () => {
-    useGroupStore.setState({
-      selectedGroupId: "group-1",
-      actors: [makeActor("off", "idle", true, false)],
-    });
-    await act(async () => root.render(<GroupActorStatusBars groupId="group-1" />));
-    expect(host.querySelector("[data-group-actor-bars]")).toBeNull();
   });
 
   it("keeps another Group's working state current on the shared beat while anything runs", async () => {

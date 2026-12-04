@@ -1,0 +1,1410 @@
+{
+  "actual_system_sha256": [
+    "14ae155abefcd70f06ef5703260e83a3f54ff942605eb7d7ba157188286f041b"
+  ],
+  "arm": "C",
+  "catalog": [],
+  "confirmed_requests": 4,
+  "elapsed_seconds": 64.54,
+  "id": "bdaa17b1b528f42b",
+  "injection": [
+    {
+      "end_line": 1,
+      "exposed_bytes": 57,
+      "exposed_sha256": "d24d209f1981955193338b5ccc803d738bcdbddf316f080b0b86ff33b5b25b42",
+      "literal_raw_source_in_system": true,
+      "path": "AGENTS.md",
+      "runner_attribution_matches": true,
+      "runner_verification": "exact",
+      "scope": "full",
+      "start_line": 1,
+      "verified_as": "literal-source-exact",
+      "verified_in_confirmed_turns": [
+        1,
+        2,
+        3,
+        4
+      ]
+    }
+  ],
+  "issues": [],
+  "missing_usage_turns": {},
+  "models": [
+    "claude-sonnet-5-5"
+  ],
+  "operations": [
+    {
+      "confirmed_in_turns": [
+        2,
+        3,
+        4
+      ],
+      "error": null,
+      "index": 0,
+      "line": 4,
+      "op": "list",
+      "requested_glob": "scripts/*",
+      "requested_path": null,
+      "result_sha256": "538c28a88761b9200fcb0d7efb2461fa6e973dcb64462adbfa9701e51262d830",
+      "returned": [
+        {
+          "bytes": 0,
+          "end": 0,
+          "kind": "list",
+          "path": "scripts/build_native_wheel.py",
+          "start": 0,
+          "text_sha256": null
+        },
+        {
+          "bytes": 0,
+          "end": 0,
+          "kind": "list",
+          "path": "scripts/build_package.ps1",
+          "start": 0,
+          "text_sha256": null
+        },
+        {
+          "bytes": 0,
+          "end": 0,
+          "kind": "list",
+          "path": "scripts/build_package.sh",
+          "start": 0,
+          "text_sha256": null
+        },
+        {
+          "bytes": 0,
+          "end": 0,
+          "kind": "list",
+          "path": "scripts/build_standalone_archive.py",
+          "start": 0,
+          "text_sha256": null
+        },
+        {
+          "bytes": 0,
+          "end": 0,
+          "kind": "list",
+          "path": "scripts/build_web.ps1",
+          "start": 0,
+          "text_sha256": null
+        },
+        {
+          "bytes": 0,
+          "end": 0,
+          "kind": "list",
+          "path": "scripts/build_web.sh",
+          "start": 0,
+          "text_sha256": null
+        },
+        {
+          "bytes": 0,
+          "end": 0,
+          "kind": "list",
+          "path": "scripts/check_inbox_memory.py",
+          "start": 0,
+          "text_sha256": null
+        },
+        {
+          "bytes": 0,
+          "end": 0,
+          "kind": "list",
+          "path": "scripts/check_offline_native_tests.py",
+          "start": 0,
+          "text_sha256": null
+        },
+        {
+          "bytes": 0,
+          "end": 0,
+          "kind": "list",
+          "path": "scripts/check_release_versions.py",
+          "start": 0,
+          "text_sha256": null
+        },
+        {
+          "bytes": 0,
+          "end": 0,
+          "kind": "list",
+          "path": "scripts/check_version_parity.sh",
+          "start": 0,
+          "text_sha256": null
+        },
+        {
+          "bytes": 0,
+          "end": 0,
+          "kind": "list",
+          "path": "scripts/install.ps1",
+          "start": 0,
+          "text_sha256": null
+        },
+        {
+          "bytes": 0,
+          "end": 0,
+          "kind": "list",
+          "path": "scripts/install.sh",
+          "start": 0,
+          "text_sha256": null
+        },
+        {
+          "bytes": 0,
+          "end": 0,
+          "kind": "list",
+          "path": "scripts/native_wheel_backend.py",
+          "start": 0,
+          "text_sha256": null
+        },
+        {
+          "bytes": 0,
+          "end": 0,
+          "kind": "list",
+          "path": "scripts/package_release_assets.sh",
+          "start": 0,
+          "text_sha256": null
+        },
+        {
+          "bytes": 0,
+          "end": 0,
+          "kind": "list",
+          "path": "scripts/pre_commit_checks.sh",
+          "start": 0,
+          "text_sha256": null
+        },
+        {
+          "bytes": 0,
+          "end": 0,
+          "kind": "list",
+          "path": "scripts/pre_commit_rust.sh",
+          "start": 0,
+          "text_sha256": null
+        },
+        {
+          "bytes": 0,
+          "end": 0,
+          "kind": "list",
+          "path": "scripts/prepare_docs_installers.mjs",
+          "start": 0,
+          "text_sha256": null
+        },
+        {
+          "bytes": 0,
+          "end": 0,
+          "kind": "list",
+          "path": "scripts/prepare_rust_web_assets.mjs",
+          "start": 0,
+          "text_sha256": null
+        },
+        {
+          "bytes": 0,
+          "end": 0,
+          "kind": "list",
+          "path": "scripts/quality_gate.sh",
+          "start": 0,
+          "text_sha256": null
+        },
+        {
+          "bytes": 0,
+          "end": 0,
+          "kind": "list",
+          "path": "scripts/resolve_docs_installer_version.mjs",
+          "start": 0,
+          "text_sha256": null
+        },
+        {
+          "bytes": 0,
+          "end": 0,
+          "kind": "list",
+          "path": "scripts/test_connect_directory.py",
+          "start": 0,
+          "text_sha256": null
+        },
+        {
+          "bytes": 0,
+          "end": 0,
+          "kind": "list",
+          "path": "scripts/tests/install_real_unix.sh",
+          "start": 0,
+          "text_sha256": null
+        },
+        {
+          "bytes": 0,
+          "end": 0,
+          "kind": "list",
+          "path": "scripts/tests/install_unix.sh",
+          "start": 0,
+          "text_sha256": null
+        },
+        {
+          "bytes": 0,
+          "end": 0,
+          "kind": "list",
+          "path": "scripts/tests/install_windows.ps1",
+          "start": 0,
+          "text_sha256": null
+        },
+        {
+          "bytes": 0,
+          "end": 0,
+          "kind": "list",
+          "path": "scripts/tests/install_windows_concurrency.ps1",
+          "start": 0,
+          "text_sha256": null
+        },
+        {
+          "bytes": 0,
+          "end": 0,
+          "kind": "list",
+          "path": "scripts/tests/release_assets.sh",
+          "start": 0,
+          "text_sha256": null
+        },
+        {
+          "bytes": 0,
+          "end": 0,
+          "kind": "list",
+          "path": "scripts/tests/smoke_rust_replacement.sh",
+          "start": 0,
+          "text_sha256": null
+        },
+        {
+          "bytes": 0,
+          "end": 0,
+          "kind": "list",
+          "path": "scripts/tests/smoke_wheel_frontdoor.py",
+          "start": 0,
+          "text_sha256": null
+        },
+        {
+          "bytes": 0,
+          "end": 0,
+          "kind": "list",
+          "path": "scripts/tests/verify_release_unix.sh",
+          "start": 0,
+          "text_sha256": null
+        },
+        {
+          "bytes": 0,
+          "end": 0,
+          "kind": "list",
+          "path": "scripts/tests/verify_release_windows.ps1",
+          "start": 0,
+          "text_sha256": null
+        },
+        {
+          "bytes": 0,
+          "end": 0,
+          "kind": "list",
+          "path": "scripts/upload_wheel_release.py",
+          "start": 0,
+          "text_sha256": null
+        },
+        {
+          "bytes": 0,
+          "end": 0,
+          "kind": "list",
+          "path": "scripts/verify_native_wheel.py",
+          "start": 0,
+          "text_sha256": null
+        }
+      ],
+      "sent_in_turns": [
+        2,
+        3,
+        4
+      ],
+      "turn": 1,
+      "verified_against_source": true
+    },
+    {
+      "confirmed_in_turns": [
+        2,
+        3,
+        4
+      ],
+      "error": null,
+      "index": 1,
+      "line": 5,
+      "op": "read",
+      "requested_glob": null,
+      "requested_path": "scripts/build_standalone_archive.py",
+      "result_sha256": "03dafc6371a9940d5bc3f836adc2f9fdfa022273c1fc4988ed407d5872e65556",
+      "returned": [
+        {
+          "bytes": 4426,
+          "end": 135,
+          "kind": "read",
+          "path": "scripts/build_standalone_archive.py",
+          "start": 1,
+          "text_sha256": "cc4a45a99e6d946a6275d3ba5b6854db0b1953c9e713f073adde12d2655a8984"
+        }
+      ],
+      "sent_in_turns": [
+        2,
+        3,
+        4
+      ],
+      "turn": 1,
+      "verified_against_source": true
+    },
+    {
+      "confirmed_in_turns": [
+        2,
+        3,
+        4
+      ],
+      "error": null,
+      "index": 2,
+      "line": 6,
+      "op": "search",
+      "requested_glob": "*",
+      "requested_path": null,
+      "result_sha256": "2b59c20ea507b1eab6c12d736114540ef765eedfc6dd5819e77b20bed2cd23c5",
+      "returned": [
+        {
+          "bytes": 52,
+          "end": 95,
+          "kind": "search",
+          "path": ".github/workflows/ci.yml",
+          "start": 95,
+          "text_sha256": "ef00d688e5b4277ce846f2d581eaedbc6bbb5d5db8d83748933b4d124e4bbfb9"
+        },
+        {
+          "bytes": 54,
+          "end": 75,
+          "kind": "search",
+          "path": ".github/workflows/release.yml",
+          "start": 75,
+          "text_sha256": "9688345d243a19b13d1253094f1eef72487153f6f373efc10ed06520cb8e7e0a"
+        },
+        {
+          "bytes": 54,
+          "end": 162,
+          "kind": "search",
+          "path": ".github/workflows/release.yml",
+          "start": 162,
+          "text_sha256": "9688345d243a19b13d1253094f1eef72487153f6f373efc10ed06520cb8e7e0a"
+        },
+        {
+          "bytes": 133,
+          "end": 30,
+          "kind": "search",
+          "path": "scripts/build_package.ps1",
+          "start": 30,
+          "text_sha256": "a14001b8c5379713c35cbc933e2ac90b919649ae6ededf42e2a3ed15e932f163"
+        },
+        {
+          "bytes": 57,
+          "end": 22,
+          "kind": "search",
+          "path": "scripts/build_package.sh",
+          "start": 22,
+          "text_sha256": "6686310a4396ffaf5e7be8f059a6280bcd0d246f6af2d300655985a5b3230319"
+        },
+        {
+          "bytes": 50,
+          "end": 10,
+          "kind": "search",
+          "path": "tests/test_build_standalone_archive.py",
+          "start": 10,
+          "text_sha256": "cbb36acea73b14c8a6c8a9910f6f488ee27948781510fee6a3235f588378f2ee"
+        },
+        {
+          "bytes": 64,
+          "end": 407,
+          "kind": "search",
+          "path": "tests/test_quality_ci_workflow.py",
+          "start": 407,
+          "text_sha256": "63348e4ab0dc264a31a1c962746ba70aaedad231edb1d53e77095f2a0a82fa93"
+        },
+        {
+          "bytes": 54,
+          "end": 635,
+          "kind": "search",
+          "path": "tests/test_quality_ci_workflow.py",
+          "start": 635,
+          "text_sha256": "21c87848ad37d4206a5016308f24d3235047de105b2aa54175f86d3c242a7517"
+        }
+      ],
+      "sent_in_turns": [
+        2,
+        3,
+        4
+      ],
+      "turn": 1,
+      "verified_against_source": true
+    },
+    {
+      "confirmed_in_turns": [
+        2,
+        3,
+        4
+      ],
+      "error": null,
+      "index": 3,
+      "line": 7,
+      "op": "search",
+      "requested_glob": "*/*",
+      "requested_path": null,
+      "result_sha256": "2b59c20ea507b1eab6c12d736114540ef765eedfc6dd5819e77b20bed2cd23c5",
+      "returned": [
+        {
+          "bytes": 52,
+          "end": 95,
+          "kind": "search",
+          "path": ".github/workflows/ci.yml",
+          "start": 95,
+          "text_sha256": "ef00d688e5b4277ce846f2d581eaedbc6bbb5d5db8d83748933b4d124e4bbfb9"
+        },
+        {
+          "bytes": 54,
+          "end": 75,
+          "kind": "search",
+          "path": ".github/workflows/release.yml",
+          "start": 75,
+          "text_sha256": "9688345d243a19b13d1253094f1eef72487153f6f373efc10ed06520cb8e7e0a"
+        },
+        {
+          "bytes": 54,
+          "end": 162,
+          "kind": "search",
+          "path": ".github/workflows/release.yml",
+          "start": 162,
+          "text_sha256": "9688345d243a19b13d1253094f1eef72487153f6f373efc10ed06520cb8e7e0a"
+        },
+        {
+          "bytes": 133,
+          "end": 30,
+          "kind": "search",
+          "path": "scripts/build_package.ps1",
+          "start": 30,
+          "text_sha256": "a14001b8c5379713c35cbc933e2ac90b919649ae6ededf42e2a3ed15e932f163"
+        },
+        {
+          "bytes": 57,
+          "end": 22,
+          "kind": "search",
+          "path": "scripts/build_package.sh",
+          "start": 22,
+          "text_sha256": "6686310a4396ffaf5e7be8f059a6280bcd0d246f6af2d300655985a5b3230319"
+        },
+        {
+          "bytes": 50,
+          "end": 10,
+          "kind": "search",
+          "path": "tests/test_build_standalone_archive.py",
+          "start": 10,
+          "text_sha256": "cbb36acea73b14c8a6c8a9910f6f488ee27948781510fee6a3235f588378f2ee"
+        },
+        {
+          "bytes": 64,
+          "end": 407,
+          "kind": "search",
+          "path": "tests/test_quality_ci_workflow.py",
+          "start": 407,
+          "text_sha256": "63348e4ab0dc264a31a1c962746ba70aaedad231edb1d53e77095f2a0a82fa93"
+        },
+        {
+          "bytes": 54,
+          "end": 635,
+          "kind": "search",
+          "path": "tests/test_quality_ci_workflow.py",
+          "start": 635,
+          "text_sha256": "21c87848ad37d4206a5016308f24d3235047de105b2aa54175f86d3c242a7517"
+        }
+      ],
+      "sent_in_turns": [
+        2,
+        3,
+        4
+      ],
+      "turn": 1,
+      "verified_against_source": true
+    },
+    {
+      "confirmed_in_turns": [
+        2,
+        3,
+        4
+      ],
+      "error": null,
+      "index": 4,
+      "line": 8,
+      "op": "search",
+      "requested_glob": "*/*/*",
+      "requested_path": null,
+      "result_sha256": "4f49e0bd06d33c427c1f1a207b3d19b04c2bf63e85605bfaf5b92c4c9494ef63",
+      "returned": [
+        {
+          "bytes": 52,
+          "end": 95,
+          "kind": "search",
+          "path": ".github/workflows/ci.yml",
+          "start": 95,
+          "text_sha256": "ef00d688e5b4277ce846f2d581eaedbc6bbb5d5db8d83748933b4d124e4bbfb9"
+        },
+        {
+          "bytes": 54,
+          "end": 75,
+          "kind": "search",
+          "path": ".github/workflows/release.yml",
+          "start": 75,
+          "text_sha256": "9688345d243a19b13d1253094f1eef72487153f6f373efc10ed06520cb8e7e0a"
+        },
+        {
+          "bytes": 54,
+          "end": 162,
+          "kind": "search",
+          "path": ".github/workflows/release.yml",
+          "start": 162,
+          "text_sha256": "9688345d243a19b13d1253094f1eef72487153f6f373efc10ed06520cb8e7e0a"
+        }
+      ],
+      "sent_in_turns": [
+        2,
+        3,
+        4
+      ],
+      "turn": 1,
+      "verified_against_source": true
+    },
+    {
+      "confirmed_in_turns": [
+        3,
+        4
+      ],
+      "error": null,
+      "index": 0,
+      "line": 11,
+      "op": "read",
+      "requested_glob": null,
+      "requested_path": "tests/test_build_standalone_archive.py",
+      "result_sha256": "b98ae76401a8fe5e2d4af686a754bfd81f5ad535e94bbffa5744ce0d48fadf72",
+      "returned": [
+        {
+          "bytes": 2614,
+          "end": 85,
+          "kind": "read",
+          "path": "tests/test_build_standalone_archive.py",
+          "start": 1,
+          "text_sha256": "0031b865447ee447e593efb4e2c9f898f24da5e24685b68baaf52e48e04c9364"
+        }
+      ],
+      "sent_in_turns": [
+        3,
+        4
+      ],
+      "turn": 2,
+      "verified_against_source": true
+    },
+    {
+      "confirmed_in_turns": [
+        3,
+        4
+      ],
+      "error": null,
+      "index": 1,
+      "line": 12,
+      "op": "read",
+      "requested_glob": null,
+      "requested_path": "scripts/build_package.sh",
+      "result_sha256": "aa03fe34886580462ca447042ac7aa28fc47c46a4ae6a30959ee5e363b5560c9",
+      "returned": [
+        {
+          "bytes": 802,
+          "end": 29,
+          "kind": "read",
+          "path": "scripts/build_package.sh",
+          "start": 1,
+          "text_sha256": "4a65b86aded19b7da03bb6981a10d1493eef025b6b10e678d9e66ff72a32c574"
+        }
+      ],
+      "sent_in_turns": [
+        3,
+        4
+      ],
+      "turn": 2,
+      "verified_against_source": true
+    },
+    {
+      "confirmed_in_turns": [
+        3,
+        4
+      ],
+      "error": null,
+      "index": 2,
+      "line": 13,
+      "op": "read",
+      "requested_glob": null,
+      "requested_path": "scripts/build_package.ps1",
+      "result_sha256": "882345d4c5239a57dbeed386affdd843e703cf2b6157c70db369689914862eaf",
+      "returned": [
+        {
+          "bytes": 1386,
+          "end": 41,
+          "kind": "read",
+          "path": "scripts/build_package.ps1",
+          "start": 1,
+          "text_sha256": "8e41c58cbbc0ef5c6c4e9fa05ed7058952efcef7bf547dfb3846ed3e35e4731d"
+        }
+      ],
+      "sent_in_turns": [
+        3,
+        4
+      ],
+      "turn": 2,
+      "verified_against_source": true
+    },
+    {
+      "confirmed_in_turns": [
+        3,
+        4
+      ],
+      "error": null,
+      "index": 3,
+      "line": 14,
+      "op": "read",
+      "requested_glob": null,
+      "requested_path": ".github/workflows/release.yml",
+      "result_sha256": "4fefa33f3be685fe0156beb41420c3334a9da78f6b1a1c6ccc5d482775c2bf52",
+      "returned": [
+        {
+          "bytes": 5234,
+          "end": 190,
+          "kind": "read",
+          "path": ".github/workflows/release.yml",
+          "start": 55,
+          "text_sha256": "00591e1dc3244505e1c7ee94532782ce7669a4e001ab3b40f11c20db4612b9cc"
+        }
+      ],
+      "sent_in_turns": [
+        3,
+        4
+      ],
+      "turn": 2,
+      "verified_against_source": true
+    },
+    {
+      "confirmed_in_turns": [
+        3,
+        4
+      ],
+      "error": null,
+      "index": 4,
+      "line": 15,
+      "op": "search",
+      "requested_glob": "scripts/*",
+      "requested_path": null,
+      "result_sha256": "4bd5567141845710f65f583d020d20f69ae6ba1cc8b1f3326203d53e176fb1e0",
+      "returned": [
+        {
+          "bytes": 41,
+          "end": 101,
+          "kind": "search",
+          "path": "scripts/build_standalone_archive.py",
+          "start": 101,
+          "text_sha256": "ed62af228793c253ec9d98d1b0eb4a78466c79cd9e37a0c73cd47b7a034779a1"
+        },
+        {
+          "bytes": 35,
+          "end": 260,
+          "kind": "search",
+          "path": "scripts/install.ps1",
+          "start": 260,
+          "text_sha256": "b58a745b0ec73988eaca6f748e2e17cab5f3eedca839dcbd806acbbc84cfb150"
+        },
+        {
+          "bytes": 53,
+          "end": 296,
+          "kind": "search",
+          "path": "scripts/install.ps1",
+          "start": 296,
+          "text_sha256": "e258045bd1aa722172d62fbe5085e74146cfa04c7817f6ae2ea6b9be6c30120a"
+        },
+        {
+          "bytes": 49,
+          "end": 297,
+          "kind": "search",
+          "path": "scripts/install.ps1",
+          "start": 297,
+          "text_sha256": "111938abfe629b61523e1761628c69a2b2bc5bcd42c238d2b7af120d7b285869"
+        },
+        {
+          "bytes": 47,
+          "end": 298,
+          "kind": "search",
+          "path": "scripts/install.ps1",
+          "start": 298,
+          "text_sha256": "5b20174bd3e6b289adb43f2f743ce1aac742da559ebb227a7d6966db7adcc8ca"
+        },
+        {
+          "bytes": 62,
+          "end": 305,
+          "kind": "search",
+          "path": "scripts/install.ps1",
+          "start": 305,
+          "text_sha256": "cdde5f632923e574efa2ce3c154f5b490001291dbfa4a89572345e9d6aa549d3"
+        },
+        {
+          "bytes": 36,
+          "end": 135,
+          "kind": "search",
+          "path": "scripts/install.sh",
+          "start": 135,
+          "text_sha256": "2f9512cfb71c9b634a07e0858e6ec47d70df8ae44aef264248dc32286a9bd014"
+        },
+        {
+          "bytes": 82,
+          "end": 209,
+          "kind": "search",
+          "path": "scripts/install.sh",
+          "start": 209,
+          "text_sha256": "e6f26b0a8e8c4d9fba116cdef065fea15ab25c6c889cfc77b3738a7e287db008"
+        },
+        {
+          "bytes": 78,
+          "end": 210,
+          "kind": "search",
+          "path": "scripts/install.sh",
+          "start": 210,
+          "text_sha256": "714170351ddd5d312e33ed604e93cf765e20c56d99102605affa65ec0aacef74"
+        },
+        {
+          "bytes": 77,
+          "end": 211,
+          "kind": "search",
+          "path": "scripts/install.sh",
+          "start": 211,
+          "text_sha256": "af0e4b2aa739e11b5a1479064780b0afefd063670d9655f91ba4755504c58094"
+        },
+        {
+          "bytes": 76,
+          "end": 215,
+          "kind": "search",
+          "path": "scripts/install.sh",
+          "start": 215,
+          "text_sha256": "6a5d8c15867478f840a504f475e6ae0ffe77ed6252de9afa5ada49de5e13d200"
+        },
+        {
+          "bytes": 50,
+          "end": 22,
+          "kind": "search",
+          "path": "scripts/package_release_assets.sh",
+          "start": 22,
+          "text_sha256": "b6740eb3fdb53c2bea5f4acb5e130be4b682cdf3ddec5851b36c46a8236eb5d8"
+        },
+        {
+          "bytes": 49,
+          "end": 23,
+          "kind": "search",
+          "path": "scripts/package_release_assets.sh",
+          "start": 23,
+          "text_sha256": "9981fb3877e99852ec9269e1618ff394c402212d547f0da87e329822a187044f"
+        },
+        {
+          "bytes": 54,
+          "end": 24,
+          "kind": "search",
+          "path": "scripts/package_release_assets.sh",
+          "start": 24,
+          "text_sha256": "2fa03091aca973b3624e472a7f770c6e3c55e81a39c3bbb917e1b1604a0cebb1"
+        },
+        {
+          "bytes": 82,
+          "end": 30,
+          "kind": "search",
+          "path": "scripts/package_release_assets.sh",
+          "start": 30,
+          "text_sha256": "054232326dc6bb5bae8bedf18dbdd1a6cf11505b3c3ea0bfd1ddb446cf7544f7"
+        },
+        {
+          "bytes": 51,
+          "end": 22,
+          "kind": "search",
+          "path": "scripts/resolve_docs_installer_version.mjs",
+          "start": 22,
+          "text_sha256": "23de8aca16eb85cab3744b957ec41c49f889ee75ada7f43cbe151a962d7584c4"
+        },
+        {
+          "bytes": 50,
+          "end": 23,
+          "kind": "search",
+          "path": "scripts/resolve_docs_installer_version.mjs",
+          "start": 23,
+          "text_sha256": "81c008e5d288625ad6d41a5b3039e64a436e9aa0b24216448700033d90208a19"
+        },
+        {
+          "bytes": 55,
+          "end": 24,
+          "kind": "search",
+          "path": "scripts/resolve_docs_installer_version.mjs",
+          "start": 24,
+          "text_sha256": "6c0b794950c96acef30d818a82a0fb937ccee6698196ad28f04aa31c55603f65"
+        },
+        {
+          "bytes": 36,
+          "end": 29,
+          "kind": "search",
+          "path": "scripts/tests/install_real_unix.sh",
+          "start": 29,
+          "text_sha256": "2f9512cfb71c9b634a07e0858e6ec47d70df8ae44aef264248dc32286a9bd014"
+        },
+        {
+          "bytes": 51,
+          "end": 37,
+          "kind": "search",
+          "path": "scripts/tests/install_real_unix.sh",
+          "start": 37,
+          "text_sha256": "395514cdb7d42c725ce427111dbc8e23073abf0873fd6c300587b1790594b7e5"
+        },
+        {
+          "bytes": 44,
+          "end": 32,
+          "kind": "search",
+          "path": "scripts/tests/install_unix.sh",
+          "start": 32,
+          "text_sha256": "0236c7e598f35837664b908cdbbcd8fbc6d79085885c39a6ce39940bd028a4be"
+        },
+        {
+          "bytes": 53,
+          "end": 50,
+          "kind": "search",
+          "path": "scripts/tests/install_unix.sh",
+          "start": 50,
+          "text_sha256": "51c779cf6169e68b7438328ea7a1308fe34266b7d28fba90eabe80edf3a2737c"
+        },
+        {
+          "bytes": 118,
+          "end": 101,
+          "kind": "search",
+          "path": "scripts/tests/install_unix.sh",
+          "start": 101,
+          "text_sha256": "73a20baf93f6a7550125109a2425e59c5901f797cf556888b4c29cce200678ea"
+        },
+        {
+          "bytes": 118,
+          "end": 116,
+          "kind": "search",
+          "path": "scripts/tests/install_unix.sh",
+          "start": 116,
+          "text_sha256": "cb0ae0f3ffb6229acde167a05f87ba3552f0aee5e906f9ddea3c6cfcfcdd71e2"
+        },
+        {
+          "bytes": 56,
+          "end": 495,
+          "kind": "search",
+          "path": "scripts/tests/install_unix.sh",
+          "start": 495,
+          "text_sha256": "630ea8e2a73ce815952d8ae5bbb603c5f65f535d639ff55e3cea0f1a7a9f8b32"
+        },
+        {
+          "bytes": 50,
+          "end": 511,
+          "kind": "search",
+          "path": "scripts/tests/install_unix.sh",
+          "start": 511,
+          "text_sha256": "4fab6f957e0e046ff35663aeb435c69a487ee1ad31312a54b61fe00cf883bade"
+        },
+        {
+          "bytes": 66,
+          "end": 38,
+          "kind": "search",
+          "path": "scripts/tests/install_windows.ps1",
+          "start": 38,
+          "text_sha256": "3013bc0a7f8bf585e4a23a0d8514134ebd27db61205a95f08459c721a9106c03"
+        },
+        {
+          "bytes": 62,
+          "end": 39,
+          "kind": "search",
+          "path": "scripts/tests/install_windows.ps1",
+          "start": 39,
+          "text_sha256": "f802685e3538ac18619da64f90f2759306b8e5a7ddbefdc49c5d5f36412b87aa"
+        },
+        {
+          "bytes": 51,
+          "end": 40,
+          "kind": "search",
+          "path": "scripts/tests/install_windows.ps1",
+          "start": 40,
+          "text_sha256": "5df04a298f8a4b1c699c2ead0955f3721032ba0a1ddf9249d0254cd44f42600f"
+        },
+        {
+          "bytes": 37,
+          "end": 49,
+          "kind": "search",
+          "path": "scripts/tests/install_windows.ps1",
+          "start": 49,
+          "text_sha256": "eb15e3a6e4daa25ab8a1e5bbcb7f4f612ed872eeccfd3c1ad7ad72ab93d341dc"
+        },
+        {
+          "bytes": 37,
+          "end": 74,
+          "kind": "search",
+          "path": "scripts/tests/install_windows.ps1",
+          "start": 74,
+          "text_sha256": "eb15e3a6e4daa25ab8a1e5bbcb7f4f612ed872eeccfd3c1ad7ad72ab93d341dc"
+        },
+        {
+          "bytes": 50,
+          "end": 20,
+          "kind": "search",
+          "path": "scripts/tests/release_assets.sh",
+          "start": 20,
+          "text_sha256": "b6740eb3fdb53c2bea5f4acb5e130be4b682cdf3ddec5851b36c46a8236eb5d8"
+        }
+      ],
+      "sent_in_turns": [
+        3,
+        4
+      ],
+      "turn": 2,
+      "verified_against_source": true
+    },
+    {
+      "confirmed_in_turns": [
+        3,
+        4
+      ],
+      "error": null,
+      "index": 5,
+      "line": 16,
+      "op": "search",
+      "requested_glob": "*",
+      "requested_path": null,
+      "result_sha256": "c25c62b2e196c32add08f489672838c1237c5308e58c0f3533b568abac19cae0",
+      "returned": [
+        {
+          "bytes": 62,
+          "end": 15,
+          "kind": "search",
+          "path": "scripts/native_wheel_backend.py",
+          "start": 15,
+          "text_sha256": "c9ef938b44bfd209e6bc12f97d651dec27c51d6e1d067a700dbd03f97a60315d"
+        },
+        {
+          "bytes": 44,
+          "end": 16,
+          "kind": "search",
+          "path": "scripts/native_wheel_backend.py",
+          "start": 16,
+          "text_sha256": "0c71379f4e08b1d44187131cdbb2efe8f79b43a765f96eb20639a3d1a503f0b4"
+        },
+        {
+          "bytes": 71,
+          "end": 124,
+          "kind": "search",
+          "path": "tests/test_build_native_wheel.py",
+          "start": 124,
+          "text_sha256": "71496f54d6c3c003681e8e378ae68f5494ddb0f5e194be07cce5e9770338cea3"
+        },
+        {
+          "bytes": 82,
+          "end": 628,
+          "kind": "search",
+          "path": "tests/test_quality_ci_workflow.py",
+          "start": 628,
+          "text_sha256": "621be487f3ad9a49d644ab6d19a56864ac334ec19554346877d75afbbb9322d4"
+        },
+        {
+          "bytes": 90,
+          "end": 629,
+          "kind": "search",
+          "path": "tests/test_quality_ci_workflow.py",
+          "start": 629,
+          "text_sha256": "c5b0a655f78c9de6c22f0a7010bd9a0d70862be98c2ec226262fb6ce857b7ab4"
+        },
+        {
+          "bytes": 64,
+          "end": 644,
+          "kind": "search",
+          "path": "tests/test_quality_ci_workflow.py",
+          "start": 644,
+          "text_sha256": "9c364287d1b64819b1fae2036564f0ad4d699964d0503ac21b856f300939b850"
+        },
+        {
+          "bytes": 65,
+          "end": 645,
+          "kind": "search",
+          "path": "tests/test_quality_ci_workflow.py",
+          "start": 645,
+          "text_sha256": "43e0ff53411f3ccd78a7ca181a5ad8d28b5785fd19c3ce1c7fa85b3db74342b7"
+        },
+        {
+          "bytes": 78,
+          "end": 107,
+          "kind": "search",
+          "path": "tests/test_web_build_paths.py",
+          "start": 107,
+          "text_sha256": "f31e40f60872cafcfa2e8cf6f660e4f1fc36873a79b2ad6b2e9ee688ec9dbe64"
+        }
+      ],
+      "sent_in_turns": [
+        3,
+        4
+      ],
+      "turn": 2,
+      "verified_against_source": true
+    },
+    {
+      "confirmed_in_turns": [
+        3,
+        4
+      ],
+      "error": null,
+      "index": 6,
+      "line": 17,
+      "op": "search",
+      "requested_glob": "*/*",
+      "requested_path": null,
+      "result_sha256": "c25c62b2e196c32add08f489672838c1237c5308e58c0f3533b568abac19cae0",
+      "returned": [
+        {
+          "bytes": 62,
+          "end": 15,
+          "kind": "search",
+          "path": "scripts/native_wheel_backend.py",
+          "start": 15,
+          "text_sha256": "c9ef938b44bfd209e6bc12f97d651dec27c51d6e1d067a700dbd03f97a60315d"
+        },
+        {
+          "bytes": 44,
+          "end": 16,
+          "kind": "search",
+          "path": "scripts/native_wheel_backend.py",
+          "start": 16,
+          "text_sha256": "0c71379f4e08b1d44187131cdbb2efe8f79b43a765f96eb20639a3d1a503f0b4"
+        },
+        {
+          "bytes": 71,
+          "end": 124,
+          "kind": "search",
+          "path": "tests/test_build_native_wheel.py",
+          "start": 124,
+          "text_sha256": "71496f54d6c3c003681e8e378ae68f5494ddb0f5e194be07cce5e9770338cea3"
+        },
+        {
+          "bytes": 82,
+          "end": 628,
+          "kind": "search",
+          "path": "tests/test_quality_ci_workflow.py",
+          "start": 628,
+          "text_sha256": "621be487f3ad9a49d644ab6d19a56864ac334ec19554346877d75afbbb9322d4"
+        },
+        {
+          "bytes": 90,
+          "end": 629,
+          "kind": "search",
+          "path": "tests/test_quality_ci_workflow.py",
+          "start": 629,
+          "text_sha256": "c5b0a655f78c9de6c22f0a7010bd9a0d70862be98c2ec226262fb6ce857b7ab4"
+        },
+        {
+          "bytes": 64,
+          "end": 644,
+          "kind": "search",
+          "path": "tests/test_quality_ci_workflow.py",
+          "start": 644,
+          "text_sha256": "9c364287d1b64819b1fae2036564f0ad4d699964d0503ac21b856f300939b850"
+        },
+        {
+          "bytes": 65,
+          "end": 645,
+          "kind": "search",
+          "path": "tests/test_quality_ci_workflow.py",
+          "start": 645,
+          "text_sha256": "43e0ff53411f3ccd78a7ca181a5ad8d28b5785fd19c3ce1c7fa85b3db74342b7"
+        },
+        {
+          "bytes": 78,
+          "end": 107,
+          "kind": "search",
+          "path": "tests/test_web_build_paths.py",
+          "start": 107,
+          "text_sha256": "f31e40f60872cafcfa2e8cf6f660e4f1fc36873a79b2ad6b2e9ee688ec9dbe64"
+        }
+      ],
+      "sent_in_turns": [
+        3,
+        4
+      ],
+      "turn": 2,
+      "verified_against_source": true
+    },
+    {
+      "confirmed_in_turns": [
+        3,
+        4
+      ],
+      "error": null,
+      "index": 7,
+      "line": 18,
+      "op": "search",
+      "requested_glob": "*/*/*",
+      "requested_path": null,
+      "result_sha256": "fc16850a40b1658ec5291139ee6bb6ee5225e007f03381853fa0fb3dc0204494",
+      "returned": [],
+      "sent_in_turns": [
+        3,
+        4
+      ],
+      "turn": 2,
+      "verified_against_source": true
+    },
+    {
+      "confirmed_in_turns": [
+        4
+      ],
+      "error": null,
+      "index": 0,
+      "line": 21,
+      "op": "replace",
+      "requested_glob": null,
+      "requested_path": "scripts/build_standalone_archive.py",
+      "result_sha256": "c5e33cf3d8d82741a8de7ae98ce57e0d6edf737a096b64827474f8117708bd05",
+      "returned": [],
+      "sent_in_turns": [
+        4
+      ],
+      "turn": 3,
+      "verified_against_source": true
+    },
+    {
+      "confirmed_in_turns": [
+        4
+      ],
+      "error": null,
+      "index": 1,
+      "line": 22,
+      "op": "replace",
+      "requested_glob": null,
+      "requested_path": "scripts/build_standalone_archive.py",
+      "result_sha256": "8bbd3e2d309a0b324953b1d446c273b510934261ccd9491b05283fab63b208e8",
+      "returned": [],
+      "sent_in_turns": [
+        4
+      ],
+      "turn": 3,
+      "verified_against_source": true
+    },
+    {
+      "confirmed_in_turns": [
+        4
+      ],
+      "error": null,
+      "index": 2,
+      "line": 23,
+      "op": "replace",
+      "requested_glob": null,
+      "requested_path": "scripts/build_standalone_archive.py",
+      "result_sha256": "1a493fdc667fe56f6761165a0b976d23c0210ea253212ad76d9b27b5f3631027",
+      "returned": [],
+      "sent_in_turns": [
+        4
+      ],
+      "turn": 3,
+      "verified_against_source": true
+    },
+    {
+      "confirmed_in_turns": [
+        4
+      ],
+      "error": null,
+      "index": 3,
+      "line": 24,
+      "op": "replace",
+      "requested_glob": null,
+      "requested_path": "scripts/build_standalone_archive.py",
+      "result_sha256": "b755b591e7f17eeedaa384a4d74ec09ccd296087730d0a2e35653760ad3590f2",
+      "returned": [],
+      "sent_in_turns": [
+        4
+      ],
+      "turn": 3,
+      "verified_against_source": true
+    },
+    {
+      "confirmed_in_turns": [
+        4
+      ],
+      "error": null,
+      "index": 4,
+      "line": 25,
+      "op": "replace",
+      "requested_glob": null,
+      "requested_path": "scripts/build_standalone_archive.py",
+      "result_sha256": "7e27a28f818177726e4ab67eb2f72b901c2c1e603f050101be6d659b7b29a445",
+      "returned": [],
+      "sent_in_turns": [
+        4
+      ],
+      "turn": 3,
+      "verified_against_source": true
+    },
+    {
+      "confirmed_in_turns": [
+        4
+      ],
+      "error": null,
+      "index": 5,
+      "line": 26,
+      "op": "replace",
+      "requested_glob": null,
+      "requested_path": "scripts/build_standalone_archive.py",
+      "result_sha256": "bd7364d2c3f3fc96ded59734e3e0d60a86fe8baaceed8b6e1b4af3b9d167c460",
+      "returned": [],
+      "sent_in_turns": [
+        4
+      ],
+      "turn": 3,
+      "verified_against_source": true
+    },
+    {
+      "confirmed_in_turns": [
+        4
+      ],
+      "error": null,
+      "index": 6,
+      "line": 27,
+      "op": "replace",
+      "requested_glob": null,
+      "requested_path": "scripts/build_standalone_archive.py",
+      "result_sha256": "62fd0d76b955374decbaeebbfb02da58fc38bf245444592a9ff702ce50b7c2ab",
+      "returned": [],
+      "sent_in_turns": [
+        4
+      ],
+      "turn": 3,
+      "verified_against_source": true
+    },
+    {
+      "confirmed_in_turns": [
+        4
+      ],
+      "error": null,
+      "index": 7,
+      "line": 28,
+      "op": "write",
+      "requested_glob": null,
+      "requested_path": "tests/test_build_standalone_archive.py",
+      "result_sha256": "d70cb822be964b155197fbd00f3741cea45e81bf9c6bb2de204e25ec9713a19b",
+      "returned": [],
+      "sent_in_turns": [
+        4
+      ],
+      "turn": 3,
+      "verified_against_source": true
+    },
+    {
+      "confirmed_in_turns": [],
+      "error": null,
+      "index": 0,
+      "line": 31,
+      "op": "finish",
+      "requested_glob": null,
+      "requested_path": null,
+      "result_sha256": "fe351715df0fa04593e7f4705837c335e4d7b4dc9e4c308ca0befa6294493f7f",
+      "returned": [],
+      "sent_in_turns": [],
+      "turn": 4,
+      "verified_against_source": true
+    }
+  ],
+  "per_turn": [
+    {
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "request_bytes": 2181,
+      "turn": 1,
+      "usage": {
+        "cache_creation_input_tokens": 1348,
+        "cache_read_input_tokens": 0,
+        "input_tokens": 2,
+        "output_tokens": 146
+      }
+    },
+    {
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "request_bytes": 11647,
+      "turn": 2,
+      "usage": {
+        "cache_creation_input_tokens": 5480,
+        "cache_read_input_tokens": 0,
+        "input_tokens": 2,
+        "output_tokens": 433
+      }
+    },
+    {
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "request_bytes": 31270,
+      "turn": 3,
+      "usage": {
+        "cache_creation_input_tokens": 14713,
+        "cache_read_input_tokens": 0,
+        "input_tokens": 2,
+        "output_tokens": 6070
+      }
+    },
+    {
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "request_bytes": 40869,
+      "turn": 4,
+      "usage": {
+        "cache_creation_input_tokens": 19041,
+        "cache_read_input_tokens": 0,
+        "input_tokens": 2,
+        "output_tokens": 899
+      }
+    }
+  ],
+  "prior_answer_exposures": [],
+  "replicate": 3,
+  "status": "finished",
+  "task": "archive",
+  "tool_wall_seconds": null,
+  "tools": {
+    "finish": {
+      "never_submitted_results": 1,
+      "requested": 1,
+      "response_bytes": 42
+    },
+    "list": {
+      "confirmed_results": 1,
+      "requested": 1,
+      "response_bytes": 1146
+    },
+    "read": {
+      "confirmed_results": 5,
+      "requested": 5,
+      "response_bytes": 15891
+    },
+    "replace": {
+      "confirmed_results": 7,
+      "requested": 7,
+      "response_bytes": 700
+    },
+    "search": {
+      "confirmed_results": 7,
+      "requested": 7,
+      "response_bytes": 11189
+    },
+    "write": {
+      "confirmed_results": 1,
+      "requested": 1,
+      "response_bytes": 101
+    }
+  },
+  "turn_wall_seconds": null,
+  "turns": 4,
+  "usage": {
+    "cache_creation_input_tokens": 40582,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 8,
+    "output_tokens": 7548
+  },
+  "valid": true,
+  "warnings": []
+}

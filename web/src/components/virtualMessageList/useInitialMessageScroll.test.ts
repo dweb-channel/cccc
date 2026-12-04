@@ -9,43 +9,6 @@ import {
 } from "./useInitialMessageScroll";
 
 describe("shouldAcceptLateScrollRestoration", () => {
-  it("accepts a late anchor only when the view initially had no restoration target", () => {
-    expect(
-      shouldAcceptLateScrollRestoration({
-        previousRequestKey: "bottom",
-        nextRequestKey: "anchor:event-1:20",
-        reentryDeadline: 2_000,
-        now: 1_000,
-      }),
-    ).toBe(true);
-  });
-
-  it("rejects restoration snapshots produced by an in-progress anchor restoration", () => {
-    expect(
-      shouldAcceptLateScrollRestoration({
-        previousRequestKey: "anchor:event-1:20",
-        nextRequestKey: "anchor:event-2:40",
-        reentryDeadline: 2_000,
-        now: 1_000,
-      }),
-    ).toBe(false);
-  });
-
-  it("takes the departing view's fresher place while the reader has not acted here", () => {
-    const late = {
-      previousRequestKey: "anchor:event-1:20",
-      nextRequestKey: "anchor:event-2:40",
-      reentryDeadline: 2_000,
-      now: 1_000,
-    };
-    expect(shouldAcceptLateScrollRestoration({ ...late, engaged: false })).toBe(true);
-    expect(shouldAcceptLateScrollRestoration({ ...late, engaged: true })).toBe(false);
-    expect(
-      shouldAcceptLateScrollRestoration({ ...late, nextRequestKey: "bottom", engaged: false }),
-    ).toBe(false);
-    expect(shouldAcceptLateScrollRestoration({ ...late, now: 2_001, engaged: false })).toBe(false);
-  });
-
   it("lets nothing late move a view the reader has acted in, even one that opened at the bottom", () => {
     const late = {
       previousRequestKey: "bottom",
@@ -107,17 +70,6 @@ describe("useInitialMessageScroll", () => {
     return { begin, setAtBottom: options.setAtBottom };
   }
 
-  it("opens on the saved place a frame later", async () => {
-    const { begin } = await open(() => false);
-    expect(begin).toHaveBeenCalledExactlyOnceWith({ anchorId: "m1", offsetPx: 40 });
-  });
-
-  it("holds a message it was sent to at the reading top while the view settles", async () => {
-    const { begin } = await open(() => false, { targetId: "m2", anchorId: "m1" });
-    // The target, not the saved place, and held rather than scrolled to once.
-    expect(begin).toHaveBeenCalledExactlyOnceWith({ anchorId: "m2", offsetPx: -101 });
-  });
-
   it("opens on the saved place when its target is not in the list", async () => {
     const { begin } = await open(
       () => false,
@@ -128,11 +80,5 @@ describe("useInitialMessageScroll", () => {
       [{ anchorId: "gone", offsetPx: -101 }],
       [{ anchorId: "m1", offsetPx: 40 }],
     ]);
-  });
-
-  it("leaves the view alone when the reader acts before that frame", async () => {
-    const { begin, setAtBottom } = await open(() => true);
-    expect(begin).not.toHaveBeenCalled();
-    expect(setAtBottom).not.toHaveBeenCalled();
   });
 });

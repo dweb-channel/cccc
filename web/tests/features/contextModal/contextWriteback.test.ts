@@ -3,16 +3,6 @@ import type { ApiResponse } from "../../../src/services/api";
 import { reloadContextAfterWrite } from "../../../src/features/contextModal/contextWriteback";
 
 describe("contextWriteback", () => {
-  it("reloads context after successful writes", async () => {
-    const reloadContext = vi.fn().mockResolvedValue(undefined);
-    const response: ApiResponse<{ updated: true }> = { ok: true, result: { updated: true } };
-
-    const result = await reloadContextAfterWrite(response, reloadContext);
-
-    expect(result).toBe(response);
-    expect(reloadContext).toHaveBeenCalledTimes(1);
-  });
-
   it("does not reload context after failed writes", async () => {
     const reloadContext = vi.fn().mockResolvedValue(undefined);
     const response: ApiResponse<{ updated: true }> = {

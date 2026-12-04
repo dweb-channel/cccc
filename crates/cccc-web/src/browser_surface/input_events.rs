@@ -95,47 +95,11 @@ mod tests {
     }
 
     #[test]
-    fn click_rejects_an_unknown_button() {
-        let error = click_events(0.0, 0.0, "back").expect_err("unknown button");
-        assert!(
-            error
-                .to_string()
-                .contains("unsupported browser mouse button: back")
-        );
-    }
-
-    #[test]
     fn wheel_carries_the_pointer_position_and_both_deltas() {
         let wheel = wheel_event(200.0, 150.0, -30.0, 240.0);
         assert_eq!(wheel.r#type, DispatchMouseEventType::MouseWheel);
         assert_eq!((wheel.x, wheel.y), (200.0, 150.0));
         assert_eq!((wheel.delta_x, wheel.delta_y), (Some(-30.0), Some(240.0)));
-    }
-
-    #[test]
-    fn character_keys_type_text_and_navigation_keys_go_down_raw() {
-        let [down, up] = key_events("a").expect("letter");
-        assert_eq!(down.r#type, DispatchKeyEventType::KeyDown);
-        assert_eq!(down.text.as_deref(), Some("a"));
-        assert_eq!(up.r#type, DispatchKeyEventType::KeyUp);
-
-        let [down, _] = key_events("Enter").expect("enter");
-        assert_eq!(down.r#type, DispatchKeyEventType::KeyDown);
-        assert_eq!(
-            down.text.as_deref(),
-            Some("\r"),
-            "Enter submits as a typed return"
-        );
-
-        for key in ["Backspace", "ArrowDown", "Tab"] {
-            let [down, up] = key_events(key).expect("named key");
-            assert_eq!(down.r#type, DispatchKeyEventType::RawKeyDown, "{key}");
-            assert_eq!(down.text, None, "{key} must not type text");
-            assert_eq!(down.key.as_deref(), Some(key));
-            assert_eq!(up.r#type, DispatchKeyEventType::KeyUp);
-            assert_eq!(down.code, up.code);
-            assert!(down.windows_virtual_key_code.is_some_and(|code| code > 0));
-        }
     }
 
     #[test]

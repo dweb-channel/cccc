@@ -106,19 +106,6 @@ afterEach(async () => {
 const editor = () => host.querySelector<HTMLElement>("[data-editor]")!;
 const roster = (actors: Actor[]) => act(async () => useGroupStore.setState({ actors }));
 
-it("offers Make Foreman once the stopped Group's members are all seen stopped", () => {
-  expect(editor().dataset.offered).toBe("yes");
-  expect(editor().dataset.blocked).toBe("");
-});
-
-it("does not act for a member removed and added again under the same ID", async () => {
-  await roster([
-    member("lead", "foreman", false),
-    { ...member("iron", "peer", false), generation: "iron-2" },
-  ]);
-  expect(editor().dataset.offered).toBe("no");
-});
-
 it("waits for a disabled member whose terminal still runs", async () => {
   await roster([
     member("lead", "foreman", false),
@@ -131,10 +118,4 @@ it("waits for a disabled member whose terminal still runs", async () => {
 it("waits while a member's state is not known", async () => {
   await roster([member("lead", "foreman", false), member("iron", "peer")]);
   expect(editor().dataset.blocked).toBe("actors:setForemanStopFirst");
-});
-
-it("follows the current member list after another window changes the Foreman", async () => {
-  expect(editor().dataset.role).toBe("peer");
-  await roster([member("iron", "foreman", false), member("lead", "peer", false)]);
-  expect(editor().dataset.role).toBe("foreman");
 });

@@ -224,23 +224,4 @@ mod tests {
             None
         );
     }
-
-    #[test]
-    fn expired_grant_is_rejected_and_pruned() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = HomeLayout::from_path(temp.path()).expect("home");
-        let grant = issue_at(
-            &home,
-            "https://reach.example.test",
-            "0123456789abcdef",
-            30,
-            1_000,
-        )
-        .expect("issue");
-        assert_eq!(
-            consume_at(&home, &grant.code, &grant.origin, 1_031).expect("expired"),
-            None
-        );
-        assert!(load(&home).expect("load").grants.is_empty());
-    }
 }

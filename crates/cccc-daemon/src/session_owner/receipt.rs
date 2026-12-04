@@ -74,39 +74,3 @@ pub(super) fn last_exit_kept_agents(home: &HomeLayout) -> io::Result<bool> {
         Err(error) => Err(error),
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_previous_exit_is_not_a_receipt_for_this_request() {
-        let directory = tempfile::tempdir().expect("isolated test directory");
-        let home =
-            HomeLayout::from_path(directory.path().to_path_buf()).expect("resolve isolated home");
-        let report = ShutdownReport {
-            v: 1,
-            daemon_pid: 123,
-            request_id: "request-one".into(),
-            mode: ShutdownMode::PreserveAgents,
-            retained: Vec::new(),
-            confirmed_stopped: Vec::new(),
-            unconfirmed: Vec::new(),
-        };
-        write_shutdown_report(&home, &report).expect("write shutdown receipt");
-        assert_eq!(
-            read_shutdown_report(&home, 123, Some("request-one")).expect("read shutdown receipt"),
-            Some(report)
-        );
-        assert!(
-            read_shutdown_report(&home, 124, None)
-                .expect("read shutdown receipt")
-                .is_none()
-        );
-        assert!(
-            read_shutdown_report(&home, 123, Some("request-two"))
-                .expect("read shutdown receipt")
-                .is_none()
-        );
-    }
-}

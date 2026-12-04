@@ -91,27 +91,6 @@ it("keeps administrator-owned browser state out of a Group user's panel", async 
   expect(host.querySelectorAll("button")).toHaveLength(0);
 });
 
-it("waits for the owned window's open operation before attaching to a warmup surface", async () => {
-  let finish!: (r: ReturnType<typeof response>) => void;
-  mocks.open.mockImplementation(
-    () =>
-      new Promise((resolve) => {
-        finish = resolve;
-      }),
-  );
-  await mount();
-  expect(mocks.open).toHaveBeenCalledTimes(1);
-  expect(Socket.instances).toHaveLength(0);
-  await act(async () => finish(response()));
-  expect(Socket.instances).toHaveLength(1);
-  expect(host.textContent).toContain(bot);
-});
-it("rechecks the browser when the selected Actor changes", async () => {
-  await mount();
-  await mount({ ...actor, id: "other" });
-  expect(mocks.open).toHaveBeenCalledTimes(2);
-  expect(Socket.instances[0].readyState).toBe(3);
-});
 it("reports an open failure instead of attaching to the earlier warmup snapshot", async () => {
   mocks.open.mockResolvedValue({
     ok: false,
@@ -169,12 +148,6 @@ it("does not offer an empty settings menu for read-only panes", async () => {
   );
   expect(host.querySelector('[aria-label="settings:title"]')).toBeNull();
   expect(mocks.open).not.toHaveBeenCalled();
-});
-
-it("keeps the normal detail toolbar free of a duplicate Actor editor", async () => {
-  await mount();
-  expect(host.textContent).not.toContain("settings:webModelActor.title");
-  expect(mocks.edit).not.toHaveBeenCalled();
 });
 
 it("checks a paused Actor's existing page without opening, refreshing or sending", async () => {

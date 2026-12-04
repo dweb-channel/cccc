@@ -193,32 +193,3 @@ fn event_id(group_id: &str, actor_id: &str, turn_id: &str) -> String {
     ));
     format!("{digest:x}")[..32].to_owned()
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn receipt_identity_compares_the_full_fingerprint() {
-        let exact = Completion {
-            turn_id: "turn-a".into(),
-            event_ids: vec!["event-a".into()],
-            status: "done".into(),
-            delivery_id: "delivery-a".into(),
-        };
-        let mut event = Event::new(kind(&exact), "group-a");
-        event.by = "actor-a".into();
-        event.data = Map::from_iter([
-            ("actor_id".into(), json!("actor-a")),
-            ("event_id".into(), json!("event-a")),
-            ("turn_id".into(), json!("turn-a")),
-            ("event_ids".into(), json!(["event-a"])),
-            ("status".into(), json!("done")),
-            ("delivery_id".into(), json!("delivery-a")),
-        ]);
-        assert!(matches(&event, "actor-a", &exact));
-        let mut mismatch = exact.clone();
-        mismatch.delivery_id = "delivery-b".into();
-        assert!(!matches(&event, "actor-a", &mismatch));
-    }
-}

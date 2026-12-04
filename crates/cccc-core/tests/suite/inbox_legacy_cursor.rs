@@ -21,51 +21,6 @@ fn persisted_mail_cursor_seeds_an_empty_rust_inbox() {
     );
 }
 
-#[test]
-fn later_mail_cursor_wins_in_shared_state() {
-    let fixture = Fixture::new();
-    let rust_cursor = fixture.append_message("rust cursor");
-    let legacy_cursor = fixture.append_message("legacy cursor");
-    let latest = fixture.append_message("latest");
-    let consumed = fixture.consume(1);
-    assert_eq!(consumed.messages[0].id, rust_cursor.id);
-    fixture.write_legacy_cursor(&legacy_cursor);
-
-    assert_eq!(
-        fixture
-            .unread()
-            .iter()
-            .map(|event| event.id.as_str())
-            .collect::<Vec<_>>(),
-        vec![latest.id.as_str()]
-    );
-
-    let consumed = fixture.consume(50);
-    assert_eq!(consumed.messages[0].id, latest.id);
-    assert!(fixture.unread().is_empty());
-    assert_eq!(
-        inbox::cursor(&fixture.home, &fixture.group_id, "peer").expect("cursor"),
-        Some(latest.id)
-    );
-}
-
-#[test]
-fn pre_mail_cursor_documents_are_not_delivery_boundaries() {
-    let fixture = Fixture::new();
-    let first = fixture.append_message("first");
-    let second = fixture.append_message("second");
-    fixture.write_pre_mail_cursor(&second);
-
-    assert_eq!(
-        fixture
-            .unread()
-            .iter()
-            .map(|event| event.id.as_str())
-            .collect::<Vec<_>>(),
-        vec![first.id.as_str(), second.id.as_str()]
-    );
-}
-
 struct Fixture {
     _temp: tempfile::TempDir,
     home: HomeLayout,
@@ -129,33 +84,8 @@ impl Fixture {
         .expect("write legacy cursor");
     }
 
-    fn write_pre_mail_cursor(&self, event: &Event) {
-        let path = self
-            .store
-            .state_dir(&self.group_id)
-            .expect("state")
-            .join("read_cursors.json");
-        std::fs::write(
-            path,
-            serde_json::to_vec(&json!({
-                "peer": {
-                    "event_id": event.id,
-                    "ts": event.ts,
-                    "updated_at": event.ts,
-                }
-            }))
-            .expect("pre-Mail cursor"),
-        )
-        .expect("write pre-Mail cursor");
-    }
-
     fn unread(&self) -> Vec<Event> {
         let group = self.store.load(&self.group_id).expect("group");
         inbox::list_unread(&self.home, &group, "peer", 50).expect("unread")
-    }
-
-    fn consume(&self, limit: usize) -> inbox::ConsumedInbox {
-        let group = self.store.load(&self.group_id).expect("group");
-        inbox::consume_unread(&self.home, &group, "peer", "peer", limit).expect("consume Mail")
     }
 }

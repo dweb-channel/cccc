@@ -219,64 +219,17 @@ mod tests {
     }
 
     #[test]
-    fn revision_only_requires_a_stable_final_segment() {
-        let request = request(json!({
-            "transcript_stage": "final",
-            "revision_only": true,
-            "supersede_stage": "live",
-            "is_final": false
-        }));
-
-        assert!(resolve(&request, "final-asr").is_err());
-    }
-
-    #[test]
-    fn superseding_live_requires_a_stable_final_segment() {
-        let request = request(json!({
-            "transcript_stage": "final",
-            "revision_only": false,
-            "supersede_stage": "live",
-            "is_final": false
-        }));
-
-        assert!(resolve(&request, "final-asr").is_err());
-    }
-
-    #[test]
-    fn unknown_supersede_stage_is_rejected() {
-        let request = request(json!({
-            "transcript_stage": "final",
-            "supersede_stage": "lvie",
-            "is_final": true
-        }));
-
-        assert!(resolve(&request, "final-asr").is_err());
-    }
-
-    #[test]
-    fn raw_segment_retains_revision_only_metadata() {
-        let request = request(json!({
-            "transcript_stage": "final",
-            "revision_only": true,
-            "supersede_stage": "live",
-            "is_final": true
-        }));
-        let revision = resolve(&request, "final-asr").expect("valid final revision");
-        let segment = build_segment(
-            &request,
-            SegmentData {
-                group_id: "group",
-                session_id: "session",
-                segment_id: "final-asr",
-                text: "final transcript",
-                language: "en",
-                document_path: "meeting.md",
-                now: "2026-09-03T00:00:00Z",
-            },
-            &revision,
-        );
-
-        assert_eq!(segment["revision_only"], true);
+    fn final_asr_rejects_unstable_and_unknown_supersedes() {
+        for args in [
+            json!({"transcript_stage":"final","revision_only":true,"supersede_stage":"live","is_final":false}),
+            json!({"transcript_stage":"final","revision_only":false,"supersede_stage":"live","is_final":false}),
+            json!({"transcript_stage":"final","supersede_stage":"lvie","is_final":true}),
+        ] {
+            assert!(
+                resolve(&request(args.clone()), "final-asr").is_err(),
+                "{args}"
+            );
+        }
     }
 
     #[test]

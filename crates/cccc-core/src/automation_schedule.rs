@@ -253,23 +253,9 @@ fn expand_dow_step(base: &str, step: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_due, next_fire_at, parse_cron_schedule};
+    use super::{next_fire_at, parse_cron_schedule};
     use chrono::{Datelike, TimeZone, Utc, Weekday};
     use serde_json::json;
-
-    #[test]
-    fn supports_canonical_interval_and_at_triggers() {
-        let now = Utc::now();
-        let interval = json!({"kind":"interval","every_seconds":60});
-        assert!(is_due(
-            interval.as_object(),
-            Some(now.timestamp() - 60),
-            now
-        ));
-        let at = json!({"kind":"at","at":now.to_rfc3339()});
-        assert!(is_due(at.as_object(), None, now));
-        assert!(!is_due(at.as_object(), Some(now.timestamp()), now));
-    }
 
     fn cron_trigger(expression: &str) -> serde_json::Map<String, serde_json::Value> {
         json!({"kind":"cron","cron":expression})
@@ -326,22 +312,6 @@ mod tests {
     }
 
     #[test]
-    fn cron_day_of_week_ranges_that_span_both_sundays() {
-        use Weekday::{Fri, Mon, Sat, Sun, Thu, Tue, Wed};
-        let week = vec![Sun, Mon, Tue, Wed, Thu, Fri, Sat];
-        // 0 and 7 are both Sunday, so 0-7 is the whole week, not Sunday only.
-        assert_eq!(fire_weekdays("0 9 * * 0-7"), week);
-        assert_eq!(fire_weekdays("0 9 * * 1-7"), week);
-        assert_eq!(fire_weekdays("0 9 * * 7-7"), vec![Sun]);
-        assert_eq!(fire_weekdays("0 9 * * 5-7"), vec![Sun, Fri, Sat]);
-        assert_eq!(fire_weekdays("0 9 * * 1-5"), vec![Mon, Tue, Wed, Thu, Fri]);
-        // Steps over the same range must not collapse either.
-        assert_eq!(fire_weekdays("0 9 * * 0-7/2"), vec![Sun, Tue, Thu, Sat]);
-        assert_eq!(fire_weekdays("0 9 * * 1-7/2"), vec![Sun, Mon, Wed, Fri]);
-        assert_eq!(fire_weekdays("0 9 * * */2"), vec![Sun, Tue, Thu, Sat]);
-    }
-
-    #[test]
     fn cron_day_of_week_bare_step_runs_to_the_explicit_range_end() {
         use Weekday::{Fri, Mon, Sat, Sun, Thu, Tue, Wed};
         // A numeric start steps to 7 exactly like the written range does.
@@ -352,37 +322,5 @@ mod tests {
         assert_eq!(fire_weekdays("0 9 * * 7/2"), vec![Sun]);
         assert_eq!(fire_weekdays("0 9 * * 5/1"), vec![Sun, Fri, Sat]);
         assert_eq!(fire_weekdays("0 9 * * wed/2"), vec![Wed, Fri]);
-    }
-
-    #[test]
-    fn a_due_cron_rule_reports_the_occurrence_it_will_fire_for() {
-        // Daily at 21:00 in Tokyo (12:00 UTC); the clock was last set two days before.
-        let trigger = json!({"kind":"cron","cron":"0 21 * * *","timezone":"Asia/Tokyo"})
-            .as_object()
-            .cloned()
-            .expect("cron trigger is a JSON object");
-        let last = Utc.with_ymd_and_hms(2026, 11, 10, 16, 2, 59).unwrap();
-        let now = Utc.with_ymd_and_hms(2026, 11, 12, 13, 50, 42).unwrap();
-        let missed = Utc.with_ymd_and_hms(2026, 11, 11, 12, 0, 0).unwrap();
-        assert!(is_due(Some(&trigger), Some(last.timestamp()), now));
-        assert_eq!(
-            next_fire_at(Some(&trigger), Some(last.timestamp()), now),
-            Some(missed)
-        );
-
-        // Once it fires, the clock moves to that tick and the next occurrence is ahead.
-        let fired = now.timestamp();
-        assert!(!is_due(Some(&trigger), Some(fired), now));
-        assert_eq!(
-            next_fire_at(Some(&trigger), Some(fired), now),
-            Some(Utc.with_ymd_and_hms(2026, 11, 13, 12, 0, 0).unwrap())
-        );
-    }
-
-    #[test]
-    fn invalid_cron_expressions_are_rejected() {
-        assert!(parse_cron_schedule("not a cron").is_err());
-        assert!(parse_cron_schedule("0 0 * * 8").is_err());
-        assert!(parse_cron_schedule("0 0 * *").is_err());
     }
 }

@@ -7,28 +7,16 @@ import {
 } from "../../../src/features/contextModal/contextRead";
 
 describe("contextRead", () => {
-  it("opens modal data on the task-free overview path without forcing fresh", async () => {
-    const fetchContext = vi.fn<ContextModalFetch>().mockResolvedValue(undefined);
-
-    await openContextModalData(fetchContext, "g-1");
-
-    expect(fetchContext).toHaveBeenCalledWith("g-1", { detail: "overview", fresh: undefined });
-  });
-
-  it("syncs modal data after writes on the task-free overview path", async () => {
-    const fetchContext = vi.fn<ContextModalFetch>().mockResolvedValue(undefined);
-
-    await syncContextModalData(fetchContext, "g-1");
-
-    expect(fetchContext).toHaveBeenCalledWith("g-1", { detail: "overview", fresh: undefined });
-  });
-
-  it("reloads modal data on an explicit fresh overview path", async () => {
-    const fetchContext = vi.fn<ContextModalFetch>().mockResolvedValue(undefined);
-
-    await reloadContextModalData(fetchContext, "g-1");
-
-    expect(fetchContext).toHaveBeenCalledWith("g-1", { detail: "overview", fresh: true });
+  it("routes overview reads with freshness only for explicit reloads", async () => {
+    for (const [read, fresh] of [
+      [openContextModalData, undefined],
+      [syncContextModalData, undefined],
+      [reloadContextModalData, true],
+    ] as const) {
+      const fetchContext = vi.fn<ContextModalFetch>().mockResolvedValue(undefined);
+      await read(fetchContext, "g-1");
+      expect(fetchContext, read.name).toHaveBeenCalledWith("g-1", { detail: "overview", fresh });
+    }
   });
 
   it("skips empty group ids", async () => {

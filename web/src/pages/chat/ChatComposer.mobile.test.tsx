@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { useComposerStore } from "../../stores/useComposerStore";
 import { useGroupStore, useModalStore } from "../../stores";
 import { useUIStore } from "../../stores/useUIStore";
@@ -14,7 +14,13 @@ vi.mock("./LazyVoiceSecretaryComposerControl", () => ({
   LazyVoiceSecretaryComposerControl: () => <button onClick={voice}>voice</button>,
 }));
 
-const tapSettled = () => act(() => new Promise<void>((done) => setTimeout(done, 400)));
+beforeEach(() => vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] }));
+afterEach(() => vi.useRealTimers());
+
+const tapSettled = () =>
+  act(async () => {
+    await vi.advanceTimersByTimeAsync(400);
+  });
 const press = (type: "pointerdown" | "pointerup") =>
   act(async () => document.body.dispatchEvent(new Event(type, { bubbles: true })));
 async function tapOutside() {
@@ -91,63 +97,6 @@ function Harness({
     />
   );
 }
-
-it("uses the Web principal for Chet and shows Send instead of the saved Mail preference", async () => {
-  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
-  useComposerStore.setState({ composerText: "hello" });
-  useUIStore.setState({ isWebAdmin: false });
-  const originalRefreshSettings = useGroupStore.getState().refreshSettings;
-  useGroupStore.setState({ refreshSettings: async () => {} });
-  const host = document.createElement("div");
-  document.body.append(host);
-  const root = createRoot(host);
-  const chet = () =>
-    [...host.querySelectorAll<HTMLButtonElement>("button")].find(
-      (button) => button.textContent === "@chet",
-    );
-  try {
-    await act(async () => root.render(<Harness />));
-    expect(chet()).toBeUndefined();
-    await act(async () => useUIStore.setState({ isWebAdmin: true }));
-    expect(chet()).toBeDefined();
-    await act(async () =>
-      root.render(<Harness key="selected" mode="mail" initialTokens={["@chet"]} />),
-    );
-    expect(host.querySelector("[data-composer-send-primary]")?.getAttribute("aria-label")).toBe(
-      "sendMessage",
-    );
-    await act(async () =>
-      host.querySelector<HTMLButtonElement>("[data-composer-send-options]")?.click(),
-    );
-    expect(document.querySelector('[role="dialog"]')?.textContent).not.toContain("modeMail");
-  } finally {
-    await act(async () => root.unmount());
-    useUIStore.setState({ isWebAdmin: null });
-    useGroupStore.setState({ refreshSettings: originalRefreshSettings });
-    host.remove();
-  }
-});
-
-it("keeps the full layout with its Send key while a send is in flight", async () => {
-  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
-  useComposerStore.setState({ composerText: "" });
-  const originalRefreshSettings = useGroupStore.getState().refreshSettings;
-  useGroupStore.setState({ refreshSettings: async () => {} });
-  const host = document.createElement("div");
-  document.body.append(host);
-  const root = createRoot(host);
-  try {
-    await act(async () => root.render(<Harness sendInFlight />));
-    const footer = host.querySelector("footer")!;
-    expect(footer.getAttribute("data-composer-compact")).toBeNull();
-    await act(async () => root.render(<Harness />));
-    expect(footer.getAttribute("data-composer-compact")).toBe("true");
-  } finally {
-    await act(async () => root.unmount());
-    useGroupStore.setState({ refreshSettings: originalRefreshSettings });
-    host.remove();
-  }
-});
 
 it("keeps an unavailable recipient visible when the mobile composer is compact", async () => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });

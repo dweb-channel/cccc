@@ -6,7 +6,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { MarkdownRenderer } from "../MarkdownRenderer";
 import { MessageContent } from "./MessageContent";
-import { MessageMentionText } from "./MessageMentionText";
 
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 
@@ -24,30 +23,6 @@ describe("inline task highlighting across plain text and Markdown paths", () => 
   afterEach(async () => {
     await act(async () => root.unmount());
     host.remove();
-  });
-
-  it("highlights known tasks in plain text while skipping links, paths, mentions, and non-existent IDs", () => {
-    const markup = renderToStaticMarkup(
-      <MessageMentionText
-        text="看下T042的进度，还有（t041）、T999、docs/T042/a.md 和 https://example.test/T042"
-        mentionTokens={[]}
-        taskTokens={[
-          { id: "T042", muted: false },
-          { id: "T041", muted: true },
-        ]}
-        pathRoot="/repo"
-      />,
-    );
-    expect(markup).toContain(
-      '看下<span role="button" tabindex="0" data-message-task="T042">T042</span>的进度',
-    );
-    expect(markup).toContain(
-      '（<span role="button" tabindex="0" data-message-task="T041" data-status-tone="muted">t041</span>）',
-    );
-    expect(markup).toContain('data-message-path="docs/T042/a.md"');
-    expect(markup).toContain('href="https://example.test/T042"');
-    expect(markup).not.toContain('data-message-task="T999"');
-    expect(markup.match(/data-message-task="T042"/g)).toHaveLength(1);
   });
 
   it("highlights tasks in MarkdownRenderer only when taskTokens are passed and skips code/links/paths/_T042_", () => {

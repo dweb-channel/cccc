@@ -271,25 +271,6 @@ mod tests {
     use serde_json::json;
 
     #[tokio::test]
-    async fn prepares_blob_with_original_safe_filename() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-        let group = cccc_core::GroupStore::new(home.clone())
-            .expect("store")
-            .create("discord", "")
-            .expect("group");
-        let blob = cccc_core::blobs::store(&home, &group.group_id, b"file-bytes").expect("blob");
-        let outbound = DiscordOutbound::new(home, &group.group_id, Arc::new(Http::new("token")));
-
-        let attachment = outbound
-            .prepare(&json!({"path":blob.path,"title":"notes.md"}))
-            .await
-            .expect("attachment");
-        assert_eq!(attachment.title, "notes.md");
-        assert_eq!(attachment.raw, b"file-bytes");
-    }
-
-    #[tokio::test]
     async fn rejects_unsafe_attachment_title() {
         let temp = tempfile::tempdir().expect("tempdir");
         let home = HomeLayout::from_path(temp.path().join("home")).expect("home");

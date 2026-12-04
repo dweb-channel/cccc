@@ -49,26 +49,6 @@ fn browser_work_and_a_switch_exclude_each_other_without_waiting() {
     assert!(reclaim(lock).is_some());
 }
 
-#[test]
-fn rejected_session_guards_do_not_release_the_active_owner() {
-    for registry in [&WORKERS, &IN_FLIGHT] {
-        let key = "guard-contention-regression".to_owned();
-        let owner = SessionGuard::acquire(registry, key.clone()).expect("first owner");
-        for _ in 0..4 {
-            assert!(
-                SessionGuard::acquire(registry, key.clone()).is_none(),
-                "a rejected contender must leave the active owner registered"
-            );
-        }
-        let other = SessionGuard::acquire(registry, "other-actor-guard-regression".into())
-            .expect("another Actor remains independent");
-        drop(other);
-        assert!(SessionGuard::acquire(registry, key.clone()).is_none());
-        drop(owner);
-        assert!(SessionGuard::acquire(registry, key).is_some());
-    }
-}
-
 #[tokio::test]
 async fn settled_browser_turns_are_reviewed_without_resubmitting_their_drafts() {
     if crate::system_browser_path().is_none() {

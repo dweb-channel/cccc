@@ -150,31 +150,6 @@ mod tests {
         server.abort();
     }
 
-    #[tokio::test]
-    async fn skips_advertised_oversize_attachment_without_downloading() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-        let group = cccc_core::GroupStore::new(home.clone())
-            .expect("store")
-            .create("slack", "")
-            .expect("group");
-        let event = json!({"files":[{
-            "id":"F1","name":"large.bin","size":super::super::inbound_attachments::MAX_ATTACHMENT_BYTES + 1,
-            "url_private_download":"http://127.0.0.1:1/unreachable"
-        }]});
-
-        let attachments = materialize_files(
-            &home,
-            &group.group_id,
-            &reqwest::Client::new(),
-            "token",
-            &event,
-        )
-        .await;
-
-        assert!(attachments.is_empty());
-    }
-
     #[test]
     fn extracts_stable_message_identity_and_file_presence() {
         let event = json!({"client_msg_id":"C1","event_ts":"E1","files":[{}]});

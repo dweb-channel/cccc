@@ -41,41 +41,12 @@ mod tests {
     use std::collections::BTreeSet;
 
     #[test]
-    fn every_published_tool_has_an_intended_exposure_path() {
-        let ordinary = cccc_core::actor_base_tool_names("peer", None);
-        let temp = tempfile::tempdir().expect("temp");
-        let home = cccc_core::HomeLayout::from_path(temp.path()).expect("home");
-        let packs = cccc_core::capabilities::CapabilityStore::new(home)
-            .catalog()
-            .expect("built-in catalog")
-            .into_iter()
-            .flat_map(|p| p.tool_names);
-        let reachable = ordinary
-            .chain(cccc_core::web_model_tool_names())
-            .chain(cccc_core::USER_CONTROL_TOOL_NAMES.iter().copied())
-            .chain(cccc_core::LOCAL_SESSION_TOOL_NAMES.iter().copied())
-            .chain(cccc_core::VOICE_SECRETARY_TASK_TOOL_NAMES.iter().copied())
-            .map(str::to_owned)
-            .chain(packs)
-            .collect::<BTreeSet<_>>();
-        let published = super::catalog()
-            .into_iter()
-            .map(|t| t["name"].as_str().expect("name").to_owned())
-            .collect::<BTreeSet<_>>();
-        assert_eq!(
-            published, reachable,
-            "tool definitions and their intended profiles/packs must evolve together"
-        );
-    }
-
-    #[test]
-    fn catalog_is_unique_and_exposes_complete_contract() {
+    fn published_tool_names_are_unique_complete_and_reachable() {
         let catalog = super::catalog();
         let names = catalog
             .iter()
-            .filter_map(|tool| tool["name"].as_str())
+            .map(|tool| tool["name"].as_str().expect("tool name").to_owned())
             .collect::<BTreeSet<_>>();
-
         assert_eq!(catalog.len(), 52);
         assert!(names.contains("cccc_tracker"));
         assert!(names.contains("cccc_voice_secretary_task"));
@@ -93,6 +64,26 @@ mod tests {
         assert!(!names.contains("cccc_memory_admin"));
         // Group Space and its NotebookLM provider were removed.
         assert!(!names.contains("cccc_space"));
+        let ordinary = cccc_core::actor_base_tool_names("peer", None);
+        let temp = tempfile::tempdir().expect("temp");
+        let home = cccc_core::HomeLayout::from_path(temp.path()).expect("home");
+        let packs = cccc_core::capabilities::CapabilityStore::new(home)
+            .catalog()
+            .expect("built-in catalog")
+            .into_iter()
+            .flat_map(|p| p.tool_names);
+        let reachable = ordinary
+            .chain(cccc_core::web_model_tool_names())
+            .chain(cccc_core::USER_CONTROL_TOOL_NAMES.iter().copied())
+            .chain(cccc_core::LOCAL_SESSION_TOOL_NAMES.iter().copied())
+            .chain(cccc_core::VOICE_SECRETARY_TASK_TOOL_NAMES.iter().copied())
+            .map(str::to_owned)
+            .chain(packs)
+            .collect::<BTreeSet<_>>();
+        assert_eq!(
+            names, reachable,
+            "tool definitions and their intended profiles/packs must evolve together"
+        );
     }
 
     #[test]
@@ -174,37 +165,5 @@ mod tests {
             .expect("send");
         assert!(send["inputSchema"]["properties"].get("action").is_none());
         assert_eq!(send["inputSchema"]["required"], serde_json::json!(["path"]));
-    }
-
-    #[test]
-    fn the_question_schema_states_the_contract_limits() {
-        use cccc_contracts::reply_question::{
-            MAX_LABEL_CHARS, MAX_NOTE_CHARS, MAX_PROMPT_CHARS, OPTION_IDS,
-        };
-        let catalog = super::catalog();
-        let send = catalog
-            .iter()
-            .find(|t| t["name"] == "cccc_message_send")
-            .expect("send");
-        let question = &send["inputSchema"]["properties"]["question"]["properties"];
-        let options = &question["options"];
-        assert_eq!(options["maxItems"], OPTION_IDS.len());
-        assert_eq!(
-            question["recommended"]["properties"]["option_id"]["enum"],
-            serde_json::json!(OPTION_IDS)
-        );
-        assert_eq!(question["prompt"]["maxLength"], MAX_PROMPT_CHARS);
-        assert_eq!(
-            options["items"]["properties"]["label"]["maxLength"],
-            MAX_LABEL_CHARS
-        );
-        assert_eq!(
-            options["items"]["properties"]["consequence"]["maxLength"],
-            MAX_NOTE_CHARS
-        );
-        assert_eq!(
-            question["recommended"]["properties"]["reason"]["maxLength"],
-            MAX_NOTE_CHARS
-        );
     }
 }

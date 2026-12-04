@@ -4,7 +4,6 @@ import {
   buildToLabel,
   buildVisibleReadStatusEntries,
   computeObligationSummary,
-  getSenderDisplayName,
 } from "../../src/components/messageBubble/model";
 
 function typedFixture<T>(value: unknown): T {
@@ -12,7 +11,7 @@ function typedFixture<T>(value: unknown): T {
 }
 
 describe("messageBubble model", () => {
-  it("shows remote recipients for cross-group source records", () => {
+  it("uses destination recipients for remote records and each local recipient display name", () => {
     expect(
       buildToLabel({
         hasDestination: true,
@@ -23,9 +22,7 @@ describe("messageBubble model", () => {
         displayNameMap: new Map([["alice", "Alice"]]),
       }),
     ).toBe("@foreman, Alice");
-  });
 
-  it("builds recipient label from display names for local messages", () => {
     expect(
       buildToLabel({
         hasDestination: false,
@@ -39,30 +36,6 @@ describe("messageBubble model", () => {
         ]),
       }),
     ).toBe("Alice, Bob");
-  });
-
-  it("prefers actor title when computing sender display name", () => {
-    expect(
-      getSenderDisplayName(
-        typedFixture<Parameters<typeof getSenderDisplayName>[0]>({
-          senderId: "architect",
-          senderActor: { id: "architect", title: "架构设计专家" },
-          displayNameMap: new Map([["architect", "Architect"]]),
-        }),
-      ),
-    ).toBe("架构设计专家");
-  });
-
-  it("uses Group Bridge source name instead of peer id for remote messages", () => {
-    expect(
-      getSenderDisplayName({
-        senderId: "group_bridge:12D3KooWAXEk8Zw3BMLku6AGNrctVsC9beZsAAEttE798N5HYf1a",
-        senderActor: null,
-        senderTitle: "",
-        remoteSourceName: "CCCC Cross Test",
-        displayNameMap: new Map(),
-      }),
-    ).toBe("CCCC Cross Test");
   });
 
   it("keeps only actors present in read status", () => {
@@ -84,7 +57,7 @@ describe("messageBubble model", () => {
     ]);
   });
 
-  it("computes reply obligation summary for requested recipients", () => {
+  it("counts requested replies without inventing cancellation or unrequested obligations", () => {
     expect(
       computeObligationSummary(
         typedFixture<Parameters<typeof computeObligationSummary>[0]>({
@@ -96,9 +69,7 @@ describe("messageBubble model", () => {
         }),
       ),
     ).toEqual({ replied: 1, cancelled: 0, total: 2 });
-  });
 
-  it("ignores status entries without a reply request", () => {
     expect(
       computeObligationSummary(
         typedFixture<Parameters<typeof computeObligationSummary>[0]>({

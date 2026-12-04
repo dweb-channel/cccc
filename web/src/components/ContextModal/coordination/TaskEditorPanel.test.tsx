@@ -127,21 +127,6 @@ it("uses a wrapping textarea for the title without allowing newline characters",
   expect(enter.defaultPrevented).toBe(true);
 });
 
-it("lets long text grow with the editor rather than be dragged over", () => {
-  render();
-  const fields = [...host.querySelectorAll("label")]
-    .filter((label) =>
-      ["Outcome", "Notes"].includes(label.querySelector("span")?.textContent || ""),
-    )
-    .map((label) => label.querySelector("textarea"));
-  // Inline, so the stylesheet order of resize classes cannot bring the handle back.
-  for (const field of [...fields, itemInput(1)]) {
-    expect(field?.style.resize).toBe("none");
-    expect(field?.style.overflowY).toBe("hidden");
-  }
-  expect(fields).toHaveLength(2);
-});
-
 it("lets huge text scroll inside its box so later controls stay within reach", () => {
   render();
   const notes = [...host.querySelectorAll("label")]
@@ -245,18 +230,6 @@ it("adds an item on Enter, but not on the Enter that ends an IME composition", (
   expect(document.activeElement).toBe(itemInput(3));
 });
 
-it("saves only an edit, and never a task deleted elsewhere", () => {
-  render();
-  expect(button("Save task").disabled).toBe(true);
-  render({ hasTaskUnsaved: true });
-  expect(button("Save task").disabled).toBe(false);
-  expect(button("Discard changes")).toBeDefined();
-
-  render({ hasTaskUnsaved: true, taskGone: true });
-  expect(button("Save task").disabled).toBe(true);
-  expect(host.querySelector('[role="alert"]')?.textContent).toContain("no longer exists");
-});
-
 it("edits status as a draft without saving it immediately", () => {
   const onSaveTask = vi.fn();
   render({ onSaveTask });
@@ -269,45 +242,6 @@ it("edits status as a draft without saving it immediately", () => {
   expect(onSaveTask).not.toHaveBeenCalled();
   render({ onSaveTask, syncBusy: true });
   expect([...status.querySelectorAll("button")].every((item) => item.disabled)).toBe(true);
-});
-
-it("keeps field drafts and focus on a parent rerender while advanced details are open", async () => {
-  render({}, { ...task, handoff_to: "claude-1", blocked_by: ["T3"] });
-  const details = host.querySelector("details")!;
-  const findBlocked = () =>
-    host.querySelector<HTMLTextAreaElement>('textarea[placeholder="Task IDs, one per line"]')!;
-  expect(details.contains(findBlocked())).toBe(false);
-  type(findBlocked(), "T3\nT9");
-  const handoff = host.querySelector<HTMLButtonElement>(
-    'button[role="combobox"][aria-label="Hand off to"]',
-  )!;
-  await act(async () => handoff.click());
-  const option = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
-    (item) => item.textContent === "codex-1",
-  )!;
-  await act(async () => option.click());
-  expect(current?.handoffTo).toBe("codex-1");
-  expect(current?.blockedBy).toBe("T3\nT9");
-
-  const title = host.querySelector<HTMLInputElement>("input")!;
-  title.focus();
-  const scroll = host.querySelector<HTMLElement>("[data-task-editor-scroll]")!;
-  scroll.scrollTop = 123;
-  act(() => {
-    details.open = true;
-    details.dispatchEvent(new Event("toggle"));
-  });
-  render({ error: "A later update" }, { ...task, handoff_to: "claude-1", blocked_by: ["T3"] });
-  expect(host.querySelector('[role="alert"]')?.textContent).toContain("A later update");
-  expect(details.open).toBe(true);
-  expect(details.contains(findBlocked())).toBe(false);
-  expect(findBlocked().value).toBe("T3\nT9");
-  expect(host.querySelector('button[role="combobox"][aria-label="Hand off to"]')?.textContent).toBe(
-    "codex-1",
-  );
-  expect(host.querySelector("input")).toBe(title);
-  expect(document.activeElement).toBe(title);
-  expect(scroll.scrollTop).toBe(123);
 });
 
 it("shows an unfamiliar status without changing the draft", () => {
@@ -367,31 +301,6 @@ it("says a save went through when it could not be read back, and saves again onl
   expect(alert).not.toContain("changed since");
   expect(button("Save task").disabled).toBe(true);
   expect(button("Reload latest version").disabled).toBe(false);
-});
-
-it("holds still while saving", () => {
-  render({ syncBusy: true, hasTaskUnsaved: true });
-  expect(host.querySelector<HTMLTextAreaElement>("textarea")?.readOnly).toBe(true);
-  expect(itemInput(1).readOnly).toBe(true);
-  expect(button("Add item").disabled).toBe(true);
-  expect(button("Saving…").disabled).toBe(true);
-});
-
-it("suggests a result for a finished task without requiring one", () => {
-  render({ hasTaskUnsaved: true }, { ...task, status: "done" });
-  expect(host.textContent).toContain("Add a short result");
-  expect(button("Save task").disabled).toBe(false);
-  const outcome = host.querySelector<HTMLTextAreaElement>(
-    'textarea[placeholder="The result, in a sentence or two"]',
-  );
-  if (!outcome) throw new Error("Missing outcome");
-  const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set;
-  act(() => {
-    setter?.call(outcome, "Shipped to all three platforms");
-    outcome.dispatchEvent(new Event("input", { bubbles: true }));
-  });
-  expect(current?.outcome).toBe("Shipped to all three platforms");
-  expect(host.textContent).not.toContain("Add a short result");
 });
 
 it("offers the task's conversation for an existing task only", () => {

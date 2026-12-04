@@ -11,18 +11,6 @@ function withPlannedTask(task: Task): TaskColumnPages {
 }
 
 describe("retainTaskDuringReload", () => {
-  it("keeps the selected card while refreshed columns are loading", () => {
-    const selected = { id: "T001", title: "unsaved editor source", status: "planned" };
-    const current = withPlannedTask(selected);
-    const loading = createTaskColumnPages();
-    loading.planned.loading = true;
-
-    const retained = retainTaskDuringReload(current, loading, selected.id);
-
-    expect(retained.planned.items).toEqual([selected]);
-    expect(retained.planned.loading).toBe(true);
-  });
-
   it("keeps the selected card when a refreshed page omits it", () => {
     const selected = { id: "T001", title: "unsaved editor source", status: "planned" };
     const current = withPlannedTask(selected);

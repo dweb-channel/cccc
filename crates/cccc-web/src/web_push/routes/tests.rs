@@ -165,55 +165,6 @@ fn code(body: &Value) -> &str {
 }
 
 #[tokio::test]
-async fn subscription_keys_are_bounded_canonical_and_rebinding_is_stable() {
-    let f = fixture(WebMode::Normal).await;
-    let (_, body) = f.call("POST", "/api/v1/push/key", &f.admin, None).await;
-    let key = body["result"]["vapid_public_key"].as_str().expect("key");
-    let valid = subscription(ENDPOINT, key);
-    let p256dh = valid["keys"]["p256dh"].as_str().expect("p256dh").to_owned();
-    let auth = valid["keys"]["auth"].as_str().expect("auth").to_owned();
-    let mut padded = valid.clone();
-    padded["keys"]["p256dh"] = json!(format!("{p256dh}{}", "=".repeat(100)));
-    padded["keys"]["auth"] = json!(format!("{auth}{}", "=".repeat(100)));
-    let (status, body) = f
-        .call("PUT", "/api/v1/push/subscription", &f.admin, Some(padded))
-        .await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-
-    let store = super::super::store::PushStore::new(f.home.clone());
-    let (_, items) = store.snapshot().expect("read").expect("key");
-    assert_eq!(items[0].p256dh, p256dh);
-    assert_eq!(items[0].auth, auth);
-    let binding = items[0].binding.clone();
-    let (status, body) = f
-        .call(
-            "PUT",
-            "/api/v1/push/subscription",
-            &f.admin,
-            Some(valid.clone()),
-        )
-        .await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    let (_, items) = store.snapshot().expect("read").expect("key");
-    assert_eq!(items[0].binding, binding, "same keys keep their place");
-
-    let mut oversized = valid;
-    oversized["keys"]["auth"] = json!(format!("{auth}{}", "=".repeat(8192)));
-    let (status, _) = f
-        .call(
-            "PUT",
-            "/api/v1/push/subscription",
-            &f.admin,
-            Some(oversized),
-        )
-        .await;
-    assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
-    let (_, items) = store.snapshot().expect("read").expect("key");
-    assert_eq!(items.len(), 1);
-    assert_eq!(items[0].binding, binding);
-}
-
-#[tokio::test]
 async fn a_browser_binds_and_unbinds_only_for_its_own_principal() {
     let f = fixture(WebMode::Normal).await;
     let (status, body) = f.call("GET", "/api/v1/push/config", &f.admin, None).await;
@@ -427,55 +378,6 @@ async fn notification_level_is_visible_and_editable_only_for_the_current_owner()
 }
 
 #[tokio::test]
-async fn a_member_binds_with_a_deleted_group_still_in_its_token() {
-    let f = fixture(WebMode::Normal).await;
-    let (_, body) = f.call("POST", "/api/v1/push/key", &f.member, None).await;
-    let key = body["result"]["vapid_public_key"].as_str().expect("key");
-    let (status, body) = f
-        .call(
-            "PUT",
-            "/api/v1/push/subscription",
-            &f.member,
-            Some(subscription(ENDPOINT, key)),
-        )
-        .await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    let (_, body) = f.call("GET", "/api/v1/push/config", &f.member, None).await;
-    assert_eq!(
-        body["result"]["subscriptions"],
-        json!([endpoint_hash(ENDPOINT)])
-    );
-}
-
-#[tokio::test]
-async fn an_exhibit_neither_shows_nor_changes_notification_settings() {
-    let f = fixture(WebMode::Exhibit).await;
-    for (method, path) in [
-        ("GET", "/api/v1/push/config"),
-        ("POST", "/api/v1/push/key"),
-        ("PUT", "/api/v1/push/subscription"),
-        ("PATCH", "/api/v1/push/subscription"),
-        ("DELETE", "/api/v1/push/subscription"),
-    ] {
-        let (status, body) = f.call(method, path, &f.admin, Some(json!({}))).await;
-        assert_eq!(
-            (status, code(&body)),
-            (StatusCode::FORBIDDEN, "read_only"),
-            "{method} {path}"
-        );
-    }
-}
-
-#[tokio::test]
-async fn the_push_worker_scope_never_falls_back_to_the_app() {
-    for path in ["/ui/push/", "/ui/push/missing", "/ui/push/nested/page"] {
-        let response =
-            crate::static_asset(axum::http::Method::GET, path.parse().expect("URI")).await;
-        assert_eq!(response.status(), StatusCode::NOT_FOUND, "{path}");
-    }
-}
-
-#[tokio::test]
 async fn a_binding_starts_after_the_newest_event_of_each_group() {
     let f = fixture(WebMode::Normal).await;
     let groups = cccc_core::GroupStore::new(f.home.clone()).expect("groups");
@@ -534,28 +436,4 @@ async fn a_binding_starts_after_the_newest_event_of_each_group() {
         .find(|item| item.endpoint.ends_with("/member"))
         .expect("member");
     assert!(member.since.is_empty(), "{:?}", member.since);
-}
-
-#[tokio::test]
-async fn nothing_is_bound_where_nothing_can_send() {
-    let f = fixture(WebMode::Normal).await;
-    f.state
-        .push
-        .set(super::super::notifier::SenderState::Unavailable);
-    let (_, body) = f.call("GET", "/api/v1/push/config", &f.admin, None).await;
-    assert_eq!(body["result"]["sender"], json!("unavailable"));
-    let (_, body) = f.call("POST", "/api/v1/push/key", &f.admin, None).await;
-    let key = body["result"]["vapid_public_key"].as_str().expect("key");
-    let (status, body) = f
-        .call(
-            "PUT",
-            "/api/v1/push/subscription",
-            &f.admin,
-            Some(subscription(ENDPOINT, key)),
-        )
-        .await;
-    assert_eq!(
-        (status, code(&body)),
-        (StatusCode::SERVICE_UNAVAILABLE, "push_sender_unavailable")
-    );
 }

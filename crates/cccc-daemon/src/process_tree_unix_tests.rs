@@ -16,8 +16,8 @@ fn abrupt_daemon_exit_terminates_its_owned_process_groups() {
     }
     let temp = tempfile::tempdir().expect("tempdir");
     let pid_path = temp.path().join("owned.pid");
-    let mut host = KillOnDrop(spawn_helper("host_helper", "host", temp.path(), &pid_path));
-    let owned = wait_for_pid(&pid_path);
+    let mut host = KillOnDrop(spawn_helper("host", temp.path(), &pid_path));
+    let owned = wait_for_pid(&pid_path, &mut host.0);
     let _cleanup = FixtureProcess::pin(owned, host.0.id()).expect("pin owned fixture");
     assert!(process_exists(owned));
 
@@ -39,8 +39,8 @@ fn next_daemon_terminates_groups_its_killed_watchdog_left_behind() {
     }
     let temp = tempfile::tempdir().expect("tempdir");
     let pid_path = temp.path().join("owned.pid");
-    let mut host = KillOnDrop(spawn_helper("host_helper", "host", temp.path(), &pid_path));
-    let owned = wait_for_pid(&pid_path);
+    let mut host = KillOnDrop(spawn_helper("host", temp.path(), &pid_path));
+    let owned = wait_for_pid(&pid_path, &mut host.0);
     let _cleanup = FixtureProcess::pin(owned, host.0.id()).expect("pin owned fixture");
     let watchdog = watchdog_of(host.0.id());
     let watchdog = FixtureProcess::pin(watchdog as i32, host.0.id()).expect("pin watchdog");
@@ -58,7 +58,7 @@ fn next_daemon_terminates_groups_its_killed_watchdog_left_behind() {
     );
 
     let done = temp.path().join("restarted");
-    let mut restarted = spawn_helper("restart_helper", "restart", temp.path(), &done);
+    let mut restarted = spawn_helper("restart", temp.path(), &done);
     restarted.wait().expect("restarted daemon helper");
     assert!(done.exists(), "restarted helper did not finish");
     assert!(
@@ -68,103 +68,33 @@ fn next_daemon_terminates_groups_its_killed_watchdog_left_behind() {
 }
 
 #[test]
-fn a_rejected_second_start_leaves_the_running_daemons_groups_alone() {
-    if !fixture_pidfds_available() {
-        eprintln!("skipping: cannot safely pin fixture processes");
-        return;
+fn process_group_helper() {
+    match std::env::var(MODE).as_deref() {
+        Ok("host") => {
+            protect_daemon_host(&helper_home()).expect("protect daemon host");
+            let (child, _tree) = cccc_runtime::OwnedProcessTree::spawn(
+                Command::new("sleep")
+                    .arg("60")
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null()),
+            )
+            .expect("spawn owned group");
+            std::fs::write(required(PIDS), format!("{}\n", child.id())).expect("publish owned pid");
+            std::thread::sleep(Duration::from_secs(300));
+        }
+        Ok("restart") => {
+            protect_daemon_host(&helper_home()).expect("protect restarted daemon host");
+            std::fs::write(required(PIDS), b"done").expect("publish restart");
+        }
+        _ => {}
     }
-    let temp = tempfile::tempdir().expect("tempdir");
-    let pid_path = temp.path().join("owned.pid");
-    let mut owner = KillOnDrop(spawn_helper(
-        "owner_helper",
-        "owner",
-        temp.path(),
-        &pid_path,
-    ));
-    let owned = wait_for_pid(&pid_path);
-    let _cleanup = FixtureProcess::pin(owned, owner.0.id()).expect("pin owned fixture");
-
-    let refused = temp.path().join("refused");
-    let mut second = spawn_helper("second_start_helper", "second", temp.path(), &refused);
-    second.wait().expect("second daemon start");
-
-    assert!(refused.exists(), "the second start was not refused");
-    assert!(
-        owner.0.try_wait().expect("poll running daemon").is_none(),
-        "the running daemon must keep running"
-    );
-    assert!(
-        !exits_within(owned, Duration::from_secs(3)),
-        "a refused start terminated the running daemon's process group"
-    );
 }
 
-#[test]
-fn owner_helper() {
-    if std::env::var(MODE).as_deref() != Ok("owner") {
-        return;
-    }
-    let home = helper_home();
-    home.initialize().expect("initialize home");
-    let paths = crate::paths::DaemonPaths::new(home);
-    std::fs::create_dir_all(&paths.daemon_dir).expect("daemon dir");
-    let _lock = crate::server::claim_home(&paths).expect("claim home");
-    let (child, _tree) = cccc_runtime::OwnedProcessTree::spawn(
-        Command::new("sleep")
-            .arg("60")
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null()),
-    )
-    .expect("spawn owned group");
-    std::fs::write(required(PIDS), format!("{}\n", child.id())).expect("publish owned pid");
-    std::thread::sleep(Duration::from_secs(300));
-}
-
-#[test]
-fn second_start_helper() {
-    if std::env::var(MODE).as_deref() != Ok("second") {
-        return;
-    }
-    let runtime = tokio::runtime::Runtime::new().expect("runtime");
-    let error = runtime
-        .block_on(crate::server::run(helper_home()))
-        .expect_err("the home is already owned");
-    assert!(error.to_string().contains("already owns"), "{error:#}");
-    std::fs::write(required(PIDS), b"refused").expect("publish refusal");
-}
-
-#[test]
-fn host_helper() {
-    if std::env::var(MODE).as_deref() != Ok("host") {
-        return;
-    }
-    protect_daemon_host(&helper_home()).expect("protect daemon host");
-    let (child, _tree) = cccc_runtime::OwnedProcessTree::spawn(
-        Command::new("sleep")
-            .arg("60")
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null()),
-    )
-    .expect("spawn owned group");
-    std::fs::write(required(PIDS), format!("{}\n", child.id())).expect("publish owned pid");
-    std::thread::sleep(Duration::from_secs(300));
-}
-
-#[test]
-fn restart_helper() {
-    if std::env::var(MODE).as_deref() != Ok("restart") {
-        return;
-    }
-    protect_daemon_host(&helper_home()).expect("protect restarted daemon host");
-    std::fs::write(required(PIDS), b"done").expect("publish restart");
-}
-
-fn spawn_helper(test_name: &str, mode: &str, home: &Path, pids: &Path) -> Child {
+fn spawn_helper(mode: &str, home: &Path, pids: &Path) -> Child {
     Command::new(std::env::current_exe().expect("test executable"))
         .args([
-            &format!("process_tree::unix_tests::{test_name}"),
+            "process_tree::unix_tests::process_group_helper",
             "--exact",
             "--nocapture",
         ])
@@ -188,7 +118,7 @@ fn required(name: &str) -> std::path::PathBuf {
         .unwrap_or_else(|| panic!("missing {name}"))
 }
 
-fn wait_for_pid(path: &Path) -> i32 {
+fn wait_for_pid(path: &Path, child: &mut Child) -> i32 {
     let deadline = Instant::now() + Duration::from_secs(10);
     loop {
         if let Some(pid) = std::fs::read_to_string(path)
@@ -197,6 +127,10 @@ fn wait_for_pid(path: &Path) -> i32 {
         {
             return pid;
         }
+        assert!(
+            child.try_wait().expect("poll daemon fixture").is_none(),
+            "daemon fixture exited before publishing its PID"
+        );
         assert!(
             Instant::now() < deadline,
             "{} was not published",

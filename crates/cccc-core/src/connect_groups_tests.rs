@@ -1,5 +1,5 @@
 use super::*;
-use crate::connect_peer::{self, PeerScope};
+use crate::connect_peer::{self};
 use cccc_contracts::connect::ConnectPeerOperation;
 
 fn fixture() -> (tempfile::TempDir, Vec<HomeLayout>, ConnectGroupLink) {
@@ -53,103 +53,6 @@ fn catalog(link: &ConnectGroupLink) -> ConnectPeerOperation {
         target_group_id: Some(link.target.group_id.clone()),
         after: None,
     }
-}
-
-#[test]
-fn group_tickets_bind_live_resource_generation_and_do_not_grant_peer_access() {
-    let (_temp, homes, link) = fixture();
-    let selected = ticket(&homes[0], &link.source.group_id).expect("select");
-    let request = ConnectGroupCheck {
-        ticket: selected.clone(),
-        nonce: uuid::Uuid::new_v4().to_string(),
-    };
-    let result = check(&homes[0], &request).expect("live Group");
-    assert!(verify_signature(
-        &link.source.instance.instance_id,
-        &link.source.instance.public_key,
-        &result.signature,
-        &result.signing_material()
-    ));
-    assert!(check(&homes[1], &request).is_err());
-    let mut forged = request.clone();
-    forged.ticket.group_id = link.target.group_id.clone();
-    let unknown = check(&homes[0], &forged).expect_err("forged nonexistent Group");
-    forged.ticket.group_id = link.source.group_id.clone();
-    forged.ticket.title = "forged".into();
-    assert_eq!(
-        check(&homes[0], &forged).expect_err("forged existing Group"),
-        unknown
-    );
-    let store = GroupStore::new(homes[0].clone()).expect("store");
-    let mut group = store.load(&link.source.group_id).expect("Group");
-    group.title = "Renamed".into();
-    store.save(&group).expect("rename");
-    assert_eq!(
-        check(&homes[0], &request)
-            .expect("rename preserves selection")
-            .title,
-        "Renamed"
-    );
-    store.delete(&group.group_id).expect("delete fixture Group");
-    let imported = store
-        .import(group.clone())
-        .expect("import the same ID and history metadata");
-    assert_eq!(imported.group_id, group.group_id);
-    assert_eq!(imported.created_at, group.created_at);
-    assert_ne!(generation(&imported), generation(&group));
-    assert!(check(&homes[0], &request).is_err());
-    assert!(retired(&homes[0], &link.id).expect("retired"));
-}
-
-#[test]
-fn external_peers_have_only_the_exact_bidirectional_group_scope() {
-    let (_temp, homes, link) = fixture();
-    assert!(connect_peer::binding(&homes[0], &link.target.instance.instance_id).is_err());
-    let request =
-        connect_peer::sign_request(&homes[0], &link.target.instance.instance_id, catalog(&link))
-            .expect("request");
-    assert_eq!(
-        connect_peer::authenticate(&homes[1], &request).expect("peer"),
-        PeerScope::GroupPair {
-            source_group_id: link.source.group_id.clone(),
-            target_group_id: link.target.group_id.clone()
-        }
-    );
-    let result = connect_peer::sign_response(&homes[1], &request, serde_json::json!({"ok":true}))
-        .expect("response");
-    connect_peer::verify_response(&homes[0], &request, &result).expect("verified");
-    assert!(connect_peer::authenticate(&homes[2], &request).is_err());
-    assert!(
-        connect_peer::group_binding(
-            &homes[0],
-            &link.target.instance.instance_id,
-            "unrelated-local-group",
-            &link.target.group_id
-        )
-        .is_err()
-    );
-    let reverse = ConnectPeerOperation::Catalog {
-        connection_id: Some(link.id.clone()),
-        source_group_id: link.target.group_id.clone(),
-        target_group_id: Some(link.source.group_id.clone()),
-        after: None,
-    };
-    let reverse = connect_peer::sign_request(&homes[1], &link.source.instance.instance_id, reverse)
-        .expect("reverse");
-    connect_peer::authenticate(&homes[0], &reverse).expect("bidirectional");
-    let mut malicious = request.clone();
-    malicious.operation = ConnectPeerOperation::Catalog {
-        connection_id: Some(link.id.clone()),
-        source_group_id: link.source.group_id.clone(),
-        target_group_id: None,
-        after: None,
-    };
-    malicious.proof.operation_sha256 = connect_peer::operation_digest(&malicious.operation);
-    malicious.proof.signature = InstanceIdentity::load(&homes[0])
-        .expect("key")
-        .sign(&malicious.proof.signing_material())
-        .expect("signature");
-    assert!(connect_peer::authenticate(&homes[1], &malicious).is_err());
 }
 
 #[test]

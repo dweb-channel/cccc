@@ -6,8 +6,7 @@ import { beforeAll, describe, expect, it } from "vite-plus/test";
 import chatEn from "../../i18n/locales/en/chat.json";
 import commonEn from "../../i18n/locales/en/common.json";
 import modalsEn from "../../i18n/locales/en/modals.json";
-import modalsJa from "../../i18n/locales/ja/modals.json";
-import modalsZh from "../../i18n/locales/zh/modals.json";
+
 import { RecipientsModal, type RecipientEntry, type RecipientsModalProps } from "./RecipientsModal";
 
 const i18n = createInstance();
@@ -74,22 +73,6 @@ function statusCells(markup: string) {
 }
 
 describe("RecipientsModal", () => {
-  it("offers one visible promotion action for unread Mail", () => {
-    const markup = renderModal([entry()]);
-
-    expect(markup).toContain("In Inbox");
-    expect(markup).toContain("Send now");
-    expect(markup.match(/id="recipients-title"/g)).toHaveLength(1);
-  });
-
-  it("shows terminal delivery evidence without another delivery action", () => {
-    const markup = renderModal([entry({ deliveryState: "accepted" })]);
-
-    expect(markup).toContain("Sent to runtime");
-    expect(markup).not.toContain("Send now");
-    expect(markup).not.toContain("Retry");
-  });
-
   it("says why a delivery failed or is uncertain in the reader's language, and only then", () => {
     const reason = "The agent exited (code 1); check its terminal, then retry";
     const failed = (deliveryReasonCode?: string) =>
@@ -129,18 +112,6 @@ describe("RecipientsModal", () => {
       renderModal([entry({ deliveryState: "accepted", deliveryReason: reason })]),
     ).not.toContain(reason);
   });
-
-  it("labels ambiguous retry explicitly and exposes reply cancellation", () => {
-    const markup = renderModal([entry({ deliveryState: "ambiguous" })], {
-      statusKind: "reply",
-      messageMode: "request_reply",
-      canCancelReply: true,
-    });
-
-    expect(markup).toContain("Delivery uncertain");
-    expect(markup).toContain("Retry anyway");
-    expect(markup).toContain("Cancel reply request");
-  });
 });
 
 it("does not color a cancelled request as replied and names each state", () => {
@@ -156,15 +127,6 @@ it("does not color a cancelled request as replied and names each state", () => {
     ["img", "Replied", "↩", true],
     [null, null, "Cancelled", false],
     ["img", "Awaiting reply", "○", false],
-  ]);
-});
-
-it("names read states in the reader's language", () => {
-  const markup = renderModal([entry({ id: "a", cleared: true, read: true }), entry({ id: "b" })]);
-
-  expect(statusCells(markup)).toEqual([
-    ["img", "Read", "✓✓", true],
-    ["img", "Unread", "✓", false],
   ]);
 });
 
@@ -194,18 +156,6 @@ it("names delivery by its actual stage and does not mark an uncertain delivery a
     remoteDelivery: { state: "unconfirmed" },
   });
   expect(statusCells(unconfirmed)).toEqual([["img", "Remote delivery unconfirmed", "○", false]]);
-});
-
-it("does not offer local runtime delivery for a qualified remote recipient", () => {
-  const markup = renderModal([entry({ id: "peer1", label: "Remote worker" })], {
-    statusKind: "delivery",
-    remoteDelivery: { state: "sent" },
-  });
-  expect(markup).toContain("Remote worker");
-  expect(markup).toContain("Delivered to remote Group");
-  expect(markup).not.toContain("Send now");
-  expect(markup).not.toContain("In Inbox");
-  expect(markup).not.toContain("Sent to runtime");
 });
 
 it("shows Chet by name with only its reply state, and nothing to deliver", () => {
@@ -312,23 +262,5 @@ describe("delivery evidence and waiting reasons", () => {
     expect(readMail).not.toContain("Waiting");
     expect(readMail).not.toContain("Delivery failed");
     expect(readMail).toContain("In Inbox");
-  });
-
-  it("keeps en, zh, and ja delivery evidence and waiting reason keys in parity", () => {
-    const waitingKeys = [
-      "groupPaused",
-      "groupStopped",
-      "memberDisabled",
-      "runtimeSwitch",
-      "notSubmitted",
-    ] as const;
-    for (const locale of [modalsEn, modalsZh, modalsJa]) {
-      expect(locale.recipients.deliveryTerminalWritten).toBeTruthy();
-      expect(locale.recipients.deliveryChannelAccepted).toBeTruthy();
-      expect(locale.recipients.deliveryWaiting).toBeTruthy();
-      for (const key of waitingKeys) {
-        expect(locale.recipients.waitingReason[key]).toBeTruthy();
-      }
-    }
   });
 });

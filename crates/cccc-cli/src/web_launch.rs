@@ -133,56 +133,55 @@ mod tests {
     }
 
     #[test]
-    fn resolves_saved_binding_before_environment() {
-        assert_eq!(
-            resolve_values(
-                None,
-                None,
-                &remote_access("0.0.0.0", 9000),
-                Some("127.0.0.2"),
-                Some("9001"),
-            ),
-            WebBinding {
-                host: "0.0.0.0".into(),
-                port: 9000,
-            }
-        );
-    }
-
-    #[test]
-    fn explicit_overrides_win_over_saved_binding() {
-        assert_eq!(
-            resolve_values(
-                Some("192.0.2.10"),
-                Some(9100),
-                &remote_access("0.0.0.0", 9000),
-                Some("127.0.0.2"),
-                Some("9001"),
-            ),
-            WebBinding {
-                host: "192.0.2.10".into(),
-                port: 9100,
-            }
-        );
-    }
-
-    #[test]
-    fn falls_back_to_environment_then_defaults() {
+    fn binding_resolution_obeys_explicit_saved_environment_and_default_precedence() {
+        let saved = remote_access("0.0.0.0", 9000);
         let empty = Map::new();
-        assert_eq!(
-            resolve_values(None, None, &empty, Some("0.0.0.0"), Some("9200")),
-            WebBinding {
-                host: "0.0.0.0".into(),
-                port: 9200,
-            }
-        );
-        assert_eq!(
-            resolve_values(None, None, &empty, None, None),
-            WebBinding {
-                host: DEFAULT_WEB_HOST.into(),
-                port: DEFAULT_WEB_PORT,
-            }
-        );
+        for (case, requested, settings, environment, expected) in [
+            (
+                "saved",
+                (None, None),
+                &saved,
+                (Some("127.0.0.2"), Some("9001")),
+                ("0.0.0.0", 9000),
+            ),
+            (
+                "explicit",
+                (Some("192.0.2.10"), Some(9100)),
+                &saved,
+                (Some("127.0.0.2"), Some("9001")),
+                ("192.0.2.10", 9100),
+            ),
+            (
+                "environment",
+                (None, None),
+                &empty,
+                (Some("0.0.0.0"), Some("9200")),
+                ("0.0.0.0", 9200),
+            ),
+            (
+                "defaults",
+                (None, None),
+                &empty,
+                (None, None),
+                (DEFAULT_WEB_HOST, DEFAULT_WEB_PORT),
+            ),
+        ] {
+            let actual = resolve_values(
+                requested.0,
+                requested.1,
+                settings,
+                environment.0,
+                environment.1,
+            );
+            assert_eq!(
+                actual,
+                WebBinding {
+                    host: expected.0.into(),
+                    port: expected.1
+                },
+                "{case}"
+            );
+        }
     }
 
     #[test]
@@ -224,67 +223,6 @@ mod tests {
             WebBinding {
                 host: "192.0.2.10".into(),
                 port: 9100,
-            }
-        );
-    }
-
-    #[test]
-    fn live_binding_resolution_is_safe_inside_a_tokio_runtime_context() {
-        // `im`/`space`/default launch call `resolve` inside `#[tokio::main]`;
-        // the live-binding probe used to panic there with "Cannot drop a
-        // runtime in a context where blocking is not allowed" (exit 101).
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-        home.initialize().expect("initialize");
-        let port = verified_web_runtime(&home, "web-live", "proof-key");
-
-        let runtime = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .expect("test runtime");
-        let binding = runtime
-            .block_on(async { resolve(&home, None, None) })
-            .expect("live binding");
-
-        assert_eq!(
-            binding,
-            WebBinding {
-                host: "127.0.0.1".into(),
-                port,
-            }
-        );
-    }
-
-    #[test]
-    fn dead_runtime_binding_falls_back_to_saved_configuration() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-        home.initialize().expect("initialize");
-        std::fs::write(
-            home.root().join("settings.yaml"),
-            "remote_access:\n  web_host: 127.0.0.2\n  web_port: 9300\n",
-        )
-        .expect("settings");
-        let listener = TcpListener::bind("127.0.0.1:0").expect("reserved fixture port");
-        let stale_port = listener.local_addr().expect("fixture address").port();
-        drop(listener);
-        cccc_core::fs::write_secret_json(
-            &home.daemon_dir().join("web_runtime.json"),
-            &json!({
-                "pid":u32::MAX,
-                "runtime_id":"web-stale",
-                "runtime_proof_key":"proof-key",
-                "host":"127.0.0.1",
-                "port":stale_port,
-            }),
-        )
-        .expect("stale runtime state");
-
-        assert_eq!(
-            resolve(&home, None, None).expect("saved binding"),
-            WebBinding {
-                host: "127.0.0.2".into(),
-                port: 9300,
             }
         );
     }

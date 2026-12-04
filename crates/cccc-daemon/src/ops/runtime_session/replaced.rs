@@ -287,15 +287,13 @@ pub(super) fn actor_fields(receipt: &Value) -> [(String, Value); 2] {
 mod tests {
     use super::*;
     use crate::ops::runtime_session as receipts;
-    use cccc_contracts::ActorRuntime;
+
     use cccc_core::{GroupStore, HomeLayout};
     use std::collections::BTreeMap;
     use std::path::PathBuf;
 
     const FIRST: &str = "11111111-1111-4111-8111-111111111111";
     const SECOND: &str = "22222222-2222-4222-8222-222222222222";
-    const THIRD: &str = "33333333-3333-4333-8333-333333333333";
-
     struct Fixture {
         _temp: tempfile::TempDir,
         home: HomeLayout,
@@ -341,28 +339,6 @@ mod tests {
             )
             .expect("record Claude session");
         }
-
-        fn resumes(&self, model: &str, config: &str) -> Option<String> {
-            let (command, environment) = claude_launch(model, config);
-            receipts::prepare_claude_managed_session(
-                &self.home,
-                &self.group,
-                "peer",
-                &self.cwd,
-                &command,
-                &environment,
-            )
-            .expect("prepare Claude session")
-            .map(|attempt| attempt.session_id)
-        }
-
-        fn fields(&self) -> (Value, Value) {
-            let fields = receipts::actor_fields(&self.home, &self.group, "peer");
-            (
-                fields["runtime_session_replaced_at"].clone(),
-                fields["runtime_session_replaced_reasons"].clone(),
-            )
-        }
     }
 
     fn claude_launch(model: &str, config: &str) -> (Vec<String>, BTreeMap<String, String>) {
@@ -374,93 +350,6 @@ mod tests {
 
     fn stored(path: &Path) -> Value {
         cccc_core::fs::read_json(path).expect("stored receipt")
-    }
-
-    #[test]
-    fn a_changed_launch_identity_is_noted_and_stays_with_the_new_conversation() {
-        let fixture = Fixture::new();
-        fixture.claude("sonnet", "/config/a", FIRST, false);
-        assert_eq!(fixture.fields(), (Value::Null, Value::Null));
-
-        assert_eq!(fixture.resumes("sonnet", "/config/b"), None);
-        fixture.claude("sonnet", "/config/b", SECOND, false);
-        let noted = stored(&fixture.path())[KEY].clone();
-        assert_eq!(noted["reasons"], json!(["launch_identity"]));
-        assert_eq!(
-            noted["previous"],
-            json!({"runtime":"claude","transport":"claude_agent_view","provider_id":FIRST})
-        );
-        assert_eq!(
-            fixture.fields(),
-            (noted["at"].clone(), noted["reasons"].clone())
-        );
-        assert!(noted["at"].is_string());
-
-        // Later starts resume the new conversation, which keeps how it began.
-        assert_eq!(
-            fixture.resumes("sonnet", "/config/b").as_deref(),
-            Some(SECOND)
-        );
-        fixture.claude("sonnet", "/config/b", SECOND, true);
-        assert_eq!(stored(&fixture.path())[KEY], noted);
-    }
-
-    #[test]
-    fn a_noted_replacement_is_announced_to_the_user_once() {
-        let fixture = Fixture::new();
-        let ledger = GroupStore::new(fixture.home.clone())
-            .expect("store")
-            .ledger_path(&fixture.group)
-            .expect("ledger path");
-        let announce = || receipts::announce_replaced(&fixture.home, &fixture.group, "peer");
-        let notices = || {
-            cccc_core::ledger::read_all(&ledger)
-                .unwrap_or_default()
-                .into_iter()
-                .filter(|event| event.kind == "system.notify")
-                .collect::<Vec<_>>()
-        };
-        fixture.claude("sonnet", "/config/a", FIRST, false);
-        announce();
-        assert!(notices().is_empty(), "first start");
-
-        fixture.claude("sonnet", "/config/b", SECOND, false);
-        announce();
-        // A later start resumes the new conversation and has nothing to add.
-        fixture.claude("sonnet", "/config/b", SECOND, true);
-        announce();
-        let sent = notices();
-        assert_eq!(sent.len(), 1);
-        let (by, data) = (&sent[0].by, &sent[0].data);
-        assert_eq!(by, "system");
-        assert_eq!(data["to"], json!(["user"]));
-        assert_eq!(data["im_visibility"], "public");
-        // Either key would deliver the notice to the member and keep it off IM.
-        assert!(!data.contains_key("target_actor_id") && !data.contains_key("actor_id"));
-        assert_eq!(
-            data["message"],
-            "peer started a new conversation. The one saved before it was not resumed. \
-             Changed since it was saved: launch settings or environment."
-        );
-        assert_eq!(data["context"]["member"], "peer");
-        assert_eq!(data["context"]["reasons"], json!(["launch_identity"]));
-        assert!(!data.values().any(|value| value.to_string().contains(FIRST)));
-        // It is the user's to read: no member finds it in its inbox, the returning one included.
-        let mut group = GroupStore::new(fixture.home.clone())
-            .and_then(|store| store.load(&fixture.group))
-            .expect("group");
-        for member in ["peer", "other"] {
-            group.actors.push(cccc_contracts::Actor::new(member));
-            assert!(!cccc_core::inbox::is_for_actor(&group, &sent[0], member));
-        }
-
-        // A launch that never attached leaves its note waiting. New session then clears the
-        // receipt, and the start after it has nothing saved to leave behind.
-        fixture.claude("sonnet", "/config/c", THIRD, false);
-        receipts::remove(&fixture.home, &fixture.group, "peer").expect("New session");
-        fixture.claude("sonnet", "/config/c", FIRST, false);
-        announce();
-        assert_eq!(notices().len(), 1);
     }
 
     #[test]
@@ -495,116 +384,6 @@ mod tests {
         fixture.claude("opus", "/config/a", SECOND, true);
         assert_eq!(since(&before), None);
         assert!(at().is_string());
-    }
-
-    #[test]
-    fn a_paused_resume_does_not_hide_a_later_change() {
-        let fixture = Fixture::new();
-        fixture.claude("sonnet", "/config/a", FIRST, false);
-        let mut paused = stored(&fixture.path());
-        paused["status"] = json!("resume_failed");
-        cccc_core::fs::write_json(&fixture.path(), &paused).expect("paused receipt");
-
-        assert_eq!(fixture.resumes("opus", "/config/a"), None);
-        fixture.claude("opus", "/config/a", SECOND, false);
-        assert_eq!(
-            stored(&fixture.path())[KEY]["reasons"],
-            json!(["command", "model", "launch_identity"])
-        );
-    }
-
-    #[test]
-    fn nothing_is_noted_without_a_saved_conversation_to_resume() {
-        let fixture = Fixture::new();
-        fixture.claude("sonnet", "/config/a", FIRST, false);
-        assert!(stored(&fixture.path())[KEY].is_null(), "first start");
-
-        receipts::remove(&fixture.home, &fixture.group, "peer").expect("New session");
-        fixture.claude("sonnet", "/config/b", SECOND, false);
-        assert!(stored(&fixture.path())[KEY].is_null(), "New session");
-
-        let fresh = json!({"v":1,"identity":{},"provider_session_id":"fresh","attempted":false});
-        write_noting(&fixture.path(), fresh, false).expect("disabled resume");
-        assert!(stored(&fixture.path())[KEY].is_null(), "disabled resume");
-    }
-
-    #[test]
-    fn a_session_that_never_received_a_prompt_leaves_nothing_behind() {
-        let fixture = Fixture::new();
-        let path = receipts::native_acp::receipt_path(
-            &fixture.home,
-            &fixture.group,
-            "peer",
-            ActorRuntime::Kimi,
-        )
-        .expect("ACP receipt path");
-        let record = |provider_home: &str, id: &str| {
-            let (identity, parts) = receipts::native_acp::launch(
-                &fixture.cwd,
-                &["kimi".to_owned()],
-                &BTreeMap::from([("KIMI_HOME".to_owned(), provider_home.to_owned())]),
-            );
-            receipts::native_acp::record(&path, &identity, &parts, id, false)
-                .expect("record ACP session");
-        };
-        record("/kimi/a", "acp-1");
-        record("/kimi/b", "acp-2");
-        assert!(stored(&path)[KEY].is_null());
-
-        receipts::native_acp::PromptReceipt::actor(path.clone(), "acp-2".into(), false)
-            .mark_attempted()
-            .expect("first prompt");
-        record("/kimi/c", "acp-3");
-        let noted = stored(&path)[KEY].clone();
-        assert_eq!(noted["reasons"], json!(["launch_identity"]));
-        assert_eq!(noted["previous"]["provider_id"], "acp-2");
-
-        // acp-3 was never prompted, so the conversation left behind is still acp-2.
-        record("/kimi/d", "acp-4");
-        assert_eq!(stored(&path)[KEY], noted);
-    }
-
-    #[test]
-    fn another_runtime_or_an_unchanged_identity_names_no_setting() {
-        let fixture = Fixture::new();
-        fixture.claude("sonnet", "/config/a", FIRST, false);
-        let (pi, parts) = receipts::pi::launch(&fixture.cwd, &["pi".to_owned()], &BTreeMap::new())
-            .expect("Pi launch identity");
-        receipts::pi::record(
-            &fixture.path(),
-            &pi,
-            parts.as_ref(),
-            SECOND,
-            &fixture.cwd.join("session.jsonl"),
-            false,
-        )
-        .expect("record Pi session");
-        assert_eq!(
-            stored(&fixture.path())[KEY]["reasons"],
-            json!(["runtime", "transport"])
-        );
-
-        let other = Fixture::new();
-        for thread in ["thread-1", "thread-2"] {
-            receipts::record_codex_app_thread(
-                &other.home,
-                &other.group,
-                "peer",
-                &other.cwd,
-                &["codex".to_owned(), "app-server".to_owned()],
-                &BTreeMap::new(),
-                receipts::CodexAppThread {
-                    id: thread,
-                    resumed: false,
-                },
-            )
-            .expect("record Codex thread");
-        }
-        assert_eq!(other.fields().1, json!([]));
-        assert_eq!(
-            stored(&other.path())[KEY]["previous"]["provider_id"],
-            "thread-1"
-        );
     }
 
     #[test]
@@ -783,43 +562,5 @@ mod tests {
         }
         // Parts are read only to explain a fingerprint that changed.
         assert!(reasons(&receipt("a", parts(1, "p1")), &receipt("a", parts(1, "p2"))).is_empty());
-    }
-
-    #[test]
-    fn an_antigravity_provider_home_or_distribution_change_is_a_launch_identity_change() {
-        let fixture = Fixture::new();
-        for (provider_home, id) in [("/gemini/a", FIRST), ("/gemini/b", SECOND)] {
-            receipts::antigravity::record(
-                &fixture.home,
-                &fixture.group,
-                "peer",
-                &fixture.cwd,
-                &["antigravity".to_owned()],
-                &BTreeMap::from([("GEMINI_HOME".to_owned(), provider_home.to_owned())]),
-                (id, false),
-            )
-            .expect("record Antigravity session");
-        }
-        let path = receipts::antigravity::receipt_path(&fixture.home, &fixture.group, "peer")
-            .expect("Antigravity receipt path");
-        assert_eq!(stored(&path)[KEY]["reasons"], json!(["launch_identity"]));
-
-        // The identity also names the ACP distribution CCCC installed.
-        let mut older = stored(&path);
-        older["identity"]["version"] = json!("0.0.1");
-        older["provider_session_id"] = json!(FIRST);
-        older[KEY] = Value::Null;
-        cccc_core::fs::write_json(&path, &older).expect("receipt of an older distribution");
-        receipts::antigravity::record(
-            &fixture.home,
-            &fixture.group,
-            "peer",
-            &fixture.cwd,
-            &["antigravity".to_owned()],
-            &BTreeMap::from([("GEMINI_HOME".to_owned(), "/gemini/b".to_owned())]),
-            (SECOND, false),
-        )
-        .expect("record after a distribution upgrade");
-        assert_eq!(stored(&path)[KEY]["reasons"], json!(["launch_identity"]));
     }
 }

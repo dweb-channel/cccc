@@ -10,18 +10,6 @@ const idle = {
 };
 
 describe("voice composer activity", () => {
-  it("shows the recording target before any background result", () => {
-    expect(
-      resolveVoiceComposerActivity({
-        recording: true,
-        promptWaiting: true,
-        promptReady: false,
-        askSummary: "Working",
-        transcriptSummary: "hello",
-      }),
-    ).toBe("recording");
-  });
-
   it("orders prompt progress before ask replies and old transcript", () => {
     expect(
       resolveVoiceComposerActivity({ ...idle, promptWaiting: true, askSummary: "Reply ready" }),

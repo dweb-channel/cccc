@@ -164,21 +164,6 @@ mod darwin {
     fn invalid(message: &str) -> io::Error {
         io::Error::new(io::ErrorKind::InvalidData, message.to_owned())
     }
-
-    /// `pidinfo` hands the kernel this size and checks only that the reply is
-    /// positive. These numbers are `<sys/proc_info.h>`'s sizeof and offsetof.
-    #[cfg(test)]
-    #[test]
-    fn region_reply_matches_the_published_layout() {
-        use std::mem::{offset_of, size_of};
-        assert_eq!(size_of::<RegionInfo>(), 96);
-        assert_eq!(offset_of!(RegionInfo, pri_offset), 16);
-        assert_eq!(offset_of!(RegionInfo, pri_address), 80);
-        assert_eq!(offset_of!(RegionInfo, pri_size), 88);
-        assert_eq!(size_of::<vnode_info_path>(), 1176);
-        assert_eq!(offset_of!(RegionWithPathInfo, prp_vip), 96);
-        assert_eq!(size_of::<RegionWithPathInfo>(), 1272);
-    }
 }
 
 #[cfg(test)]

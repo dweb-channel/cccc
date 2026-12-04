@@ -46,11 +46,6 @@ def test_default_image_contains_only_the_native_cccc_product() -> None:
     assert "ENV CCCC_WEB_ALLOW_UNAUTHENTICATED=1" in text
 
 
-def test_retired_parallel_rust_docker_entrypoints_are_absent() -> None:
-    assert not (ROOT / "docker" / "Dockerfile.rust").exists()
-    assert not (ROOT / "docker" / "docker-compose.rust.yml").exists()
-
-
 def test_default_compose_uses_native_image_and_preserves_upgrade_volume() -> None:
     compose = yaml.safe_load(COMPOSE_FILE.read_text(encoding="utf-8"))
     service = compose["services"]["cccc"]

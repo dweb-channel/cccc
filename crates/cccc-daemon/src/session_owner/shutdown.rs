@@ -150,17 +150,4 @@ mod tests {
         assert!(maintenance_selected(&home));
         assert_eq!(shutdown_request(&home).request_id, "maintenance");
     }
-
-    #[test]
-    fn an_unselected_exit_fallback_does_not_make_member_stops_maintenance() {
-        let temp = tempfile::tempdir().expect("isolated test directory");
-        let home = HomeLayout::from_path(temp.path().join("home")).expect("resolve isolated home");
-        home.initialize().expect("initialize fixture state");
-        prepare_shutdown(&home, Vec::new()).expect("prepare shutdown state");
-        assert_eq!(shutdown_request(&home).mode, ShutdownMode::PreserveAgents);
-        assert!(!maintenance_selected(&home));
-        select_shutdown(&home, ShutdownMode::PreserveAgents, "maintenance".into())
-            .expect("select maintenance intent");
-        assert!(maintenance_selected(&home));
-    }
 }

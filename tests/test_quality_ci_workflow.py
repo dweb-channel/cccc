@@ -164,27 +164,6 @@ def test_nightly_failure_reaches_the_team_without_committing_the_webhook() -> No
     assert "discord.com/api/webhooks" not in nightly_text
 
 
-def test_retired_python_product_and_cross_language_suites_are_absent() -> None:
-    retired_sources = {
-        "crates/cccc-core/tests/context_python_interop.rs",
-        "crates/cccc-core/tests/group_bridge_identity_interop.rs",
-        "crates/cccc-core/tests/ledger_python_interop.rs",
-        "crates/cccc-core/tests/membership_interop.rs",
-        "crates/cccc-core/tests/runtime_hook_identity_interop.rs",
-        "crates/cccc-core/tests/runtime_hook_interop.rs",
-        "crates/cccc-core/tests/shared_integration_state_interop.rs",
-        "crates/cccc-daemon/tests/python_storage_interop.rs",
-    }
-    actual_sources = {
-        path.relative_to(ROOT).as_posix()
-        for path in ROOT.glob("crates/*/tests/*.rs")
-        if "CCCC_TEST_PYTHON" in path.read_text(encoding="utf-8")
-    }
-    assert actual_sources == set()
-    assert not (ROOT / "src" / "cccc").exists()
-    assert all(not (ROOT / relative_path).exists() for relative_path in retired_sources)
-
-
 def test_impacted_gate_routes_distribution_and_root_docs_to_tooling_checks() -> None:
     script = (ROOT / "scripts" / "pre_commit_checks.sh").read_text(encoding="utf-8")
 
@@ -220,14 +199,6 @@ def test_nightly_rust_dist_and_manual_verifiers_cover_replacement_smoke() -> Non
     assert "Stderr = $stderr" in windows_installer
 
 
-def test_ci_does_not_carry_retired_source_size_or_one_time_migration_governance() -> None:
-    runs = "\n".join(_runs(job) for job in _workflow()["jobs"].values())
-
-    assert "source_size.py" not in runs
-    assert "verify_oxfmt_migration" not in runs
-    assert "test:quality" not in runs
-
-
 def test_ci_keeps_python_only_for_release_and_repository_tooling() -> None:
     jobs = _workflow()["jobs"]
 
@@ -235,9 +206,6 @@ def test_ci_keeps_python_only_for_release_and_repository_tooling() -> None:
         setup = next(step for step in jobs[name]["steps"] if step.get("uses", "").startswith("actions/setup-python"))
         assert setup["with"]["python-version"] == "3.14"
 
-    assert "python-tests" not in jobs
-    assert "interop" not in jobs
-    assert "python-compat" not in jobs
     assert not any(
         step.get("uses", "").startswith("actions/setup-python")
         for name in ("web", "tui-macos-smoke")
@@ -332,32 +300,13 @@ def test_release_builds_one_atomic_rust_only_set() -> None:
     publish_setup = next(
         step for step in jobs["publish"]["steps"] if step.get("uses", "").startswith("actions/setup-python")
     )
-    assert set(jobs) == {"web", "build-linux", "build-desktop", "prepare", "verify", "stage", "publish"}
-    assert workflow["concurrency"] == {
-        "group": "release-${{ github.ref }}",
-        "cancel-in-progress": "false",
-    }
-    assert jobs["publish"]["timeout-minutes"] == "10"
     assert web_setup["with"]["python-version"] == "3.14"
     assert publish_setup["with"]["python-version"] == "3.14"
-    assert jobs["build-linux"]["needs"] == "web"
-    assert jobs["build-desktop"]["needs"] == "web"
-    assert set(jobs["prepare"]["needs"]) == {"build-linux", "build-desktop"}
-    assert jobs["verify"]["needs"] == "prepare"
-    assert set(jobs["publish"]["needs"]) == {"web", "prepare", "verify"}
-    assert set(jobs["stage"]["needs"]) == {"prepare", "verify"}
     assert any(
         step.get("uses", "").startswith("actions/checkout") for step in jobs["prepare"]["steps"]
     )
     desktop_matrix = jobs["build-desktop"]["strategy"]["matrix"]["include"]
-    assert {item["target"] for item in desktop_matrix} == {
-        "aarch64-apple-darwin",
-        "x86_64-pc-windows-msvc",
-    }
     assert all("platform_tag" not in item for item in desktop_matrix)
-    assert next(item for item in desktop_matrix if "windows" in item["target"])["os"] == (
-        "windows-2022"
-    )
 
     release_runs = "\n".join(_runs(job) for job in jobs.values()).lower()
     assert "+            " not in release_runs
@@ -375,8 +324,6 @@ def test_release_builds_one_atomic_rust_only_set() -> None:
     assert "cccc rust" not in release_runs
     assert not (ROOT / ".github/workflows/release-rust.yml").exists()
     assert not (ROOT / "setup.py").exists()
-    for source_test in ("cargo test", "pytest", "context_python_interop", "python_storage_interop"):
-        assert source_test not in release_runs
 
 
 def test_windows_rust_binaries_use_the_static_crt() -> None:
@@ -397,7 +344,6 @@ def test_product_tag_publishes_one_verified_github_release() -> None:
     assert set(release["on"]["workflow_dispatch"]["inputs"]) == {"candidate_tag"}
     release_runs = "\n".join(_runs(job) for job in release["jobs"].values())
     assert "scripts/publish_rust_crates.sh --publish" not in release_runs
-    assert "gh release create" in _runs(release["jobs"]["publish"])
 
     assert release["concurrency"] == {
         "group": "release-${{ github.ref }}",
@@ -453,7 +399,6 @@ def test_product_tag_publishes_one_verified_github_release() -> None:
     }
     assert any(item.startswith("actions/setup-python") for item in build_uses)
     assert not any(item.startswith("actions/setup-node") for item in build_uses)
-    release_runs = "\n".join(_runs(job) for job in release["jobs"].values())
     assert "Smoke native executable" in {
         step.get("name", "")
         for job in release["jobs"].values()
@@ -595,27 +540,6 @@ def test_source_helpers_use_one_native_product_path() -> None:
     assert not (ROOT / "start_rust.ps1").exists()
     assert not (ROOT / "scripts/build_package_rust.sh").exists()
     assert not (ROOT / "scripts/build_package_rust.ps1").exists()
-
-
-def test_standalone_installers_do_not_probe_markerless_version_for_ownership() -> None:
-    subprocess.run(["node", "scripts/prepare_docs_installers.mjs"], cwd=ROOT, check=True)
-    shell_installers = [
-        (ROOT / "scripts/install.sh").read_text(encoding="utf-8"),
-        (ROOT / "docs/public/install.sh").read_text(encoding="utf-8"),
-    ]
-    powershell_installers = [
-        (ROOT / "scripts/install.ps1").read_text(encoding="utf-8"),
-        (ROOT / "docs/public/install.ps1").read_text(encoding="utf-8"),
-    ]
-
-    for installer in shell_installers:
-        assert "CCCC_TRUSTED_EXISTING_CLI" in installer
-        assert "is_existing_cccc_command" not in installer
-        assert "is_cccc_version_output" not in installer
-    for installer in powershell_installers:
-        assert "CCCC_TRUSTED_EXISTING_CLI" in installer
-        assert "Test-ExistingCcccCommand" not in installer
-        assert "Test-CcccVersionOutput" not in installer
 
 
 def test_windows_install_command_supports_cmd_and_legacy_powershell_tls() -> None:

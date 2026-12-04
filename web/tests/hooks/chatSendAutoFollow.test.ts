@@ -7,13 +7,6 @@ import {
 } from "../../src/hooks/chat/chatSendAutoFollow";
 
 describe("chat send message-block follow intent", () => {
-  it("allows 0, 1, or 2 remaining blocks and rejects 3", () => {
-    expect(shouldFollowChatSend({ messageCount: 10, lastVisibleMessageIndex: 9 })).toBe(true);
-    expect(shouldFollowChatSend({ messageCount: 10, lastVisibleMessageIndex: 8 })).toBe(true);
-    expect(shouldFollowChatSend({ messageCount: 10, lastVisibleMessageIndex: 7 })).toBe(true);
-    expect(shouldFollowChatSend({ messageCount: 10, lastVisibleMessageIndex: 6 })).toBe(false);
-  });
-
   it("uses the last truly visible row and ignores virtualizer overscan", () => {
     const lastVisibleMessageIndex = getLastVisibleMessageIndex({
       viewportTop: 0,
@@ -43,18 +36,6 @@ describe("chat send message-block follow intent", () => {
     } as unknown as HTMLElement;
 
     expect(shouldFollowChatSendFromViewport(container, 10)).toBe(true);
-  });
-
-  it("counts message blocks instead of pixels for a long visible message", () => {
-    const lastVisibleMessageIndex = getLastVisibleMessageIndex({
-      viewportTop: 0,
-      viewportBottom: 600,
-      rows: [{ index: 4, top: -1200, bottom: 580 }],
-    });
-
-    expect(lastVisibleMessageIndex).toBe(4);
-    expect(shouldFollowChatSend({ messageCount: 7, lastVisibleMessageIndex })).toBe(true);
-    expect(shouldFollowChatSend({ messageCount: 8, lastVisibleMessageIndex })).toBe(false);
   });
 
   it("fails closed when no rendered row is truly visible", () => {

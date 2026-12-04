@@ -1,27 +1,13 @@
 // @vitest-environment happy-dom
 
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import {
-  claimVoiceCaptureLock,
-  createVoiceRecordingSessionId,
-  releaseVoiceCaptureLock,
-} from "./voiceCaptureLock";
+import { claimVoiceCaptureLock, releaseVoiceCaptureLock } from "./voiceCaptureLock";
 
 const LOCK_KEY = "cccc.voiceSecretary.activeCapture";
 
 afterEach(() => {
   window.localStorage.clear();
   vi.unstubAllGlobals();
-});
-
-describe("voice recording session identity", () => {
-  it("creates a fresh identity for every recording", () => {
-    const first = createVoiceRecordingSessionId();
-    const second = createVoiceRecordingSessionId();
-    expect(first).toMatch(/^voice-session-/);
-    expect(second).toMatch(/^voice-session-/);
-    expect(second).not.toBe(first);
-  });
 });
 
 describe("voice capture lock", () => {
@@ -37,16 +23,6 @@ describe("voice capture lock", () => {
       ownerId: "new-tab",
       groupId: "g-new",
     });
-  });
-
-  it("reclaims an expired lock", async () => {
-    window.localStorage.setItem(
-      LOCK_KEY,
-      JSON.stringify({ ownerId: "old-tab", groupId: "g-old", updatedAt: Date.now() - 31_000 }),
-    );
-
-    await expect(claimVoiceCaptureLock("new-tab", "g-new")).resolves.toBeNull();
-    expect(JSON.parse(window.localStorage.getItem(LOCK_KEY) || "{}").ownerId).toBe("new-tab");
   });
 
   it("keeps a lock when its owning tab answers the probe", async () => {

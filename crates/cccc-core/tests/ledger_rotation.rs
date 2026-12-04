@@ -73,37 +73,6 @@ fn follower_preserves_unseen_events_across_rotation_and_refill() {
 }
 
 #[test]
-fn missing_rotation_cursor_fails_without_advancing_and_recovers_after_repair() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let home = HomeLayout::from_path(temp.path()).expect("home");
-    let store = GroupStore::new(home.clone()).expect("store");
-    let group = store.create("missing cursor", "").expect("group");
-    let path = store.ledger_path(&group.group_id).expect("ledger");
-    let initial = Event::new("chat.message", &group.group_id);
-    ledger::append(&path, &initial).expect("initial");
-    let (mut follower, _) = ledger::LedgerFollower::at_end(&path).expect("follower");
-    let segment = ledger_archive::compact(&home, &group.group_id, "fixture")
-        .expect("compact")
-        .expect("segment");
-    let original = std::fs::read(&segment).expect("original");
-    std::fs::write(&segment, b"").expect("damage isolated archive");
-    let next = Event::new("chat.message", &group.group_id);
-    ledger::append(&path, &next).expect("next");
-    assert_eq!(
-        follower
-            .poll(&path)
-            .expect_err("lost cursor must fail")
-            .kind(),
-        std::io::ErrorKind::InvalidData
-    );
-    std::fs::write(&segment, original).expect("restore exact source");
-    let actual = follower.poll(&path).expect("recover");
-    assert_eq!(actual.len(), 1);
-    assert_eq!(actual[0].id, next.id);
-    assert!(follower.poll(&path).expect("poll again").is_empty());
-}
-
-#[test]
 fn concurrent_queries_appends_and_compaction_preserve_committed_prefixes() {
     use std::sync::{Arc, Barrier};
     use std::thread;

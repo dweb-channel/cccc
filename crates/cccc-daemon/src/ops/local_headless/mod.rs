@@ -41,8 +41,6 @@ use std::future::Future;
 use std::sync::Mutex;
 use std::sync::atomic::AtomicBool;
 
-#[cfg(test)]
-pub use supervisor::submit_batch;
 pub(crate) use supervisor::submit_batch_marked;
 pub use supervisor::{
     detach_after_viewer_exit, ensure_viewer, kill_all_requests, ready_for_mail_notice, running,

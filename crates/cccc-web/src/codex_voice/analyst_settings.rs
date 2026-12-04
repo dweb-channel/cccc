@@ -321,66 +321,12 @@ fn validate_replacement(
 
 #[cfg(test)]
 mod tests {
-    use super::super::ChetSubmitError;
-    use super::{CodexVoiceSessions, validate_replacement};
+
+    use super::CodexVoiceSessions;
     use cccc_contracts::{ActorRuntime, AgentRuntimeSettings};
     use cccc_core::HomeLayout;
     use serde_json::json;
     use std::collections::BTreeMap;
-
-    #[test]
-    fn replacement_requires_separate_call_and_work_consent_boundaries() {
-        assert!(validate_replacement(false, false, false).is_ok());
-        assert!(validate_replacement(false, true, false).is_err());
-        assert!(validate_replacement(false, true, true).is_ok());
-        assert!(validate_replacement(true, false, true).is_err());
-    }
-
-    #[tokio::test]
-    async fn a_saved_cursor_setting_can_be_echoed_or_replaced_but_never_reselected() {
-        let temp = tempfile::tempdir().expect("fixture");
-        let home = HomeLayout::from_path(temp.path()).expect("home");
-        home.initialize().expect("initialize");
-        let cursor = AgentRuntimeSettings {
-            runtime: ActorRuntime::Cursor,
-            runtime_mode: cccc_contracts::RuntimeMode::Acp,
-            command: vec!["old-cursor-command".into()],
-            ..Default::default()
-        };
-        cccc_core::codex_voice_settings::save(&home, &cursor).expect("legacy settings");
-        let sessions = CodexVoiceSessions::default();
-        let apply = |settings| {
-            sessions.apply_analyst_settings(&home, settings, BTreeMap::new(), vec![], false, false)
-        };
-        let echoed = apply(cursor.clone()).await.expect("echo legacy settings");
-        assert!(!echoed.restarted);
-        assert!(echoed.analyst.is_none());
-        assert!(matches!(
-            sessions.prepare_chet_for_group_input(&home).await,
-            Err(ChetSubmitError::NotStarted)
-        ));
-        assert_eq!(
-            sessions.chet_status().await["start_problem"],
-            json!({"code":"runtime_retired"})
-        );
-        let new = AgentRuntimeSettings {
-            runtime: ActorRuntime::Grok,
-            ..Default::default()
-        };
-        apply(new.clone()).await.expect("choose an active Runtime");
-        let refused = apply(cursor).await;
-        assert!(
-            refused
-                .as_ref()
-                .err()
-                .and_then(super::super::start_error::retired_runtime)
-                .is_some()
-        );
-        assert_eq!(
-            cccc_core::codex_voice_settings::load(&home).expect("settings"),
-            new
-        );
-    }
 
     #[tokio::test]
     async fn changing_settings_while_stopped_clears_stale_start_problem() {

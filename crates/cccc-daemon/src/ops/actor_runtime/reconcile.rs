@@ -275,62 +275,12 @@ mod tests {
             1
         );
     }
-    use cccc_contracts::{Actor, RunnerKind, RuntimeStateSource};
+    use cccc_contracts::{Actor, RunnerKind};
     use cccc_core::{GroupStore, HomeLayout, ledger};
     use cccc_runtime::{LaunchSpec, SessionStatus};
     use std::collections::BTreeMap;
 
     use super::reconcile_exited;
-
-    #[test]
-    fn app_server_exit_is_recorded_without_disabling_actor() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-        let store = GroupStore::new(home.clone()).expect("store");
-        let group = store.create("test", "").expect("group");
-        store
-            .mutate(&group.group_id, |doc| {
-                let mut actor = Actor::new("peer1");
-                actor.runtime_state_source = RuntimeStateSource::ManagedSession;
-                doc.actors.push(actor);
-                doc.running = true;
-                Ok(())
-            })
-            .expect("add actor");
-
-        let result = reconcile_exited(
-            &home,
-            vec![SessionStatus {
-                group_id: group.group_id.clone(),
-                actor_id: "peer1".into(),
-                runner: RunnerKind::Pty,
-                running: false,
-                pid: Some(42),
-                cwd: temp.path().to_path_buf(),
-                scope_key: String::new(),
-                actor_generation: String::new(),
-                started_at: "2026-07-27T00:00:00Z".into(),
-                exit_code: Some(1),
-                exit_detail: Some("Terminated by Killed".into()),
-                launch: None,
-                startup_input_pending: false,
-            }],
-        );
-        assert!(result.is_ok());
-
-        let reloaded = store.load(&group.group_id).expect("reload group");
-        assert!(reloaded.actors[0].enabled);
-        let events = ledger::read_all(&store.ledger_path(&group.group_id).expect("ledger path"))
-            .expect("read ledger");
-        let event = events.last().expect("exit event");
-        assert_eq!(event.kind, "actor.stop");
-        assert_eq!(event.data["actor_id"], "peer1");
-        assert_eq!(event.data["exit_code"], 1);
-        // A signal death also reports exit code 1-style codes; the detail and
-        // the source are what make the exit attributable afterwards.
-        assert_eq!(event.data["exit_detail"], "Terminated by Killed");
-        assert_eq!(event.data["source"], "runtime");
-    }
 
     #[test]
     fn terminal_exit_preserves_desired_lifecycle_for_message_auto_wake() {

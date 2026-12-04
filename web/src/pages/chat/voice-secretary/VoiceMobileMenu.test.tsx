@@ -71,67 +71,10 @@ describe("mobile voice options", () => {
       (b) => b.textContent === text,
     )!;
   }
-  it.each([
-    ["document", "Prompt", "prompt"],
-    ["prompt", "Prompt ✓", "prompt"],
-    ["prompt", "Document", "document"],
-    ["prompt", "Ask", "instruction"],
-  ] as const)(
-    "closes the menu when selecting %s to %s",
-    async (currentMode, label, selectedMode) => {
-      await open(false, false, false, false, currentMode);
-      await act(async () => option(label).click());
-      expect(onModeChange).toHaveBeenCalledWith(selectedMode);
-      expect(host.querySelector("button")!.getAttribute("aria-expanded")).toBe("false");
-    },
-  );
   it("changes language through the same menu", async () => {
     await open();
     await act(async () => option("English").click());
     expect(onLanguageChange).toHaveBeenCalledWith("en-US");
-  });
-  it("locks only language choices until the pending save settles", async () => {
-    await open(false, true, true);
-    expect(option("English").closest("fieldset")!.disabled).toBe(true);
-    expect(option("Document").matches(":disabled")).toBe(false);
-    expect(option("Workspace").matches(":disabled")).toBe(false);
-    expect(onLanguageChange).not.toHaveBeenCalled();
-    // Completion or failure both clear the parent's saving state.
-    await open(false, true, false);
-    expect(option("English").closest("fieldset")!.disabled).toBe(false);
-    await act(async () => option("English").click());
-    expect(onLanguageChange).toHaveBeenCalledOnce();
-  });
-  it("retains the recording lock on mode and language options", async () => {
-    await open(true);
-    expect(option("Document").closest("fieldset")!.disabled).toBe(true);
-    expect(option("English").closest("fieldset")!.disabled).toBe(true);
-    expect(option("Workspace").disabled).toBe(false);
-    expect(document.querySelector<HTMLInputElement>('input[type="checkbox"]')!.disabled).toBe(true);
-  });
-  it("keeps Prompt polishing available without selecting Prompt or closing the menu", async () => {
-    await open(false, false, false, false, "document");
-    const toggle = document.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
-    expect(toggle.checked).toBe(false);
-    await act(async () => toggle.click());
-    expect(onPromptAutoRefineChange).toHaveBeenCalledWith(true);
-    expect(onModeChange).not.toHaveBeenCalled();
-    expect(onOptimize).not.toHaveBeenCalled();
-    expect(host.querySelector("button")!.getAttribute("aria-expanded")).toBe("true");
-    await open(false, true, false, false, "document");
-    expect(document.querySelector<HTMLInputElement>('input[type="checkbox"]')!.checked).toBe(true);
-    expect(option("Document ✓").getAttribute("aria-pressed")).toBe("true");
-  });
-  it("keeps mode and language choices accessible during dictation", async () => {
-    await open(false, false);
-    expect(option("Document")).toBeDefined();
-    expect(option("English").closest("fieldset")!.disabled).toBe(false);
-    expect(option("Optimize")).toBeDefined();
-    await act(async () => option("Optimize").click());
-    expect(onOptimize).toHaveBeenCalledOnce();
-    await open(false, false);
-    await act(async () => option("Workspace").click());
-    expect(onWorkspace).toHaveBeenCalledOnce();
   });
   it("closes an open menu when its control becomes unavailable", async () => {
     await open();

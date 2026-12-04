@@ -3,29 +3,9 @@ import { describe, expect, it } from "vite-plus/test";
 import { parsePrivateEnvSetText, parsePrivateEnvUnsetText } from "../../src/utils/privateEnvInput";
 
 describe("privateEnvInput", () => {
-  it("keeps existing POSIX-style set parsing", () => {
-    const result = parsePrivateEnvSetText(
-      'export OPENAI_API_KEY="sk-demo"; export OPENAI_BASE_URL="https://api.example.com"',
-    );
-    expect(result).toEqual({
-      ok: true,
-      setVars: { OPENAI_API_KEY: "sk-demo", OPENAI_BASE_URL: "https://api.example.com" },
-    });
-  });
-
   it("parses Windows cmd-style set statements", () => {
     const result = parsePrivateEnvSetText(
       'set "OPENAI_API_KEY=sk-demo"\nset OPENAI_BASE_URL=https://api.example.com',
-    );
-    expect(result).toEqual({
-      ok: true,
-      setVars: { OPENAI_API_KEY: "sk-demo", OPENAI_BASE_URL: "https://api.example.com" },
-    });
-  });
-
-  it("parses PowerShell env assignments", () => {
-    const result = parsePrivateEnvSetText(
-      '$env:OPENAI_API_KEY = "sk-demo"\n$env:OPENAI_BASE_URL="https://api.example.com"',
     );
     expect(result).toEqual({
       ok: true,

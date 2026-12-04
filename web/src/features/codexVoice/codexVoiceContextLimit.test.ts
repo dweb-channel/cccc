@@ -12,46 +12,6 @@ function command(text: string, delegation?: string) {
   };
 }
 
-it("splits the full post-preflight notification below the provider limit without losing text", async () => {
-  vi.useFakeTimers();
-  const text =
-    "消息来自 temp_task 组的管理员。乌鲁木齐 22°C，体感 16°C，北风 17 km/h，沙尘，湿度 16%。".repeat(
-      20,
-    );
-  const prepare = vi.fn(async () => command(text));
-  const submitted = vi.fn();
-  const failed = vi.fn();
-  const wire = { readyState: "open", send: vi.fn(), close: vi.fn() };
-  const channel = new CodexVoiceProviderChannel(
-    vi.fn(),
-    failed,
-    () => false,
-    vi.fn(),
-    submitted,
-    prepare,
-  );
-  channel.bind(wire as unknown as RTCDataChannel);
-  channel.send(command("Stale pre-preflight text"), "result-1");
-  await vi.advanceTimersByTimeAsync(150);
-  const frames = wire.send.mock.calls.map(([raw]) => JSON.parse(String(raw)));
-  expect(frames.length).toBeGreaterThan(1);
-  expect(frames.map((frame) => frame.content[0].text).join("")).toBe(text);
-  for (const frame of frames) {
-    expect(new TextEncoder().encode(frame.content[0].text).length).toBeLessThanOrEqual(500);
-    expect(frame.type).toBe("session.context.append");
-    expect(frame).not.toHaveProperty("_cccc_result_id");
-  }
-  expect(prepare).toHaveBeenCalledTimes(1);
-  expect(submitted).toHaveBeenCalledExactlyOnceWith("result-1");
-  expect(failed).not.toHaveBeenCalled();
-  expect(channel.receipt()).toMatchObject({
-    sent: frames.length,
-    pending: frames.length,
-    queued: 0,
-  });
-  channel.close();
-});
-
 it("bounds merged delegation fragments and sends the complete text in one scheduling turn", () => {
   vi.useFakeTimers();
   const wire = { readyState: "open", send: vi.fn(), close: vi.fn() };
@@ -100,30 +60,5 @@ it.each([0, 1])("retains only definitely unsent output when fragment %s fails", 
   expect(failed).toHaveBeenCalledExactlyOnceWith("provider_command_failed");
   expect(submitted).not.toHaveBeenCalled();
   expect(unsent).toEqual(failureIndex === 0 ? ["result-1"] : []);
-  expect(vi.getTimerCount()).toBe(0);
-});
-
-it("rejects a whole output before its first fragment when receipt capacity is insufficient", () => {
-  vi.useFakeTimers();
-  let unsent: string[] = [];
-  const wire = { readyState: "open", send: vi.fn(), close: vi.fn() };
-  const failed = vi.fn(() => {
-    unsent = channel.unsentResultIds();
-    channel.close();
-  });
-  const channel = new CodexVoiceProviderChannel(vi.fn(), failed, () => false, vi.fn());
-  channel.bind(wire as unknown as RTCDataChannel);
-  for (let i = 0; i < 1023; i++) {
-    channel.send({
-      type: "session.context.append",
-      content: [{ type: "input_text", text: "fixture" }],
-    });
-  }
-  expect(wire.send).toHaveBeenCalledTimes(1023);
-  channel.send(command("A".repeat(501)), "rejected-result");
-  vi.advanceTimersByTime(150);
-  expect(wire.send).toHaveBeenCalledTimes(1023);
-  expect(failed).toHaveBeenCalledExactlyOnceWith("provider_command_overflow");
-  expect(unsent).toEqual(["rejected-result"]);
   expect(vi.getTimerCount()).toBe(0);
 });

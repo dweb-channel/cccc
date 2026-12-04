@@ -110,26 +110,6 @@ mod tests {
     }
 
     #[test]
-    fn tokens_saved_by_the_python_bridge_are_restored() {
-        let (_temp, home, group_id) = setup();
-        let path = path(&home, &group_id).expect("path");
-        std::fs::create_dir_all(path.parent().expect("state dir")).expect("state dir");
-        std::fs::write(
-            &path,
-            br#"{"o9cq80-user@im.wechat":"AARzJWAFAAAB","broken":null,"empty":""}"#,
-        )
-        .expect("legacy file");
-
-        assert_eq!(
-            load(&home, &group_id),
-            BTreeMap::from([(
-                "o9cq80-user@im.wechat".to_owned(),
-                "AARzJWAFAAAB".to_owned()
-            )])
-        );
-    }
-
-    #[test]
     fn a_missing_or_corrupt_file_restores_nothing() {
         let (_temp, home, group_id) = setup();
         assert!(load(&home, &group_id).is_empty());

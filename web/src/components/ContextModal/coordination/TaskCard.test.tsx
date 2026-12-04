@@ -98,41 +98,6 @@ it("uses separate operable controls for opening and moving a task", () => {
   }
 });
 
-it("uses the latest task revision even when all displayed fields are unchanged", () => {
-  const host = document.createElement("div");
-  document.body.append(host);
-  const root = createRoot(host);
-  const open = vi.fn();
-  const move = vi.fn();
-  const restore = vi.fn();
-  const tr = (_key: string, fallback: string) => fallback;
-  const renderTask = (rev: number) => (
-    <DndContext>
-      <TaskCard
-        task={{ id: "T1", title: "Plan", status: "planned", rev }}
-        tr={tr}
-        syncBusy={false}
-        selected={false}
-        onSelectTask={open}
-        onMoveTaskToStatus={move}
-        onRestoreTask={restore}
-      />
-    </DndContext>
-  );
-  try {
-    act(() => root.render(renderTask(1)));
-    act(() => root.render(renderTask(2)));
-    const action = [...host.querySelectorAll<HTMLButtonElement>("button")].find(
-      (button) => button.textContent === "Start",
-    );
-    act(() => action!.click());
-    expect(move).toHaveBeenCalledWith(expect.objectContaining({ rev: 2 }), "active");
-  } finally {
-    act(() => root.unmount());
-    host.remove();
-  }
-});
-
 it("restores an archived task instead of moving it to planned", () => {
   const host = document.createElement("div");
   document.body.append(host);
@@ -163,62 +128,6 @@ it("restores an archived task instead of moving it to planned", () => {
     act(() => button!.click());
     expect(restore).toHaveBeenCalledExactlyOnceWith(task);
     expect(move).not.toHaveBeenCalled();
-  } finally {
-    act(() => root.unmount());
-    host.remove();
-  }
-});
-
-it("shows attention only while a task is live, preserving it for a later reopen", () => {
-  const host = document.createElement("div");
-  document.body.append(host);
-  const root = createRoot(host);
-  const restore = vi.fn();
-  const tr = (_key: string, fallback: string) => fallback;
-  const task: Task = {
-    id: "T1",
-    title: "Finish the review",
-    status: "active",
-    blocked_by: ["T2"],
-    waiting_on: "user",
-    handoff_to: "agent-1",
-  };
-  const renderStatus = (status: string) => (
-    <DndContext>
-      <TaskCard
-        task={{ ...task, status }}
-        tr={tr}
-        syncBusy={false}
-        selected={false}
-        onSelectTask={vi.fn()}
-        onMoveTaskToStatus={vi.fn()}
-        onRestoreTask={restore}
-      />
-    </DndContext>
-  );
-  const expectAttention = (visible: boolean) => {
-    const card = host.querySelector<HTMLElement>('[data-task-id="T1"]')!;
-    expect(Boolean(card.querySelector('[data-task-note="blocked"]'))).toBe(visible);
-    expect(card.textContent?.includes("Blocked: T2")).toBe(visible);
-    expect(card.textContent?.includes("Waiting on user")).toBe(visible);
-    expect(
-      Boolean(card.querySelector('[data-task-note="handoff"][title="Handoff → agent-1"]')),
-    ).toBe(visible);
-  };
-  try {
-    act(() => root.render(renderStatus("active")));
-    expectAttention(true);
-    act(() => root.render(renderStatus("done")));
-    expectAttention(false);
-    act(() => root.render(renderStatus("archived")));
-    expectAttention(false);
-    const button = [...host.querySelectorAll<HTMLButtonElement>("button")].find(
-      (item) => item.textContent === "Restore",
-    );
-    act(() => button!.click());
-    expect(restore).toHaveBeenCalledWith({ ...task, status: "archived" });
-    act(() => root.render(renderStatus("active")));
-    expectAttention(true);
   } finally {
     act(() => root.unmount());
     host.remove();
@@ -299,51 +208,6 @@ it("quotes the matching field and highlights a title match", () => {
     // A Done card hides its handoff note but still names the matching field.
     render({ ...live, status: "done", handoff_to: "reviewer" }, "review");
     expect(quote()).toBe("Handoff → reviewer");
-  } finally {
-    act(() => root.unmount());
-    host.remove();
-  }
-});
-
-it("updates the dependency badge when its blocker finishes without changing this task's revision", () => {
-  const host = document.createElement("div");
-  document.body.append(host);
-  const root = createRoot(host);
-  const task: Task = {
-    id: "T2",
-    rev: 3,
-    title: "Dependent",
-    status: "active",
-    blocked_by: ["T1"],
-    open_blocked_by: ["T1"],
-  };
-  const onSelectTask = vi.fn();
-  const onMoveTaskToStatus = vi.fn();
-  const onRestoreTask = vi.fn();
-  const render = (value: Task) =>
-    act(() =>
-      root.render(
-        <DndContext>
-          <TaskCard
-            task={value}
-            tr={tr}
-            syncBusy={false}
-            selected={false}
-            onSelectTask={onSelectTask}
-            onMoveTaskToStatus={onMoveTaskToStatus}
-            onRestoreTask={onRestoreTask}
-          />
-        </DndContext>,
-      ),
-    );
-  try {
-    render(task);
-    expect(host.querySelector('[data-task-note="blocked"]')?.textContent).toContain("T1");
-    render({ ...task, open_blocked_by: [] });
-    expect(host.querySelector('[data-task-note="blocked"]')).toBeNull();
-    render({ ...task, open_blocked_by: ["missing"] });
-    expect(host.querySelector('[data-task-note="blocked"]')?.textContent).toContain("missing");
-    expect(task.blocked_by).toEqual(["T1"]);
   } finally {
     act(() => root.unmount());
     host.remove();

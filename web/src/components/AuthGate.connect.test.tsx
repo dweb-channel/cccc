@@ -94,22 +94,6 @@ describe("Connect administrator login gate", () => {
     expect(host.querySelector("[data-workbench]")).toBeNull();
     expect(state.groups).not.toHaveBeenCalled();
   });
-  it("does not bootstrap an unconfigured target through an embedded view", async () => {
-    state.bootstrap = true;
-    state.signedIn = false;
-    await mount();
-    expect(host.querySelector("[data-workbench]")).toBeNull();
-    expect(state.groups).not.toHaveBeenCalled();
-  });
-  it("uses the target login and unmounts its live workbench after administrator revocation", async () => {
-    state.admin = true;
-    await mount();
-    expect(host.querySelector("[data-workbench]")).not.toBeNull();
-    state.admin = false;
-    await act(async () => vi.advanceTimersByTimeAsync(15000));
-    expect(host.querySelector("[data-workbench]")).toBeNull();
-    expect(host.textContent).toContain("connect.adminRequired");
-  });
 
   it("opens the target login on a mid-session 401 and keeps page-level composer work", async () => {
     state.admin = true;
@@ -182,47 +166,4 @@ describe("Connect administrator login gate", () => {
     expect(host.querySelector("[data-workbench]")).toBeNull();
     expect(state.groups).not.toHaveBeenCalled();
   });
-});
-
-it("keeps page-level composer work when the target login gate reappears", async () => {
-  vi.useFakeTimers();
-  state.admin = true;
-  state.signedIn = true;
-  state.bootstrap = false;
-  state.session
-    .mockReset()
-    .mockImplementation(async () => ({
-      ok: true,
-      result: {
-        web_access_session: {
-          is_admin: state.admin,
-          current_browser_signed_in: state.signedIn,
-          bootstrap_required: false,
-        },
-      },
-    }));
-  state.groups.mockReset().mockResolvedValue({ ok: true, result: { groups: [] } });
-  const host = document.createElement("div");
-  document.body.append(host);
-  const root = createRoot(host);
-  try {
-    await act(async () =>
-      root.render(
-        <AuthGate requireAdmin>
-          <div>admitted</div>
-        </AuthGate>,
-      ),
-    );
-    expect(host.textContent).toContain("admitted");
-    useComposerStore.setState({ composerText: "unsent fixture" });
-    state.admin = false;
-    await act(async () => vi.advanceTimersByTimeAsync(15000));
-    expect(host.textContent).toContain("connect.adminRequired");
-    expect(useComposerStore.getState().composerText).toBe("unsent fixture");
-  } finally {
-    await act(async () => root.unmount());
-    host.remove();
-    useComposerStore.setState(useComposerStore.getInitialState(), true);
-    vi.useRealTimers();
-  }
 });

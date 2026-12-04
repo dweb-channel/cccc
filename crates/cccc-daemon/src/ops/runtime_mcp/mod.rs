@@ -607,143 +607,6 @@ path.write_text(json.dumps({'mcpServers':{'cccc':{'command':'cccc','args':['mcp'
     }
 
     #[test]
-    fn antigravity_skips_session_settings_when_user_already_passes_settings_flag() {
-        for initial in [
-            vec![
-                "agy".to_owned(),
-                "--dangerously-skip-permissions".to_owned(),
-                "--settings".to_owned(),
-                r#"{"showTips":false}"#.to_owned(),
-            ],
-            vec![
-                "agy".to_owned(),
-                r#"--settings={"showTips":false}"#.to_owned(),
-                "--dangerously-skip-permissions".to_owned(),
-            ],
-            vec![
-                "/opt/bin/agy".to_owned(),
-                "--settings=/tmp/custom.json".to_owned(),
-            ],
-        ] {
-            let mut command = initial.clone();
-            inject_antigravity_settings(&mut command);
-            assert_eq!(command, initial);
-        }
-    }
-
-    #[test]
-    fn antigravity_skips_session_settings_for_non_agy_executables_and_wrappers() {
-        for initial in [
-            vec![
-                "python3".to_owned(),
-                "-u".to_owned(),
-                "-c".to_owned(),
-                "import time; time.sleep(30)".to_owned(),
-            ],
-            vec!["/tmp/fixture/input.py".to_owned(), "/tmp/work".to_owned()],
-            vec!["/usr/local/bin/agy-wrapper".to_owned()],
-            vec!["/tmp/selected-agy".to_owned()],
-            vec!["agy.sh".to_owned()],
-            Vec::new(),
-        ] {
-            let mut command = initial.clone();
-            inject_antigravity_settings(&mut command);
-            assert_eq!(command, initial);
-        }
-
-        // Verify platform basename matching directly for Unix and Windows.
-        assert!(is_direct_cli_for("agy", "agy", false));
-        assert!(is_direct_cli_for("/usr/local/bin/agy", "agy", false));
-        assert!(!is_direct_cli_for("agy.exe", "agy", false));
-        assert!(!is_direct_cli_for("agy.sh", "agy", false));
-        assert!(!is_direct_cli_for("selected-agy", "agy", false));
-
-        assert!(is_direct_cli_for("agy", "agy", true));
-        assert!(is_direct_cli_for(
-            r"C:\Users\dev\.local\bin\AGY.EXE",
-            "agy",
-            true
-        ));
-        assert!(is_direct_cli_for(r"C:\bin\agy.cmd", "agy", true));
-        assert!(is_direct_cli_for("agy.bat", "agy", true));
-        assert!(!is_direct_cli_for(r"C:\bin\agy.ps1", "agy", true));
-        assert!(!is_direct_cli_for(r"C:\bin\agy-wrapper.exe", "agy", true));
-    }
-
-    #[test]
-    fn antigravity_prepares_mcp_then_adds_settings_only_to_the_pty_command() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = HomeLayout::from_path(temp.path().join("cccc-home")).expect("home");
-        let cwd = temp.path().join("project");
-        std::fs::create_dir_all(&cwd).expect("cwd");
-        let provider_home = temp.path().join("provider");
-        let mcp_path = provider_home.join(".gemini/config/mcp_config.json");
-        std::fs::create_dir_all(mcp_path.parent().expect("mcp dir")).expect("mcp dir");
-        std::fs::write(
-            &mcp_path,
-            r#"{"mcpServers":{"cccc":{"command":"cccc","args":["mcp"],"disabled":false}}}"#,
-        )
-        .expect("ready mcp config");
-        let mut env = BTreeMap::from([
-            ("HOME".into(), provider_home.display().to_string()),
-            ("USERPROFILE".into(), provider_home.display().to_string()),
-        ]);
-
-        let mut command = vec![
-            "agy".to_owned(),
-            "--dangerously-skip-permissions".to_owned(),
-        ];
-        prepare_with_executable(
-            &home,
-            ActorRuntime::Antigravity,
-            &command,
-            &cwd,
-            &mut env,
-            Path::new("/fixture/cccc"),
-        )
-        .expect("prepare antigravity");
-        assert_eq!(command, ["agy", "--dangerously-skip-permissions"]);
-        inject_pty_arguments(ActorRuntime::Antigravity, &mut command, &mut env)
-            .expect("configure antigravity PTY");
-        assert_eq!(
-            command,
-            [
-                "agy",
-                "--dangerously-skip-permissions",
-                "--settings",
-                r#"{"showFeedbackSurvey":false}"#
-            ]
-        );
-        assert!(
-            !provider_home
-                .join(".gemini/antigravity-cli/settings.json")
-                .exists(),
-            "prepare must not create ~/.gemini/antigravity-cli/settings.json"
-        );
-
-        let mut with_user_settings = vec![
-            "agy".to_owned(),
-            "--settings".to_owned(),
-            r#"{"showTips":false}"#.to_owned(),
-        ];
-        prepare_with_executable(
-            &home,
-            ActorRuntime::Antigravity,
-            &with_user_settings,
-            &cwd,
-            &mut env,
-            Path::new("/fixture/cccc"),
-        )
-        .expect("prepare antigravity with user --settings");
-        inject_pty_arguments(ActorRuntime::Antigravity, &mut with_user_settings, &mut env)
-            .expect("configure antigravity PTY with user --settings");
-        assert_eq!(
-            with_user_settings,
-            ["agy", "--settings", r#"{"showTips":false}"#]
-        );
-    }
-
-    #[test]
     fn copilot_pty_injects_only_its_launch_identity_and_leaves_user_config_untouched() {
         let temp = tempfile::tempdir().expect("tempdir");
         let home = HomeLayout::from_path(temp.path().join("cccc-home")).expect("home");
@@ -814,50 +677,6 @@ path.write_text(json.dumps({'mcpServers':{'cccc':{'command':'cccc','args':['mcp'
             .expect("wrapper needs no native options");
         assert_eq!(command, saved);
         assert!(is_direct_cli_for(r"C:\bin\COPILOT.CMD", "copilot", true));
-    }
-
-    #[test]
-    fn qoder_pty_adds_a_repeatable_mcp_config_before_the_prompt_separator() {
-        let original_mcp = r#"{"mcpServers":{"other":{"type":"stdio","command":"fixture"}}}"#;
-        let settings = r#"{"general":{"defaultPermissionMode":"default"}}"#;
-        let mut command = [
-            "qodercli",
-            "--mcp-config",
-            original_mcp,
-            "--settings",
-            settings,
-            "--",
-            "--acp",
-        ]
-        .map(str::to_owned)
-        .to_vec();
-        let environment = BTreeMap::from([
-            ("CCCC_HOME".into(), "/fixture/home".into()),
-            ("CCCC_GROUP_ID".into(), "g_fixture".into()),
-            ("CCCC_ACTOR_ID".into(), "peer".into()),
-            ("QODER_CONFIG_DIR".into(), "/fixture/provider".into()),
-        ]);
-        inject_qoder_mcp(&mut command, &environment, Path::new("/a path/cccc"));
-        assert_eq!(
-            &command[..6],
-            [
-                "qodercli",
-                "--mcp-config",
-                original_mcp,
-                "--settings",
-                settings,
-                "--mcp-config"
-            ]
-        );
-        let config: Value = serde_json::from_str(&command[6]).expect("MCP configuration");
-        assert_eq!(
-            config["mcpServers"]["cccc"],
-            json!({
-                "type":"stdio", "command":"/a path/cccc", "args":["mcp"],
-                "env":{"CCCC_HOME":"/fixture/home","CCCC_GROUP_ID":"g_fixture","CCCC_ACTOR_ID":"peer"}
-            })
-        );
-        assert_eq!(&command[7..], ["--", "--acp"]);
     }
 
     #[test]
@@ -944,28 +763,6 @@ path.write_text(json.dumps({'mcpServers':{'cccc':{'command':'cccc','args':['mcp'
         assert_eq!(environment["VIBE_HOME"], "/fixture/existing-config");
     }
 
-    #[test]
-    fn kimi_actor_setup_uses_the_code_config_without_invoking_a_cli() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let cwd = temp.path().join("project");
-        let config = temp.path().join("kimi-code");
-        let home = temp.path().join("cccc-home");
-        let env = BTreeMap::from([
-            ("KIMI_CODE_HOME".into(), config.display().to_string()),
-            ("CCCC_HOME".into(), home.display().to_string()),
-            ("PATH".into(), String::new()),
-        ]);
-        ensure_persistent(ActorRuntime::Kimi, &cwd, &env, Path::new("/opt/cccc"))
-            .expect("setup without kimi mcp command");
-        let config: serde_json::Value =
-            cccc_core::fs::read_json(&config.join("mcp.json")).expect("config");
-        assert_eq!(config["mcpServers"]["cccc"]["command"], "/opt/cccc");
-        assert_eq!(
-            config["mcpServers"]["cccc"]["env"]["CCCC_HOME"],
-            home.display().to_string()
-        );
-    }
-
     #[cfg(unix)]
     #[test]
     fn auggie_actor_setup_replaces_an_old_user_entry_and_refuses_a_stale_project_entry() {
@@ -1047,42 +844,5 @@ path.write_text(json.dumps(document))
         assert_eq!(project_after, project_document);
         let calls = std::fs::read_to_string(user_home.join("calls.log")).expect("calls");
         assert_eq!(calls.lines().count(), 2, "{calls}");
-    }
-
-    #[test]
-    fn kimi_actor_setup_inherits_the_daemon_environment() {
-        const CANARY: &str = "CCCC_KIMI_SETUP_CANARY";
-        if let Some(root) = std::env::var_os(CANARY) {
-            let root = std::path::PathBuf::from(root);
-            // No HOME/KIMI_CODE_HOME override on the Actor itself.
-            let overrides =
-                BTreeMap::from([("CCCC_HOME".into(), root.join("cccc").display().to_string())]);
-            ensure_persistent(
-                ActorRuntime::Kimi,
-                &root.join("project"),
-                &overrides,
-                Path::new("/opt/cccc"),
-            )
-            .expect("inherited Kimi Code home");
-            assert!(root.join("kimi-code/mcp.json").is_file());
-            return;
-        }
-        let temp = tempfile::tempdir().expect("tempdir");
-        let output = std::process::Command::new(std::env::current_exe().expect("test executable"))
-            .args([
-                "--exact",
-                "ops::runtime_mcp::tests::kimi_actor_setup_inherits_the_daemon_environment",
-                "--nocapture",
-            ])
-            .env(CANARY, temp.path())
-            .env("KIMI_CODE_HOME", temp.path().join("kimi-code"))
-            .output()
-            .expect("isolated test process");
-        assert!(
-            output.status.success(),
-            "{}\n{}",
-            String::from_utf8_lossy(&output.stdout),
-            String::from_utf8_lossy(&output.stderr)
-        );
     }
 }

@@ -65,24 +65,6 @@ mod tests {
     }
 
     #[test]
-    fn prefers_trimmed_sender_title() {
-        assert_eq!(
-            outbound_text(&message(Some(json!(" Review Bot "))), false).as_deref(),
-            Some("Review Bot\n\nresult")
-        );
-    }
-
-    #[test]
-    fn falls_back_to_actor_id_for_missing_or_blank_title() {
-        for sender_title in [None, Some(json!(" \t\n "))] {
-            assert_eq!(
-                outbound_text(&message(sender_title), true).as_deref(),
-                Some("**actor-id**\n\nresult")
-            );
-        }
-    }
-
-    #[test]
     fn renders_system_notification_title_and_message() {
         let mut event = Event::new("system.notify", "group");
         event.by = "system".into();

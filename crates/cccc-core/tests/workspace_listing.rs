@@ -24,118 +24,75 @@ fn names(items: &[workspace::Entry]) -> Vec<String> {
 }
 
 #[test]
-fn listing_hides_git_plumbing_and_ignored_entries_until_asked() {
+fn listings_filter_git_plumbing_and_roll_up_changes_at_each_directory() {
     let fixture = fixture();
-    git(&fixture.repo, &["init", "-q"]);
-    std::fs::write(fixture.repo.join(".gitignore"), "build/\n*.log\n").expect("gitignore");
-    std::fs::create_dir_all(fixture.repo.join("build")).expect("build");
-    std::fs::write(fixture.repo.join("debug.log"), "noise\n").expect("log");
+    let repo = &fixture.repo;
+    git(repo, &["init", "-q"]);
+    std::fs::write(repo.join(".gitignore"), "build/\n*.log\n").expect("gitignore");
+    std::fs::create_dir_all(repo.join("src/deep/deeper")).expect("deep");
+    let nested = repo.join("src/deep/deeper/inner.rs");
+    std::fs::write(&nested, "fn a() {}\n").expect("inner");
+    git(repo, &["add", "."]);
+    git(repo, &["commit", "-qm", "base"]);
+    std::fs::write(&nested, "fn b() {}\n").expect("nested edit");
+    std::fs::write(repo.join("src/lib.rs"), "fn main() { /* edit */ }\n").expect("edit");
+    std::fs::write(repo.join("fresh.txt"), "new\n").expect("fresh");
+    std::fs::create_dir_all(repo.join("build")).expect("build");
+    std::fs::write(repo.join("debug.log"), "noise\n").expect("log");
 
-    let hidden = workspace::list(&fixture.group, "", ListOptions::default()).expect("list");
-    let visible = names(&hidden.items);
+    let root = workspace::list(&fixture.group, "", ListOptions::default()).expect("root");
+    let visible = names(&root.items);
     assert!(visible.contains(&"src".to_owned()));
     assert!(visible.contains(&".gitignore".to_owned()));
-    assert!(!visible.contains(&".git".to_owned()), "{visible:?}");
-    assert!(!visible.contains(&"build".to_owned()), "{visible:?}");
-    assert!(!visible.contains(&"debug.log".to_owned()), "{visible:?}");
-
-    let shown = workspace::list(&fixture.group, "", ListOptions { show_ignored: true })
-        .expect("list ignored");
-    let shown_names = names(&shown.items);
-    assert!(shown_names.contains(&"build".to_owned()));
-    assert!(shown_names.contains(&"debug.log".to_owned()));
-    assert!(
-        !shown_names.contains(&".git".to_owned()),
-        "git plumbing stays hidden even with show_ignored"
+    for hidden in [".git", "build", "debug.log"] {
+        assert!(
+            !visible.iter().any(|name| name == hidden),
+            "{hidden} in {visible:?}"
+        );
+    }
+    let src = root.items.iter().find(|i| i.name == "src").expect("src");
+    assert_eq!(src.git_status, None);
+    assert!(src.git_dirty_descendant);
+    assert_eq!(
+        root.items
+            .iter()
+            .find(|i| i.name == "fresh.txt")
+            .expect("fresh")
+            .git_status,
+        Some(GitStatus::Untracked)
     );
+
+    let shown =
+        workspace::list(&fixture.group, "", ListOptions { show_ignored: true }).expect("ignored");
     assert!(
         shown
             .items
             .iter()
-            .find(|item| item.name == "build")
+            .find(|i| i.name == "build")
             .expect("build")
             .ignored
     );
-}
+    assert!(shown.items.iter().any(|i| i.name == "debug.log"));
+    assert!(!shown.items.iter().any(|i| i.name == ".git"));
 
-#[test]
-fn listing_carries_git_status_and_rolls_it_up_to_ancestor_directories() {
-    let fixture = fixture();
-    git(&fixture.repo, &["init", "-q"]);
-    git(&fixture.repo, &["add", "."]);
-    git(&fixture.repo, &["commit", "-qm", "base"]);
-    std::fs::write(
-        fixture.repo.join("src/lib.rs"),
-        "fn main() { /* edit */ }\n",
-    )
-    .expect("edit");
-    std::fs::write(fixture.repo.join("fresh.txt"), "new\n").expect("fresh");
-
-    let root = workspace::list(&fixture.group, "", ListOptions::default()).expect("list");
-    let src = root
-        .items
-        .iter()
-        .find(|item| item.name == "src")
-        .expect("src");
-    assert_eq!(src.git_status, None);
-    assert!(
-        src.git_dirty_descendant,
-        "a clean directory holding a modified file must be marked"
-    );
-    let fresh = root
-        .items
-        .iter()
-        .find(|item| item.name == "fresh.txt")
-        .expect("fresh");
-    assert_eq!(fresh.git_status, Some(GitStatus::Untracked));
-
-    let inner = workspace::list(&fixture.group, "src", ListOptions::default()).expect("list src");
-    let lib = inner
-        .items
-        .iter()
-        .find(|item| item.name == "lib.rs")
-        .expect("lib");
-    assert_eq!(lib.git_status, Some(GitStatus::Modified));
+    let inner = workspace::list(&fixture.group, "src", ListOptions::default()).expect("src list");
     assert_eq!(inner.path, "src");
+    assert_eq!(inner.parent.as_deref(), Some(""));
     assert_eq!(
-        inner.parent.as_deref(),
-        Some(""),
-        "a first-level directory must be able to navigate back to the root"
+        inner
+            .items
+            .iter()
+            .find(|i| i.name == "lib.rs")
+            .expect("lib")
+            .git_status,
+        Some(GitStatus::Modified)
     );
-}
-
-#[test]
-fn a_nested_listing_still_rolls_up_changes_from_deeper_in_its_own_subtree() {
-    // The status walk is scoped to the directory being listed, so a rollup two levels down
-    // is the case that breaks first if the pathspec is ever narrowed too far.
-    let fixture = fixture();
-    std::fs::create_dir_all(fixture.repo.join("src/deep/deeper")).expect("deep");
-    std::fs::write(fixture.repo.join("src/deep/deeper/inner.rs"), "fn a() {}\n").expect("inner");
-    git(&fixture.repo, &["init", "-q"]);
-    git(&fixture.repo, &["add", "."]);
-    git(&fixture.repo, &["commit", "-qm", "base"]);
-    std::fs::write(fixture.repo.join("src/deep/deeper/inner.rs"), "fn b() {}\n").expect("edit");
-
-    let listing = workspace::list(&fixture.group, "src", ListOptions::default()).expect("list src");
-    let deep = listing
-        .items
-        .iter()
-        .find(|item| item.name == "deep")
-        .expect("deep");
+    let deep = inner.items.iter().find(|i| i.name == "deep").expect("deep");
     assert_eq!(deep.git_status, None);
     assert!(
         deep.git_dirty_descendant,
-        "listing src must still see the edit under src/deep/deeper"
+        "nested listing must see its deeper edit"
     );
-
-    // The sibling that holds no changes must stay unmarked.
-    let root = workspace::list(&fixture.group, "", ListOptions::default()).expect("list root");
-    let src = root
-        .items
-        .iter()
-        .find(|item| item.name == "src")
-        .expect("src");
-    assert!(src.git_dirty_descendant);
 }
 
 #[cfg(unix)]
@@ -268,69 +225,57 @@ fn non_utf8_names_and_link_targets_never_alias_another_utf8_filename() {
 }
 
 #[test]
-fn files_inside_a_new_directory_are_untracked_unless_ignored() {
-    // Git reports a new directory as one entry; what it holds must not look clean.
-    let fixture = fixture();
-    git(&fixture.repo, &["init", "-q"]);
-    git(&fixture.repo, &["add", "."]);
-    git(&fixture.repo, &["commit", "-qm", "base"]);
-    std::fs::write(fixture.repo.join(".gitignore"), "*.log\n").expect("gitignore");
-    std::fs::create_dir_all(fixture.repo.join("fresh/inner")).expect("fresh");
-    std::fs::write(fixture.repo.join("fresh/a.txt"), "a\n").expect("a");
-    std::fs::write(fixture.repo.join("fresh/inner/b.txt"), "b\n").expect("b");
-    std::fs::write(fixture.repo.join("fresh/noise.log"), "noise\n").expect("log");
-
-    let root = workspace::list(&fixture.group, "", ListOptions::default()).expect("list");
-    let fresh = root
-        .items
-        .iter()
-        .find(|item| item.name == "fresh")
-        .expect("fresh");
-    assert_eq!(fresh.git_status, Some(GitStatus::Untracked));
-
-    let inside = workspace::list(&fixture.group, "fresh", ListOptions { show_ignored: true })
-        .expect("list fresh");
-    let status = |name: &str| {
-        inside
-            .items
-            .iter()
-            .find(|item| item.name == name)
-            .expect(name)
-            .git_status
-    };
-    assert_eq!(status("a.txt"), Some(GitStatus::Untracked));
-    assert_eq!(status("inner"), Some(GitStatus::Untracked));
-    assert_eq!(status("noise.log"), None);
-}
-
-#[test]
-fn a_workspace_that_is_a_new_directory_marks_its_contents_untracked() {
+fn untracked_status_survives_reattaching_at_the_new_directory() {
     let mut fixture = fixture();
     git(&fixture.repo, &["init", "-q"]);
-    std::fs::write(fixture.repo.join(".gitignore"), "*.log\n").expect("gitignore");
     git(&fixture.repo, &["add", "."]);
     git(&fixture.repo, &["commit", "-qm", "base"]);
-    let project = fixture.repo.join("project");
-    std::fs::create_dir_all(project.join("inner")).expect("project");
-    std::fs::write(project.join("a.txt"), "a\n").expect("a");
-    std::fs::write(project.join("inner/b.txt"), "b\n").expect("b");
-    std::fs::write(project.join("noise.log"), "noise\n").expect("log");
-    fixture.group.scopes[0].url = project
+    std::fs::write(fixture.repo.join(".gitignore"), "*.log\n").expect("gitignore");
+    let fresh = fixture.repo.join("fresh");
+    std::fs::create_dir_all(fresh.join("inner")).expect("fresh");
+    std::fs::write(fresh.join("a.txt"), "a\n").expect("a");
+    std::fs::write(fresh.join("inner/b.txt"), "b\n").expect("b");
+    std::fs::write(fresh.join("noise.log"), "noise\n").expect("log");
+
+    let root = workspace::list(&fixture.group, "", ListOptions::default()).expect("root");
+    assert_eq!(
+        root.items
+            .iter()
+            .find(|i| i.name == "fresh")
+            .expect("fresh")
+            .git_status,
+        Some(GitStatus::Untracked)
+    );
+    let from_parent = workspace::list(&fixture.group, "fresh", ListOptions { show_ignored: true })
+        .expect("fresh list before the ignore rule is committed");
+    git(&fixture.repo, &["add", ".gitignore"]);
+    git(&fixture.repo, &["commit", "-qm", "track ignore rules"]);
+    fixture.group.scopes[0].url = fresh
         .canonicalize()
         .expect("scope")
         .to_string_lossy()
         .into_owned();
-
-    let root =
-        workspace::list(&fixture.group, "", ListOptions { show_ignored: true }).expect("list");
-    let status = |name: &str| {
-        root.items
-            .iter()
-            .find(|item| item.name == name)
-            .expect(name)
-            .git_status
-    };
-    assert_eq!(status("a.txt"), Some(GitStatus::Untracked));
-    assert_eq!(status("inner"), Some(GitStatus::Untracked));
-    assert_eq!(status("noise.log"), None);
+    let from_scope = workspace::list(&fixture.group, "", ListOptions { show_ignored: true })
+        .expect("fresh as the workspace root");
+    for (view, listing) in [
+        ("relative directory", from_parent),
+        ("attached root", from_scope),
+    ] {
+        for (name, status) in [
+            ("a.txt", Some(GitStatus::Untracked)),
+            ("inner", Some(GitStatus::Untracked)),
+            ("noise.log", None),
+        ] {
+            assert_eq!(
+                listing
+                    .items
+                    .iter()
+                    .find(|i| i.name == name)
+                    .expect(name)
+                    .git_status,
+                status,
+                "{view}: {name}"
+            );
+        }
+    }
 }

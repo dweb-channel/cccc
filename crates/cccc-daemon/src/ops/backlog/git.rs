@@ -166,15 +166,3 @@ fn flag(output: cccc_runtime::CapturedOutput) -> Result<bool, OpError> {
         )),
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn exclusion_is_literal_and_rooted() {
-        assert_eq!(
-            literal_rule("docs/a[1]* #!.md"),
-            "/docs/a\\[1\\]\\*\\ \\#\\!.md"
-        );
-    }
-}

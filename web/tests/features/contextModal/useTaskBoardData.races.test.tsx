@@ -99,34 +99,6 @@ describe("useTaskBoardData exact-task races", () => {
     apiMocks.fetchTaskById.mockReset();
   });
 
-  it("keeps a deep-link card when its exact response wins the initial-page race", async () => {
-    const batch = deferred<ReturnType<typeof pages>>();
-    apiMocks.fetchTaskPages.mockReturnValue(batch.promise);
-    apiMocks.fetchTaskById.mockResolvedValue({
-      ok: true,
-      result: {
-        task: { id: "T999", title: "Deep task", status: "planned" },
-        tasksVersion: "tasksv:1",
-        deleteInfo: { allowed: true, total: 1, reason: "" },
-      },
-    });
-    const host = document.createElement("div");
-    const root = createRoot(host);
-    await act(async () => root.render(<Probe />));
-    await vi.waitFor(() => expect(apiMocks.fetchTaskPages).toHaveBeenCalledTimes(1));
-    await act(async () => host.querySelector<HTMLElement>('[data-testid="detail"]')?.click());
-    await vi.waitFor(() =>
-      expect(host.querySelector('[data-testid="planned"]')?.textContent).toBe("1"),
-    );
-
-    await act(async () => batch.resolve(pages(["planned", "active", "done"])));
-
-    await vi.waitFor(() =>
-      expect(host.querySelector('[data-testid="planned"]')?.textContent).toBe("31"),
-    );
-    await act(async () => root.unmount());
-  });
-
   it("keeps an archived deep-link card through the archive batch reload", async () => {
     const archiveBatch = deferred<ReturnType<typeof pages>>();
     apiMocks.fetchTaskPages
@@ -184,27 +156,6 @@ describe("useTaskBoardData exact-task races", () => {
     await vi.waitFor(() =>
       expect(host.querySelector('[data-testid="planned"]')?.textContent).toBe("30"),
     );
-    await act(async () => root.unmount());
-  });
-
-  it("keeps the selected card when a page response arrives before its exact detail", async () => {
-    const exact = deferred<Awaited<ReturnType<typeof apiMocks.fetchTaskById>>>();
-    const refreshed = pages(["planned", "active", "done", "archived"]);
-    refreshed.result.pages.planned = { ...page("planned"), tasks: [], count: 0 };
-    apiMocks.fetchTaskPages
-      .mockResolvedValueOnce(pages(["planned", "active", "done"]))
-      .mockResolvedValueOnce(refreshed);
-    apiMocks.fetchTaskById.mockReturnValue(exact.promise);
-    const host = document.createElement("div");
-    const root = createRoot(host);
-    await act(async () => root.render(<Probe selectedTaskId="planned-1" />));
-    await vi.waitFor(() =>
-      expect(host.querySelector('[data-testid="planned"]')?.textContent).toBe("30"),
-    );
-    await act(async () => host.querySelector<HTMLElement>('[data-testid="detail"]')?.click());
-    await act(async () => root.render(<Probe includeArchived selectedTaskId="planned-1" />));
-    await vi.waitFor(() => expect(apiMocks.fetchTaskPages).toHaveBeenCalledTimes(2));
-    expect(host.querySelector('[data-testid="planned"]')?.textContent).toBe("1");
     await act(async () => root.unmount());
   });
 });

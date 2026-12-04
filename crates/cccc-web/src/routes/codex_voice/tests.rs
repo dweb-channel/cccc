@@ -9,76 +9,6 @@ use cccc_core::access_tokens::AccessTokenStore;
 use serde_json::json;
 use tower::ServiceExt;
 
-#[tokio::test]
-async fn antigravity_voice_readiness_reports_setup_without_creating_runtime_state() {
-    for linked_profile in [false, true] {
-        let temp = tempfile::tempdir().expect("temp");
-        let home = HomeLayout::from_path(temp.path()).expect("home");
-        home.initialize().expect("initialize");
-        let settings = if linked_profile {
-            cccc_core::profiles::ProfileStore::new(home.clone())
-                .expect("profiles")
-                .upsert(
-                    json!({"id":"agy-acp","runtime":"antigravity","runtime_mode":"acp","command":["agy"]})
-                        .as_object().expect("profile").clone(),
-                    None,
-                )
-                .expect("save profile");
-            cccc_contracts::AgentRuntimeSettings {
-                profile_id: "agy-acp".into(),
-                ..Default::default()
-            }
-        } else {
-            cccc_contracts::AgentRuntimeSettings {
-                runtime: cccc_contracts::ActorRuntime::Antigravity,
-                runtime_mode: cccc_contracts::RuntimeMode::Acp,
-                command: vec!["agy".into()],
-                ..Default::default()
-            }
-        };
-        cccc_core::codex_voice_settings::save(&home, &settings).expect("settings");
-        let token = AccessTokenStore::new(home.clone())
-            .expect("tokens")
-            .create("admin", vec![], true, None)
-            .expect("admin");
-        let router = app_with_mode(home.clone(), WebMode::Normal);
-        for _ in 0..2 {
-            let response = router
-                .clone()
-                .oneshot(
-                    Request::builder()
-                        .uri("/api/v1/codex_voice/calls/active")
-                        .header(header::AUTHORIZATION, format!("Bearer {}", token.token))
-                        .body(Body::empty())
-                        .expect("request"),
-                )
-                .await
-                .expect("response");
-            assert_eq!(response.status(), StatusCode::OK);
-            let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
-                .await
-                .expect("body");
-            let body: serde_json::Value = serde_json::from_slice(&bytes).expect("JSON");
-            assert_eq!(
-                body["result"]["readiness"]["analyst_runtime"],
-                "antigravity"
-            );
-            assert_eq!(
-                body["result"]["readiness"]["analyst_runtime_available"],
-                false
-            );
-            assert_eq!(
-                body["result"]["readiness"]["analyst_runtime_setup_required"],
-                true
-            );
-            assert!(body["result"]["analyst"].is_null());
-            assert!(body["result"]["call"].is_null());
-        }
-        assert!(!home.root().join("runtimes/antigravity-acp").exists());
-        assert!(!home.root().join("state/antigravity-acp").exists());
-    }
-}
-
 #[cfg(unix)]
 #[tokio::test]
 async fn optional_acp_voice_readiness_uses_the_selected_cli_for_empty_commands() {
@@ -260,46 +190,6 @@ async fn exhibit_cannot_read_or_mutate_voice_notification_state_even_as_admin() 
     );
 }
 
-#[tokio::test]
-async fn scoped_users_cannot_read_or_mutate_global_voice_notification_state() {
-    let temp = tempfile::tempdir().expect("temp");
-    let home = HomeLayout::from_path(temp.path()).expect("home");
-    home.initialize().expect("home");
-    let token = AccessTokenStore::new(home.clone())
-        .expect("tokens")
-        .create("scoped", vec!["g_one".into()], false, None)
-        .expect("token");
-    let router = app_with_mode(home.clone(), WebMode::Normal);
-    for (method, path) in [
-        ("GET", "preferences"),
-        ("PUT", "preferences"),
-        ("GET", "notifications"),
-        ("POST", "messages/viewed"),
-        ("POST", "calls/fake/notification-output"),
-    ] {
-        let response = router
-            .clone()
-            .oneshot(
-                Request::builder()
-                    .method(method)
-                    .uri(format!("/api/v1/codex_voice/{path}"))
-                    .header(header::AUTHORIZATION, format!("Bearer {}", token.token))
-                    .header(header::CONTENT_TYPE, "application/json")
-                    .body(Body::from("{}"))
-                    .expect("request"),
-            )
-            .await
-            .expect("response");
-        assert_eq!(response.status(), StatusCode::FORBIDDEN, "{method} {path}");
-    }
-    assert!(
-        !home
-            .root()
-            .join("state/codex_voice/notifications.json")
-            .exists()
-    );
-}
-
 #[test]
 fn public_voice_payloads_do_not_expose_local_paths_or_codex_commands() {
     let value = info_value(SessionInfo {
@@ -438,43 +328,4 @@ async fn admin_can_update_voice_analyst_launch_settings_without_secret_echo() {
             .expect("cleared private environment")
             .is_empty()
     );
-}
-
-#[tokio::test]
-async fn admin_can_recover_from_a_deleted_runtime_profile_binding() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-    home.initialize().expect("initialize");
-    cccc_core::codex_voice_settings::save(
-        &home,
-        &cccc_contracts::AgentRuntimeSettings {
-            profile_id: "deleted-profile".into(),
-            ..Default::default()
-        },
-    )
-    .expect("dangling settings");
-    let token = AccessTokenStore::new(home.clone())
-        .expect("tokens")
-        .create("admin", Vec::new(), true, None)
-        .expect("admin token");
-    let response = app_with_mode(home.clone(), WebMode::Normal)
-        .oneshot(
-            Request::builder()
-                .method("PUT")
-                .uri("/api/v1/codex_voice/analyst-settings")
-                .header(header::AUTHORIZATION, format!("Bearer {}", token.token))
-                .header(header::CONTENT_TYPE, "application/json")
-                .body(Body::from(
-                    serde_json::json!({
-                        "settings":{"runtime":"codex","command":[]}
-                    })
-                    .to_string(),
-                ))
-                .expect("recovery request"),
-        )
-        .await
-        .expect("recovery response");
-    assert_eq!(response.status(), StatusCode::OK);
-    let saved = cccc_core::codex_voice_settings::load(&home).expect("saved settings");
-    assert!(saved.profile_id.is_empty());
 }

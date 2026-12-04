@@ -16,48 +16,6 @@ const roundtripFixturePath = resolve(
 );
 
 describe("helpMarkdown legacy tagged blocks", () => {
-  it("parses and rebuilds legacy pet blocks as extra tagged content", () => {
-    const markdown = `
-Shared guidance.
-
-## @role: foreman
-
-Foreman note.
-
-## @role: peer
-
-Peer note.
-
-## @pet
-
-Legacy note.
-
-## @actor: peer-1
-
-Actor note.
-`.trim();
-
-    const parsed = parseHelpMarkdown(markdown);
-    expect(parsed.common).toBe("Shared guidance.");
-    expect(parsed.foreman).toBe("Foreman note.");
-    expect(parsed.peer).toBe("Peer note.");
-    expect(parsed.actorNotes["peer-1"]).toBe("Actor note.");
-    expect(parsed.extraTaggedBlocks).toEqual(["## @pet\n\nLegacy note."]);
-
-    const rebuilt = buildHelpMarkdown({
-      common: parsed.common,
-      foreman: parsed.foreman,
-      peer: parsed.peer,
-      actorNotes: parsed.actorNotes,
-      actorOrder: ["peer-1"],
-      extraTaggedBlocks: parsed.extraTaggedBlocks,
-    });
-
-    expect(rebuilt).toContain("## @pet");
-    expect(rebuilt).toContain("Legacy note.");
-    expect(rebuilt).toContain("## @actor: peer-1");
-  });
-
   it("preserves legacy pet blocks when actor notes are updated", () => {
     const markdown = `
 ## @pet

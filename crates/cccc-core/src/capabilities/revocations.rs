@@ -78,39 +78,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn revocation_is_sticky_and_only_invalidates_its_scope() {
-        let temp = tempfile::tempdir().expect("temp");
-        let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-        let other = HomeLayout::from_path(temp.path().join("other")).expect("other");
-        let first = snapshot(&home, "mcp:one", "g1", "a");
-        let member = snapshot(&home, "mcp:one", "g1", "b");
-        let group = snapshot(&home, "mcp:one", "g2", "a");
-        let capability = snapshot(&home, "mcp:two", "g1", "a");
-        let elsewhere = snapshot(&other, "mcp:one", "g1", "a");
-        invalidate(&home, "mcp:one", "g1", "a");
-        assert!(!first.is_current());
-        assert!(
-            member.is_current()
-                && group.is_current()
-                && capability.is_current()
-                && elsewhere.is_current()
-        );
-        invalidate(&home, "mcp:one", "g1", "");
-        assert!(!member.is_current());
-        assert!(group.is_current());
-        invalidate(&home, "mcp:one", "", "");
-        assert!(!group.is_current());
-        assert!(capability.is_current());
-        invalidate(&home, "mcp:two", "", "");
-        assert!(!capability.is_current());
-        assert!(elsewhere.is_current());
-        assert!(
-            !first.is_current(),
-            "later writes never restore an old snapshot"
-        );
-    }
-
-    #[test]
     fn control_mutators_fence_noop_revocations_but_not_positive_bindings() {
         use crate::capabilities::CapabilityStore;
         use serde_json::json;

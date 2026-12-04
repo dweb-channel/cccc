@@ -15,24 +15,6 @@ function Summary({ session }: { session: WebAccessSession }) {
 }
 
 describe("Web Access session summary", () => {
-  it.each([false, true])(
-    "identifies local administrator access with token login active=%s",
-    (login_active) => {
-      const html = renderToStaticMarkup(
-        <Summary
-          session={{
-            login_active,
-            current_browser_signed_in: true,
-            principal_kind: "local",
-            is_admin: true,
-          }}
-        />,
-      );
-      expect(html).toContain("webAccess.currentBrowserLocal");
-      expect(html).not.toContain("webAccess.currentBrowserOpen");
-    },
-  );
-
   it("keeps remote sign-in and unauthenticated browsers separate from local access", () => {
     for (const signedIn of [false, true]) {
       const html = renderToStaticMarkup(

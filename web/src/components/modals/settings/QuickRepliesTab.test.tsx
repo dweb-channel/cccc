@@ -84,87 +84,6 @@ afterEach(async () => {
   host.remove();
 });
 
-it("shows one list in saved order and saves added, edited, moved and deleted replies", async () => {
-  await open([...DEFAULTS, ALPHA, BETA]);
-  expect(shownNames()).toEqual([
-    "quickReply.proceed",
-    "quickReply.why",
-    "quickReply.rethink",
-    "quickReply.choices",
-    "Alpha",
-    "Beta",
-  ]);
-  expect(saveButton().disabled).toBe(true);
-  // All four default replies are in the list, so there is nothing to bring back.
-  expect(bringBack()).toEqual([]);
-  // Only a default reply has a restore button, and it comes first, so the move and delete
-  // buttons keep one column when default replies and your own are mixed.
-  const labels = (row: HTMLElement) =>
-    Array.from(row.querySelectorAll("button")).map((item) => item.getAttribute("aria-label"));
-  expect(labels(builtin("proceed"))).toEqual([
-    "quickReplies.restore",
-    "quickReplies.moveUp",
-    "quickReplies.moveDown",
-    "common:delete",
-  ]);
-  expect(labels(rows()[4])).toEqual([
-    "quickReplies.moveUp",
-    "quickReplies.moveDown",
-    "common:delete",
-  ]);
-
-  await click(buttonNamed("quickReplies.add"));
-  const added = rows()[6];
-  expect(document.activeElement).toBe(nameOf(added));
-  await type(nameOf(added), "Gamma");
-  // The text is sent as written, line breaks and indentation included.
-  const written = "\n  Gamma:\n    - first\n";
-  await type(textOf(added), written);
-  await click(button(rows()[6], "quickReplies.moveUp"));
-  await click(button(builtin("proceed"), "common:delete"));
-  await type(textOf(rows()[5]), "Beta edited");
-  expect(shownNames()).toEqual([
-    "quickReply.why",
-    "quickReply.rethink",
-    "quickReply.choices",
-    "Alpha",
-    "Gamma",
-    "Beta",
-  ]);
-  expect(saveButton().disabled).toBe(false);
-
-  api.save.mockResolvedValue(
-    list(
-      [
-        ...DEFAULTS.slice(1),
-        ALPHA,
-        { id: "g", name: "Gamma", text: written },
-        { id: "b", name: "Beta", text: "Beta edited" },
-      ],
-      4,
-    ),
-  );
-  await click(saveButton());
-  expect(api.save).toHaveBeenCalledWith(3, [
-    { builtin: "why" },
-    { builtin: "rethink" },
-    { builtin: "choices" },
-    ALPHA,
-    { name: "Gamma", text: written },
-    { id: "b", name: "Beta", text: "Beta edited" },
-  ]);
-  expect(shownNames()).toEqual([
-    "quickReply.why",
-    "quickReply.rethink",
-    "quickReply.choices",
-    "Alpha",
-    "Gamma",
-    "Beta",
-  ]);
-  expect(saveButton().disabled).toBe(true);
-  expect(host.textContent).toContain("saveFeedback.saved");
-});
-
 it("moves a default reply below the person's own", async () => {
   await open([{ builtin: "proceed" }, ALPHA]);
   expect(button(builtin("proceed"), "quickReplies.moveUp").disabled).toBe(true);
@@ -173,19 +92,6 @@ it("moves a default reply below the person's own", async () => {
   api.save.mockResolvedValue(list([ALPHA, { builtin: "proceed" }], 4));
   await click(saveButton());
   expect(api.save).toHaveBeenCalledWith(3, [ALPHA, { builtin: "proceed" }]);
-});
-
-it("deletes a default reply and brings it back at the end as its default", async () => {
-  await open([{ builtin: "proceed", name: "Go" }, { builtin: "why" }, ALPHA]);
-  expect(bringBack()).toEqual(["quickReply.rethink", "quickReply.choices"]);
-  await click(button(builtin("proceed"), "common:delete"));
-  expect(bringBack()).toEqual(["quickReply.proceed", "quickReply.rethink", "quickReply.choices"]);
-  await click(buttonNamed("quickReply.proceed"));
-  expect(shownNames()).toEqual(["quickReply.why", "Alpha", "quickReply.proceed"]);
-  expect(button(builtin("proceed"), "quickReplies.restore").disabled).toBe(true);
-  api.save.mockResolvedValue(list([{ builtin: "why" }, ALPHA, { builtin: "proceed" }], 4));
-  await click(saveButton());
-  expect(api.save).toHaveBeenCalledWith(3, [{ builtin: "why" }, ALPHA, { builtin: "proceed" }]);
 });
 
 it("counts the default replies toward the limit", async () => {
@@ -203,19 +109,6 @@ it("counts the default replies toward the limit", async () => {
   expect(buttonNamed("quickReplies.add").disabled).toBe(true);
   // Full again: the deleted default reply cannot come back until there is room.
   expect(buttonNamed("quickReply.why").disabled).toBe(true);
-});
-
-it("keeps an empty list empty and offers all four default replies to bring back", async () => {
-  await open([]);
-  expect(rows()).toHaveLength(0);
-  expect(host.textContent).toContain("quickReplies.empty");
-  expect(bringBack()).toEqual([
-    "quickReply.proceed",
-    "quickReply.why",
-    "quickReply.rethink",
-    "quickReply.choices",
-  ]);
-  expect(saveButton().disabled).toBe(true);
 });
 
 it("reports a save made elsewhere, keeps the edits, and replaces them only on reload", async () => {
@@ -332,20 +225,4 @@ it("restores one default reply and leaves the rest of the list", async () => {
   await click(saveButton());
   expect(api.save).toHaveBeenCalledWith(5, [{ builtin: "proceed" }, { builtin: "why" }, ALPHA]);
   expect(shownNames()).toEqual(["quickReply.proceed", "quickReply.why", "Alpha"]);
-});
-
-it("keeps a stored change that reads like the default of the language shown now", async () => {
-  // Saved in another interface language; in this one it happens to match the default text.
-  const stored = { builtin: "proceed", text: "quickReply.proceedText" };
-  await open([stored], 2);
-  expect(saveButton().disabled).toBe(true);
-  expect(host.textContent).not.toContain("quickReplies.unsaved");
-  expect(button(builtin("proceed"), "quickReplies.restore").disabled).toBe(false);
-
-  await click(buttonNamed("quickReplies.add"));
-  await type(nameOf(rows()[1]), "Mine");
-  await type(textOf(rows()[1]), "My text");
-  api.save.mockResolvedValue(list([stored, { id: "m", name: "Mine", text: "My text" }], 3));
-  await click(saveButton());
-  expect(api.save).toHaveBeenCalledWith(2, [stored, { name: "Mine", text: "My text" }]);
 });

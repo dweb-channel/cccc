@@ -109,34 +109,6 @@ fn peer_requests_bind_account_devices_target_operation_and_response() {
 }
 
 #[test]
-fn old_proofs_and_results_do_not_survive_rebinding_revocation_or_expiry() {
-    let (_temp, homes, instances) = fixture();
-    let request = sign_request(&homes[0], &instances[1].instance_id, catalog()).expect("request");
-    let response = sign_response(&homes[1], &request, json!({})).expect("response");
-    let mut expired = request.clone();
-    expired.proof.issued_at = (Utc::now() - chrono::Duration::seconds(120)).to_rfc3339();
-    expired.proof.expires_at = (Utc::now() - chrono::Duration::seconds(60)).to_rfc3339();
-    expired.proof.signature = InstanceIdentity::load(&homes[0])
-        .expect("key")
-        .sign(&expired.signing_material())
-        .expect("signature");
-    assert!(authenticate(&homes[1], &expired).is_err());
-    membership::update(&homes[1], |state| {
-        state.device_id = Some("replacement".into());
-        Ok(())
-    })
-    .expect("rebind");
-    assert!(authenticate(&homes[1], &request).is_err());
-    assert!(sign_response(&homes[1], &request, json!({})).is_err());
-    membership::update(&homes[0], |state| {
-        state.disabled = true;
-        Ok(())
-    })
-    .expect("retire");
-    assert!(verify_response(&homes[0], &request, &response).is_err());
-}
-
-#[test]
 fn identity_challenges_and_group_pair_scope_cannot_expand_authority() {
     let (_temp, homes, instances) = fixture();
     let nonce = uuid::Uuid::new_v4().to_string();

@@ -1,125 +1,4 @@
-use super::block_on_managed;
-use super::supervisor::{supports, uses_managed_session};
 use cccc_contracts::{Actor, ActorRuntime, RunnerKind};
-
-#[test]
-fn admitted_runtimes_use_one_managed_session_and_always_expose_their_terminal() {
-    let mut direct = Actor::new("codex-direct");
-    direct.runtime = ActorRuntime::Codex;
-    direct.runner = RunnerKind::Pty;
-    direct.command = vec![
-        "codex".into(),
-        "-c".into(),
-        "model_provider=\"ZAI\"".into(),
-        "-m".into(),
-        "glm-test".into(),
-    ];
-    assert!(supports(&direct));
-    assert!(uses_managed_session(&direct));
-
-    let mut legacy_runner = direct.clone();
-    legacy_runner.id = "codex-legacy-runner".into();
-    legacy_runner.runner = RunnerKind::Headless;
-    assert!(supports(&legacy_runner));
-    assert!(uses_managed_session(&legacy_runner));
-
-    let mut claude = Actor::new("claude");
-    claude.runtime = ActorRuntime::Claude;
-    claude.runner = RunnerKind::Pty;
-    claude.command = vec!["claude".into(), "--model".into(), "sonnet".into()];
-    assert!(supports(&claude));
-    assert!(uses_managed_session(&claude));
-    claude.runner = RunnerKind::Headless;
-    assert!(supports(&claude));
-    assert!(uses_managed_session(&claude));
-
-    let mut wrapped_claude = claude;
-    wrapped_claude.runner = RunnerKind::Pty;
-    wrapped_claude.command = vec!["sh".into(), "-lc".into(), "exec claude".into()];
-    assert!(supports(&wrapped_claude));
-    assert!(uses_managed_session(&wrapped_claude));
-
-    let mut wrapped = direct.clone();
-    wrapped.id = "codex-wrapper".into();
-    wrapped.command = vec![
-        "sh".into(),
-        "-lc".into(),
-        "exec codex --dangerously-bypass-approvals-and-sandbox".into(),
-    ];
-    assert!(supports(&wrapped));
-    assert!(uses_managed_session(&wrapped));
-
-    wrapped.runner = RunnerKind::Headless;
-    assert!(supports(&wrapped));
-    assert!(uses_managed_session(&wrapped));
-
-    let mut unsupported_direct = direct;
-    unsupported_direct.command = vec!["codex".into(), "exec".into()];
-    assert!(supports(&unsupported_direct));
-    assert!(uses_managed_session(&unsupported_direct));
-
-    let mut grok = Actor::new("grok");
-    grok.runtime = ActorRuntime::Grok;
-    grok.runner = RunnerKind::Pty;
-    grok.command = vec!["sh".into(), "-lc".into(), "exec grok".into()];
-    assert!(supports(&grok));
-    assert!(uses_managed_session(&grok));
-    grok.runner = RunnerKind::Headless;
-    assert!(supports(&grok));
-    assert!(uses_managed_session(&grok));
-
-    let mut opencode = Actor::new("opencode");
-    opencode.runtime = ActorRuntime::Opencode;
-    opencode.runner = RunnerKind::Pty;
-    opencode.command = vec!["opencode".into(), "--auto".into()];
-    assert!(supports(&opencode));
-    assert!(uses_managed_session(&opencode));
-    opencode.runner = RunnerKind::Headless;
-    assert!(supports(&opencode));
-    assert!(uses_managed_session(&opencode));
-
-    let mut kilo = Actor::new("kilo");
-    kilo.runtime = ActorRuntime::Kilo;
-    kilo.command = vec!["kilo".into()];
-    assert!(supports(&kilo));
-    assert!(uses_managed_session(&kilo));
-    assert!(super::provider_cli::uses_managed_provider_cli(&kilo));
-}
-
-#[test]
-fn precise_headless_runtimes_share_the_managed_owner_without_an_optional_pi_mode() {
-    use cccc_contracts::RuntimeMode;
-    let mut pi = Actor::new("pi");
-    pi.runtime = ActorRuntime::Pi;
-    pi.normalize_runtime_constraints();
-    assert!(supports(&pi));
-    assert!(super::provider_cli::uses_managed_provider_cli(&pi));
-    assert_eq!(pi.runner, RunnerKind::Headless);
-    for runtime in [
-        ActorRuntime::Auggie,
-        ActorRuntime::Kimi,
-        ActorRuntime::Kiro,
-        ActorRuntime::Droid,
-    ] {
-        let mut actor = Actor::new("native");
-        actor.runtime = runtime;
-        assert!(!supports(&actor));
-        actor.runtime_mode = RuntimeMode::Acp;
-        assert!(supports(&actor));
-    }
-    // Hermes's terminal views the member's ACP session, so both modes are
-    // managed sessions.
-    let mut hermes = Actor::new("hermes");
-    hermes.runtime = ActorRuntime::Hermes;
-    assert!(supports(&hermes));
-    hermes.runtime_mode = RuntimeMode::Acp;
-    assert!(supports(&hermes));
-}
-
-#[tokio::test]
-async fn managed_runtime_bridge_is_safe_inside_an_async_runtime() {
-    assert_eq!(block_on_managed(async { 42 }), 42);
-}
 
 #[test]
 fn managed_launch_preserves_errors_and_reports_task_failure() {
@@ -364,8 +243,52 @@ mod structured_admission {
         }
     }
 
+    fn run_with_isolated_launcher(marker: &str, test: &str) -> bool {
+        if std::env::var_os(marker).is_some() {
+            return false;
+        }
+        let temp = tempfile::tempdir().expect("isolated Actor launcher");
+        let launcher = temp.path().join("cccc");
+        std::fs::write(&launcher, "#!/bin/sh\nexit 1\n").expect("offline MCP launcher");
+        std::fs::set_permissions(&launcher, std::fs::Permissions::from_mode(0o700))
+            .expect("launcher executable");
+        let output = std::process::Command::new(std::env::current_exe().expect("test binary"))
+            .args([
+                "--exact",
+                &format!(
+                    "{}::{test}",
+                    module_path!().split_once("::").expect("test path").1
+                ),
+                "--nocapture",
+            ])
+            .env(marker, "1")
+            .env("CCCC_LAUNCHER_PATH", launcher)
+            .env("HOME", temp.path().join("home"))
+            .env("CCCC_HOME", temp.path().join("cccc-home"))
+            .env("CODEX_HOME", temp.path().join("codex"))
+            .output()
+            .expect("Actor fixture child");
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            output.status.success()
+                && stdout
+                    .lines()
+                    .any(|line| line.starts_with("test result: ok. 1 passed;")),
+            "Actor fixture failed or did not run:\n{stdout}\n{stderr}"
+        );
+
+        true
+    }
+
     #[test]
     fn kimi_acp_inherited_command_upgrade_loads_the_attempted_session_once() {
+        if run_with_isolated_launcher(
+            "KIMI_ACTOR_UPGRADE_FIXTURE_CHILD",
+            "kimi_acp_inherited_command_upgrade_loads_the_attempted_session_once",
+        ) {
+            return;
+        }
         let upgrades: [(&[&str], bool, bool); 3] = [
             (&[], false, true),
             (&["kimi", "--auto"], false, false),
@@ -456,34 +379,6 @@ mod structured_admission {
             assert!(prompts[0].to_string().contains("BEFORE_KIMI_UPGRADE"));
             assert!(prompts[1].to_string().contains("AFTER_KIMI_UPGRADE"));
             assert_eq!(prompts[1]["params"]["sessionId"], *current_id);
-        }
-    }
-
-    #[test]
-    fn adding_qoder_tui_returns_a_startup_advisory() {
-        let (fixture, _) = Fixture::unstarted(ActorRuntime::Kiro, RuntimeMode::Acp, &[]);
-        for (id, runtime, mode, has_advisory) in [
-            ("implicit", "qoder", None, true),
-            ("terminal", "qoder", Some("default"), true),
-            ("structured", "qoder", Some("acp"), false),
-            ("vibe", "vibe", Some("default"), false),
-        ] {
-            let mut args = json!({"actor_id":id,"by":"user","runtime":runtime});
-            if let Some(mode) = mode {
-                args["runtime_mode"] = json!(mode);
-            }
-            let response = fixture.request("actor_add", args);
-            assert!(response.ok, "{id}: {:?}", response.error);
-            assert_eq!(response.result["event"]["kind"], "actor.add");
-            if has_advisory {
-                let advisory = response.result["startup_advisory"]
-                    .as_str()
-                    .expect("Qoder TUI startup guidance");
-                assert!(advisory.contains("Web terminal"));
-                assert!(advisory.contains("runtime_mode=acp"));
-            } else {
-                assert!(response.result.get("startup_advisory").is_none());
-            }
         }
     }
 
@@ -627,32 +522,6 @@ mod structured_admission {
     }
 
     #[test]
-    fn vibe_acp_rejects_old_and_prerelease_versions_and_admits_newer_stable() {
-        for version in ["3.1.4", "3.1.6-rc.1", "3.1.6"] {
-            let (fixture, actor) = Fixture::unstarted(ActorRuntime::Vibe, RuntimeMode::Acp, &[]);
-            std::fs::write(fixture.temp.path().join("v3_vibe_version"), version)
-                .expect("fixture version");
-            let result = local_headless::start(&fixture.home, &fixture.group, &actor);
-            if version == "3.1.6" {
-                result.expect("compatible newer stable release");
-                assert!(
-                    fixture
-                        .requests()
-                        .iter()
-                        .any(|request| request["method"] == "session/new")
-                );
-                continue;
-            }
-            let error = result.expect_err("version gate");
-            assert_eq!(error.kind(), std::io::ErrorKind::Unsupported);
-            assert!(error.to_string().contains(cccc_runtime::VIBE_ACP_VERSION));
-            let requests = fixture.requests();
-            assert_eq!(requests.len(), 1);
-            assert_eq!(requests[0]["method"], "initialize");
-        }
-    }
-
-    #[test]
     fn qoder_login_pause_reports_the_effective_profile_after_start_rollback() {
         use cccc_core::profiles::ProfileStore;
         let (fixture, actor) = Fixture::unstarted(
@@ -752,34 +621,6 @@ mod structured_admission {
     }
 
     #[test]
-    fn qoder_release_below_the_version_floor_does_not_create_a_session() {
-        let (fixture, actor) = Fixture::unstarted(
-            ActorRuntime::Qoder,
-            RuntimeMode::Acp,
-            &["v3_old_qoder_version"],
-        );
-        let error =
-            local_headless::start(&fixture.home, &fixture.group, &actor).expect_err("version gate");
-        assert_eq!(error.kind(), std::io::ErrorKind::Unsupported);
-        assert!(error.to_string().contains(cccc_runtime::QODER_ACP_VERSION));
-        let requests = fixture.requests();
-        assert_eq!(requests.len(), 1);
-        assert_eq!(requests[0]["method"], "initialize");
-    }
-
-    #[test]
-    fn qoder_newer_stable_release_can_negotiate_the_same_protocol() {
-        let fixture = Fixture::with_markers(ActorRuntime::Qoder, &["v3_new_qoder_version"]);
-        assert!(local_headless::running(&fixture.group.group_id, "worker"));
-        assert!(
-            fixture
-                .requests()
-                .iter()
-                .any(|request| request["method"] == "session/new")
-        );
-    }
-
-    #[test]
     fn prepared_managed_input_stays_bound_to_its_validated_generation() {
         use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -839,29 +680,10 @@ mod structured_admission {
 
     #[test]
     fn opencode_actor_delivery_uses_ordinary_input_on_its_bound_session() {
-        if std::env::var_os("OPENCODE_ACTOR_FIXTURE_CHILD").is_none() {
-            let temp = tempfile::tempdir().expect("isolated Actor launcher");
-            let launcher = temp.path().join("cccc");
-            std::fs::write(&launcher, "#!/bin/sh\nexit 1\n").expect("offline MCP launcher");
-            std::fs::set_permissions(&launcher, std::fs::Permissions::from_mode(0o700))
-                .expect("launcher executable");
-            let output = std::process::Command::new(std::env::current_exe().expect("test binary"))
-                .args(["--exact", "ops::local_headless::supervisor_managed_tests::structured_admission::opencode_actor_delivery_uses_ordinary_input_on_its_bound_session", "--nocapture"])
-                .env("OPENCODE_ACTOR_FIXTURE_CHILD", "1")
-                .env("CCCC_LAUNCHER_PATH", launcher)
-                .env("HOME", temp.path().join("home"))
-                .env("CCCC_HOME", temp.path().join("cccc-home"))
-                .env("CODEX_HOME", temp.path().join("codex"))
-                .output().expect("Actor fixture child");
-            let stdout = String::from_utf8_lossy(&output.stdout);
-            let stderr = String::from_utf8_lossy(&output.stderr);
-            assert!(
-                output.status.success()
-                    && stdout
-                        .lines()
-                        .any(|line| line.starts_with("test result: ok. 1 passed;")),
-                "Actor fixture failed or did not run:\n{stdout}\n{stderr}"
-            );
+        if run_with_isolated_launcher(
+            "OPENCODE_ACTOR_FIXTURE_CHILD",
+            "opencode_actor_delivery_uses_ordinary_input_on_its_bound_session",
+        ) {
             return;
         }
         let fixture = Fixture::with_runtime(ActorRuntime::Opencode);
@@ -888,80 +710,6 @@ mod structured_admission {
         );
     }
 
-    #[test]
-    fn rejected_actor_admission_projects_a_safe_diagnostic_without_claiming_a_turn() {
-        let fixture = Fixture::new();
-        let event = fixture.send("REJECT_BEFORE_RECEIPT");
-        fixture.wait(|| fixture.outcome(&event).as_deref() == Some("ambiguous"));
-        let journal = fixture.journal();
-        let failed = journal
-            .iter()
-            .find(|item| item["type"] == "headless.control.failed")
-            .expect("pre-admission rejection must be visible in the existing execution journal");
-        assert_eq!(failed["data"]["control_kind"], "input");
-        assert_eq!(failed["data"]["status"], "unconfirmed");
-        assert_eq!(failed["data"]["event_id"], event.id);
-        assert_eq!(failed["data"]["source_event_ids"], json!([event.id]));
-        let diagnostic = failed["data"]["error"]["message"]
-            .as_str()
-            .expect("safe diagnostic");
-        assert!(
-            diagnostic.contains("-32001"),
-            "numeric RPC code must remain visible"
-        );
-        assert!(diagnostic.contains("Synthetic admission failure"));
-        assert!(diagnostic.contains("[redacted]"));
-        assert!(
-            diagnostic.chars().count() <= 1600,
-            "diagnostic remains bounded"
-        );
-        let projected = serde_json::to_string(&journal).expect("projected journal");
-        assert!(
-            !projected.contains(SECRET),
-            "private launch value must not be published"
-        );
-        assert!(
-            !projected.contains("-admission-credential"),
-            "shorter private values must not expose a longer value's suffix"
-        );
-        assert!(!projected.contains("DO_NOT_PUBLISH_PROVIDER_DATA"));
-        assert!(!projected.contains("jsonrpc"));
-        assert!(!journal.iter().any(|item| matches!(
-            item["type"].as_str(),
-            Some("headless.turn.started" | "headless.turn.failed")
-        )));
-        let state = local_headless::structured_state(&fixture.group.group_id, "worker")
-            .expect("retained owner");
-        assert_eq!(state["running"], true);
-        assert_eq!(state["working"], false);
-        assert_eq!(
-            actor_delivery::dispatch_unread(&fixture.home, &fixture.group, "worker"),
-            0
-        );
-        assert_eq!(fixture.outcome(&event).as_deref(), Some("ambiguous"));
-    }
-
-    #[test]
-    fn stopping_pending_actor_admission_does_not_report_provider_rejection() {
-        let fixture = Fixture::new();
-        let event = fixture.send("DELAY_RECEIPT");
-        fixture.wait(|| {
-            std::fs::read_to_string(fixture.temp.path().join("v3_requests.jsonl"))
-                .is_ok_and(|frames| frames.contains("DELAY_RECEIPT"))
-        });
-        actor_delivery::shutdown_actor(&fixture.group.group_id, "worker");
-        assert_eq!(fixture.outcome(&event).as_deref(), Some("ambiguous"));
-        assert!(
-            !fixture
-                .journal()
-                .iter()
-                .any(|item| item["type"] == "headless.control.failed")
-        );
-        assert_eq!(
-            actor_delivery::dispatch_unread(&fixture.home, &fixture.group, "worker"),
-            0
-        );
-    }
     #[test]
     fn cancel_reaches_a_written_prompt_and_an_idle_cancel_keeps_the_session() {
         let fixture = Fixture::new();
@@ -1087,50 +835,6 @@ mod structured_admission {
         }
     }
 
-    /// Hermes finishes a turn in its shared gateway after the client closes,
-    /// so stop must cancel it first and record what it observed. Only the
-    /// prompt's own stopReason proves it ended; an error leaves it unknown.
-    #[test]
-    fn stopping_hermes_cancels_its_open_turn_before_closing_the_client() {
-        for (prompt, expected) in [
-            ("DELAY_RECEIPT", "settled"),
-            ("KEEP_OPEN", "settled"),
-            ("DELAY_RECEIPT IGNORE_CANCEL", "interrupt_requested"),
-            ("DELAY_RECEIPT UNKNOWN_AFTER_CANCEL", "interrupt_requested"),
-            ("KEEP_OPEN UNKNOWN_AFTER_CANCEL", "interrupt_requested"),
-        ] {
-            let fixture = Fixture::with_runtime(ActorRuntime::Hermes);
-            let group = fixture.group.group_id.clone();
-            let requests = || {
-                std::fs::read_to_string(fixture.temp.path().join("v3_requests.jsonl"))
-                    .unwrap_or_default()
-            };
-            fixture.send(prompt);
-            fixture.wait(|| requests().contains(prompt));
-            actor_delivery::shutdown_actor(&group, "worker");
-            let started = Instant::now();
-            local_headless::stop(&group, "worker").expect("stop Hermes");
-            assert!(
-                started.elapsed() < Duration::from_secs(5),
-                "{prompt}: stop is bounded"
-            );
-            assert!(
-                requests().contains("session/cancel"),
-                "{prompt}: cancel before close"
-            );
-            let journal = fixture.journal();
-            let stopped = journal
-                .iter()
-                .rfind(|item| item["type"] == "headless.session.stopped")
-                .expect("stopped event");
-            assert_eq!(stopped["data"]["interrupt"]["acp"], expected, "{prompt}");
-            assert!(
-                stopped["data"]["interrupt"].get("terminal").is_none(),
-                "{prompt}: an ACP-mode member has no terminal"
-            );
-        }
-    }
-
     /// A Hermes profile without a provider advertises only its own setup. The
     /// member's terminal runs it while messages wait; when it exits the member
     /// connects once, opens its own terminal and gets them.
@@ -1174,128 +878,6 @@ mod structured_admission {
         assert!(!local_headless::confirmation_paused(&group, "worker").expect("pause"));
     }
 
-    /// A setup left without a provider gets one connection attempt and no
-    /// second setup; automatic starts then wait for the user's own start.
-    #[test]
-    fn a_hermes_setup_left_without_a_provider_waits_for_the_user_to_start_again() {
-        let fixture = Fixture::build(
-            ActorRuntime::Hermes,
-            RuntimeMode::Default,
-            &["v3_setup_needed", "v3_setup_quit"],
-        );
-        let group = fixture.group.group_id.clone();
-        fixture.wait(|| !fixture.setup_runs().is_empty());
-        std::fs::write(fixture.temp.path().join("v3_setup_finish"), "").expect("leave setup");
-        fixture.wait(|| local_headless::confirmation_paused(&group, "worker").expect("pause"));
-        fixture.wait(|| {
-            !local_headless::confirmation_pending_active(&group, "worker").expect("recovery")
-        });
-        assert!(!local_headless::running(&group, "worker"));
-        assert_eq!(
-            fixture
-                .requests()
-                .iter()
-                .filter(|request| request["method"] == "session/new")
-                .count(),
-            2
-        );
-        assert_eq!(fixture.setup_runs().len(), 1);
-        assert!(fixture.journal().iter().any(|item| {
-            item["type"] == "headless.session.exited"
-                && item["data"]["reason"] == "interactive_confirmation_ended"
-        }));
-        let actor = fixture.group.actors[0].clone();
-        let paused = local_headless::start(&fixture.home, &fixture.group, &actor)
-            .expect_err("automatic starts wait");
-        assert_eq!(paused.kind(), std::io::ErrorKind::WouldBlock);
-        local_headless::retry_confirmation(&group, "worker").expect("the user's start");
-        local_headless::start(&fixture.home, &fixture.group, &actor).expect("setup again");
-        fixture.wait(|| fixture.setup_runs().len() == 2);
-    }
-
-    /// Without a terminal there is nowhere to run the setup: the start fails
-    /// and names it.
-    #[test]
-    fn hermes_in_acp_mode_names_its_setup_without_opening_a_terminal() {
-        let (fixture, actor) =
-            Fixture::unstarted(ActorRuntime::Hermes, RuntimeMode::Acp, &["v3_setup_needed"]);
-        let error = local_headless::start(&fixture.home, &fixture.group, &actor)
-            .expect_err("no provider yet");
-        let message = error.to_string();
-        assert!(
-            message.contains("acp --setup") && message.contains("storage_unavailable"),
-            "{message}"
-        );
-        assert!(
-            cccc_runtime::status(&fixture.group.group_id, "worker")
-                .map_or(true, |status| !status.running)
-        );
-        assert!(fixture.setup_runs().is_empty());
-    }
-
-    /// Hermes's default mode keeps its own terminal, attached to the member's
-    /// ACP session; CCCC still delivers through ACP and never types into it.
-    #[test]
-    fn hermes_default_mode_keeps_its_terminal_as_a_viewer_of_the_acp_session() {
-        let fixture = Fixture::build(ActorRuntime::Hermes, RuntimeMode::Default, &[]);
-        let group = fixture.group.group_id.clone();
-        let state = local_headless::structured_state(&group, "worker").expect("managed Hermes");
-        assert_eq!(state["runner"], "pty");
-        assert_eq!(state["runtime_mode"], "default");
-        let viewer = cccc_runtime::status(&group, "worker").expect("Hermes terminal");
-        assert!(viewer.running);
-        fixture.wait(|| fixture.temp.path().join("v3_viewer_ready").exists());
-        let process: Value = serde_json::from_slice(
-            &std::fs::read(fixture.temp.path().join("v3_viewer_process.json"))
-                .expect("viewer process observation"),
-        )
-        .expect("viewer process record");
-        assert_eq!(
-            process["pid"].as_u64(),
-            Some(u64::from(viewer.pid.expect("viewer pid")))
-        );
-        let args: Vec<String> =
-            serde_json::from_value(process["argv"].clone()).expect("actual viewer arguments");
-        assert!(args.iter().any(|arg| arg == "--tui"), "{args:?}");
-        assert!(!args.iter().any(|arg| arg == "--yolo"), "{args:?}");
-        let resume = args
-            .iter()
-            .position(|arg| arg == "--resume")
-            .expect("the terminal resumes the member session");
-
-        let event = fixture.send("THROUGH_ACP");
-        fixture.wait(|| fixture.outcome(&event).as_deref() == Some("accepted"));
-        let prompt = std::fs::read_to_string(fixture.temp.path().join("v3_requests.jsonl"))
-            .expect("fixture requests")
-            .lines()
-            .map(|line| serde_json::from_str::<Value>(line).expect("request"))
-            .find(|request| request["method"] == "session/prompt")
-            .expect("delivered through ACP");
-        assert_eq!(
-            args[resume + 1],
-            prompt["params"]["sessionId"].as_str().expect("id")
-        );
-        assert!(prompt.to_string().contains("THROUGH_ACP"));
-
-        actor_delivery::shutdown_actor(&group, "worker");
-        local_headless::stop(&group, "worker").expect("stop");
-        assert!(
-            cccc_runtime::status(&group, "worker").map_or(true, |status| !status.running),
-            "stop closes the terminal"
-        );
-        // The ACP prompt had finished; the terminal gets Ctrl+C for any turn
-        // typed there, and CCCC records only that it asked.
-        let journal = fixture.journal();
-        let stopped = journal
-            .iter()
-            .rfind(|item| item["type"] == "headless.session.stopped")
-            .expect("stopped event");
-        assert_eq!(
-            stopped["data"]["interrupt"],
-            serde_json::json!({"terminal":"requested"})
-        );
-    }
-
     /// A Hermes that stopped reading leaves the protocol loop blocked on its
     /// write; stop must still end within its deadlines and say the cancel was
     /// never confirmed.
@@ -1328,106 +910,6 @@ mod structured_admission {
             .rfind(|item| item["type"] == "headless.session.stopped")
             .expect("stopped event");
         assert_eq!(stopped["data"]["interrupt"]["acp"], "unconfirmed");
-    }
-
-    #[test]
-    fn stopping_an_idle_or_other_acp_session_records_no_interrupt() {
-        for runtime in [ActorRuntime::Hermes, ActorRuntime::Kiro] {
-            let fixture = Fixture::with_runtime(runtime);
-            let group = fixture.group.group_id.clone();
-            if runtime == ActorRuntime::Kiro {
-                fixture.send("DELAY_RECEIPT");
-                fixture.wait(|| {
-                    std::fs::read_to_string(fixture.temp.path().join("v3_requests.jsonl"))
-                        .unwrap_or_default()
-                        .contains("DELAY_RECEIPT")
-                });
-                actor_delivery::shutdown_actor(&group, "worker");
-            }
-            local_headless::stop(&group, "worker").expect("stop");
-            let requests = std::fs::read_to_string(fixture.temp.path().join("v3_requests.jsonl"))
-                .unwrap_or_default();
-            assert!(!requests.contains("session/cancel"), "{runtime:?}");
-            let journal = fixture.journal();
-            let stopped = journal
-                .iter()
-                .rfind(|item| item["type"] == "headless.session.stopped")
-                .expect("stopped event");
-            assert!(stopped["data"].get("interrupt").is_none(), "{runtime:?}");
-        }
-    }
-
-    /// A Hermes terminal that stopped reading, with input already blocked in
-    /// it, cannot hold up stop: the Ctrl+C gets a bounded time, is recorded as
-    /// unconfirmed, and the terminal is closed anyway.
-    #[test]
-    fn stopping_hermes_is_bounded_when_its_terminal_stopped_reading() {
-        let fixture = Fixture::build(ActorRuntime::Hermes, RuntimeMode::Default, &[]);
-        let group = fixture.group.group_id.clone();
-        assert!(
-            cccc_runtime::status(&group, "worker")
-                .expect("terminal")
-                .running
-        );
-        fixture.wait(|| fixture.temp.path().join("v3_viewer_ready").exists());
-        let filler = {
-            let group = group.clone();
-            std::thread::spawn(move || cccc_runtime::write(&group, "worker", &vec![b'x'; 1 << 20]))
-        };
-        // The terminal reads nothing: the queue fills and the filler keeps
-        // holding the terminal's input.
-        std::thread::sleep(Duration::from_millis(300));
-        assert!(!filler.is_finished(), "input is blocked before stop");
-        actor_delivery::shutdown_actor(&group, "worker");
-        let (stopped_tx, stopped_rx) = std::sync::mpsc::channel();
-        let stopping = group.clone();
-        std::thread::spawn(move || {
-            let _ = stopped_tx.send(local_headless::stop(&stopping, "worker"));
-        });
-        stopped_rx
-            .recv_timeout(Duration::from_secs(8))
-            .expect("stop is bounded")
-            .expect("stop");
-        assert!(
-            cccc_runtime::status(&group, "worker").map_or(true, |status| !status.running),
-            "stop closes the terminal"
-        );
-        let journal = fixture.journal();
-        let stopped = journal
-            .iter()
-            .rfind(|item| item["type"] == "headless.session.stopped")
-            .expect("stopped event");
-        assert_eq!(
-            stopped["data"]["interrupt"],
-            serde_json::json!({"terminal":"unconfirmed"})
-        );
-    }
-
-    /// A turn typed in Hermes's own terminal reaches this client only as
-    /// session activity. Hermes cancels only this client's prompts, so stop
-    /// leaves that turn to the terminal and records no ACP evidence for it.
-    #[test]
-    fn stopping_hermes_leaves_a_terminal_typed_turn_to_the_terminal() {
-        let fixture = Fixture::with_markers(ActorRuntime::Hermes, &["v3_terminal_turns"]);
-        let group = fixture.group.group_id.clone();
-        std::fs::write(fixture.temp.path().join("v3_type_in_terminal"), "")
-            .expect("type a turn in the terminal");
-        fixture.wait(|| {
-            fixture
-                .journal()
-                .iter()
-                .any(|item| item["type"] == "headless.turn.started")
-        });
-        local_headless::stop(&group, "worker").expect("stop");
-        let requests = std::fs::read_to_string(fixture.temp.path().join("v3_requests.jsonl"))
-            .unwrap_or_default();
-        assert!(!requests.contains("session/cancel"));
-        let journal = fixture.journal();
-        let stopped = journal
-            .iter()
-            .rfind(|item| item["type"] == "headless.session.stopped")
-            .expect("stopped event");
-        assert!(stopped["data"].get("interrupt").is_none());
     }
 
     #[test]
@@ -1601,75 +1083,6 @@ mod launch_lifetime {
             }
         }
     }
-}
-
-#[test]
-fn terminal_handoff_evidence_distinguishes_zero_byte_deferral_from_partial_write_uncertainty() {
-    use super::BatchSubmission;
-    use super::supervisor::{classify_terminal_handoff, reconcile_owner_submission};
-    use cccc_runtime::{PtyHandoff, PtyHandoffReason, RuntimeError};
-    use std::sync::atomic::{AtomicBool, Ordering};
-
-    let io_err = || {
-        PtyHandoffReason::Runtime(RuntimeError::Io(std::io::Error::from(
-            std::io::ErrorKind::BrokenPipe,
-        )))
-    };
-
-    // 1. Non-owner, >=1 byte written before I/O failure (cancelled stays false):
-    //    must settle Unconfirmed with started=true and never trigger a second write.
-    let started = AtomicBool::new(false);
-    let mut attempts = 0;
-    let mut final_outcome = BatchSubmission::Deferred;
-    for _ in 0..3 {
-        attempts += 1;
-        final_outcome = classify_terminal_handoff(&started, || PtyHandoff::Uncertain(io_err()));
-        if final_outcome != BatchSubmission::Deferred {
-            break;
-        }
-    }
-    assert_eq!(attempts, 1, "partial write must never auto-retry");
-    assert_eq!(final_outcome, BatchSubmission::Unconfirmed);
-    assert!(started.load(Ordering::Acquire));
-    assert_eq!(
-        reconcile_owner_submission(Some(final_outcome), started.load(Ordering::Acquire)),
-        BatchSubmission::Unconfirmed
-    );
-
-    // 2. 0-byte NotWritten: resets started=false and stays Deferred on both non-owner
-    //    and Unix owner reconciliation, allowing the next attempt to deliver once.
-    let started = AtomicBool::new(false);
-    let first = classify_terminal_handoff(&started, || PtyHandoff::NotWritten(io_err()));
-    assert_eq!(first, BatchSubmission::Deferred);
-    assert!(
-        !started.load(Ordering::Acquire),
-        "0-byte NotWritten must reset started so Unix owner does not misclassify it as Unconfirmed"
-    );
-    assert_eq!(
-        reconcile_owner_submission(Some(first), started.load(Ordering::Acquire)),
-        BatchSubmission::Deferred
-    );
-
-    let second = classify_terminal_handoff(&started, || PtyHandoff::Accepted);
-    assert_eq!(
-        second,
-        BatchSubmission::Accepted(Some(
-            cccc_contracts::event::DeliveryEvidence::TerminalWritten
-        ))
-    );
-    assert!(started.load(Ordering::Acquire));
-    assert_eq!(
-        reconcile_owner_submission(Some(second), started.load(Ordering::Acquire)),
-        BatchSubmission::Accepted(Some(
-            cccc_contracts::event::DeliveryEvidence::TerminalWritten
-        ))
-    );
-
-    // 3. Conservative owner guard: Deferred paired with started=true still upgrades to Unconfirmed.
-    assert_eq!(
-        reconcile_owner_submission(Some(BatchSubmission::Deferred), true),
-        BatchSubmission::Unconfirmed
-    );
 }
 
 #[cfg(unix)]

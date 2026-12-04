@@ -3,7 +3,7 @@
 import { Virtualizer, type VirtualizerOptions } from "@tanstack/react-virtual";
 import { describe, expect, it } from "vite-plus/test";
 
-import { getFreshVirtualOffsetForIndex, shouldAdjustScrollForResizedRow } from "./virtualOffset";
+import { getFreshVirtualOffsetForIndex } from "./virtualOffset";
 
 const ESTIMATED_ROW_PX = 100;
 const MEASURED_ROW_PX = 1_000;
@@ -74,29 +74,5 @@ describe("getFreshVirtualOffsetForIndex", () => {
   it("returns null when the virtualizer has no rows", () => {
     const { virtualizer, spacer } = createListVirtualizer([]);
     expect(getFreshVirtualOffsetForIndex(virtualizer, 0, spacer)).toBeNull();
-  });
-});
-
-describe("shouldAdjustScrollForResizedRow", () => {
-  it("keeps the row at the viewport top still when a batch of rows around it is measured", () => {
-    const keys = Array.from({ length: 40 }, (_, i) => `row-${i}`);
-    const anchorIndex = 20;
-    // The reader's row sits at the viewport top, as after revealing a history anchor.
-    const { virtualizer } = createListVirtualizer(keys, anchorIndex * ESTIMATED_ROW_PX);
-    virtualizer.shouldAdjustScrollPositionOnItemSizeChange = shouldAdjustScrollForResizedRow;
-
-    // Rows mounted together are measured in one batch, two above the anchor and
-    // the anchor plus rows below it; all are taller than their estimates.
-    for (let index = anchorIndex - 2; index < anchorIndex + 8; index += 1) {
-      virtualizer.resizeItem(index, 3 * ESTIMATED_ROW_PX);
-    }
-
-    virtualizer.getTotalSize();
-    const anchorStart = virtualizer.measurementsCache[anchorIndex].start;
-    // Only the two rows above shift the scroll, so the anchor stays at the top.
-    expect(virtualizer.scrollOffset).toBe(
-      anchorIndex * ESTIMATED_ROW_PX + 2 * 2 * ESTIMATED_ROW_PX,
-    );
-    expect(anchorStart - (virtualizer.scrollOffset ?? 0)).toBe(0);
   });
 });

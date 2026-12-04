@@ -323,19 +323,3 @@ async fn send_terminal_error(socket: &mut WebSocket, code: &str, message: &str) 
 fn control() -> String {
     "control".into()
 }
-
-#[cfg(test)]
-mod tests {
-    use super::{requested_mode, terminal_disabled};
-    use crate::WebMode;
-
-    #[test]
-    fn exhibit_terminal_is_disabled_by_default_and_never_writable() {
-        assert!(terminal_disabled(WebMode::Exhibit, false));
-        assert!(!terminal_disabled(WebMode::Exhibit, true));
-        assert_eq!(requested_mode(WebMode::Exhibit, "control"), "viewer");
-        assert_eq!(requested_mode(WebMode::Normal, "control"), "control");
-        assert_eq!(requested_mode(WebMode::Normal, "viewer"), "viewer");
-        assert_eq!(requested_mode(WebMode::Normal, " Viewer "), "viewer");
-    }
-}

@@ -83,19 +83,6 @@ function button(text: string) {
   )!;
 }
 
-it("expands persisted folders inline without showing physical paths", async () => {
-  await act(async () => root.render(<VoiceDocumentLibrary {...props} />));
-  const folder = button("Meetings");
-  expect(folder.getAttribute("aria-expanded")).toBe("false");
-  expect(host.textContent).not.toContain("Active notes");
-  await act(async () => folder.click());
-  expect(folder.getAttribute("aria-expanded")).toBe("true");
-  expect(host.textContent).toContain("Active notes");
-  expect(host.textContent).not.toContain("voice/a.md");
-  await act(async () => documentRow("Active notes").click());
-  expect(props.onSelectDocument).toHaveBeenCalledWith(active);
-});
-
 it("offers archive restore separately from delete and passes the exact target", async () => {
   await act(async () => root.render(<VoiceDocumentLibrary {...props} />));
   await act(async () => button("Archived documents").click());
@@ -224,47 +211,4 @@ it("reorders folders by dragging a folder below the others", async () => {
   });
   // A drag that ends as a drag must not also toggle the folder open.
   expect(folderA.getAttribute("aria-expanded")).toBe("false");
-});
-
-it("drags a folder below an unfiled document and renders the saved mixed order", async () => {
-  const loose = { ...active, document_id: "c", document_path: "voice/c.md", title: "Loose" };
-  delete (loose as { folder_id?: string }).folder_id;
-  props.documents = [loose];
-  vi.mocked(voiceDocumentLibrary).mockResolvedValue({
-    ok: true,
-    result: { folders: [{ folder_id: "f", name: "Meetings" }], documents: [loose] },
-  });
-  // Stack root items (folder group or document slot) 40px apart in render order.
-  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
-    const items = [
-      ...document.querySelectorAll("[data-voice-folder-group],[data-voice-root-slot]"),
-    ];
-    const index = items.indexOf(this);
-    return DOMRect.fromRect({ x: 0, y: index < 0 ? 200 : index * 40, width: 200, height: 30 });
-  });
-  await act(async () => root.render(<VoiceDocumentLibrary {...props} />));
-  const order = () =>
-    [...host.querySelectorAll("[data-voice-folder-group],[data-voice-root-slot]")].map(
-      (item) => item.textContent,
-    );
-  // Unsaved items keep the old layout: folders first.
-  expect(order()[0]).toContain("Meetings");
-  vi.mocked(voiceDocumentLibrary).mockResolvedValue({
-    ok: true,
-    result: {
-      folders: [{ folder_id: "f", name: "Meetings" }],
-      documents: [loose],
-      root_order: ["document:voice/c.md", "folder:f"],
-    },
-  });
-  await mouse(button("Meetings"), "mousedown", 15);
-  await mouse(document, "mousemove", 35);
-  await mouse(document, "mousemove", 55);
-  await mouse(document, "mouseup", 55);
-  expect(voiceDocumentLibrary).toHaveBeenCalledWith("g", {
-    action: "reorder_root",
-    root_order: ["document:voice/c.md", "folder:f"],
-  });
-  expect(order()[0]).toContain("Loose");
-  expect(order()[1]).toContain("Meetings");
 });

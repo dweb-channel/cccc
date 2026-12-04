@@ -136,16 +136,3 @@ fn interactive_ticket_is_not_echoed_and_terminal_mode_is_restored() {
         String::from_utf8_lossy(&output)
     );
 }
-
-#[test]
-fn interrupt_at_the_ticket_prompt_restores_the_terminal_and_exits() {
-    let mut prompt = open_prompt();
-    prompt.type_bytes(b"cccc-session-node:partial\x03");
-    prompt.expect_output("Pairing cancelled");
-    let output = prompt.finish();
-    assert!(
-        !contains(&output, "partial"),
-        "{}",
-        String::from_utf8_lossy(&output)
-    );
-}

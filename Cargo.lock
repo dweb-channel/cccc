@@ -646,7 +646,7 @@ dependencies = [
 
 [[package]]
 name = "cccc"
-version = "0.4.64"
+version = "0.4.65"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -686,11 +686,11 @@ dependencies = [
 
 [[package]]
 name = "cccc-linux-memory"
-version = "0.4.64"
+version = "0.4.65"
 
 [[package]]
 name = "cccc-pair-client"
-version = "0.4.64"
+version = "0.4.65"
 dependencies = [
  "cccc-pair-contracts",
  "cccc-pair-core",
@@ -702,7 +702,7 @@ dependencies = [
 
 [[package]]
 name = "cccc-pair-contracts"
-version = "0.4.64"
+version = "0.4.65"
 dependencies = [
  "chrono",
  "serde",
@@ -713,7 +713,7 @@ dependencies = [
 
 [[package]]
 name = "cccc-pair-core"
-version = "0.4.64"
+version = "0.4.65"
 dependencies = [
  "aws-lc-rs",
  "base64 0.22.1",
@@ -751,7 +751,7 @@ dependencies = [
 
 [[package]]
 name = "cccc-pair-daemon"
-version = "0.4.64"
+version = "0.4.65"
 dependencies = [
  "anyhow",
  "axum",
@@ -799,7 +799,7 @@ dependencies = [
 
 [[package]]
 name = "cccc-pair-mcp"
-version = "0.4.64"
+version = "0.4.65"
 dependencies = [
  "anyhow",
  "axum",
@@ -826,7 +826,7 @@ dependencies = [
 
 [[package]]
 name = "cccc-pair-runtime"
-version = "0.4.64"
+version = "0.4.65"
 dependencies = [
  "cccc-pair-contracts",
  "cccc-windows-process",
@@ -851,7 +851,7 @@ dependencies = [
 
 [[package]]
 name = "cccc-pair-session-node"
-version = "0.4.64"
+version = "0.4.65"
 dependencies = [
  "anyhow",
  "axum",
@@ -901,7 +901,7 @@ dependencies = [
 
 [[package]]
 name = "cccc-pair-web"
-version = "0.4.64"
+version = "0.4.65"
 dependencies = [
  "aes",
  "anyhow",
@@ -965,7 +965,7 @@ dependencies = [
 
 [[package]]
 name = "cccc-system-proxy"
-version = "0.4.64"
+version = "0.4.65"
 dependencies = [
  "core-foundation 0.10.1",
  "windows-sys 0.61.2",
@@ -973,14 +973,14 @@ dependencies = [
 
 [[package]]
 name = "cccc-windows-console"
-version = "0.4.64"
+version = "0.4.65"
 dependencies = [
  "windows-sys 0.61.2",
 ]
 
 [[package]]
 name = "cccc-windows-process"
-version = "0.4.64"
+version = "0.4.65"
 dependencies = [
  "windows-sys 0.61.2",
 ]

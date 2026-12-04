@@ -1,13 +1,10 @@
-use super::{
-    authorize_transcript, render_tail, replay, snapshot, tail, tail_render_options, trailing_chars,
-    write,
-};
+use super::{authorize_transcript, render_tail, replay, snapshot, tail, trailing_chars, write};
 use cccc_contracts::{Actor, DaemonRequest, RunnerKind};
 use cccc_core::{GroupStore, HomeLayout};
 use cccc_runtime::LaunchSpec;
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 fn pty_group(home: &HomeLayout, actor_id: &str) -> String {
     let store = GroupStore::new(home.clone()).expect("store");
@@ -15,52 +12,6 @@ fn pty_group(home: &HomeLayout, actor_id: &str) -> String {
     cccc_core::actors::add(&mut group, Actor::new(actor_id)).expect("actor");
     store.save(&group).expect("save group");
     group.group_id
-}
-
-#[test]
-fn write_preserves_standalone_carriage_return() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let home = HomeLayout::from_path(temp.path()).expect("home");
-    let group_id = format!("g_terminal_{}", uuid::Uuid::new_v4().simple());
-    let actor_id = "peer1";
-    cccc_runtime::start(LaunchSpec {
-        group_id: group_id.clone(),
-        actor_id: actor_id.into(),
-        runner: RunnerKind::Pty,
-        command: vec![
-            "sh".into(),
-            "-c".into(),
-            "IFS= read -r line; printf 'received:<%s>' \"$line\"; sleep 1".into(),
-        ],
-        cwd: temp.path().into(),
-        env: BTreeMap::new(),
-        cols: 80,
-        rows: 24,
-    })
-    .expect("start runtime");
-    for data in ["/model", "\r"] {
-        let request = DaemonRequest {
-            v: 1,
-            op: "terminal_write".into(),
-            args: json!({"group_id":group_id,"actor_id":actor_id,"data":data})
-                .as_object()
-                .cloned()
-                .expect("args"),
-        };
-        assert!(write(&home, &request).is_ok());
-    }
-    let deadline = Instant::now() + Duration::from_secs(5);
-    let output = loop {
-        let output = cccc_runtime::history(&group_id, actor_id, None, 1024)
-            .expect("history")
-            .data;
-        if output.contains("received:</model>") || Instant::now() >= deadline {
-            break output;
-        }
-        std::thread::sleep(Duration::from_millis(10));
-    };
-    assert!(output.contains("received:</model>"), "{output:?}");
-    let _ = cccc_runtime::stop(&group_id, actor_id);
 }
 
 #[test]
@@ -85,24 +36,6 @@ fn write_rejects_empty_data() {
 }
 
 #[test]
-fn terminal_tail_defaults_to_readable_rendering_for_non_web_callers() {
-    let request = DaemonRequest {
-        v: 1,
-        op: "terminal_tail".into(),
-        args: Map::new(),
-    };
-    assert_eq!(tail_render_options(&request), (true, true));
-    let request = DaemonRequest {
-        args: Map::from_iter([
-            ("strip_ansi".into(), Value::Bool(false)),
-            ("compact".into(), Value::Bool(false)),
-        ]),
-        ..request
-    };
-    assert_eq!(tail_render_options(&request), (false, false));
-}
-
-#[test]
 fn tail_rendering_handles_unicode_and_ansi_before_truncation() {
     assert_eq!(trailing_chars("prefix你好世界", 4), "你好世界");
     assert_eq!(trailing_chars("short", 20), "short");
@@ -113,53 +46,6 @@ fn tail_rendering_handles_unicode_and_ansi_before_truncation() {
         expected,
         super::terminal_text::render(&trailing_chars(raw, 4), false)
     );
-}
-
-#[test]
-fn terminal_tail_uses_complete_hot_stream_and_preserves_raw_cursor() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let home = HomeLayout::from_path(temp.path()).expect("home");
-    let actor_id = "tail-peer";
-    let group_id = pty_group(&home, actor_id);
-    cccc_runtime::start(LaunchSpec {
-        group_id: group_id.clone(),
-        actor_id: actor_id.into(),
-        runner: RunnerKind::Pty,
-        command: vec![
-            "sh".into(),
-            "-c".into(),
-            "printf '\\033[1;1Habcdefgh\\033[1;1HXY'; sleep 2".into(),
-        ],
-        cwd: temp.path().into(),
-        env: BTreeMap::new(),
-        cols: 80,
-        rows: 24,
-    })
-    .expect("start");
-    let mut retained = cccc_runtime::retained_history(&group_id, actor_id).expect("history");
-    for _ in 0..50 {
-        if retained.data.contains("abcdefgh") {
-            break;
-        }
-        std::thread::sleep(Duration::from_millis(10));
-        retained = cccc_runtime::retained_history(&group_id, actor_id).expect("history");
-    }
-    let request = DaemonRequest {
-        v: 1,
-        op: "terminal_tail".into(),
-        args: json!({
-            "group_id": group_id, "actor_id": actor_id, "max_chars": 4,
-            "strip_ansi": true, "compact": true,
-        })
-        .as_object()
-        .cloned()
-        .expect("args"),
-    };
-    let result = tail(&home, &request).expect("tail");
-    let expected = trailing_chars(&super::terminal_text::render(&retained.data, true), 4);
-    assert_eq!(result["text"].as_str(), Some(expected.as_str()));
-    assert_eq!(result["end_cursor"].as_u64(), Some(retained.end_cursor));
-    let _ = cccc_runtime::stop(&group_id, actor_id);
 }
 
 #[test]

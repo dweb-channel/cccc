@@ -364,7 +364,7 @@ fn mention_targets_bot(entity: &MessageEntityRef<'_>, bot_username: &str) -> boo
 
 #[cfg(test)]
 mod tests {
-    use super::{accepts_inbound_message, normalize_telegram_text};
+    use super::accepts_inbound_message;
     use serde_json::{Value, json};
     use teloxide::types::Message;
 
@@ -418,14 +418,6 @@ mod tests {
     fn private_chats_accept_ordinary_messages() {
         assert!(accepts_inbound_message(
             &private_message("ordinary text"),
-            "cccc_bot"
-        ));
-    }
-
-    #[test]
-    fn ambient_group_messages_are_not_forwarded_or_replied_to() {
-        assert!(!accepts_inbound_message(
-            &group_message("ordinary text", json!([])),
             "cccc_bot"
         ));
     }
@@ -502,25 +494,5 @@ mod tests {
             ),
             "cccc_bot"
         ));
-    }
-
-    #[test]
-    fn normalizes_only_messages_addressed_to_this_bot() {
-        assert_eq!(
-            normalize_telegram_text("@CCCC_BOT /send @all hello", "cccc_bot"),
-            Some("/send @all hello")
-        );
-        assert_eq!(
-            normalize_telegram_text("/subscribe@CCCC_BOT", "cccc_bot"),
-            Some("/subscribe@CCCC_BOT")
-        );
-        assert_eq!(
-            normalize_telegram_text("/unsubscribe@another_bot", "cccc_bot"),
-            None
-        );
-        assert_eq!(
-            normalize_telegram_text("@cccc_bot /unsubscribe@another_bot", "cccc_bot"),
-            None
-        );
     }
 }

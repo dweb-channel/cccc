@@ -16,29 +16,38 @@ function message(id: string, text: string, extra: Record<string, unknown> = {}):
     data: { text, ...extra },
   };
 }
+
 const ref = (taskId: string) => ({ refs: [{ kind: "task_ref", task_id: taskId }] });
 const ids = (events: LedgerEvent[]) => events.map((event) => event.id);
 
 describe("which messages name a task", () => {
-  it.each(fixture.cases)("matches the ledger search contract for $id", (row) => {
-    const event = { ...message(row.id, row.data.text, row.data), kind: row.kind ?? "chat.message" };
-    event.by = row.by ?? event.by;
-    expect(isInboundCopy(event)).toBe(row.inbound);
-    expect(belongsToTask(event, fixture.task_id)).toBe(row.matches);
+  it("agrees with the ledger on inbound copies and task membership for every shared fixture", () => {
+    const observed = fixture.cases.map(({ id, data, kind, by }) => {
+      const event = message(id, data.text, data);
+      event.kind = kind ?? event.kind;
+      event.by = by ?? event.by;
+      return { id, inbound: isInboundCopy(event), matches: belongsToTask(event, fixture.task_id) };
+    });
+    expect(observed).toEqual(
+      fixture.cases.map(({ id, inbound, matches }) => ({ id, inbound, matches })),
+    );
   });
 
-  it.each([
-    ["T98 is done", true],
-    ["已完成T98。", true],
-    ["see (t98)", true],
-    ["T981 is done", false],
-    ["T9810", false],
-    ["XT98", false],
-    ["commit a1T98ff0", false],
-    ["T98_draft", false],
-    ["nothing here", false],
-  ])("%s -> %s", (text, expected) => {
-    expect(mentionsTask(message("m", text), "T98")).toBe(expected);
+  it("recognizes complete task IDs at punctuation and language boundaries", () => {
+    const samples = [
+      ["T98 is done", true],
+      ["已完成T98。", true],
+      ["see (t98)", true],
+      ["T981 is done", false],
+      ["T9810", false],
+      ["XT98", false],
+      ["commit a1T98ff0", false],
+      ["T98_draft", false],
+      ["nothing here", false],
+    ] as const;
+    expect(samples.map(([text]) => [text, mentionsTask(message("m", text), "T98")])).toEqual(
+      samples,
+    );
   });
 });
 
@@ -56,6 +65,17 @@ describe("a task's conversation", () => {
       "T98",
     );
     expect(ids(view.events).sort()).toEqual(["a", "old", "q", "r", "rr"]);
+    expect(view.contextIncomplete).toBe(false);
+  });
+
+  it("keeps a system notification as reply context without making it a task message", () => {
+    const notice = { ...message("notice", "T98"), kind: "system.notify" };
+    const unrelated = { ...message("other", "T98"), kind: "system.notify" };
+    const reply = message("answer", "T98 is ready", { reply_to: notice.id });
+
+    expect(belongsToTask(notice, "T98")).toBe(false);
+    const view = collectTaskConversation([], [notice, unrelated, reply], "T98");
+    expect(ids(view.events)).toEqual(["notice", "answer"]);
     expect(view.contextIncomplete).toBe(false);
   });
 

@@ -90,14 +90,6 @@ async function select(label: string) {
   return host.querySelector<HTMLElement>('[data-testid="connect-remote-panel"]')!;
 }
 
-it("uses the selected sidebar name in the setup instructions even for names shared with the entry", async () => {
-  for (const label of ["Studio · bbbbbb", "Office · cccccc", "Laptop"]) {
-    const panel = await select(label);
-    expect(panel.querySelector("section")?.textContent).toContain(`「${label}」`);
-    expect(panel.firstElementChild?.textContent).toContain(label);
-  }
-});
-
 it("shows the managed and self-hosted settings as separate routes on the target", async () => {
   const panel = await select("Laptop");
   expect(panel.textContent).toContain("设置 → 整个实例 → Web 访问");

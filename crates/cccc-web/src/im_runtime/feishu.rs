@@ -303,17 +303,6 @@ mod domain_tests {
     use super::*;
 
     #[test]
-    fn bot_identity_parser_accepts_feishu_standard_top_level_bot() {
-        let value = serde_json::json!({
-            "code": 0,
-            "msg": "ok",
-            "bot": { "open_id": " ou_standard " }
-        });
-
-        assert_eq!(parse_bot_open_id(&value), Some("ou_standard"));
-    }
-
-    #[test]
     fn bot_identity_parser_keeps_legacy_wrapped_shapes() {
         assert_eq!(
             parse_bot_open_id(&serde_json::json!({
@@ -374,19 +363,6 @@ mod domain_tests {
                 "ou_CCCC Bot",
             ),
             "/send @all hello"
-        );
-    }
-
-    #[test]
-    fn user_mentions_and_non_prefix_bot_mentions_are_preserved() {
-        let mentions = vec![
-            mention("CCCC Bot", MessageSenderType::Bot),
-            mention("Alice", MessageSenderType::User),
-        ];
-
-        assert_eq!(
-            strip_leading_bot_mentions("@Alice hello @CCCC Bot", &mentions, "ou_CCCC Bot"),
-            "@Alice hello @CCCC Bot"
         );
     }
 

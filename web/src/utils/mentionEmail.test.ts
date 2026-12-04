@@ -1,7 +1,7 @@
 import { expect, it } from "vite-plus/test";
 import { isEmailAt } from "./mentionEmail";
 
-it.each([
+const addresses = [
   "cafe\u0301@example.com",
   "名字@exem\u0301ple.com",
   "名字@例子.中国",
@@ -13,11 +13,9 @@ it.each([
   "名字@例子123.中国",
   "名字@例子-123.中国",
   "alice@abc中文.com",
-])("recognizes a dotted email address inside %s", (text) => {
-  expect(isEmailAt(text, text.indexOf("@"))).toBe(true);
-});
+];
 
-it.each([
+const otherTokens = [
   "@worker",
   "请@worker",
   "请@worker-1",
@@ -26,6 +24,15 @@ it.each([
   "user@localhost",
   "#group",
   "@.com",
-])("does not mistake %s for a dotted address", (text) => {
-  expect(isEmailAt(text, text.indexOf("@"))).toBe(false);
+];
+
+it("recognizes the complete dotted addresses across Unicode, punctuation and mention boundaries", () => {
+  const cases = [
+    ...addresses.map((text) => ({ text, expected: true })),
+    ...otherTokens.map((text) => ({ text, expected: false })),
+  ];
+  const misclassified = cases.filter(
+    ({ text, expected }) => isEmailAt(text, text.indexOf("@")) !== expected,
+  );
+  expect(misclassified).toEqual([]);
 });

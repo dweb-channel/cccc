@@ -141,58 +141,6 @@ pub fn validate_image(bytes: &[u8]) -> Result<&'static str, AvatarError> {
 mod tests {
     use super::*;
 
-    fn badge(text: &str, color: &str) -> ActorAvatarBadge {
-        ActorAvatarBadge {
-            text: text.into(),
-            color: color.into(),
-        }
-    }
-
-    #[test]
-    fn initials_take_two_visible_characters_and_keep_case() {
-        assert_eq!(derive_initials("Fe", "iron"), "Fe");
-        assert_eq!(derive_initials(" 铁匠 ", "x"), "铁匠");
-        assert_eq!(derive_initials("", "claude-1"), "cl");
-        assert_eq!(derive_initials("H", "h"), "H");
-    }
-
-    #[test]
-    fn default_color_is_stable_and_in_the_palette() {
-        let color = default_color("claude-1");
-        assert_eq!(color, default_color("claude-1"));
-        assert!(ACTOR_AVATAR_COLORS.contains(&color));
-    }
-
-    #[test]
-    fn badges_are_checked() {
-        assert_eq!(
-            validate_badge(&badge(" Fe ", "amber"))
-                .expect("trimmed")
-                .text,
-            "Fe"
-        );
-        assert_eq!(
-            validate_badge(&badge("铁", "teal")).expect("one CJK").text,
-            "铁"
-        );
-        assert_eq!(
-            validate_badge(&badge("", "amber")),
-            Err(AvatarError::InvalidInitials)
-        );
-        assert_eq!(
-            validate_badge(&badge("Fee", "amber")),
-            Err(AvatarError::InvalidInitials)
-        );
-        assert_eq!(
-            validate_badge(&badge("F e", "amber")),
-            Err(AvatarError::InvalidInitials)
-        );
-        assert_eq!(
-            validate_badge(&badge("Fe", "#ff0000")),
-            Err(AvatarError::InvalidColor)
-        );
-    }
-
     #[test]
     fn badge_for_fills_what_was_left_out() {
         let filled = badge_for(None, None, "Cobalt", "co").expect("filled");

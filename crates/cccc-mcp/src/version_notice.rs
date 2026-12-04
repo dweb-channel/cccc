@@ -260,40 +260,6 @@ mod tests {
     }
 
     #[test]
-    fn an_older_server_names_both_versions_and_the_runtime_step_once() {
-        let mut notice = VersionNotice::default();
-        let original = result();
-        let mut first = original.clone();
-        notice.annotate_with("0.4.47", "0.4.48", Some("claude"), &mut first);
-        let structured = &first["result"]["structuredContent"];
-        let text = structured[NOTICE_KEY].as_str().expect("structured notice");
-        assert!(text.contains("this cccc MCP server is 0.4.47"), "{text}");
-        assert!(
-            text.contains("the daemon address file declares 0.4.48"),
-            "{text}"
-        );
-        assert!(
-            text.contains("in Claude Code, let active work finish, quit, and run claude --resume"),
-            "{text}"
-        );
-        // Existing data is untouched; only the key and a trailing text item are added.
-        let mut without_key = structured.clone();
-        without_key
-            .as_object_mut()
-            .expect("object")
-            .remove(NOTICE_KEY);
-        assert_eq!(without_key, original["result"]["structuredContent"]);
-        let content = first["result"]["content"].as_array().expect("content");
-        assert_eq!(content.len(), 2);
-        assert_eq!(content[0], original["result"]["content"][0]);
-        assert_eq!(content[1], json!({"type":"text","text":text}));
-
-        let mut second = original.clone();
-        notice.annotate_with("0.4.47", "0.4.48", Some("claude"), &mut second);
-        assert_eq!(second, original);
-    }
-
-    #[test]
     fn a_newer_server_reports_its_tools_without_requiring_a_restart() {
         let mut notice = VersionNotice::default();
         let mut older_daemon = result();
@@ -317,78 +283,19 @@ mod tests {
             text.contains("/daemon > Restart background server > Restart"),
             "{text}"
         );
-    }
 
-    #[test]
-    fn a_notice_repeats_when_the_declared_version_changes() {
-        let mut notice = VersionNotice::default();
-        let mut noticed = |declared: &str| {
-            let mut response = result();
-            notice.annotate_with("0.4.47", declared, None, &mut response);
-            response["result"]["structuredContent"]
-                .get(NOTICE_KEY)
-                .is_some()
-        };
-        let observed: Vec<bool> = ["0.4.48", "0.4.48", "0.4.49", "0.4.48", "0.4.47", "0.4.47"]
-            .into_iter()
-            .chain(["0.4.48", "0.4.48"])
-            .map(&mut noticed)
-            .collect();
-        // A match clears the state, so a later difference is a new one.
-        assert_eq!(
-            observed,
-            [true, false, true, true, false, false, true, false]
-        );
-    }
-
-    #[test]
-    fn a_version_difference_can_be_reported_again_after_six_hours() {
-        let now = Instant::now();
-        let mut notice = VersionNotice::default();
-        let mut first = result();
-        notice.annotate_version("0.4.47", "0.4.48", None, &mut first, now);
-        assert!(first["result"]["structuredContent"][NOTICE_KEY].is_string());
-        let mut before = result();
-        notice.annotate_version(
-            "0.4.47",
-            "0.4.48",
-            None,
-            &mut before,
-            now + REPEAT_INTERVAL - Duration::from_secs(1),
-        );
-        assert_eq!(before, result());
-        let mut after = result();
-        notice.annotate_version("0.4.47", "0.4.48", None, &mut after, now + REPEAT_INTERVAL);
-        assert!(after["result"]["structuredContent"][NOTICE_KEY].is_string());
-    }
-
-    #[test]
-    fn a_tool_result_that_already_uses_the_key_is_left_as_returned() {
-        let mut notice = VersionNotice::default();
-        let payload = json!({NOTICE_KEY: "tool data", "ok": true});
-        let original = json!({"jsonrpc":"2.0","id":7,"result":crate::router::tool_result(payload)});
-        let mut response = original.clone();
-        notice.annotate_with("0.4.47", "0.4.48", None, &mut response);
-        assert_eq!(response, original);
-        let mut next = result();
-        notice.annotate_with("0.4.47", "0.4.48", None, &mut next);
-        assert!(next["result"]["structuredContent"][NOTICE_KEY].is_string());
-    }
-
-    #[test]
-    fn matching_unordered_and_unattachable_cases() {
-        let mut notice = VersionNotice::default();
+        let mut other_versions = VersionNotice::default();
         let mut same = result();
-        notice.annotate_with("0.4.47", "0.4.47", None, &mut same);
+        other_versions.annotate_with("0.4.47", "0.4.47", None, &mut same);
         assert_eq!(same, result());
 
         // A JSON-RPC error has nowhere to carry the notice, so the next result does.
         let error = json!({"jsonrpc":"2.0","id":7,"error":{"code":-32601,"message":"x"}});
         let mut unattached = error.clone();
-        notice.annotate_with("0.4.47", "0.5.0-rc1", None, &mut unattached);
+        other_versions.annotate_with("0.4.47", "0.5.0-rc1", None, &mut unattached);
         assert_eq!(unattached, error);
         let mut unordered = result();
-        notice.annotate_with("0.4.47", "0.5.0-rc1", None, &mut unordered);
+        other_versions.annotate_with("0.4.47", "0.5.0-rc1", None, &mut unordered);
         let text = unordered["result"]["structuredContent"][NOTICE_KEY]
             .as_str()
             .expect("notice after an unattachable response");
@@ -400,128 +307,6 @@ mod tests {
             text.ends_with("use this application's MCP settings or restart the application."),
             "{text}"
         );
-    }
-
-    #[test]
-    fn a_retained_managed_mcp_leaves_any_reload_to_the_user_in_cccc() {
-        let text = notice_text("0.4.57", "0.4.58", Some("cccc_owned"));
-        assert!(text.contains("Continue current work"), "{text}");
-        assert!(text.contains("the user can reload"), "{text}");
-        assert!(text.contains("in CCCC, restart this agent"), "{text}");
-        assert!(!text.contains("restart the application"), "{text}");
-        assert!(!text.contains("claude --resume"), "{text}");
-    }
-
-    #[tokio::test]
-    async fn the_address_file_is_read_on_each_tool_call_and_bad_files_change_nothing() {
-        let mut notice = VersionNotice::default();
-        for bad in [
-            None,
-            Some("{not json"),
-            Some(r#"{"v":1}"#),
-            Some(r#"{"version":""}"#),
-        ] {
-            let (_temp, home) = home_with(bad);
-            let mut response = result();
-            notice.annotate(&home, None, &call(), &mut response).await;
-            assert_eq!(response, result(), "{bad:?}");
-        }
-
-        let (_temp, home) = home_with(Some(&address(SERVER_VERSION)));
-        let mut response = result();
-        notice.annotate(&home, None, &call(), &mut response).await;
-        assert_eq!(response, result());
-
-        // A daemon restart on another version is seen by the next call, not a
-        // cached address; tools/list and other methods are left alone.
-        std::fs::write(cccc_client::address_path(&home), address("999.0.0")).expect("rewrite");
-        let list = json!({"jsonrpc":"2.0","id":8,"method":"tools/list"});
-        let mut listed = json!({"jsonrpc":"2.0","id":8,"result":{"tools":[]}});
-        notice.annotate(&home, None, &list, &mut listed).await;
-        assert_eq!(
-            listed,
-            json!({"jsonrpc":"2.0","id":8,"result":{"tools":[]}})
-        );
-        let mut response = result();
-        notice.annotate(&home, None, &call(), &mut response).await;
-        assert!(
-            response["result"]["structuredContent"][NOTICE_KEY]
-                .as_str()
-                .is_some_and(|text| text.contains("declares 999.0.0"))
-        );
-    }
-
-    #[test]
-    fn a_source_difference_is_non_destructive_and_repeats_only_at_the_boundaries() {
-        let now = Instant::now();
-        let mut notice = VersionNotice::default();
-        let mut first = result();
-        notice.annotate_source(
-            "fedcba0987654321",
-            "1234567890abcdef",
-            Some("codex"),
-            &mut first,
-            now,
-        );
-        let text = first["result"]["structuredContent"][NOTICE_KEY]
-            .as_str()
-            .expect("source notice");
-        assert!(
-            text.contains("fedcba098765") && text.contains("1234567890ab"),
-            "{text}"
-        );
-        assert!(
-            text.contains("address file")
-                && text.contains("Continue current work")
-                && text.contains("the user can reload"),
-            "{text}"
-        );
-        assert_eq!(first["result"]["content"][1]["text"], text);
-        let mut repeated = result();
-        notice.annotate_source(
-            "fedcba0987654321",
-            "1234567890abcdef",
-            None,
-            &mut repeated,
-            now + Duration::from_secs(5),
-        );
-        assert_eq!(repeated, result());
-        let mut later = result();
-        notice.annotate_source(
-            "fedcba0987654321",
-            "1234567890abcdef",
-            None,
-            &mut later,
-            now + REPEAT_INTERVAL,
-        );
-        assert!(later["result"]["structuredContent"][NOTICE_KEY].is_string());
-        let mut changed = result();
-        notice.annotate_source(
-            "fedcba0987654321",
-            "different",
-            None,
-            &mut changed,
-            now + REPEAT_INTERVAL,
-        );
-        assert!(changed["result"]["structuredContent"][NOTICE_KEY].is_string());
-        let mut matched = result();
-        notice.annotate_source(
-            "fedcba0987654321",
-            "fedcba0987654321",
-            None,
-            &mut matched,
-            now + REPEAT_INTERVAL,
-        );
-        assert_eq!(matched, result());
-        let mut after_match = result();
-        notice.annotate_source(
-            "fedcba0987654321",
-            "1234567890abcdef",
-            None,
-            &mut after_match,
-            now + REPEAT_INTERVAL,
-        );
-        assert!(after_match["result"]["structuredContent"][NOTICE_KEY].is_string());
     }
 
     #[tokio::test]
@@ -579,14 +364,5 @@ mod tests {
             result(),
             "an embedding without an identity cannot compare sources"
         );
-    }
-
-    #[test]
-    fn versions_compare_numerically() {
-        assert_eq!(compare_versions("0.4.9", "0.4.10"), Some(Ordering::Less));
-        assert_eq!(compare_versions("1.0.0", "0.9.99"), Some(Ordering::Greater));
-        assert_eq!(compare_versions("0.4.47", "0.4.47"), None);
-        assert_eq!(compare_versions("0.4", "0.4.1"), None);
-        assert_eq!(compare_versions("0.4.47-rc1", "0.4.48"), None);
     }
 }

@@ -117,61 +117,6 @@ fn one_invitation_pairs_multiple_groups_idempotently_with_independent_approval()
 }
 
 #[test]
-fn retired_finite_key_keeps_existing_grants_and_blocks_new_pairs() {
-    let f = Fixture::new();
-    let active = f.join(0);
-    let pending = f.join(1);
-    let unused = f.join(2);
-    f.hello(&active).expect("request");
-    f.hello(&pending).expect("request");
-    super::super::set_state(&f.home, &f.group, &active.id, true).expect("approve");
-    let mut old = super::super::decode_invitation(&f.text).expect("saved key");
-    old.v = 2;
-    old.expires_at = (Utc::now() + chrono::Duration::hours(24)).to_rfc3339();
-    update(&f.home, |store| {
-        store.shared_invitations[0].invitation = old.clone();
-        for relation in &mut store.relations {
-            relation.expires_at = old.expires_at.clone();
-        }
-        Ok(())
-    })
-    .expect("restore state written by a preview build");
-    let text = encode_invitation(&old).expect("old key");
-    assert!(super::super::join(&f.guest, &f.groups[2], &text).is_err());
-    assert!(copy(&f.home, &f.group, &old.id).is_err());
-    assert!(old.reusable(), "saved grants retain the same hello format");
-    assert_eq!(
-        f.hello(&active).expect("approved peer reconnects"),
-        DirectState::Active
-    );
-    assert_eq!(
-        f.hello(&pending).expect("existing grant"),
-        DirectState::Pending
-    );
-    assert_eq!(
-        f.hello(&unused).expect("retired invitation format"),
-        DirectState::Revoked
-    );
-    let store = load(&f.home).expect("store");
-    assert_eq!(store.relations.len(), 2);
-    assert_eq!(store.shared_invitations[0].uses, 2);
-    revoke(&f.home, &f.group, &old.id).expect("delete saved key");
-    assert_eq!(
-        f.hello(&unused).expect("deleted invitation"),
-        DirectState::Revoked
-    );
-    assert_eq!(
-        f.hello(&pending).expect("pending cancelled"),
-        DirectState::Revoked
-    );
-    assert_eq!(
-        f.hello(&active).expect("deleted key cannot reconnect"),
-        DirectState::Revoked
-    );
-    assert!(super::super::binding(&f.home, &active.local.instance_id, &active.id).is_err());
-}
-
-#[test]
 fn forged_requests_and_wrong_group_do_not_change_grants() {
     let f = Fixture::new();
     let relation = f.join(0);

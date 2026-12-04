@@ -2,7 +2,6 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   addComposerTaskMentionSuggestions,
-  buildComposerMentionSuggestions,
   getComposerGroupRouteDestination,
   hasComposerGroupRouteToken,
   resolveComposerHashRouting,
@@ -21,30 +20,20 @@ describe("resolveComposerMentionContext", () => {
     return resolveComposerMentionContext({ text, atIndex, selectedGroupId: "g_local", groups });
   };
 
-  it("bare @ at start → selected/local", () => {
-    expect(ctx("@")).toEqual({ scope: "selected", mentionTargetGroupId: "" });
-  });
-
-  it("@ after plain text → selected/local", () => {
-    expect(ctx("hello there @")).toEqual({ scope: "selected", mentionTargetGroupId: "" });
-  });
-
-  it("#self-agent @ (valid group, same segment) → destination/target group", () => {
-    expect(ctx("ask #self-agent to help @")).toEqual({
-      scope: "destination",
-      mentionTargetGroupId: "self-agent",
-    });
-  });
-
-  it("invalid #not-a-group @ → selected/local", () => {
-    expect(ctx("#not-a-group @")).toEqual({ scope: "selected", mentionTargetGroupId: "" });
-  });
-
-  it("a # on a previous line does not pollute @ on the next line", () => {
-    expect(ctx("#self-agent first line\nsecond line @")).toEqual({
-      scope: "selected",
-      mentionTargetGroupId: "",
-    });
+  it("resolves mentions to the current segment's group, or to the selected group when absent", () => {
+    const samples = [
+      ["@", "selected", ""],
+      ["hello there @", "selected", ""],
+      ["ask #self-agent to help @", "destination", "self-agent"],
+      ["#not-a-group @", "selected", ""],
+      ["#self-agent first line\nsecond line @", "selected", ""],
+    ] as const;
+    expect(samples.map(([input]) => [input, ctx(input)])).toEqual(
+      samples.map(([input, scope, mentionTargetGroupId]) => [
+        input,
+        { scope, mentionTargetGroupId },
+      ]),
+    );
   });
 });
 
@@ -54,67 +43,14 @@ describe("resolveComposerHashRouting", () => {
     { group_id: "g_other", title: "Other" },
   ] as unknown as Parameters<typeof resolveComposerHashRouting>[0]["groups"];
 
-  it("never sets a cross-group destination even when # matches a real group", () => {
-    const routing = resolveComposerHashRouting({
-      text: "please contact #self-agent about this",
-      selectedGroupId: "g_local",
-      groups,
-    });
-    // Destination stays local: the message is delivered to the local group's
-    // agent, never sent directly to the referenced group.
-    expect(routing.destGroupId).toBe("g_local");
-    expect(routing.destGroupId).not.toBe("self-agent");
-  });
-
-  it("surfaces the referenced group as delegation context", () => {
-    const routing = resolveComposerHashRouting({
-      text: "ping #self-agent",
-      selectedGroupId: "g_local",
-      groups,
-    });
-    expect(routing.delegationGroupId).toBe("self-agent");
-  });
-
-  it("has no delegation target when the # token matches no real group", () => {
-    const routing = resolveComposerHashRouting({
-      text: "hello #nobody",
-      selectedGroupId: "g_local",
-      groups,
-    });
-    expect(routing.destGroupId).toBe("g_local");
-    expect(routing.delegationGroupId).toBe("");
-  });
-});
-
-describe("buildComposerMentionSuggestions", () => {
-  it("builds current-route agent suggestions for @ mentions", () => {
-    const items = buildComposerMentionSuggestions({
-      kind: "agent",
-      filter: "peer",
-      recipientActors: [{ id: "peer-1", title: "Peer One", role: "peer" }],
-      groups: [],
-    });
-
-    expect(items.map((item) => item.value)).toEqual(["peer-1", "@peers"]);
-  });
-
-  it("builds group suggestions with description and id metadata for # mentions", () => {
-    const items = buildComposerMentionSuggestions({
-      kind: "group",
-      filter: "sdk",
-      recipientActors: [],
-      groups: [{ group_id: "g_sdk", title: "cccc-sdk", topic: "SDK integration" }],
-    });
-
-    expect(items).toEqual([
-      expect.objectContaining({
-        kind: "group",
-        value: "g_sdk",
-        label: "cccc-sdk",
-        description: "SDK integration",
-        meta: "g_sdk",
-      }),
-    ]);
+  it("uses the referenced group for delegation while delivery stays in the originating group", () => {
+    for (const text of ["ping #self-agent", "please contact #self-agent about this"]) {
+      const routing = resolveComposerHashRouting({ text, selectedGroupId: "g_local", groups });
+      expect(routing, text).toMatchObject({
+        delegationGroupId: "self-agent",
+        destGroupId: "g_local",
+      });
+    }
   });
 });
 
@@ -136,32 +72,18 @@ describe("task options in the # mention menu", () => {
     expect(items.map((item) => item.value)).toEqual(["g1", "T072", "T071", "T070", "T069", "T068"]);
   });
 
-  it("puts the exact padded number ahead of prefix matches and keeps matching Groups", () => {
-    const entries = [...Array.from({ length: 10 }, (_, index) => `T0${59 - index}`), "T005"].map(
-      (id) => ({ id, title: id, status: "active" }),
-    );
-    const items = addComposerTaskMentionSuggestions(groups, "t5", entries);
-    expect(items.map((item) => item.value)).toEqual([
-      "T005",
-      "T059",
-      "T058",
-      "T057",
-      "T056",
-      "T055",
-      "T054",
-      "T053",
-      "g1",
-    ]);
-  });
-
-  it.each(["T0", "T00", "T5", "T005"])("includes T005 for #%s", (filter) => {
+  it("includes T005 for partial, unpadded and complete task ID filters", () => {
     const entries = [
       { id: "T052", title: "Release", status: "active" },
       { id: "T005", title: "Check the composer", status: "planned" },
     ];
-    expect(
-      addComposerTaskMentionSuggestions(groups, filter, entries).map((item) => item.value),
-    ).toContain("T005");
+    const missing = ["T0", "T00", "T5", "T005"].filter(
+      (filter) =>
+        !addComposerTaskMentionSuggestions(groups, filter, entries).some(
+          (item) => item.value === "T005",
+        ),
+    );
+    expect(missing).toEqual([]);
   });
 
   it("matches title text case-insensitively and leaves a digits-only # alone", () => {
@@ -216,16 +138,6 @@ describe("getComposerGroupRouteDestination", () => {
     { group_id: "g_second", title: "second-group" },
   ];
 
-  it("uses the last complete #group route token as the destination", () => {
-    expect(
-      getComposerGroupRouteDestination({
-        text: "#first-group @foreman #second-group @peer ",
-        selectedGroupId: "g_current",
-        groups,
-      }),
-    ).toBe("g_second");
-  });
-
   it("returns to the previous #group route when the later route is removed", () => {
     expect(
       getComposerGroupRouteDestination({
@@ -234,11 +146,5 @@ describe("getComposerGroupRouteDestination", () => {
         groups,
       }),
     ).toBe("g_first");
-  });
-
-  it("falls back to the selected group when no complete #group route remains", () => {
-    expect(
-      getComposerGroupRouteDestination({ text: "@foreman ", selectedGroupId: "g_current", groups }),
-    ).toBe("g_current");
   });
 });

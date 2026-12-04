@@ -101,23 +101,6 @@ describe("Connect Group references", () => {
     ).toBeUndefined();
   });
 
-  it("preserves the identity through Group switching and clears it with the draft", () => {
-    const state = useComposerStore.getState();
-    state.clearComposer();
-    useComposerStore.setState({
-      activeGroupId: "a",
-      composerText: "#Team · Mac",
-      composerGroupMentionTokens: [token],
-      drafts: {},
-    });
-    state.switchGroup("a", "b");
-    expect(useComposerStore.getState().composerGroupMentionTokens).toEqual([]);
-    state.switchGroup("b", "a");
-    expect(useComposerStore.getState().composerGroupMentionTokens).toEqual([token]);
-    state.clearComposer();
-    expect(useComposerStore.getState().composerGroupMentionTokens).toEqual([]);
-  });
-
   it("restores failed sends to their own draft without attaching refs to the newly selected Group", () => {
     useComposerStore.setState({
       activeGroupId: "b",

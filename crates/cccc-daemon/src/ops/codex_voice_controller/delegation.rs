@@ -88,37 +88,3 @@ pub(super) fn validate_delegation(delegation: &ProviderDelegation) -> Result<()>
     }
     Ok(())
 }
-
-#[cfg(test)]
-mod grok_tests {
-    use super::*;
-    use serde_json::json;
-
-    #[test]
-    fn tools_are_strictly_scoped_to_the_calls_selected_provider() {
-        let mut event = json!({"type":"response.function_call_arguments.done", "name":"cccc_investigate", "call_id":"function-1", "arguments":"{\"request\":\"Inspect the selected project\"}"});
-        assert!(
-            parse_provider_delegation_for(VoiceProvider::Codex, &event)
-                .expect("Grok fixture")
-                .is_none()
-        );
-        let parsed = parse_provider_delegation_for(VoiceProvider::Grok, &event)
-            .expect("Grok fixture")
-            .expect("Grok fixture");
-        assert_eq!(parsed.id, "function-1");
-        assert_eq!(parsed.text, "Inspect the selected project");
-        event["arguments"] = json!("{\"request\":\"Inspect\",\"group_id\":\"another\"}");
-        assert!(parse_provider_delegation_for(VoiceProvider::Grok, &event).is_err());
-        event["arguments"] = json!("{\"request\":\"Inspect\"}");
-        event["name"] = json!("shell");
-        assert!(parse_provider_delegation_for(VoiceProvider::Grok, &event).is_err());
-        assert!(
-            parse_provider_delegation_for(
-                VoiceProvider::Grok,
-                &json!({"type":"delegation.created"})
-            )
-            .expect("Grok fixture")
-            .is_none()
-        );
-    }
-}

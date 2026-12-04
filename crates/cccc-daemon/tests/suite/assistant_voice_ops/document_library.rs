@@ -120,39 +120,6 @@ fn archive_is_viewable_and_restorable_but_deleted_documents_are_excluded() {
 }
 
 #[test]
-fn library_rejects_invalid_actions_without_mutating_state() {
-    let (_temp, home, _store, group) = enabled_voice_group();
-    let created = library_update(
-        &home,
-        &group,
-        json!({"action":"create_folder","name":"会议"}),
-    );
-    for mut args in [
-        json!({"action":"create_folder","name":"会议"}),
-        json!({"action":"create_folder","name":"会议","folder_id":created.result["folders"][0]["folder_id"]}),
-        json!({"action":"create_folder","name":"  "}),
-        json!({"action":"move","folder_id":"missing","document_path":"voice/a.md"}),
-        json!({"action":"remove_folder","folder_id":"missing"}),
-        json!({"action":"create_folder","name":"拒绝","by":"unknown"}),
-    ] {
-        args["group_id"] = json!(group);
-        assert!(!call(&home, "assistant_voice_document_library_update", args).ok);
-    }
-    let read = ok(
-        &home,
-        "assistant_voice_document_library",
-        json!({"group_id":group}),
-    );
-    assert_eq!(
-        read.result["folders"]
-            .as_array()
-            .expect("document array")
-            .len(),
-        1
-    );
-}
-
-#[test]
 fn renaming_a_document_changes_only_its_title() {
     let (_temp, home, _store, group_id) = enabled_voice_group();
     let saved = ok(

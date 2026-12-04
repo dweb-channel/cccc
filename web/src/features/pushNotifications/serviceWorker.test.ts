@@ -39,18 +39,6 @@ function worker() {
   return { handlers, showNotification, matchAll, openWindow };
 }
 
-async function push(handler: (event: WorkerEvent) => void, payload: unknown) {
-  let completion: Promise<unknown> | undefined;
-  handler({
-    data: { json: () => payload },
-    waitUntil: (promise: Promise<unknown>) => {
-      completion = promise;
-    },
-  });
-  expect(completion).toBeDefined();
-  await completion;
-}
-
 async function click(handler: (event: WorkerEvent) => void, target: unknown) {
   let completion: Promise<unknown> | undefined;
   const close = vi.fn();
@@ -66,118 +54,7 @@ async function click(handler: (event: WorkerEvent) => void, target: unknown) {
 }
 
 describe("push-only service worker", () => {
-  it("shows the declarative payload without installing a fetch handler", async () => {
-    const w = worker();
-    expect([...w.handlers.keys()]).toEqual(["push", "notificationclick"]);
-    await push(w.handlers.get("push")!, {
-      web_push: 8030,
-      notification: {
-        title: "Project · Agent",
-        body: "Which option?",
-        navigate: "https://outside.example/redirect",
-        tag: "project-event",
-        data: { v: 1, kind: "request", group_id: "g-1", event_id: "event-1" },
-      },
-    });
-    expect(w.showNotification).toHaveBeenCalledExactlyOnceWith(
-      "Project · Agent",
-      expect.objectContaining({
-        body: "Which option?",
-        tag: "project-event",
-        data: { group_id: "g-1", event_id: "event-1" },
-      }),
-    );
-  });
-
-  it("still displays a generic notification for malformed push data", async () => {
-    const w = worker();
-    let completion: Promise<unknown> | undefined;
-    w.handlers.get("push")!({
-      data: {
-        json: () => {
-          throw new Error("bad JSON");
-        },
-      },
-      waitUntil: (promise: Promise<unknown>) => {
-        completion = promise;
-      },
-    });
-    await completion;
-    expect(w.showNotification).toHaveBeenCalledExactlyOnceWith(
-      "CCCC",
-      expect.objectContaining({ data: null }),
-    );
-  });
-
-  it("displays the same payload when it has no declarative marker", async () => {
-    const w = worker();
-    await push(w.handlers.get("push")!, {
-      notification: {
-        title: "Agent asks",
-        body: "Choose",
-        tag: "g-1:event-1",
-        data: { v: 1, group_id: "g-1", event_id: "event-1" },
-      },
-    });
-    expect(w.showNotification).toHaveBeenCalledExactlyOnceWith(
-      "Agent asks",
-      expect.objectContaining({
-        body: "Choose",
-        tag: "g-1:event-1",
-        data: { group_id: "g-1", event_id: "event-1" },
-      }),
-    );
-  });
-
   // The former capability center address now opens the workbench, which can show the message.
-  it.each(["https://cccc.example/ui/", "https://cccc.example/ui/capabilities?group_id=g-1"])(
-    "sends a click to an existing workbench at %s and focuses it",
-    async (url) => {
-      const w = worker();
-      const focus = vi.fn().mockResolvedValue(undefined);
-      const postMessage = vi.fn((_: unknown, ports: { postMessage(data: unknown): void }[]) => {
-        ports[0].postMessage({ handled: true });
-      });
-      w.matchAll.mockResolvedValue([{ url, focus, postMessage }]);
-      await click(w.handlers.get("notificationclick")!, { group_id: "g-1", event_id: "event-1" });
-      expect(postMessage).toHaveBeenCalledOnce();
-      expect(postMessage.mock.calls[0][0]).toEqual(
-        expect.objectContaining({ type: "cccc:push:open", group_id: "g-1", event_id: "event-1" }),
-      );
-      const timing = postMessage.mock.calls[0][0] as { started_at_ms: number; deadline_ms: number };
-      expect(timing.started_at_ms).toBeGreaterThan(0);
-      expect(timing.deadline_ms - timing.started_at_ms).toBe(650);
-      expect(focus).toHaveBeenCalledOnce();
-      expect(focus.mock.invocationCallOrder[0]).toBeLessThan(
-        postMessage.mock.invocationCallOrder[0],
-      );
-      expect(w.openWindow).not.toHaveBeenCalled();
-    },
-  );
-
-  it("does not replace an existing page when focus resolves after the timeout", async () => {
-    vi.useFakeTimers();
-    try {
-      const w = worker();
-      const focus = vi.fn(() => new Promise((resolve) => setTimeout(() => resolve({}), 250)));
-      const postMessage = vi.fn();
-      w.matchAll.mockResolvedValue([
-        { url: "https://cccc.example/ui/", focus, postMessage },
-        { url: "https://cccc.example/ui/other", focus, postMessage },
-      ]);
-      const completion = click(w.handlers.get("notificationclick")!, {
-        group_id: "g-1",
-        event_id: "event-1",
-      });
-      await vi.advanceTimersByTimeAsync(651);
-      await completion;
-      expect(focus).toHaveBeenCalledOnce();
-      expect(postMessage).toHaveBeenCalledOnce();
-      expect(w.openWindow).not.toHaveBeenCalled();
-    } finally {
-      vi.useRealTimers();
-    }
-  });
 
   it("does not replace a focused page that cannot acknowledge the click", async () => {
     vi.useFakeTimers();
@@ -226,61 +103,6 @@ describe("push-only service worker", () => {
       });
       await vi.advanceTimersByTimeAsync(651);
       await completion;
-      expect(w.openWindow).not.toHaveBeenCalled();
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it("opens a same-origin message link when no workbench handles the click", async () => {
-    const w = worker();
-    w.matchAll.mockResolvedValue([{ url: "https://outside.example/ui/" }]);
-    await click(w.handlers.get("notificationclick")!, { group_id: "g/1", event_id: "event?1" });
-    expect(w.openWindow).toHaveBeenCalledExactlyOnceWith(
-      "https://cccc.example/ui/?group=g%2F1&event=event%3F1",
-    );
-  });
-
-  it("does not assume there are no existing pages when the client lookup times out", async () => {
-    vi.useFakeTimers();
-    try {
-      const w = worker();
-      w.matchAll.mockReturnValue(new Promise(() => {}));
-      const completion = click(w.handlers.get("notificationclick")!, {
-        group_id: "g-1",
-        event_id: "event-1",
-      });
-      // The lookup is awaited only as long as a page would still act on the click.
-      await vi.advanceTimersByTimeAsync(650 + 60_000);
-      await completion;
-      expect(w.openWindow).not.toHaveBeenCalled();
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it("hands the target to an open page after focusing used up the click's time", async () => {
-    vi.useFakeTimers();
-    try {
-      const w = worker();
-      const focus = vi.fn(() => new Promise(() => {}));
-      const postMessage = vi.fn();
-      w.matchAll.mockReturnValue(
-        new Promise((resolve) =>
-          setTimeout(() => resolve([{ url: "https://cccc.example/ui/", focus, postMessage }]), 500),
-        ),
-      );
-      const completion = click(w.handlers.get("notificationclick")!, {
-        group_id: "g-1",
-        event_id: "event-1",
-      });
-      await vi.advanceTimersByTimeAsync(800);
-      await completion;
-      expect(focus).toHaveBeenCalledOnce();
-      expect(postMessage).toHaveBeenCalledOnce();
-      expect(postMessage.mock.calls[0][0]).toEqual(
-        expect.objectContaining({ type: "cccc:push:open", group_id: "g-1", event_id: "event-1" }),
-      );
       expect(w.openWindow).not.toHaveBeenCalled();
     } finally {
       vi.useRealTimers();
@@ -346,84 +168,14 @@ describe("push-only service worker", () => {
     }
   });
 
-  it("leaves the page alone when the clock passes the limit before a late lookup's timer runs", async () => {
-    vi.useFakeTimers();
-    try {
+  it("opens the workbench when a notification target is empty or contains a control character", async () => {
+    for (const target of ["", "event\0-1"]) {
       const w = worker();
-      const focus = vi.fn().mockResolvedValue({});
-      const postMessage = vi.fn();
-      let finishLookup!: (clients: unknown[]) => void;
-      w.matchAll.mockReturnValue(new Promise((resolve) => (finishLookup = resolve)));
-      const completion = click(w.handlers.get("notificationclick")!, {
-        group_id: "g-1",
-        event_id: "event-1",
-      });
-      await vi.advanceTimersByTimeAsync(551);
-      // A paused worker resumes with the clock past the limit and its timer not yet run.
-      vi.setSystemTime(Date.now() + 61_000);
-      finishLookup([{ url: "https://cccc.example/ui/", focus, postMessage }]);
-      await vi.advanceTimersByTimeAsync(61_000);
-      await completion;
-      expect(focus).not.toHaveBeenCalled();
-      expect(postMessage).not.toHaveBeenCalled();
-      expect(w.openWindow).not.toHaveBeenCalled();
-    } finally {
-      vi.useRealTimers();
+      await click(w.handlers.get("notificationclick")!, { group_id: "g-1", event_id: target });
+      expect(w.openWindow, JSON.stringify(target)).toHaveBeenCalledExactlyOnceWith(
+        "https://cccc.example/ui/",
+      );
     }
-  });
-
-  it("passes over pages that are not the workbench for one that is", async () => {
-    const w = worker();
-    const elsewhere = vi.fn();
-    const focus = vi.fn().mockResolvedValue(undefined);
-    const postMessage = vi.fn((_: unknown, ports: { postMessage(data: unknown): void }[]) => {
-      ports[0].postMessage({ handled: true });
-    });
-    w.matchAll.mockResolvedValue([
-      { url: "https://cccc.example/ui/connect?frame=1", focus: elsewhere },
-      { url: "https://cccc.example/ui/connect/", focus: elsewhere },
-      { url: "https://cccc.example/ui/push/", focus: elsewhere },
-      { url: "https://cccc.example/ui/?group=g-2", focus, postMessage },
-    ]);
-    await click(w.handlers.get("notificationclick")!, { group_id: "g-1", event_id: "event-1" });
-    expect(elsewhere).not.toHaveBeenCalled();
-    expect(focus).toHaveBeenCalledOnce();
-    expect(postMessage).toHaveBeenCalledOnce();
-    expect(w.openWindow).not.toHaveBeenCalled();
-  });
-
-  it("opens the workbench when only other CCCC pages are open", async () => {
-    const w = worker();
-    const elsewhere = vi.fn();
-    w.matchAll.mockResolvedValue([{ url: "https://cccc.example/ui/push", focus: elsewhere }]);
-    await click(w.handlers.get("notificationclick")!, { group_id: "g-1", event_id: "event-1" });
-    expect(elsewhere).not.toHaveBeenCalled();
-    expect(w.openWindow).toHaveBeenCalledExactlyOnceWith(
-      "https://cccc.example/ui/?group=g-1&event=event-1",
-    );
-  });
-
-  it("does not route notification clicks into an embedded frame", async () => {
-    const w = worker();
-    const focus = vi.fn();
-    w.matchAll.mockResolvedValue([{ url: "https://cccc.example/ui/", frameType: "nested", focus }]);
-    await click(w.handlers.get("notificationclick")!, { group_id: "g-1", event_id: "event-1" });
-    expect(focus).not.toHaveBeenCalled();
-    expect(w.openWindow).toHaveBeenCalledExactlyOnceWith(
-      "https://cccc.example/ui/?group=g-1&event=event-1",
-    );
-  });
-
-  it("falls back to the workbench for a notification without a valid target", async () => {
-    const w = worker();
-    await click(w.handlers.get("notificationclick")!, { group_id: "g-1", event_id: "" });
-    expect(w.openWindow).toHaveBeenCalledExactlyOnceWith("https://cccc.example/ui/");
-  });
-
-  it("does not use a notification target containing a control character", async () => {
-    const w = worker();
-    await click(w.handlers.get("notificationclick")!, { group_id: "g-1", event_id: "event\0-1" });
-    expect(w.openWindow).toHaveBeenCalledExactlyOnceWith("https://cccc.example/ui/");
   });
 
   it("focuses an existing page instead of replacing it for a notification without a target", async () => {

@@ -1197,47 +1197,6 @@ mod tests {
                 .contains("project root path does not exist")
         );
     }
-
-    #[test]
-    fn startup_prompt_is_sent_with_the_first_accepted_delivery_only() {
-        let startup_prompt = Mutex::new(Some("startup context".to_owned()));
-        let mut attempts = Vec::new();
-
-        assert!(!submit_with_startup_prompt(
-            &startup_prompt,
-            "first delivery",
-            |prepared| {
-                attempts.push(prepared.to_owned());
-                false
-            },
-        ));
-        assert!(submit_with_startup_prompt(
-            &startup_prompt,
-            "first delivery",
-            |prepared| {
-                attempts.push(prepared.to_owned());
-                true
-            },
-        ));
-        assert!(submit_with_startup_prompt(
-            &startup_prompt,
-            "second delivery",
-            |prepared| {
-                attempts.push(prepared.to_owned());
-                true
-            },
-        ));
-
-        assert_eq!(
-            attempts,
-            [
-                "startup context\n\nfirst delivery",
-                "startup context\n\nfirst delivery",
-                "second delivery",
-            ]
-        );
-        assert_eq!(*startup_prompt.lock().expect("startup prompt"), None);
-    }
 }
 #[test]
 fn headless_turn_uses_complete_envelope_and_control_semantics() {

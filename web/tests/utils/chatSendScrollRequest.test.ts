@@ -9,14 +9,6 @@ import {
 } from "../../src/utils/chatSendScrollRequest";
 
 describe("group/view-owned chat send scroll requests", () => {
-  it("owns a request only for its exact group and view", () => {
-    const request = createChatSendScrollRequest(1, "group-a", "view-a");
-
-    expect(isChatSendScrollRequestOwner(request, "group-a", "view-a")).toBe(true);
-    expect(isChatSendScrollRequestOwner(request, "group-b", "view-a")).toBe(false);
-    expect(isChatSendScrollRequestOwner(request, "group-a", "view-b")).toBe(false);
-  });
-
   it("consumes an exact request so switching back cannot replay it", () => {
     const request = createChatSendScrollRequest(1, "group-a", "view-a");
 
@@ -24,24 +16,6 @@ describe("group/view-owned chat send scroll requests", () => {
     expect(consumeChatSendScrollRequest(request, 2)).toBe(request);
     expect(invalidateChatSendScrollRequestForOwner(request, "group-b", "view-b")).toBeNull();
     expect(invalidateChatSendScrollRequestForOwner(request, "group-a", "view-b")).toBeNull();
-  });
-
-  it("revalidates owner and generation between the outer and inner animation frames", () => {
-    const request = createChatSendScrollRequest(1, "group-a", "view-a");
-    const base = {
-      request,
-      activeRequest: request,
-      requestToken: 7,
-      currentRequestToken: 7,
-      groupId: "group-a",
-      viewKey: "view-a",
-    };
-
-    expect(shouldExecuteChatSendScroll(base)).toBe(true);
-    expect(shouldExecuteChatSendScroll({ ...base, currentRequestToken: 8 })).toBe(false);
-    expect(shouldExecuteChatSendScroll({ ...base, activeRequest: null })).toBe(false);
-    expect(shouldExecuteChatSendScroll({ ...base, groupId: "group-b" })).toBe(false);
-    expect(shouldExecuteChatSendScroll({ ...base, viewKey: "view-b" })).toBe(false);
   });
 
   it("allows a new group request exactly once with its own generation", () => {

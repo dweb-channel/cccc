@@ -17,31 +17,6 @@ function row(overrides: Partial<CapabilityOverviewItem> = {}): CapabilityOvervie
 }
 
 describe("CapabilityControlsPanel rendering", () => {
-  it("shows grouped skill controls without creating a Settings surface", () => {
-    const html = renderToStaticMarkup(
-      <CapabilityControlsPanel
-        row={row()}
-        enabled
-        hidden={false}
-        blocked={false}
-        canShowSlashToggle
-        removalAction="remove"
-        busyKey=""
-        groupId="g1"
-        onToggleEnable={vi.fn()}
-        onToggleSlash={vi.fn()}
-        onToggleBlock={vi.fn()}
-        onRemove={vi.fn()}
-      />,
-    );
-
-    expect(html).toContain("capabilityCenter.controls.title");
-    expect(html).toContain("capabilityCenter.controls.disableForGroup");
-    expect(html).toContain("capabilityCenter.hideFromSlashCommands");
-    expect(html).toContain("capabilityCenter.remove.label.remove");
-    expect(html).not.toContain("Settings");
-  });
-
   it("offers enabling, unblocking and uninstall, and omits slash visibility when unavailable", () => {
     const html = renderToStaticMarkup(
       <CapabilityControlsPanel

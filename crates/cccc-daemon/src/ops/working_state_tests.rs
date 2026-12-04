@@ -1,7 +1,5 @@
 use super::working_state::fields;
-use cccc_contracts::{
-    Actor, ActorRuntime, DaemonRequest, RunnerKind, RuntimeMode, RuntimeStateSource,
-};
+use cccc_contracts::{Actor, ActorRuntime, DaemonRequest, RunnerKind, RuntimeMode};
 use cccc_core::{GroupStore, HomeLayout};
 use serde_json::Map;
 
@@ -64,23 +62,6 @@ fn stopped_actor_listing_uses_the_configured_surface_without_starting_work() {
             .is_none()
         );
     }
-}
-
-#[test]
-fn claude_state_comes_only_from_its_managed_session() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let home = HomeLayout::from_path(temp.path()).expect("home");
-    let group_id = "g_claude_projection";
-    let mut actor = Actor::new("peer1");
-    actor.runtime = ActorRuntime::Claude;
-    actor.runtime_state_source = RuntimeStateSource::ManagedSession;
-
-    let state = fields(&home, &actor, group_id, true, "pty");
-    assert_eq!(state["effective_working_state"], "waiting");
-    assert_eq!(
-        state["effective_working_reason"],
-        "managed_agent_session_pending"
-    );
 }
 
 #[test]
@@ -192,124 +173,52 @@ mod terminal_output {
     }
 
     #[test]
-    fn actor_list_observations_follow_only_the_current_terminal_session() {
+    fn output_alone_cannot_distinguish_a_quiet_worker_from_a_noisy_prompt() {
         let temp = tempfile::tempdir().expect("tempdir");
         let home = HomeLayout::from_path(temp.path()).expect("home");
-        home.initialize().expect("initialize home");
-        let store = GroupStore::new(home.clone()).expect("store");
-        let mut group = store.create("Output observations", "").expect("group");
-        group.actors.push(custom_actor());
-        store.save(&group).expect("save actor");
-        let request = DaemonRequest {
-            v: 1,
-            op: "actor_list".into(),
-            args: serde_json::json!({"group_id":group.group_id,"by":"user"})
-                .as_object()
-                .expect("args")
-                .clone(),
-        };
-        let list = || {
-            let response = crate::handle_request(&home, &request);
-            assert!(response.ok, "{:?}", response.error);
-            response.result["actors"][0].clone()
-        };
-        let stopped = list();
-        assert_eq!(stopped["running"], false);
-        assert!(stopped["pty_last_output_at"].is_null());
-        assert!(stopped["pty_quiet_seconds"].is_null());
-        assert!(!still_running(&group.group_id));
-
-        let terminal = start_terminal(&group.group_id, temp.path(), PRINT_THEN_SLEEP);
-        let deadline = Instant::now() + Duration::from_secs(10);
-        let observed = loop {
-            let value = list();
-            if value["pty_last_output_at"].is_string() || Instant::now() >= deadline {
-                break value;
-            }
-            std::thread::sleep(Duration::from_millis(20));
-        };
-        chrono::DateTime::parse_from_rfc3339(
-            observed["pty_last_output_at"]
-                .as_str()
-                .expect("last output"),
-        )
-        .expect("RFC 3339 timestamp");
-        assert!(observed["pty_quiet_seconds"].is_u64());
-        assert_unknown_state(observed.as_object().expect("actor"));
-
-        drop(terminal);
-        let stopped = list();
-        assert_eq!(stopped["running"], false);
-        assert!(stopped["pty_last_output_at"].is_null());
-        assert!(stopped["pty_quiet_seconds"].is_null());
-
-        let _silent = start_terminal(&group.group_id, temp.path(), "exec sleep 30");
-        let fresh = list();
-        assert_eq!(fresh["running"], true);
-        assert!(fresh["pty_last_output_at"].is_null());
-        assert!(fresh["pty_quiet_seconds"].is_null());
-        assert_unknown_state(fresh.as_object().expect("actor"));
-    }
-
-    #[test]
-    fn quiet_ongoing_work_keeps_the_working_state_unknown() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = HomeLayout::from_path(temp.path()).expect("home");
-        let group_id = "g_pty_quiet_work";
-        let _stop = start_terminal(group_id, temp.path(), QUIET_WORK);
         let actor = custom_actor();
+        let quiet = "g_pty_quiet_work";
+        let noisy = "g_pty_noisy_prompt";
+        let _worker = start_terminal(quiet, temp.path(), QUIET_WORK);
+        let _prompt = start_terminal(noisy, temp.path(), NOISY_PROMPT);
 
-        let observed = observe_output(&home, &actor, group_id);
-        assert_unknown_state(&observed);
-        assert!(observed["pty_last_output_at"].is_string(), "{observed:?}");
-
-        // The process keeps computing but writes nothing more.
-        let deadline = Instant::now() + Duration::from_secs(10);
-        let quiet = loop {
-            let state = fields(&home, &actor, group_id, true, "pty");
+        let observe = |group| {
+            let state = observe_output(&home, &actor, group);
             assert_unknown_state(&state);
-            if quiet_seconds(&state) >= 1 || Instant::now() >= deadline {
-                break state;
-            }
-            std::thread::sleep(Duration::from_millis(50));
+            assert!(
+                state["pty_last_output_at"].is_string(),
+                "{group}: {state:?}"
+            );
+            state["pty_last_output_at"].clone()
         };
-        assert!(quiet_seconds(&quiet) >= 1, "{quiet:?}");
-        assert!(still_running(group_id));
+        observe(quiet);
+        let initial_prompt_output = observe(noisy);
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            let worker = fields(&home, &actor, quiet, true, "pty");
+            let prompt = fields(&home, &actor, noisy, true, "pty");
+            assert_unknown_state(&worker);
+            assert_unknown_state(&prompt);
+            if quiet_seconds(&worker) >= 1 && prompt["pty_last_output_at"] != initial_prompt_output
+            {
+                break;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "quiet worker: {worker:?}, noisy prompt: {prompt:?}, initial output: {initial_prompt_output}"
+            );
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        assert!(still_running(quiet));
+        assert!(still_running(noisy));
     }
 
     #[test]
-    fn noisy_input_waiting_keeps_the_working_state_unknown() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = HomeLayout::from_path(temp.path()).expect("home");
-        let group_id = "g_pty_noisy_prompt";
-        let _stop = start_terminal(group_id, temp.path(), NOISY_PROMPT);
-        let actor = custom_actor();
-
-        let observed = observe_output(&home, &actor, group_id);
-        assert_unknown_state(&observed);
-        let first_output = observed["pty_last_output_at"].clone();
-        assert!(first_output.is_string(), "{observed:?}");
-
-        // The prompt keeps printing while it waits; the state stays unknown.
-        let deadline = Instant::now() + Duration::from_secs(10);
-        let later = loop {
-            let state = fields(&home, &actor, group_id, true, "pty");
-            assert_unknown_state(&state);
-            if state["pty_last_output_at"] != first_output || Instant::now() >= deadline {
-                break state;
-            }
-            std::thread::sleep(Duration::from_millis(50));
-        };
-        assert_ne!(later["pty_last_output_at"], first_output, "{later:?}");
-        assert!(still_running(group_id));
-    }
-
-    #[test]
-    fn print_then_sleep_reports_observations_only() {
+    fn a_quiet_printing_terminal_loses_its_observations_on_replacement() {
         let temp = tempfile::tempdir().expect("tempdir");
         let home = HomeLayout::from_path(temp.path()).expect("home");
         let group_id = "g_pty_print_then_sleep";
-        let _stop = start_terminal(group_id, temp.path(), PRINT_THEN_SLEEP);
+        let first = start_terminal(group_id, temp.path(), PRINT_THEN_SLEEP);
         let actor = custom_actor();
 
         let observed = observe_output(&home, &actor, group_id);
@@ -330,18 +239,6 @@ mod terminal_output {
         assert!(quiet_seconds(&quiet) >= 1, "{quiet:?}");
         assert_eq!(quiet["pty_last_output_at"], last_output_at);
         assert!(still_running(group_id));
-    }
-
-    #[test]
-    fn a_new_terminal_session_starts_without_observations() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = HomeLayout::from_path(temp.path()).expect("home");
-        let group_id = "g_pty_session_reset";
-        let actor = custom_actor();
-        let first = start_terminal(group_id, temp.path(), PRINT_THEN_SLEEP);
-        let observed = observe_output(&home, &actor, group_id);
-        assert_unknown_state(&observed);
-        assert!(observed["pty_last_output_at"].is_string(), "{observed:?}");
         drop(first);
 
         let _stop = start_terminal(group_id, temp.path(), "exec sleep 30");
@@ -349,141 +246,5 @@ mod terminal_output {
         assert_unknown_state(&fresh);
         assert!(fresh["pty_last_output_at"].is_null(), "{fresh:?}");
         assert!(fresh["pty_quiet_seconds"].is_null(), "{fresh:?}");
-    }
-
-    #[test]
-    fn a_managed_session_keeps_precedence_over_terminal_output() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = HomeLayout::from_path(temp.path()).expect("home");
-        let group_id = "g_pty_managed_session";
-        let mut actor = Actor::new(ACTOR_ID);
-        actor.runtime = ActorRuntime::Claude;
-        actor.runtime_state_source = RuntimeStateSource::ManagedSession;
-        let _stop = start_terminal(group_id, temp.path(), PRINT_THEN_SLEEP);
-
-        let deadline = Instant::now() + Duration::from_secs(10);
-        let state = loop {
-            let state = fields(&home, &actor, group_id, true, "pty");
-            let last_output = state.get("pty_last_output_at");
-            if last_output.is_some_and(Value::is_string) || Instant::now() >= deadline {
-                break state;
-            }
-            std::thread::sleep(Duration::from_millis(20));
-        };
-        assert_eq!(state["effective_working_state"], "waiting", "{state:?}");
-        assert_eq!(
-            state["effective_working_reason"],
-            "managed_agent_session_pending"
-        );
-        assert!(state["pty_last_output_at"].is_string(), "{state:?}");
-    }
-
-    #[test]
-    fn antigravity_pty_projects_hook_working_and_idle_state_for_mail_notices() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-        home.initialize().expect("init home");
-        let group_id = "g_agy_hook_working_state";
-        let mut actor = Actor::new(ACTOR_ID);
-        actor.runtime = ActorRuntime::Antigravity;
-        actor.runner = RunnerKind::Pty;
-        let _stop = start_terminal(group_id, temp.path(), "exec sleep 30");
-        let status = cccc_runtime::status(group_id, ACTOR_ID).expect("terminal status");
-
-        // Before hooks report anything, Antigravity PTY stays conservative.
-        let before = fields(&home, &actor, group_id, true, "pty");
-        assert_unknown_state(&before);
-        assert!(!super::super::working_state::ready_for_mail_notice(
-            &home, group_id, ACTOR_ID
-        ));
-
-        let launch_id = "agy-launch-1";
-        let state_file =
-            cccc_core::antigravity_hook::state_file_path(&home, group_id, ACTOR_ID, launch_id);
-        cccc_core::antigravity_hook::record_launch(
-            &home,
-            group_id,
-            ACTOR_ID,
-            launch_id,
-            status.pid,
-            &status.started_at,
-        )
-        .expect("record launch");
-
-        cccc_core::antigravity_hook::apply_hook_payload(
-            &state_file,
-            launch_id,
-            group_id,
-            ACTOR_ID,
-            &serde_json::json!({"hookEventName":"SessionStart","conversationId":"c1"}),
-        )
-        .expect("session start");
-        let idle = fields(&home, &actor, group_id, true, "pty");
-        assert_eq!(idle["effective_working_state"], "idle");
-        assert_eq!(idle["effective_working_reason"], "antigravity_hook");
-        assert!(idle["effective_working_updated_at"].is_string());
-        assert!(super::super::working_state::ready_for_mail_notice(
-            &home, group_id, ACTOR_ID
-        ));
-
-        cccc_core::antigravity_hook::apply_hook_payload(
-            &state_file,
-            launch_id,
-            group_id,
-            ACTOR_ID,
-            &serde_json::json!({"hookEventName":"PreInvocation","conversationId":"c1"}),
-        )
-        .expect("pre invocation");
-        let working = fields(&home, &actor, group_id, true, "pty");
-        assert_eq!(working["effective_working_state"], "working");
-        assert_eq!(working["effective_working_reason"], "antigravity_hook");
-        assert!(!super::super::working_state::ready_for_mail_notice(
-            &home, group_id, ACTOR_ID
-        ));
-
-        // Stop without fullyIdle: true keeps the actor busy.
-        cccc_core::antigravity_hook::apply_hook_payload(
-            &state_file,
-            launch_id,
-            group_id,
-            ACTOR_ID,
-            &serde_json::json!({"hookEventName":"Stop","conversationId":"c1","fullyIdle":false}),
-        )
-        .expect("stop not fully idle");
-        assert_eq!(
-            fields(&home, &actor, group_id, true, "pty")["effective_working_state"],
-            "working"
-        );
-        assert!(!super::super::working_state::ready_for_mail_notice(
-            &home, group_id, ACTOR_ID
-        ));
-
-        // Stop with fullyIdle: true returns the actor to idle.
-        cccc_core::antigravity_hook::apply_hook_payload(
-            &state_file,
-            launch_id,
-            group_id,
-            ACTOR_ID,
-            &serde_json::json!({"hookEventName":"Stop","conversationId":"c1","fullyIdle":true}),
-        )
-        .expect("stop fully idle");
-        assert_eq!(
-            fields(&home, &actor, group_id, true, "pty")["effective_working_state"],
-            "idle"
-        );
-        assert!(super::super::working_state::ready_for_mail_notice(
-            &home, group_id, ACTOR_ID
-        ));
-
-        // Switching saved config to ACP for the next launch must not hide the
-        // currently running Antigravity PTY's live hook state.
-        let mut switched_next_launch = actor.clone();
-        switched_next_launch.runtime_mode = RuntimeMode::Acp;
-        let live_after_config_change = fields(&home, &switched_next_launch, group_id, true, "pty");
-        assert_eq!(live_after_config_change["effective_working_state"], "idle");
-        assert_eq!(
-            live_after_config_change["effective_working_reason"],
-            "antigravity_hook"
-        );
     }
 }

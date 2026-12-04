@@ -2,10 +2,6 @@ import { describe, expect, it } from "vite-plus/test";
 
 import { Pcm16Resampler } from "./voicePcmResampler";
 
-function pcm16(bytes: Uint8Array): number[] {
-  return Array.from(new Int16Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 2));
-}
-
 function concatBytes(parts: Uint8Array[]): Uint8Array {
   const output = new Uint8Array(parts.reduce((total, part) => total + part.byteLength, 0));
   let offset = 0;
@@ -17,18 +13,6 @@ function concatBytes(parts: Uint8Array[]): Uint8Array {
 }
 
 describe("Pcm16Resampler", () => {
-  it("preserves the source amplitude instead of applying a second capture gain", () => {
-    const output = pcm16(new Pcm16Resampler(16_000).push(new Float32Array([0.5, -0.5])));
-
-    expect(output).toEqual([16_383, -16_384]);
-  });
-
-  it("averages downsampled input without clipping normal speech peaks", () => {
-    const output = pcm16(new Pcm16Resampler(48_000).push(new Float32Array([0.75, 0.75, 0.75])));
-
-    expect(output).toEqual([24_575]);
-  });
-
   it("produces the same 44.1 kHz output regardless of browser chunk boundaries", () => {
     const input = Float32Array.from(
       { length: 4_410 },

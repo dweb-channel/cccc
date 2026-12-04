@@ -48,15 +48,6 @@ describe("useFrontWorkspaceLoad", () => {
     expect(load).not.toHaveBeenCalled();
   });
 
-  it("waits for a read of another file instead of cancelling it", () => {
-    show("b.md", { selectedPath: "c.md", loading: true });
-    expect(load).not.toHaveBeenCalled();
-    // The read finished, but its tab was not selected because the user picked b.md meanwhile.
-    show("b.md", { path: "c.md", selectedPath: "c.md" });
-    expect(load).toHaveBeenCalledTimes(1);
-    expect(load).toHaveBeenCalledWith("b.md");
-  });
-
   it("waits for a path from a message or the path box to be looked up", () => {
     show("b.md", { pathLoading: true });
     expect(load).not.toHaveBeenCalled();

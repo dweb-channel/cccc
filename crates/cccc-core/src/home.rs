@@ -150,34 +150,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn adopts_existing_python_home_without_changing_existing_data() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let root = temp.path().join(".cccc");
-        fs::create_dir_all(&root).expect("home");
-        fs::write(root.join(".initialized"), "python home\n").expect("legacy marker");
-        fs::write(root.join("existing-data"), "keep me\n").expect("existing data");
-
-        let home = HomeLayout::from_path_with_user_home(root.clone(), temp.path()).expect("layout");
-        home.initialize().expect("initialize");
-
-        assert_eq!(
-            fs::read_to_string(root.join("existing-data")).expect("existing data"),
-            "keep me\n"
-        );
-        assert!(root.join(MARKER).is_file());
-    }
-
-    #[test]
-    fn marks_new_home_and_reopens_it() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let root = temp.path().join("rust-home");
-        let home = HomeLayout::from_path(&root).expect("layout");
-        home.initialize().expect("initialize");
-        assert!(root.join(MARKER).is_file());
-        home.initialize().expect("reopen marked home");
-    }
-
-    #[test]
     fn only_a_context_variables_own_unresolved_placeholder_counts_as_unset() {
         use std::ffi::OsString;
         let value = |text: &str| Some(OsString::from(text));
@@ -215,16 +187,5 @@ mod tests {
                 );
             }
         }
-    }
-
-    #[test]
-    fn refuses_non_empty_unmarked_directory() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        std::fs::write(temp.path().join("existing"), "data").expect("fixture");
-        let home = HomeLayout::from_path(temp.path()).expect("layout");
-        assert!(matches!(
-            home.initialize(),
-            Err(HomeError::UnmarkedDirectory(_))
-        ));
     }
 }

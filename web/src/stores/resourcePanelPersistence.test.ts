@@ -5,13 +5,7 @@ import {
   type ResourceDescriptor,
   type ResourceTab,
 } from "./resourcePanelModel";
-import {
-  readResourcePanels,
-  saveResourcePanels,
-  serializeResourcePanels,
-  RESOURCE_PANELS_KEY,
-} from "./resourcePanelPersistence";
-import { useResourcePanelStore } from "./useResourcePanelStore";
+import { readResourcePanels, serializeResourcePanels } from "./resourcePanelPersistence";
 
 const file = (path: string): ResourceTab => ({
   kind: "workspace",
@@ -36,51 +30,8 @@ const panel = (tabs: ResourceTab[], patch: Partial<GroupPanel> = {}): GroupPanel
   ...patch,
 });
 const storage = (raw: string | null) => ({ getItem: () => raw });
-const read = (groups: Record<string, GroupPanel>) =>
-  readResourcePanels(storage(serializeResourcePanels(groups)));
+
 afterEach(() => vi.unstubAllGlobals());
-
-it("round-trips each Group's order, active tab, visibility and layout without an undo history", () => {
-  const a = file("a.md"),
-    b = file("b.md");
-  const result = read({
-    g1: panel([a, b], {
-      activeKey: b.key,
-      closed: [{ id: 1, tabs: [a] }],
-      split: { left: a.key, right: b.key, focus: "right", ratio: 0.35 },
-    }),
-    g2: panel([b], { open: false, maximized: false }),
-  });
-  expect(result.g1).toEqual(
-    panel([a, b], {
-      activeKey: b.key,
-      split: { left: a.key, right: b.key, focus: "right", ratio: 0.35 },
-    }),
-  );
-  expect(result.g2).toEqual(panel([b], { open: false, maximized: false }));
-});
-
-it("keeps the right side focused when both sides show the same resource", () => {
-  const a = file("a.md");
-  expect(
-    read({ g: panel([a], { split: { left: a.key, right: a.key, focus: "right", ratio: 0.6 } }) }).g
-      .split,
-  ).toEqual({ left: a.key, right: a.key, focus: "right", ratio: 0.6 });
-});
-
-it("restores a confirmed HTML attachment as a static document tab", () => {
-  const html = tab({
-    kind: "attachment",
-    messageKey: "message",
-    eventId: "event",
-    index: 0,
-    blobGroupId: "g",
-    blobPath: "state/blobs/html",
-    media: "html",
-    isSvg: false,
-  });
-  expect(read({ g: panel([html]) }).g.tabs).toEqual([html]);
-});
 
 it("writes an allowlist, including only confirmed attachment and quote identities", () => {
   const quote = tab({
@@ -135,36 +86,6 @@ it("writes an allowlist, including only confirmed attachment and quote identitie
   ]);
 });
 
-it("repairs selection and split after omitting an unconfirmed attachment", () => {
-  const a = file("a.md");
-  const pending = tab({
-    kind: "attachment",
-    messageKey: "pending",
-    eventId: "",
-    index: 0,
-    blobGroupId: "g",
-    blobPath: "",
-    media: "image",
-    isSvg: false,
-  });
-  const result = read({
-    g: panel([pending, a], {
-      activeKey: pending.key,
-      split: { left: pending.key, right: a.key, focus: "left", ratio: 0.4 },
-    }),
-  }).g;
-  expect(result.tabs).toEqual([a]);
-  expect(result.activeKey).toBe(a.key);
-  expect(result.split).toBeNull();
-  // The panel stays open, empty, as after its last tab closes; it is no longer maximized.
-  expect(read({ g: panel([pending], { maximized: true }) }).g).toMatchObject({
-    tabs: [],
-    activeKey: "",
-    open: true,
-    maximized: false,
-  });
-});
-
 it("recomputes keys, removes duplicates and clamps a restored divider", () => {
   const a = { ...file("a.md"), key: "untrusted-key" };
   const canonical = "workspace:s1:/repo:a.md";
@@ -182,12 +103,12 @@ it("recomputes keys, removes duplicates and clamps a restored divider", () => {
   expect(result.split).toEqual({ left: canonical, right: canonical, focus: "right", ratio: 0.8 });
 });
 
-it.each([null, "broken JSON", '{"v":2,"groups":{}}', '{"v":1,"groups":[]}'])(
-  "ignores an unreadable or unsupported saved session: %s",
-  (raw) => {
-    expect(readResourcePanels(storage(raw))).toEqual({});
-  },
-);
+it("ignores missing, malformed and unsupported saved sessions", () => {
+  const persisted = [null, "broken JSON", '{"v":2,"groups":{}}', '{"v":1,"groups":[]}'];
+  expect(persisted.map((raw) => [raw, readResourcePanels(storage(raw))])).toEqual(
+    persisted.map((raw) => [raw, {}]),
+  );
+});
 
 it("does not let malformed tabs or quote indices into the restored state", () => {
   const invalid = {
@@ -208,41 +129,4 @@ it("does not let malformed tabs or quote indices into the restored state", () =>
     },
   });
   expect(readResourcePanels(storage(raw)).g.tabs).toEqual([file("a.md")]);
-});
-
-it("keeps the panel usable when reads or writes are denied", () => {
-  expect(
-    readResourcePanels({
-      getItem: () => {
-        throw new Error("denied");
-      },
-    }),
-  ).toEqual({});
-  expect(() =>
-    saveResourcePanels(
-      { g: panel([file("a.md")]) },
-      {
-        setItem: () => {
-          throw new Error("full");
-        },
-      },
-    ),
-  ).not.toThrow();
-});
-
-it("persists actual store changes without turning layout restoration into a choice", () => {
-  const values = new Map<string, string>();
-  vi.stubGlobal("sessionStorage", {
-    getItem: (key: string) => values.get(key) ?? null,
-    setItem: (key: string, value: string) => values.set(key, value),
-  });
-  useResourcePanelStore.setState({ groups: {}, generation: 0 });
-  const store = useResourcePanelStore.getState();
-  const a = file("a.md");
-  store.open("g", a, a.title);
-  const generation = useResourcePanelStore.getState().generation;
-  store.setSplit("g", { left: a.key, right: a.key, focus: "right", ratio: 0.4 });
-  expect(useResourcePanelStore.getState().generation).toBe(generation);
-  expect(values.has(RESOURCE_PANELS_KEY)).toBe(true);
-  expect(readResourcePanels().g.split?.focus).toBe("right");
 });

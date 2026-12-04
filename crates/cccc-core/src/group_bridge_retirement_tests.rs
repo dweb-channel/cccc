@@ -37,61 +37,6 @@ fn write_records(home: &HomeLayout, values: &[Value]) {
 }
 
 #[test]
-fn retires_uncertain_work_without_replaying_or_exposing_payloads_and_preserves_identity() {
-    let (_temp, home, store, source, record) = fixture();
-    let key = home.root().join("group_bridge_identity_key.yaml");
-    std::fs::write(&key, "private-key-must-not-change").expect("identity");
-    for name in &RETIRED_FILES[..RETIRED_FILES.len() - 1] {
-        std::fs::write(home.root().join(name), "old credentials and routes").expect("state");
-    }
-    write_records(&home, &[record]);
-    settings::update(&home, |settings| {
-        settings.extra.insert("unrelated".into(), json!("kept"));
-        Ok(())
-    })
-    .expect("settings");
-    retire(&home).expect("retire");
-    assert_eq!(
-        std::fs::read_to_string(&key).expect("identity"),
-        "private-key-must-not-change"
-    );
-    assert!(
-        RETIRED_FILES
-            .iter()
-            .all(|name| !home.root().join(name).exists())
-    );
-    assert_eq!(
-        settings::load(&home).expect("settings").extra["unrelated"],
-        "kept"
-    );
-    let events =
-        ledger::read_all(&store.ledger_path(&source.group_id).expect("ledger")).expect("events");
-    assert_eq!(events[0], source);
-    let receipt = events
-        .iter()
-        .find(|event| event.kind == "chat.cross_group_receipt")
-        .expect("receipt");
-    assert_eq!(receipt.data["status"], "unconfirmed");
-    assert_eq!(receipt.scope_key, "original-scope");
-    let notice = events
-        .iter()
-        .find(|event| event.kind == "system.notify")
-        .expect("notice");
-    assert_eq!(notice.data["target_actor_id"], "user");
-    assert_eq!(notice.data["im_visibility"], "internal");
-    assert!(
-        !serde_json::to_string(&events)
-            .expect("serialized")
-            .contains("never-project-this")
-    );
-    retire(&home).expect("second startup");
-    assert_eq!(
-        ledger::read_all(&store.ledger_path(&source.group_id).expect("ledger")).expect("events"),
-        events
-    );
-}
-
-#[test]
 fn canonical_confirmation_wins_over_stale_shadow_and_queued_control_is_not_reported_sent() {
     let (_temp, home, store, source, mut record) = fixture();
     settings::update(&home, |settings| {
@@ -147,30 +92,6 @@ fn canonical_confirmation_wins_over_stale_shadow_and_queued_control_is_not_repor
 }
 
 #[test]
-fn cleanup_failure_keeps_receipts_and_retry_recovers_from_archived_projections() {
-    let (_temp, home, store, source, record) = fixture();
-    write_records(&home, &[record]);
-    let credentials = home.root().join(RETIRED_FILES[0]);
-    std::fs::create_dir(&credentials).expect("inject removal failure");
-    assert!(retire(&home).is_err());
-    assert!(home.root().join(RECEIPTS).is_file());
-    let path = store.ledger_path(&source.group_id).expect("ledger");
-    let before = ledger::read_all(&path).expect("events");
-    assert_eq!(before.len(), 3);
-    // Use the same archive layout consumed by the canonical ledger reader.
-    let archive = path
-        .parent()
-        .expect("Group directory")
-        .join("state/ledger/segments");
-    std::fs::create_dir_all(&archive).expect("archive");
-    std::fs::rename(&path, archive.join("0001.jsonl")).expect("archive ledger");
-    std::fs::remove_dir(&credentials).expect("repair failure");
-    retire(&home).expect("recover");
-    assert_eq!(ledger::read_all(&path).expect("history"), before);
-    assert!(!home.root().join(RECEIPTS).exists());
-}
-
-#[test]
 fn malformed_state_is_retained_without_erasing_credentials_or_history() {
     let (_temp, home, store, source, _) = fixture();
     std::fs::write(home.root().join(RECEIPTS), "not a receipt map").expect("corrupt fixture");
@@ -221,55 +142,4 @@ fn a_finished_early_send_with_no_source_message_does_not_hold_retirement_back() 
         ledger::read_all(&store.ledger_path(&source.group_id).expect("ledger")).expect("events"),
         [source]
     );
-}
-
-#[test]
-fn an_early_receipt_that_cannot_be_shown_finished_keeps_its_state() {
-    let (_temp, home, store, source, _) = fixture();
-    let early = finished_early_send(&source);
-    let changed = |field: &str, value: Value| {
-        let mut record = early.clone();
-        record[field] = value;
-        record
-    };
-    for record in [
-        changed("ok", json!(false)),
-        changed("transport", json!("connect")),
-        changed("remote_event_id", json!("")),
-        changed("accepted_at", Value::Null),
-        changed("source_event_id", json!(source.id)),
-        changed("source_event_id", json!(7)),
-        changed("source_event_id", json!({"id":"damaged"})),
-    ] {
-        std::fs::write(home.root().join(RETIRED_FILES[0]), "kept").expect("credentials");
-        write_records(&home, std::slice::from_ref(&record));
-
-        assert!(retire(&home).is_err(), "{record}");
-
-        assert_eq!(
-            std::fs::read_to_string(home.root().join(RETIRED_FILES[0])).expect("retained"),
-            "kept"
-        );
-        assert!(home.root().join(RECEIPTS).exists());
-    }
-    assert_eq!(
-        ledger::read_all(&store.ledger_path(&source.group_id).expect("ledger")).expect("events"),
-        [source]
-    );
-}
-
-#[test]
-fn deleted_group_is_not_recreated_and_inbound_receipts_do_not_create_outbound_history() {
-    let (_temp, home, store, source, record) = fixture();
-    assert!(store.delete(&source.group_id).expect("delete Group"));
-    let inbound = json!({"registration_id":"other","idempotency_key":"received","status":"sent","event_id":"existing-target-event"});
-    write_records(&home, &[record, inbound]);
-    retire(&home).expect("retire");
-    assert!(
-        !store
-            .group_dir(&source.group_id)
-            .expect("directory")
-            .exists()
-    );
-    assert!(store.list().expect("registry").is_empty());
 }

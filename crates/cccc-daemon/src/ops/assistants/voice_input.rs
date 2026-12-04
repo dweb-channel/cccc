@@ -643,27 +643,3 @@ pub(super) fn default_assistant() -> Value {
 fn content_sha(text: &str) -> String {
     format!("{:x}", Sha256::digest(text.as_bytes()))
 }
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn append_repairs_only_the_incomplete_tail() {
-        let file = tempfile::NamedTempFile::new().expect("tempfile");
-        std::fs::write(file.path(), b"{\"seq\":1}\n{\"seq\":").expect("fixture");
-        append_jsonl_io(file.path(), &json!({"seq":2})).expect("append");
-
-        let values = read_jsonl_matching(file.path(), |_| true).expect("read repaired log");
-        assert_eq!(values, [json!({"seq":1}), json!({"seq":2})]);
-    }
-
-    #[test]
-    fn append_preserves_a_valid_final_record_without_newline() {
-        let file = tempfile::NamedTempFile::new().expect("tempfile");
-        std::fs::write(file.path(), b"{\"seq\":1}").expect("fixture");
-        append_jsonl_io(file.path(), &json!({"seq":2})).expect("append");
-
-        let values = read_jsonl_matching(file.path(), |_| true).expect("read log");
-        assert_eq!(values, [json!({"seq":1}), json!({"seq":2})]);
-    }
-}

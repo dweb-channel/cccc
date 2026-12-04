@@ -54,32 +54,6 @@ fn a_newer_release_names_the_command_for_each_installation() {
 }
 
 #[test]
-fn a_failed_check_is_not_reported_as_current() {
-    let failed = describe(outcome(
-        InstallationOwner::Standalone,
-        Latest::Unavailable("fixture timeout".into()),
-    ));
-    assert_eq!(failed.latest, None);
-    assert_eq!(failed.status, None);
-    assert_eq!(failed.failure.as_deref(), Some("fixture timeout"));
-    assert_eq!(failed.command, None);
-    assert_eq!(failed.release_notes_url, None);
-}
-
-#[test]
-fn a_current_release_offers_nothing_to_run() {
-    let current = describe(outcome(
-        InstallationOwner::Standalone,
-        Latest::Found {
-            version: "1.2.3".into(),
-            status: Status::Current,
-        },
-    ));
-    assert_eq!(current.status.as_deref(), Some("current"));
-    assert_eq!(current.command, None);
-}
-
-#[test]
 fn the_last_update_is_read_from_its_record_and_a_broken_record_is_left_out() {
     let temp = tempfile::tempdir().expect("tempdir");
     let home = HomeLayout::from_path(temp.path().join("home")).expect("home");

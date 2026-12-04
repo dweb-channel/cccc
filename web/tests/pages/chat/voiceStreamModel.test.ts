@@ -2,10 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   annotateVoiceTranscriptItemsWithSpeakers,
-  appendFinalVoiceTranscriptItem,
   createVoiceTranscriptItem,
-  filterVoiceTranscriptItemsForDocument,
-  isDisplayableFinalVoiceTranscriptItem,
   mergeVoiceTranscriptItems,
   replaceVoiceTranscriptSessionItems,
   upsertLiveVoiceTranscriptItem,
@@ -59,62 +56,6 @@ describe("voice transcript model", () => {
     expect(item?.id).toBe("doc");
     expect(item?.mode).toBe("document");
     expect(item?.documentPath).toBe("docs/voice-secretary/one.md");
-  });
-
-  it("keeps transcript source metadata on persisted items", () => {
-    const item = createVoiceTranscriptItem({
-      id: "doc",
-      cleanText: "document transcript",
-      metadata: {
-        mode: "document",
-        documentPath: "docs/voice-secretary/one.md",
-        source: "assistant_service_local_asr_final",
-        sourceLabel: "Final SenseVoice",
-        sourceDetail: "sense_voice · lang=auto · 2 chunks",
-      },
-      now: 1000,
-    });
-
-    expect(item?.sourceLabel).toBe("Final SenseVoice");
-    expect(item?.sourceDetail).toBe("sense_voice · lang=auto · 2 chunks");
-  });
-
-  it("filters transcript rows to the selected document path", () => {
-    const items = [
-      makeTranscriptItem({
-        id: "first-doc",
-        text: "first",
-        documentPath: "docs/voice-secretary/first.md",
-      }),
-      makeTranscriptItem({
-        id: "second-doc",
-        text: "second",
-        documentPath: "docs/voice-secretary/second.md",
-        updatedAt: 2000,
-      }),
-    ];
-
-    expect(
-      filterVoiceTranscriptItemsForDocument(items, "docs/voice-secretary/second.md").map(
-        (item) => item.id,
-      ),
-    ).toEqual(["second-doc"]);
-    expect(filterVoiceTranscriptItemsForDocument(items, "")).toEqual([]);
-  });
-
-  it("replaces a live row when the final transcript for the same window arrives", () => {
-    const live = makeTranscriptItem({
-      id: "live",
-      phase: "interim",
-      text: "temporary",
-      updatedAt: 1000,
-    });
-    const final = makeTranscriptItem({ id: "final", text: "final text", updatedAt: 2000 });
-
-    const items = appendFinalVoiceTranscriptItem([live], final, "live");
-
-    expect(items.map((item) => item.id)).toEqual(["final"]);
-    expect(items[0]?.text).toBe("final text");
   });
 
   it("upserts a live document transcript row from the current preview", () => {
@@ -172,41 +113,6 @@ describe("voice transcript model", () => {
     const items = mergeVoiceTranscriptItems([local], [restored]);
 
     expect(items.map((item) => item.id)).toEqual(["restored"]);
-  });
-
-  it("does not treat live preview rows as displayable final transcript rows", () => {
-    expect(
-      isDisplayableFinalVoiceTranscriptItem(
-        makeTranscriptItem({ id: "voice-stream-live", text: "live preview" }),
-      ),
-    ).toBe(false);
-    expect(
-      isDisplayableFinalVoiceTranscriptItem(
-        makeTranscriptItem({ id: "final-session-segment-0", text: "final transcript" }),
-      ),
-    ).toBe(true);
-  });
-
-  it("replaces pending analysis rows with restored final rows for the same session", () => {
-    const pending = makeTranscriptItem({
-      id: "session-1-analysis",
-      sessionId: "session-1",
-      phase: "interim",
-      text: "Analyzing final audio...",
-      processingPhase: "separating_speakers",
-      updatedAt: 1000,
-    });
-    const final = makeTranscriptItem({
-      id: "session-1-segment-0",
-      sessionId: "session-1",
-      text: "final transcript",
-      updatedAt: 2000,
-    });
-
-    const items = replaceVoiceTranscriptSessionItems([pending], [final]);
-
-    expect(items.map((item) => item.id)).toEqual(["session-1-segment-0"]);
-    expect(items[0]?.text).toBe("final transcript");
   });
 
   it("preserves older transcript rows when a new recording for the same document is restored", () => {

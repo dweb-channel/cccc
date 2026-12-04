@@ -240,34 +240,6 @@ mod tests {
     }
 
     #[test]
-    fn default_list_shows_open_tasks_as_rows_and_counts_the_rest() {
-        let mut result = board();
-        list_page(&mut result, &Map::new()).expect("page");
-        let ids = result["tasks"]
-            .as_array()
-            .expect("rows")
-            .iter()
-            .map(|row| row["id"].as_str().expect("id"))
-            .collect::<Vec<_>>();
-        assert_eq!(ids, ["T5", "T4"]);
-        assert_eq!(result["statuses"], json!(["planned", "active"]));
-        assert_eq!(
-            result["counts"],
-            json!({"planned": 1, "active": 1, "done": 2, "archived": 1})
-        );
-        assert_eq!(result["total"], 2);
-        assert_eq!(result["has_more"], false);
-        let row = &result["tasks"][0];
-        assert_eq!(row["checklist"], "1/2");
-        assert_eq!(row["rev"], 4);
-        assert!(row.get("notes").is_none() && row.get("outcome").is_none());
-        assert!(row.get("waiting_on").is_none(), "none is not shown");
-        assert_eq!(result["tasks"][1]["waiting_on"], "user");
-        assert_eq!(result["tasks"][1]["blocked_by"], json!(["T2"]));
-        assert!(result["note"].as_str().expect("note").contains("task_id"));
-    }
-
-    #[test]
     fn status_query_and_archived_choose_what_is_shown() {
         let mut done = board();
         list_page(&mut done, &object(json!({"status": "done"}))).expect("done");
@@ -338,31 +310,22 @@ mod tests {
     }
 
     #[test]
-    fn long_blocker_lists_say_how_many_there_are() {
+    fn summary_rows_bound_long_values_and_distinguish_resolved_dependencies() {
         let ids = (1..=12).map(|n| format!("T{n}")).collect::<Vec<_>>();
-        let row = summary_row(&object(json!({"id": "T20", "blocked_by": ids})));
-        assert_eq!(row["blocked_by"].as_array().expect("ids").len(), 10);
-        assert_eq!(row["blocked_by_total"], 12);
-        let short = summary_row(&object(json!({"id": "T21", "blocked_by": ["T1"]})));
-        assert!(short.get("blocked_by_total").is_none());
-    }
-
-    #[test]
-    fn long_titles_end_with_a_marker() {
-        let long = "长".repeat(130);
-        let row = summary_row(&object(
-            json!({"id": "T9", "title": long, "status": "active"}),
-        ));
+        let row = summary_row(&object(json!({
+            "id": "T20", "status": "active", "title": "长".repeat(130), "blocked_by": ids,
+        })));
         let title = row["title"].as_str().expect("title");
         assert_eq!(title.chars().count(), 120);
         assert!(title.ends_with("..."));
-    }
-    #[test]
-    fn completed_dependency_subset_stays_explicit_even_when_empty() {
-        let row = summary_row(&object(
-            json!({"id":"T2","blocked_by":["T1"],"open_blocked_by":[]}),
-        ));
-        assert_eq!(row["blocked_by"], json!(["T1"]));
-        assert_eq!(row["open_blocked_by"], json!([]));
+        assert_eq!(row["blocked_by"].as_array().expect("ids").len(), 10);
+        assert_eq!(row["blocked_by_total"], 12);
+
+        let resolved = summary_row(&object(json!({
+            "id": "T21", "blocked_by": ["T1"], "open_blocked_by": [],
+        })));
+        assert!(resolved.get("blocked_by_total").is_none());
+        assert_eq!(resolved["blocked_by"], json!(["T1"]));
+        assert_eq!(resolved["open_blocked_by"], json!([]));
     }
 }

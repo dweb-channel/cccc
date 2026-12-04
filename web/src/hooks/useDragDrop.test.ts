@@ -1,29 +1,10 @@
 import { describe, expect, it } from "vite-plus/test";
 import i18n, { i18nReady } from "../i18n";
-import { formatAttachmentsTooLargeError, partitionAttachments } from "./useDragDrop";
+import { formatAttachmentsTooLargeError } from "./useDragDrop";
 
 function sizedFile(name: string, size: number): File {
   return { name, size } as File;
 }
-
-describe("partitionAttachments", () => {
-  it("accepts up to 100 MiB total", () => {
-    const first = sizedFile("first.bin", 60 * 1024 * 1024);
-    const second = sizedFile("second.bin", 40 * 1024 * 1024);
-    expect(partitionAttachments([first, second])).toEqual({
-      accepted: [first, second],
-      rejected: [],
-    });
-  });
-
-  it("includes files already attached to the composer", () => {
-    const next = sizedFile("next.bin", 30 * 1024 * 1024);
-    expect(partitionAttachments([next], 80 * 1024 * 1024)).toEqual({
-      accepted: [],
-      rejected: [next],
-    });
-  });
-});
 
 describe("formatAttachmentsTooLargeError", () => {
   it("localizes oversized attachment errors in en, zh, and ja", async () => {

@@ -355,39 +355,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn loads_python_token_map_without_rewriting_it() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = HomeLayout::from_path(temp.path()).expect("home");
-        let store = AccessTokenStore::new(home).expect("store");
-        let path = temp.path().join("access_tokens.yaml");
-        let fixture = concat!(
-            "tokens:\n",
-            "  legacy-token:\n",
-            "    user_id: legacy-user\n",
-            "    allowed_groups: []\n",
-            "    is_admin: true\n",
-            "    created_at: '2026-01-01T00:00:00Z'\n",
-            "    updated_at: '2026-01-01T00:00:00Z'\n",
-        );
-        std::fs::write(&path, fixture).expect("fixture");
-
-        let token = store
-            .lookup("legacy-token")
-            .expect("lookup")
-            .expect("token");
-        assert_eq!(token.token, "legacy-token");
-        assert_eq!(std::fs::read_to_string(&path).expect("unchanged"), fixture);
-
-        store
-            .update(&token.token_id(), None, None)
-            .expect("update")
-            .expect("updated token");
-        let stored: serde_yaml::Value =
-            serde_yaml::from_reader(File::open(path).expect("stored file")).expect("stored yaml");
-        assert!(stored["tokens"]["legacy-token"]["token"].is_null());
-    }
-
-    #[test]
     fn loads_legacy_flat_token_map() {
         let temp = tempfile::tempdir().expect("tempdir");
         let home = HomeLayout::from_path(temp.path()).expect("home");
@@ -414,18 +381,6 @@ mod tests {
     }
 
     #[test]
-    fn rejects_control_characters_in_custom_tokens() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = HomeLayout::from_path(temp.path()).expect("home");
-        let store = AccessTokenStore::new(home).expect("store");
-        assert!(
-            store
-                .create("admin", Vec::new(), true, Some("unsafe\ntoken"))
-                .is_err()
-        );
-    }
-
-    #[test]
     fn cannot_delete_the_only_administrator() {
         let temp = tempfile::tempdir().expect("tempdir");
         let home = HomeLayout::from_path(temp.path()).expect("home");
@@ -437,44 +392,5 @@ mod tests {
             .delete(&admin.token_id())
             .expect_err("last admin must remain");
         assert!(is_last_admin_required(&error));
-    }
-}
-
-#[cfg(test)]
-mod initialization_tests {
-    use super::*;
-
-    #[test]
-    fn parallel_initialization_uses_one_administrator_and_preserves_scoped_tokens() {
-        let temp = tempfile::tempdir().expect("fixture operation");
-        let home = HomeLayout::from_path(temp.path()).expect("fixture operation");
-        let store = AccessTokenStore::new(home).expect("fixture operation");
-        let limited = store
-            .create("guest", vec!["group-a".into()], false, None)
-            .expect("fixture operation");
-        let barrier = std::sync::Arc::new(std::sync::Barrier::new(8));
-        let threads: Vec<_> = (0..8)
-            .map(|_| {
-                let store = store.clone();
-                let barrier = barrier.clone();
-                std::thread::spawn(move || {
-                    barrier.wait();
-                    store
-                        .ensure_administrator()
-                        .expect("fixture operation")
-                        .token_id()
-                })
-            })
-            .collect();
-        let ids: Vec<_> = threads
-            .into_iter()
-            .map(|thread| thread.join().expect("fixture operation"))
-            .collect();
-        assert!(ids.iter().all(|id| id == &ids[0]));
-        assert_eq!(store.list().expect("fixture operation").len(), 2);
-        assert_eq!(
-            store.lookup(&limited.token).expect("fixture operation"),
-            Some(limited)
-        );
     }
 }

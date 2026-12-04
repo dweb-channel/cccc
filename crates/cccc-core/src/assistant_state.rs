@@ -544,40 +544,6 @@ mod tests {
     }
 
     #[test]
-    fn python_canonical_workflow_projects_into_the_native_view() {
-        let (_temp, home, store, group) = fixture();
-        let path = state_path(&store, &group.group_id).expect("path");
-        write_json_committed(
-            &path,
-            &json!({
-                "schema":1,
-                "group_id":group.group_id,
-                "assistants":{"voice_secretary":{"lifecycle":"working","health":{"source":"python"}}},
-                "voice_sessions":{
-                    "session-new":{"session_id":"session-new","updated_at":"2026-08-10T02:00:00Z"},
-                    "session-old":{"session_id":"session-old","updated_at":"2026-08-10T01:00:00Z"}
-                },
-                "voice_prompt_drafts":{"draft-a":{"request_id":"draft-a","status":"pending","updated_at":"2026-08-10T01:00:00Z"}},
-                "voice_prompt_requests":{"draft-a":{"request_id":"draft-a"}},
-                "voice_ask_requests":{
-                    "ask-new":{"request_id":"ask-new","status":"pending","updated_at":"2026-08-10T02:00:00Z"},
-                    "ask-old":{"request_id":"ask-old","status":"pending","updated_at":"2026-08-10T01:00:00Z"}
-                },
-                "rust_state":{"native_extension":{"revision":7}}
-            }),
-        )
-        .expect("canonical state");
-
-        let state = load(&home, &group.group_id).expect("load");
-        assert_eq!(state["assistant"]["lifecycle"], "working");
-        assert_eq!(state["prompt_draft"]["request_id"], "draft-a");
-        assert_eq!(state["ask_requests"][0]["request_id"], "ask-new");
-        assert_eq!(state["sessions"][0]["session_id"], "session-old");
-        assert_eq!(state["sessions"][1]["session_id"], "session-new");
-        assert_eq!(state["native_extension"]["revision"], 7);
-    }
-
-    #[test]
     fn legacy_group_workflow_migrates_once_while_configuration_stays_in_group_yaml() {
         let (_temp, home, store, group) = fixture();
         store

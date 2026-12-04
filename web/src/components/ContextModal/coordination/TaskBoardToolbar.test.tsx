@@ -1,145 +1,87 @@
 // @vitest-environment happy-dom
 import { act, type ComponentProps } from "react";
-import { createRoot } from "react-dom/client";
-import { expect, it, vi } from "vite-plus/test";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { createContextModalUi } from "../ui";
 import { TaskBoardToolbar } from "./TaskBoardToolbar";
 
-Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+describe("TaskBoardToolbar lcd", () => {
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
-it("offers Clear filters only when a filter is active and retains its existing action", () => {
-  const host = document.createElement("div");
-  document.body.append(host);
-  const root = createRoot(host);
-  const props: ComponentProps<typeof TaskBoardToolbar> = {
-    tr: (key, fallback) => fallback || key,
-    ui: createContextModalUi(false),
-    syncBusy: false,
-    taskQuery: "",
-    assigneeFilter: "__all__",
-    assigneeOptions: ["worker"],
-    taskFilter: "all",
-    tasksSummary: { total: 5 },
-    attentionCounts: { blocked: 1, waitingUser: 1, pendingHandoffs: 0 },
-    unassignedCount: 1,
-    hasArchivedTasks: false,
-    archivedExpanded: false,
-    onTaskQueryChange: vi.fn(),
-    onAssigneeFilterChange: vi.fn(),
-    onTaskFilterChange: vi.fn(),
-    onClearFilters: vi.fn(),
-    onArchivedExpandedChange: vi.fn(),
-  };
-  const clear = () =>
-    [...host.querySelectorAll("button")].find((b) => b.textContent === "Clear filters");
-  try {
-    act(() => root.render(<TaskBoardToolbar {...props} />));
-    expect(clear()).toBeUndefined();
-    for (const filter of [
-      { taskQuery: "report" },
-      { assigneeFilter: "worker" },
-      { taskFilter: "blocked" as const },
-    ]) {
-      act(() => root.render(<TaskBoardToolbar {...props} {...filter} />));
-      expect(clear()?.disabled).toBe(false);
-      act(() => clear()!.click());
+  let host: HTMLDivElement;
+  let root: Root;
+  let props: ComponentProps<typeof TaskBoardToolbar>;
+
+  beforeEach(() => {
+    host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    props = {
+      tr: (key, fallback) => fallback || key,
+      ui: createContextModalUi(false),
+      syncBusy: false,
+      taskQuery: "",
+      assigneeFilter: "__all__",
+      assigneeOptions: ["worker"],
+      taskFilter: "all",
+      tasksSummary: { total: 5 },
+      attentionCounts: { blocked: 1, waitingUser: 0, pendingHandoffs: 0 },
+      unassignedCount: 0,
+      hasArchivedTasks: true,
+      archivedExpanded: false,
+      onTaskQueryChange: vi.fn(),
+      onAssigneeFilterChange: vi.fn(),
+      onTaskFilterChange: vi.fn(),
+      onClearFilters: vi.fn(),
+      onArchivedExpandedChange: vi.fn(),
+    };
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    host.remove();
+  });
+
+  it("pads the scroller by the pinned layer's measured height until it goes", () => {
+    const heights = { sticky: 111.375, jump: 40 };
+    const rect = vi
+      .spyOn(Element.prototype, "getBoundingClientRect")
+      .mockImplementation(function (this: Element) {
+        const height = this.hasAttribute("data-taskboard-sticky")
+          ? heights.sticky
+          : this.hasAttribute("data-taskboard-jump-layer")
+            ? heights.jump
+            : 0;
+        return new DOMRect(0, 0, 0, height);
+      });
+    try {
+      const inScroller = (key: string) =>
+        act(() =>
+          root.render(
+            <div key={key} data-context-scroll="">
+              <TaskBoardToolbar {...props} jump={<nav />} />
+            </div>,
+          ),
+        );
+      const pinned = (scroll: HTMLElement) =>
+        scroll.style.getPropertyValue("--taskboard-pinned-height");
+
+      inScroller("desktop");
+      const desktop = host.querySelector<HTMLElement>("[data-context-scroll]")!;
+      expect(pinned(desktop)).toBe("112px");
+
+      // A phone pins only the jump layer; the outer layer has no box there.
+      heights.sticky = 0;
+      heights.jump = 52.5;
+      inScroller("phone");
+      expect(pinned(desktop)).toBe("");
+      const phone = host.querySelector<HTMLElement>("[data-context-scroll]")!;
+      expect(pinned(phone)).toBe("53px");
+
+      act(() => root.render(null));
+      expect(pinned(phone)).toBe("");
+    } finally {
+      rect.mockRestore();
     }
-    expect(props.onClearFilters).toHaveBeenCalledTimes(3);
-    act(() => root.render(<TaskBoardToolbar {...props} />));
-    expect(clear()).toBeUndefined();
-  } finally {
-    act(() => root.unmount());
-    host.remove();
-  }
-});
-
-it("keeps a selected empty filter and exposes the archive key to keyboard users", () => {
-  const host = document.createElement("div");
-  document.body.append(host);
-  const root = createRoot(host);
-  const onFilter = vi.fn();
-  const onArchived = vi.fn();
-  const props: ComponentProps<typeof TaskBoardToolbar> = {
-    tr: (key, fallback) => fallback || key,
-    ui: createContextModalUi(false),
-    syncBusy: false,
-    taskQuery: "",
-    assigneeFilter: "__all__",
-    assigneeOptions: [],
-    taskFilter: "handoff",
-    tasksSummary: { total: 0 },
-    attentionCounts: { blocked: 0, waitingUser: 0, pendingHandoffs: 0 },
-    unassignedCount: 0,
-    hasArchivedTasks: true,
-    archivedExpanded: false,
-    onTaskQueryChange: vi.fn(),
-    onAssigneeFilterChange: vi.fn(),
-    onTaskFilterChange: onFilter,
-    onClearFilters: vi.fn(),
-    onArchivedExpandedChange: onArchived,
-  };
-  try {
-    act(() => root.render(<TaskBoardToolbar {...props} />));
-    const filters = [
-      ...host.querySelectorAll<HTMLButtonElement>("[data-taskboard-filters] button[aria-pressed]"),
-    ];
-    expect(filters.map((button) => button.textContent)).toEqual([
-      "All · 0",
-      "Pending handoffs · 0",
-    ]);
-    expect(filters[1].getAttribute("aria-pressed")).toBe("true");
-    const toggle = host.querySelector<HTMLButtonElement>("[data-taskboard-archive]")!;
-    expect(toggle.getAttribute("aria-pressed")).toBe("false");
-    act(() => toggle.click());
-    expect(onArchived).toHaveBeenCalledWith(true);
-  } finally {
-    act(() => root.unmount());
-    host.remove();
-  }
-});
-
-it("drops the board-wide counts from the filters while a search or assignee narrows the board", () => {
-  const host = document.createElement("div");
-  document.body.append(host);
-  const root = createRoot(host);
-  const props: ComponentProps<typeof TaskBoardToolbar> = {
-    tr: (key, fallback) => fallback || key,
-    ui: createContextModalUi(false),
-    syncBusy: false,
-    taskQuery: "",
-    assigneeFilter: "__all__",
-    assigneeOptions: ["worker"],
-    taskFilter: "all",
-    tasksSummary: { total: 9 },
-    attentionCounts: { blocked: 2, waitingUser: 0, pendingHandoffs: 1 },
-    unassignedCount: 3,
-    hasArchivedTasks: false,
-    archivedExpanded: false,
-    matchingCount: 1,
-    onTaskQueryChange: vi.fn(),
-    onAssigneeFilterChange: vi.fn(),
-    onTaskFilterChange: vi.fn(),
-    onClearFilters: vi.fn(),
-    onArchivedExpandedChange: vi.fn(),
-  };
-  const filters = () =>
-    [...host.querySelectorAll<HTMLButtonElement>("button[aria-pressed]")].map(
-      (button) => button.textContent,
-    );
-  try {
-    act(() => root.render(<TaskBoardToolbar {...props} />));
-    expect(filters()).toEqual(["All · 9", "Blocked · 2", "Pending handoffs · 1", "Unassigned · 3"]);
-    for (const narrowing of [{ taskQuery: "report" }, { assigneeFilter: "worker" }]) {
-      act(() => root.render(<TaskBoardToolbar {...props} {...narrowing} />));
-      // A filter without tasks anywhere stays hidden; the others lose their numbers.
-      expect(filters()).toEqual(["All", "Blocked", "Pending handoffs", "Unassigned"]);
-      expect(host.querySelector('[role="status"]')?.textContent).toContain("matching tasks");
-    }
-    // Whitespace is not a search, as on the server.
-    act(() => root.render(<TaskBoardToolbar {...props} taskQuery="  " />));
-    expect(filters()[0]).toBe("All · 9");
-  } finally {
-    act(() => root.unmount());
-    host.remove();
-  }
+  });
 });

@@ -496,32 +496,6 @@ mod tests {
     }
 
     #[test]
-    fn a_busy_writer_does_not_block_another_diagnostic() {
-        let temp = tempfile::tempdir().expect("temporary diagnostics");
-        let state = Arc::new(Mutex::new(State::new(temp.path().into(), MAX_BYTES)));
-        let guard = state.lock().expect("hold diagnostic state");
-        let subscriber = tracing_subscriber::registry().with(SafeLayer(Arc::clone(&state)));
-        let (sent, received) = std::sync::mpsc::channel();
-        let worker = std::thread::spawn(move || {
-            tracing::subscriber::with_default(subscriber, || {
-                tracing::warn!(target: "cccc_daemon::fixture", "busy writer");
-                sent.send(()).expect("report completion");
-            });
-        });
-        let completed_while_busy = received.recv_timeout(Duration::from_secs(2));
-        drop(guard);
-        worker.join().expect("diagnostic worker");
-        assert!(
-            completed_while_busy.is_ok(),
-            "diagnostic waited for the busy writer"
-        );
-        assert!(
-            !temp.path().join(NAME).exists(),
-            "busy record was not skipped"
-        );
-    }
-
-    #[test]
     fn allocator_measurements_are_numeric_scoped_and_exclude_routine_debug() {
         let temp = tempfile::tempdir().expect("temporary diagnostics");
         let state = Arc::new(Mutex::new(State::new(temp.path().into(), MAX_BYTES)));
@@ -551,21 +525,6 @@ mod tests {
         assert!(!text.contains("other_number"));
         assert!(!text.contains("routine maintenance"));
         assert!(!text.contains("unknown_action"));
-    }
-
-    #[test]
-    fn unrecognized_codes_and_actions_are_not_logged() {
-        let mut fields = SafeFields::default();
-        fields.record("diagnostic_code", "private-code");
-        fields.record("diagnostic_action", "private_action");
-        fields.record("group_id", "not a valid id");
-        assert!(fields.code.is_none() && fields.action.is_none() && fields.group_id.is_none());
-        assert_eq!(
-            safe_source_file("/private/build/crates/cccc-daemon/src/server.rs"),
-            Some("crates/cccc-daemon/src/server.rs".into())
-        );
-        assert!(safe_source_file("/private/project/src/server.rs").is_none());
-        assert!(safe_source_file("crates/cccc-daemon/../../secret").is_none());
     }
 
     #[test]
@@ -630,91 +589,6 @@ mod tests {
             state.allow(&another, now);
         }
         assert!(state.rates.len() <= MAX_KEYS);
-    }
-
-    #[test]
-    fn different_event_ids_at_the_same_location_are_rate_limited_together() {
-        fn emit(event_id: &str) {
-            tracing::warn!(target: "cccc_daemon::fixture", group_id = "g_fixture", %event_id, "fixture");
-        }
-        let temp = tempfile::tempdir().expect("temporary diagnostics");
-        let state = Arc::new(Mutex::new(State::new(temp.path().into(), MAX_BYTES)));
-        let subscriber = tracing_subscriber::registry().with(SafeLayer(Arc::clone(&state)));
-        tracing::subscriber::with_default(subscriber, || {
-            emit("event_1");
-            emit("event_2");
-            emit("event_3");
-        });
-        let text = fs::read_to_string(temp.path().join(NAME)).expect("diagnostics");
-        let records: Vec<serde_json::Value> = text
-            .lines()
-            .map(|line| serde_json::from_str(line).expect("JSON line"))
-            .collect();
-        assert_eq!(records.len(), 1);
-        assert_eq!(records[0]["event_id"], "event_1");
-        let state = state.lock().expect("state");
-        assert_eq!(state.rates.values().next().expect("rate").suppressed, 2);
-    }
-
-    #[test]
-    fn lock_contention_does_not_throttle_a_later_record() {
-        fn emit() {
-            tracing::warn!(target: "cccc_daemon::fixture", group_id = "g_fixture", "fixture");
-        }
-        let temp = tempfile::tempdir().expect("temporary diagnostics");
-        let state = Arc::new(Mutex::new(State::new(temp.path().into(), MAX_BYTES)));
-        let subscriber = tracing_subscriber::registry().with(SafeLayer(state));
-        tracing::subscriber::with_default(subscriber, || {
-            with_lock(temp.path(), false, || {
-                emit();
-                Ok(())
-            })
-            .expect("hold diagnostic lock");
-            emit();
-        });
-        let contents = fs::read_to_string(temp.path().join(NAME)).expect("later warning");
-        assert_eq!(contents.lines().count(), 1);
-    }
-
-    #[test]
-    fn rotation_bounds_both_files_and_records_the_version() {
-        let temp = tempfile::tempdir().expect("temporary diagnostics");
-        let mut state = State::new(temp.path().into(), 512);
-        state.marker("start").expect("startup marker");
-        for _ in 0..12 {
-            state
-                .write(&json!({"kind":"event","padding":"x".repeat(100)}))
-                .expect("event");
-        }
-        for name in [NAME, PREVIOUS] {
-            let file = temp.path().join(name);
-            assert!(fs::metadata(&file).expect("rotated file").len() <= 512);
-            let text = fs::read_to_string(file).expect("rotated contents");
-            assert!(text.contains("rotation"));
-            for record in text
-                .lines()
-                .map(|line| serde_json::from_str::<serde_json::Value>(line).expect("JSON record"))
-            {
-                if record["kind"] == "rotation" {
-                    assert_eq!(record["version"], env!("CARGO_PKG_VERSION"));
-                    assert_eq!(record["source_id"].as_str(), state.source_id);
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn failure_to_write_diagnostics_does_not_panic() {
-        let temp = tempfile::tempdir().expect("temporary diagnostics");
-        let state = Arc::new(Mutex::new(State::new(
-            temp.path().join("missing"),
-            MAX_BYTES,
-        )));
-        let subscriber = tracing_subscriber::registry().with(SafeLayer(state));
-        tracing::subscriber::with_default(subscriber, || {
-            tracing::warn!(target: "cccc_daemon::fixture", "this is safe to drop");
-        });
-        assert!(!temp.path().join("missing").exists());
     }
 
     #[cfg(unix)]

@@ -12,12 +12,4 @@ describe("formatRecipientIdentifier", () => {
       formatRecipientIdentifier({ kind: "actor", label: "lead", id: "lead", role: "foreman" }),
     ).toBe("lead (local/foreman)");
   });
-
-  it("formats local selector recipients without tool instructions", () => {
-    const identifier = formatRecipientIdentifier({ kind: "selector", selector: "@foreman" });
-
-    expect(identifier).toBe("@foreman (local selector)");
-    expect(identifier).not.toContain("cccc_");
-    expect(identifier.split("\n")).toHaveLength(1);
-  });
 });

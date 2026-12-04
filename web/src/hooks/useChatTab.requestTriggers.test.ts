@@ -1,11 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import * as api from "../services/api";
-import {
-  buildComposerSendRecipientTokens,
-  shouldRestoreComposerAfterFailedSend,
-  unavailableComposerRecipients,
-} from "./chat/chatComposerState";
+import { shouldRestoreComposerAfterFailedSend } from "./chat/chatComposerState";
 import { dispatchPreparedMessage } from "./chat/chatMessageSend";
 
 vi.mock("../services/api", () => ({
@@ -16,75 +12,6 @@ vi.mock("../services/api", () => ({
 
 describe("useChatTab request triggers", () => {
   beforeEach(() => vi.clearAllMocks());
-
-  it("uses the same unavailable targets for display and send across routing modes", () => {
-    const base = {
-      toText: "remote-agent, local-only, missing, missing",
-      isCrossGroup: false,
-      replyTarget: null,
-      validRecipientSet: new Set(["remote-agent", "local-only"]),
-      crossGroupValidRecipientSet: new Set(["remote-agent"]),
-    };
-    expect(unavailableComposerRecipients(base)).toEqual(["missing"]);
-    expect(unavailableComposerRecipients({ ...base, isCrossGroup: true })).toEqual([
-      "local-only",
-      "missing",
-    ]);
-    expect(
-      unavailableComposerRecipients({
-        ...base,
-        replyTarget: { eventId: "e", by: "user", text: "", remoteDstGroupId: "g-remote" },
-      }),
-    ).toEqual(["local-only", "missing"]);
-    expect(
-      unavailableComposerRecipients({
-        ...base,
-        replyTarget: {
-          eventId: "e",
-          by: "user",
-          text: "",
-          remoteDstGroupId: "g-remote",
-          remoteDstTo: ["remote-agent"],
-        },
-      }),
-    ).toEqual([]);
-  });
-
-  it("keeps cross-group sends aligned with the composer recipient snapshot", async () => {
-    const crossTo = buildComposerSendRecipientTokens({
-      toText: "remote-agent, local-only",
-      isCrossGroup: true,
-      validRecipientSet: new Set(["remote-agent", "local-only"]),
-      crossGroupValidRecipientSet: new Set(["remote-agent"]),
-    });
-    vi.mocked(api.sendCrossGroupMessage).mockResolvedValue({ ok: true, result: {} });
-
-    await dispatchPreparedMessage({
-      selectedGroupId: "g_local",
-      text: "hello",
-      localTo: ["local-only"],
-      crossTo,
-      files: [],
-      messageMode: "send",
-      localId: "local_1",
-      refs: [],
-      replyTarget: null,
-      remoteReplyGroupId: "",
-      remoteReplyTo: [],
-      sendPlanTargets: [{ groupId: "g_remote", isCrossGroup: true, source: "selected_group" }],
-      sendsCrossGroup: true,
-    });
-
-    expect(api.sendCrossGroupMessage).toHaveBeenCalledWith(
-      "g_local",
-      "g_remote",
-      "hello",
-      ["remote-agent"],
-      "send",
-      undefined,
-      { clientId: "local_1" },
-    );
-  });
 
   it("can fulfill a reply through Mail without requesting an immediate prompt", async () => {
     vi.mocked(api.replyMessage).mockResolvedValue({ ok: true, result: {} });

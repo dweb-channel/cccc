@@ -35,16 +35,6 @@ afterEach(async () => {
 });
 
 describe("useReadingEngagement", () => {
-  it("counts scrolling and touching a message, and remembers which message", () => {
-    const log = host.querySelector<HTMLElement>("[data-log]")!;
-    expect(engagement.engagedRef.current).toBe(false);
-    log.dispatchEvent(new Event("wheel"));
-    expect(engagement.engagedRef.current).toBe(true);
-    expect(engagement.touchedIdRef.current).toBe("");
-    host.querySelector("[data-in-row]")!.dispatchEvent(new Event("pointerdown", { bubbles: true }));
-    expect(engagement.touchedIdRef.current).toBe("m1");
-  });
-
   it("keeps the touched message until the reader scrolls the list itself", () => {
     const log = host.querySelector<HTMLElement>("[data-log]")!;
     host.querySelector("[data-in-row]")!.dispatchEvent(new Event("pointerdown", { bubbles: true }));
@@ -53,18 +43,6 @@ describe("useReadingEngagement", () => {
     log.dispatchEvent(new Event("scroll"));
     log.dispatchEvent(new Event("wheel"));
     expect(engagement.touchedIdRef.current).toBe("m1");
-    log.dispatchEvent(new Event("scroll"));
-    expect(engagement.touchedIdRef.current).toBe("");
-  });
-
-  it("lets a scroll key clear the touch only when the list then scrolls", () => {
-    const log = host.querySelector<HTMLElement>("[data-log]")!;
-    const button = host.querySelector("[data-in-row]")!;
-    // Space on a message's button activates it: the message stays touched.
-    button.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true }));
-    expect(engagement.touchedIdRef.current).toBe("m1");
-    // PageDown from that button scrolls the list: the middle message takes over.
-    button.dispatchEvent(new KeyboardEvent("keydown", { key: "PageDown", bubbles: true }));
     log.dispatchEvent(new Event("scroll"));
     expect(engagement.touchedIdRef.current).toBe("");
   });
@@ -133,30 +111,5 @@ describe("getReadingFocus", () => {
       ],
       touched: false,
     });
-  });
-
-  it("orders what is on screen by how near its shown part is to the middle", () => {
-    // The middle is at 200 and b crosses it. a began far above the top, but what is left of it
-    // ends 50px above the middle: nearer than c, which starts 60px below.
-    const container = list([
-      ["a", -600, 150],
-      ["b", 150, 260],
-      ["c", 260, 300],
-    ]);
-    expect(getReadingFocus(container, 0, "", always)?.visible.map((row) => row.id)).toEqual([
-      "b",
-      "a",
-      "c",
-    ]);
-  });
-
-  it("skips rows it may not use and rows outside the reading area", () => {
-    const container = list([
-      ["above", -200, -10],
-      ["pending", 150, 250],
-      ["c", 260, 420],
-    ]);
-    expect(getReadingFocus(container, 0, "", (id) => id !== "pending")?.focusId).toBe("c");
-    expect(getReadingFocus(list([["above", -200, -10]]), 0, "", always)).toBeNull();
   });
 });

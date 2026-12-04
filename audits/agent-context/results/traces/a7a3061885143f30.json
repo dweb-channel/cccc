@@ -1,0 +1,858 @@
+{
+  "actual_system_sha256": [
+    "882a5cef39a9a9353b1de448aaf7d45cc9f3a0f58b4f2bb520f23a67adfde47b"
+  ],
+  "arm": "A",
+  "catalog": [
+    ".agents/skills/cccc-self-evolution/SKILL.md",
+    ".agents/skills/ui-sdk/SKILL.md",
+    ".claude/skills/claude-statusline/SKILL.md",
+    ".claude/skills/ui-ux-pro-max/SKILL.md",
+    ".codex/skills/claude-statusline/SKILL.md",
+    ".ts-agent/skills/claude-statusline/SKILL.md",
+    "resources/capability_skills/knowledge-synthesis/SKILL.md",
+    "resources/capability_skills/review-contract/SKILL.md",
+    "resources/capability_skills/source-driven-development/SKILL.md",
+    "resources/capability_skills/validate-data/SKILL.md"
+  ],
+  "confirmed_requests": 4,
+  "elapsed_seconds": 55.78,
+  "id": "a7a3061885143f30",
+  "injection": [
+    {
+      "end_line": 22,
+      "exposed_bytes": 2411,
+      "exposed_sha256": "d4dab086e53bab53a41a17200004ca55f5f227b1004b0c8452e18647aff16131",
+      "literal_raw_source_in_system": true,
+      "path": "AGENTS.md",
+      "runner_attribution_matches": true,
+      "runner_verification": "exact",
+      "scope": "full",
+      "start_line": 1,
+      "verified_as": "literal-source-exact",
+      "verified_in_confirmed_turns": [
+        1,
+        2,
+        3,
+        4
+      ]
+    },
+    {
+      "end_line": 2,
+      "exposed_bytes": 19,
+      "exposed_sha256": "e9d5057370b6bb225496835ad9e4dd5351c5e257a9d530b3cd35e542b71f1c37",
+      "literal_raw_source_in_system": false,
+      "path": ".agents/skills/cccc-self-evolution/SKILL.md",
+      "runner_attribution_matches": true,
+      "runner_verification": "not_exact",
+      "scope": "metadata",
+      "start_line": 2,
+      "verified_as": "catalog-field-exact",
+      "verified_in_confirmed_turns": [
+        1,
+        2,
+        3,
+        4
+      ]
+    },
+    {
+      "end_line": 3,
+      "exposed_bytes": 459,
+      "exposed_sha256": "24465e3c2c1f2455f90f82d9ee95530b879b916a56c7e521564870ef81c0e757",
+      "literal_raw_source_in_system": false,
+      "path": ".agents/skills/cccc-self-evolution/SKILL.md",
+      "runner_attribution_matches": true,
+      "runner_verification": "not_exact",
+      "scope": "metadata",
+      "start_line": 3,
+      "verified_as": "catalog-field-exact",
+      "verified_in_confirmed_turns": [
+        1,
+        2,
+        3,
+        4
+      ]
+    },
+    {
+      "end_line": 2,
+      "exposed_bytes": 6,
+      "exposed_sha256": "d126777d7cc4f69af23578cb2832c19b07aacede6f62023ed4cdfd5e67500fce",
+      "literal_raw_source_in_system": false,
+      "path": ".agents/skills/ui-sdk/SKILL.md",
+      "runner_attribution_matches": true,
+      "runner_verification": "not_exact",
+      "scope": "metadata",
+      "start_line": 2,
+      "verified_as": "catalog-field-exact",
+      "verified_in_confirmed_turns": [
+        1,
+        2,
+        3,
+        4
+      ]
+    },
+    {
+      "end_line": 3,
+      "exposed_bytes": 530,
+      "exposed_sha256": "83ce1e65b4be8c7001b9d65a90d2f15b510f13d92fb3581334cc243656c7774a",
+      "literal_raw_source_in_system": false,
+      "path": ".agents/skills/ui-sdk/SKILL.md",
+      "runner_attribution_matches": true,
+      "runner_verification": "not_exact",
+      "scope": "metadata",
+      "start_line": 3,
+      "verified_as": "catalog-field-exact",
+      "verified_in_confirmed_turns": [
+        1,
+        2,
+        3,
+        4
+      ]
+    },
+    {
+      "end_line": 2,
+      "exposed_bytes": 17,
+      "exposed_sha256": "c824a47cb1a588fec87117cba83306ea57fa7de78c49549d387ebc2b2d85130c",
+      "literal_raw_source_in_system": false,
+      "path": ".claude/skills/claude-statusline/SKILL.md",
+      "runner_attribution_matches": true,
+      "runner_verification": "not_exact",
+      "scope": "metadata",
+      "start_line": 2,
+      "verified_as": "catalog-field-exact",
+      "verified_in_confirmed_turns": [
+        1,
+        2,
+        3,
+        4
+      ]
+    },
+    {
+      "end_line": 3,
+      "exposed_bytes": 467,
+      "exposed_sha256": "3e98f86c67d09ff3316d485bdcb8a01658161f896b2b9e60657ed62a9c620eaf",
+      "literal_raw_source_in_system": false,
+      "path": ".claude/skills/claude-statusline/SKILL.md",
+      "runner_attribution_matches": true,
+      "runner_verification": "not_exact",
+      "scope": "metadata",
+      "start_line": 3,
+      "verified_as": "catalog-field-exact",
+      "verified_in_confirmed_turns": [
+        1,
+        2,
+        3,
+        4
+      ]
+    },
+    {
+      "end_line": 2,
+      "exposed_bytes": 13,
+      "exposed_sha256": "2931516d2e2c8bd56a36948aa11421aaf8071cff52171badf85bdf039f38b633",
+      "literal_raw_source_in_system": false,
+      "path": ".claude/skills/ui-ux-pro-max/SKILL.md",
+      "runner_attribution_matches": true,
+      "runner_verification": "not_exact",
+      "scope": "metadata",
+      "start_line": 2,
+      "verified_as": "catalog-field-exact",
+      "verified_in_confirmed_turns": [
+        1,
+        2,
+        3,
+        4
+      ]
+    },
+    {
+      "end_line": 3,
+      "exposed_bytes": 806,
+      "exposed_sha256": "96a298ad46edadbb4b345165295592505a562e572f5a8bdb60bbea6b9dce1488",
+      "literal_raw_source_in_system": false,
+      "path": ".claude/skills/ui-ux-pro-max/SKILL.md",
+      "runner_attribution_matches": true,
+      "runner_verification": "not_exact",
+      "scope": "metadata",
+      "start_line": 3,
+      "verified_as": "catalog-field-exact",
+      "verified_in_confirmed_turns": [
+        1,
+        2,
+        3,
+        4
+      ]
+    },
+    {
+      "end_line": 2,
+      "exposed_bytes": 17,
+      "exposed_sha256": "c824a47cb1a588fec87117cba83306ea57fa7de78c49549d387ebc2b2d85130c",
+      "literal_raw_source_in_system": false,
+      "path": ".codex/skills/claude-statusline/SKILL.md",
+      "runner_attribution_matches": true,
+      "runner_verification": "not_exact",
+      "scope": "metadata",
+      "start_line": 2,
+      "verified_as": "catalog-field-exact",
+      "verified_in_confirmed_turns": [
+        1,
+        2,
+        3,
+        4
+      ]
+    },
+    {
+      "end_line": 3,
+      "exposed_bytes": 467,
+      "exposed_sha256": "3e98f86c67d09ff3316d485bdcb8a01658161f896b2b9e60657ed62a9c620eaf",
+      "literal_raw_source_in_system": false,
+      "path": ".codex/skills/claude-statusline/SKILL.md",
+      "runner_attribution_matches": true,
+      "runner_verification": "not_exact",
+      "scope": "metadata",
+      "start_line": 3,
+      "verified_as": "catalog-field-exact",
+      "verified_in_confirmed_turns": [
+        1,
+        2,
+        3,
+        4
+      ]
+    },
+    {
+      "end_line": 2,
+      "exposed_bytes": 17,
+      "exposed_sha256": "c824a47cb1a588fec87117cba83306ea57fa7de78c49549d387ebc2b2d85130c",
+      "literal_raw_source_in_system": false,
+      "path": ".ts-agent/skills/claude-statusline/SKILL.md",
+      "runner_attribution_matches": true,
+      "runner_verification": "not_exact",
+      "scope": "metadata",
+      "start_line": 2,
+      "verified_as": "catalog-field-exact",
+      "verified_in_confirmed_turns": [
+        1,
+        2,
+        3,
+        4
+      ]
+    },
+    {
+      "end_line": 3,
+      "exposed_bytes": 467,
+      "exposed_sha256": "3e98f86c67d09ff3316d485bdcb8a01658161f896b2b9e60657ed62a9c620eaf",
+      "literal_raw_source_in_system": false,
+      "path": ".ts-agent/skills/claude-statusline/SKILL.md",
+      "runner_attribution_matches": true,
+      "runner_verification": "not_exact",
+      "scope": "metadata",
+      "start_line": 3,
+      "verified_as": "catalog-field-exact",
+      "verified_in_confirmed_turns": [
+        1,
+        2,
+        3,
+        4
+      ]
+    },
+    {
+      "end_line": 2,
+      "exposed_bytes": 19,
+      "exposed_sha256": "eb92be0434c6039574dc786e79b06619c188d5f9e4ee80a6b57dd2ad44f63323",
+      "literal_raw_source_in_system": false,
+      "path": "resources/capability_skills/knowledge-synthesis/SKILL.md",
+      "runner_attribution_matches": true,
+      "runner_verification": "not_exact",
+      "scope": "metadata",
+      "start_line": 2,
+      "verified_as": "catalog-field-exact",
+      "verified_in_confirmed_turns": [
+        1,
+        2,
+        3,
+        4
+      ]
+    },
+    {
+      "end_line": 3,
+      "exposed_bytes": 213,
+      "exposed_sha256": "712cf135e24c3ea261068340f76c0690d1c4d3a463f7fae3fc5ba1d609efaf25",
+      "literal_raw_source_in_system": false,
+      "path": "resources/capability_skills/knowledge-synthesis/SKILL.md",
+      "runner_attribution_matches": true,
+      "runner_verification": "not_exact",
+      "scope": "metadata",
+      "start_line": 3,
+      "verified_as": "catalog-field-exact",
+      "verified_in_confirmed_turns": [
+        1,
+        2,
+        3,
+        4
+      ]
+    },
+    {
+      "end_line": 2,
+      "exposed_bytes": 15,
+      "exposed_sha256": "1f6f8462da64b65884448634fa27a34f408a8a0854f2053c04beddfb0b1f8b56",
+      "literal_raw_source_in_system": false,
+      "path": "resources/capability_skills/review-contract/SKILL.md",
+      "runner_attribution_matches": true,
+      "runner_verification": "not_exact",
+      "scope": "metadata",
+      "start_line": 2,
+      "verified_as": "catalog-field-exact",
+      "verified_in_confirmed_turns": [
+        1,
+        2,
+        3,
+        4
+      ]
+    },
+    {
+      "end_line": 3,
+      "exposed_bytes": 349,
+      "exposed_sha256": "fab4dc8f4fdd686bad9a6b4f46244530a1c54be4e41f67282d8074e3606cde27",
+      "literal_raw_source_in_system": false,
+      "path": "resources/capability_skills/review-contract/SKILL.md",
+      "runner_attribution_matches": true,
+      "runner_verification": "not_exact",
+      "scope": "metadata",
+      "start_line": 3,
+      "verified_as": "catalog-field-exact",
+      "verified_in_confirmed_turns": [
+        1,
+        2,
+        3,
+        4
+      ]
+    },
+    {
+      "end_line": 2,
+      "exposed_bytes": 25,
+      "exposed_sha256": "70f7da498c4522baabd5379344993a895b96f5c69680d77dc67ad2a076b53d6e",
+      "literal_raw_source_in_system": false,
+      "path": "resources/capability_skills/source-driven-development/SKILL.md",
+      "runner_attribution_matches": true,
+      "runner_verification": "not_exact",
+      "scope": "metadata",
+      "start_line": 2,
+      "verified_as": "catalog-field-exact",
+      "verified_in_confirmed_turns": [
+        1,
+        2,
+        3,
+        4
+      ]
+    },
+    {
+      "end_line": 3,
+      "exposed_bytes": 308,
+      "exposed_sha256": "22ae840cd7b6e2276f78fc5ec61908d5d1a0ad546fdab1ef765359c665e16884",
+      "literal_raw_source_in_system": false,
+      "path": "resources/capability_skills/source-driven-development/SKILL.md",
+      "runner_attribution_matches": true,
+      "runner_verification": "not_exact",
+      "scope": "metadata",
+      "start_line": 3,
+      "verified_as": "catalog-field-exact",
+      "verified_in_confirmed_turns": [
+        1,
+        2,
+        3,
+        4
+      ]
+    },
+    {
+      "end_line": 2,
+      "exposed_bytes": 13,
+      "exposed_sha256": "621deb573cbd676b1e0a82dc724557ba6ce73111550f9de70e8cabfeaf2de625",
+      "literal_raw_source_in_system": false,
+      "path": "resources/capability_skills/validate-data/SKILL.md",
+      "runner_attribution_matches": true,
+      "runner_verification": "not_exact",
+      "scope": "metadata",
+      "start_line": 2,
+      "verified_as": "catalog-field-exact",
+      "verified_in_confirmed_turns": [
+        1,
+        2,
+        3,
+        4
+      ]
+    },
+    {
+      "end_line": 3,
+      "exposed_bytes": 301,
+      "exposed_sha256": "d6f46d3ef2e07e5359e521a28cb0d20a2889896f533d486553827e7c28832b65",
+      "literal_raw_source_in_system": false,
+      "path": "resources/capability_skills/validate-data/SKILL.md",
+      "runner_attribution_matches": true,
+      "runner_verification": "not_exact",
+      "scope": "metadata",
+      "start_line": 3,
+      "verified_as": "catalog-field-exact",
+      "verified_in_confirmed_turns": [
+        1,
+        2,
+        3,
+        4
+      ]
+    }
+  ],
+  "issues": [],
+  "missing_usage_turns": {},
+  "models": [
+    "claude-sonnet-5-5"
+  ],
+  "operations": [
+    {
+      "confirmed_in_turns": [
+        2,
+        3,
+        4
+      ],
+      "error": null,
+      "index": 0,
+      "line": 4,
+      "op": "read",
+      "requested_glob": null,
+      "requested_path": "scripts/build_standalone_archive.py",
+      "result_sha256": "03dafc6371a9940d5bc3f836adc2f9fdfa022273c1fc4988ed407d5872e65556",
+      "returned": [
+        {
+          "bytes": 4426,
+          "end": 135,
+          "kind": "read",
+          "path": "scripts/build_standalone_archive.py",
+          "start": 1,
+          "text_sha256": "cc4a45a99e6d946a6275d3ba5b6854db0b1953c9e713f073adde12d2655a8984"
+        }
+      ],
+      "sent_in_turns": [
+        2,
+        3,
+        4
+      ],
+      "turn": 1,
+      "verified_against_source": true
+    },
+    {
+      "confirmed_in_turns": [
+        2,
+        3,
+        4
+      ],
+      "error": null,
+      "index": 1,
+      "line": 5,
+      "op": "read",
+      "requested_glob": null,
+      "requested_path": "tests/test_build_standalone_archive.py",
+      "result_sha256": "b98ae76401a8fe5e2d4af686a754bfd81f5ad535e94bbffa5744ce0d48fadf72",
+      "returned": [
+        {
+          "bytes": 2614,
+          "end": 85,
+          "kind": "read",
+          "path": "tests/test_build_standalone_archive.py",
+          "start": 1,
+          "text_sha256": "0031b865447ee447e593efb4e2c9f898f24da5e24685b68baaf52e48e04c9364"
+        }
+      ],
+      "sent_in_turns": [
+        2,
+        3,
+        4
+      ],
+      "turn": 1,
+      "verified_against_source": true
+    },
+    {
+      "confirmed_in_turns": [
+        2,
+        3,
+        4
+      ],
+      "error": null,
+      "index": 2,
+      "line": 6,
+      "op": "search",
+      "requested_glob": "*",
+      "requested_path": null,
+      "result_sha256": "2b59c20ea507b1eab6c12d736114540ef765eedfc6dd5819e77b20bed2cd23c5",
+      "returned": [
+        {
+          "bytes": 52,
+          "end": 95,
+          "kind": "search",
+          "path": ".github/workflows/ci.yml",
+          "start": 95,
+          "text_sha256": "ef00d688e5b4277ce846f2d581eaedbc6bbb5d5db8d83748933b4d124e4bbfb9"
+        },
+        {
+          "bytes": 54,
+          "end": 75,
+          "kind": "search",
+          "path": ".github/workflows/release.yml",
+          "start": 75,
+          "text_sha256": "9688345d243a19b13d1253094f1eef72487153f6f373efc10ed06520cb8e7e0a"
+        },
+        {
+          "bytes": 54,
+          "end": 162,
+          "kind": "search",
+          "path": ".github/workflows/release.yml",
+          "start": 162,
+          "text_sha256": "9688345d243a19b13d1253094f1eef72487153f6f373efc10ed06520cb8e7e0a"
+        },
+        {
+          "bytes": 133,
+          "end": 30,
+          "kind": "search",
+          "path": "scripts/build_package.ps1",
+          "start": 30,
+          "text_sha256": "a14001b8c5379713c35cbc933e2ac90b919649ae6ededf42e2a3ed15e932f163"
+        },
+        {
+          "bytes": 57,
+          "end": 22,
+          "kind": "search",
+          "path": "scripts/build_package.sh",
+          "start": 22,
+          "text_sha256": "6686310a4396ffaf5e7be8f059a6280bcd0d246f6af2d300655985a5b3230319"
+        },
+        {
+          "bytes": 50,
+          "end": 10,
+          "kind": "search",
+          "path": "tests/test_build_standalone_archive.py",
+          "start": 10,
+          "text_sha256": "cbb36acea73b14c8a6c8a9910f6f488ee27948781510fee6a3235f588378f2ee"
+        },
+        {
+          "bytes": 64,
+          "end": 407,
+          "kind": "search",
+          "path": "tests/test_quality_ci_workflow.py",
+          "start": 407,
+          "text_sha256": "63348e4ab0dc264a31a1c962746ba70aaedad231edb1d53e77095f2a0a82fa93"
+        },
+        {
+          "bytes": 54,
+          "end": 635,
+          "kind": "search",
+          "path": "tests/test_quality_ci_workflow.py",
+          "start": 635,
+          "text_sha256": "21c87848ad37d4206a5016308f24d3235047de105b2aa54175f86d3c242a7517"
+        }
+      ],
+      "sent_in_turns": [
+        2,
+        3,
+        4
+      ],
+      "turn": 1,
+      "verified_against_source": true
+    },
+    {
+      "confirmed_in_turns": [
+        3,
+        4
+      ],
+      "error": null,
+      "index": 0,
+      "line": 9,
+      "op": "replace",
+      "requested_glob": null,
+      "requested_path": "scripts/build_standalone_archive.py",
+      "result_sha256": "2e2ce9f1e1429c92e03aa78e9b61ba25d36e226d1c9f1c4e02eac8931979c348",
+      "returned": [],
+      "sent_in_turns": [
+        3,
+        4
+      ],
+      "turn": 2,
+      "verified_against_source": true
+    },
+    {
+      "confirmed_in_turns": [
+        3,
+        4
+      ],
+      "error": null,
+      "index": 1,
+      "line": 10,
+      "op": "replace",
+      "requested_glob": null,
+      "requested_path": "scripts/build_standalone_archive.py",
+      "result_sha256": "e1f59ce324689ff9432c15bd4547c81a33ff452213b126fb8ee561e58ded044e",
+      "returned": [],
+      "sent_in_turns": [
+        3,
+        4
+      ],
+      "turn": 2,
+      "verified_against_source": true
+    },
+    {
+      "confirmed_in_turns": [
+        3,
+        4
+      ],
+      "error": null,
+      "index": 2,
+      "line": 11,
+      "op": "replace",
+      "requested_glob": null,
+      "requested_path": "scripts/build_standalone_archive.py",
+      "result_sha256": "9cde1ca196755605e71203c7663fec608a5ab40589e1a70bb291779181545c92",
+      "returned": [],
+      "sent_in_turns": [
+        3,
+        4
+      ],
+      "turn": 2,
+      "verified_against_source": true
+    },
+    {
+      "confirmed_in_turns": [
+        3,
+        4
+      ],
+      "error": null,
+      "index": 3,
+      "line": 12,
+      "op": "replace",
+      "requested_glob": null,
+      "requested_path": "scripts/build_standalone_archive.py",
+      "result_sha256": "5f407a98f76d62a851f88b530bb276495740c1d04cfce9b81baeb0c163ad0c5f",
+      "returned": [],
+      "sent_in_turns": [
+        3,
+        4
+      ],
+      "turn": 2,
+      "verified_against_source": true
+    },
+    {
+      "confirmed_in_turns": [
+        3,
+        4
+      ],
+      "error": null,
+      "index": 4,
+      "line": 13,
+      "op": "replace",
+      "requested_glob": null,
+      "requested_path": "scripts/build_standalone_archive.py",
+      "result_sha256": "512bb2245657b2f7e61dc1112e89876a34249270d35b4c7737c4dabda5ab7b39",
+      "returned": [],
+      "sent_in_turns": [
+        3,
+        4
+      ],
+      "turn": 2,
+      "verified_against_source": true
+    },
+    {
+      "confirmed_in_turns": [
+        3,
+        4
+      ],
+      "error": null,
+      "index": 5,
+      "line": 14,
+      "op": "replace",
+      "requested_glob": null,
+      "requested_path": "tests/test_build_standalone_archive.py",
+      "result_sha256": "aeda19429207ad714493aa6441a0d98d9b446edbc02694a4b8fa9b8c1c7ecb4e",
+      "returned": [],
+      "sent_in_turns": [
+        3,
+        4
+      ],
+      "turn": 2,
+      "verified_against_source": true
+    },
+    {
+      "confirmed_in_turns": [
+        3,
+        4
+      ],
+      "error": null,
+      "index": 6,
+      "line": 15,
+      "op": "replace",
+      "requested_glob": null,
+      "requested_path": "tests/test_build_standalone_archive.py",
+      "result_sha256": "ef9c1c81ce171825f6edd6c48cd8602b0f00f0b8b9ac671c1654574859e85bfd",
+      "returned": [],
+      "sent_in_turns": [
+        3,
+        4
+      ],
+      "turn": 2,
+      "verified_against_source": true
+    },
+    {
+      "confirmed_in_turns": [
+        3,
+        4
+      ],
+      "error": null,
+      "index": 7,
+      "line": 16,
+      "op": "read",
+      "requested_glob": null,
+      "requested_path": "scripts/build_package.sh",
+      "result_sha256": "aa03fe34886580462ca447042ac7aa28fc47c46a4ae6a30959ee5e363b5560c9",
+      "returned": [
+        {
+          "bytes": 802,
+          "end": 29,
+          "kind": "read",
+          "path": "scripts/build_package.sh",
+          "start": 1,
+          "text_sha256": "4a65b86aded19b7da03bb6981a10d1493eef025b6b10e678d9e66ff72a32c574"
+        }
+      ],
+      "sent_in_turns": [
+        3,
+        4
+      ],
+      "turn": 2,
+      "verified_against_source": true
+    },
+    {
+      "confirmed_in_turns": [
+        4
+      ],
+      "error": null,
+      "index": 0,
+      "line": 19,
+      "op": "read",
+      "requested_glob": null,
+      "requested_path": "scripts/build_standalone_archive.py",
+      "result_sha256": "21309e5435aa40cb9ca7253c76903e21b464f4638b4733b59699df78801d5623",
+      "returned": [
+        {
+          "bytes": 3206,
+          "end": 167,
+          "kind": "read",
+          "path": "scripts/build_standalone_archive.py",
+          "start": 80,
+          "text_sha256": "61980f9f623e2fff1379f3990b3455486031956185d2379cec34f0b08d87dfb5"
+        }
+      ],
+      "sent_in_turns": [
+        4
+      ],
+      "turn": 3,
+      "verified_against_source": true
+    },
+    {
+      "confirmed_in_turns": [],
+      "error": null,
+      "index": 0,
+      "line": 22,
+      "op": "finish",
+      "requested_glob": null,
+      "requested_path": null,
+      "result_sha256": "fe351715df0fa04593e7f4705837c335e4d7b4dc9e4c308ca0befa6294493f7f",
+      "returned": [],
+      "sent_in_turns": [],
+      "turn": 4,
+      "verified_against_source": true
+    }
+  ],
+  "per_turn": [
+    {
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "request_bytes": 9629,
+      "turn": 1,
+      "usage": {
+        "cache_creation_input_tokens": 867,
+        "cache_read_input_tokens": 3195,
+        "input_tokens": 2,
+        "output_tokens": 109
+      }
+    },
+    {
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "request_bytes": 18956,
+      "turn": 2,
+      "usage": {
+        "cache_creation_input_tokens": 5091,
+        "cache_read_input_tokens": 3195,
+        "input_tokens": 2,
+        "output_tokens": 4281
+      }
+    },
+    {
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "request_bytes": 27174,
+      "turn": 3,
+      "usage": {
+        "cache_creation_input_tokens": 8821,
+        "cache_read_input_tokens": 3195,
+        "input_tokens": 2,
+        "output_tokens": 605
+      }
+    },
+    {
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "request_bytes": 30748,
+      "turn": 4,
+      "usage": {
+        "cache_creation_input_tokens": 10277,
+        "cache_read_input_tokens": 3195,
+        "input_tokens": 2,
+        "output_tokens": 974
+      }
+    }
+  ],
+  "prior_answer_exposures": [],
+  "replicate": 3,
+  "status": "finished",
+  "task": "archive",
+  "tool_wall_seconds": null,
+  "tools": {
+    "finish": {
+      "never_submitted_results": 1,
+      "requested": 1,
+      "response_bytes": 42
+    },
+    "read": {
+      "confirmed_results": 4,
+      "requested": 4,
+      "response_bytes": 12170
+    },
+    "replace": {
+      "confirmed_results": 7,
+      "requested": 7,
+      "response_bytes": 706
+    },
+    "search": {
+      "confirmed_results": 1,
+      "requested": 1,
+      "response_bytes": 1354
+    }
+  },
+  "turn_wall_seconds": null,
+  "turns": 4,
+  "usage": {
+    "cache_creation_input_tokens": 25056,
+    "cache_read_input_tokens": 12780,
+    "input_tokens": 8,
+    "output_tokens": 5969
+  },
+  "valid": true,
+  "warnings": []
+}

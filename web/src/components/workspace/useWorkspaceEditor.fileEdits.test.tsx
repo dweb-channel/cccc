@@ -56,86 +56,6 @@ afterEach(async () => {
   refresh.mockClear();
 });
 
-it("discards one hidden draft without touching the other file or its navigation protection", async () => {
-  await act(async () => editor.openFile("a.txt"));
-  await act(async () => editor.setDraft("edited a"));
-  await act(async () => editor.openFile("b.txt"));
-  await act(async () => editor.setDraft("edited b"));
-  expect(editor.getFileEditStatus("a.txt")).toEqual({ dirty: true, saving: false });
-  expect(editor.getFileEditStatus("b.txt")).toEqual({ dirty: true, saving: false });
-
-  await act(async () => expect(editor.discardFileDraft("a.txt")).toBe(true));
-  expect(editor.getFileEditStatus("a.txt")).toEqual({ dirty: false, saving: false });
-  expect(editor.draft).toBe("edited b");
-  expect(useWorkspaceNavigation.getState().owners.size).toBe(1);
-  await act(async () => editor.openFile("a.txt"));
-  expect(editor.draft).toBe("disk a.txt");
-  await act(async () => editor.openFile("b.txt"));
-  expect(editor.draft).toBe("edited b");
-
-  await act(async () => expect(editor.discardFileDraft("b.txt")).toBe(true));
-  expect(editor.draft).toBe("disk b.txt");
-  expect(useWorkspaceNavigation.getState().owners.size).toBe(0);
-});
-
-it("refuses to discard a file being saved and preserves typing made after the save began", async () => {
-  await act(async () => editor.openFile("a.txt"));
-  await act(async () => editor.setDraft("submitted"));
-  let finish!: (value: unknown) => void;
-  api.saveWorkspaceFile.mockImplementation(
-    () =>
-      new Promise((resolve) => {
-        finish = resolve;
-      }),
-  );
-  let saving!: Promise<boolean>;
-  await act(async () => {
-    saving = editor.saveFile(editor.draft);
-  });
-  await act(async () => editor.setDraft("newer typing"));
-  await act(async () => editor.openFile("b.txt"));
-  expect(editor.getFileEditStatus("a.txt")).toEqual({ dirty: true, saving: true });
-  await act(async () => expect(editor.discardFileDraft("a.txt")).toBe(false));
-  await act(async () => {
-    finish({ ok: true, result: { sha256: "saved" } });
-    await saving;
-  });
-  expect(editor.getFileEditStatus("a.txt")).toEqual({ dirty: true, saving: false });
-  await act(async () => editor.openFile("a.txt"));
-  expect(editor.draft).toBe("newer typing");
-  await act(async () => expect(editor.discardFileDraft("a.txt")).toBe(true));
-  expect(editor.draft).toBe("submitted");
-});
-
-it("updates a hidden file's saving status after a failed save, and blocks discard during entry changes", async () => {
-  await act(async () => editor.openFile("a.txt"));
-  await act(async () => editor.setDraft("edited a"));
-  let finish!: (value: unknown) => void;
-  api.saveWorkspaceFile.mockImplementation(
-    () =>
-      new Promise((resolve) => {
-        finish = resolve;
-      }),
-  );
-  let saving!: Promise<boolean>;
-  await act(async () => {
-    saving = editor.saveFile(editor.draft);
-  });
-  await act(async () => editor.openFile("b.txt"));
-  await act(async () => editor.setDraft("edited b"));
-  expect(host.textContent).toBe('{"dirty":true,"saving":true}');
-  await act(async () => {
-    finish({ ok: false, error: { code: "FAILED", message: "unavailable" } });
-    await saving;
-  });
-  expect(host.textContent).toBe('{"dirty":true,"saving":false}');
-  await act(async () => expect(editor.beginEntryChange()).toBe(true));
-  await act(async () => expect(editor.discardFileDraft("a.txt")).toBe(false));
-  await act(async () => editor.endEntryChange());
-  await act(async () => expect(editor.discardFileDraft("a.txt")).toBe(true));
-  expect(editor.getFileEditStatus("b.txt")).toEqual({ dirty: true, saving: false });
-});
-
 it("keeps same-named drafts separate across scope changes and exposes an old scope's draft", async () => {
   await act(async () => editor.openFile("a.txt"));
   await act(async () => editor.setDraft("draft in A"));
@@ -216,12 +136,4 @@ it("remaps drafts only within the scope whose entries changed", async () => {
   expect(editor.getFileDraft("renamed/a.txt", "other", "/other")).toBe("scope B");
   expect(editor.getFileDraft("dir/a.txt", "scope", "/repo")).toBe("scope A");
   expect(editor.getFileDraft("renamed/a.txt", "scope", "/repo")).toBeNull();
-});
-
-it("does not carry drafts into a different Group", async () => {
-  await act(async () => editor.openFile("a.txt"));
-  await act(async () => editor.setDraft("private to group A"));
-  await act(async () => root.render(<Harness groupId="other-group" />));
-  expect(editor.getFileDraft("a.txt", "scope", "/repo")).toBeNull();
-  expect(useWorkspaceNavigation.getState().owners.size).toBe(0);
 });

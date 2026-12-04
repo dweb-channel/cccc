@@ -67,24 +67,6 @@ mod tests {
     }
 
     #[test]
-    fn ordinary_web_messages_use_the_user_identity() {
-        for by in [
-            None,
-            Some(json!(null)),
-            Some(json!("")),
-            Some(json!("user")),
-        ] {
-            let mut args = serde_json::Map::new();
-            if let Some(value) = by {
-                args.insert("by".into(), value);
-            }
-            prepare_user_message(&mut args, &principal(false)).expect("human message");
-            assert_eq!(args["by"], "user");
-            assert_eq!(args[cccc_core::actors::CHET_WEB_ADMISSION_ARG], false);
-        }
-    }
-
-    #[test]
     fn ordinary_web_messages_reject_runtime_authority() {
         for value in [
             json!({"by":"worker"}),

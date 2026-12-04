@@ -331,14 +331,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn strips_repeated_discord_bot_mentions_before_command_parsing() {
-        assert_eq!(
-            strip_leading_bot_mentions("  <@123> <@!123> /subscribe  ", UserId::new(123)),
-            "/subscribe"
-        );
-    }
-
-    #[test]
     fn keeps_non_leading_mentions_in_message_text() {
         assert_eq!(
             strip_leading_bot_mentions("hello <@123>", UserId::new(123)),

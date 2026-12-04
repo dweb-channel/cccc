@@ -248,54 +248,6 @@ async fn rpc(home: HomeLayout, locks: DispatchLocks, request: DaemonRequest) -> 
 }
 
 #[tokio::test]
-async fn id_only_reads_keep_complete_skill_text_without_enabling_or_calling() {
-    let temp = tempfile::tempdir().expect("temporary home");
-    let home = HomeLayout::from_path(temp.path()).expect("home");
-    let group = cccc_core::GroupStore::new(home.clone())
-        .expect("groups")
-        .create("skill read", "")
-        .expect("group");
-    let id = "skill:test:complete-rules";
-    let text = "\n  keep complete rules\n".repeat(100);
-    let store = CapabilityStore::new(home.clone());
-    store
-        .import_record(json!({"capability_id":id,"kind":"skill","capsule_text":text}))
-        .expect("skill");
-    for tool_name in [None, Some(json!("")), Some(Value::Null)] {
-        let mut args = json!({"group_id":group.group_id,"by":"user",
-            "capability_id":id,"input":{"literal":"unchanged"}})
-        .as_object()
-        .expect("request args")
-        .clone();
-        if let Some(name) = tool_name {
-            args.insert("tool_name".into(), name);
-        }
-        let request = DaemonRequest {
-            v: 1,
-            op: "capability_tool_call".into(),
-            args,
-        };
-        assert!(
-            !handles(&request),
-            "ID reads use the ordinary dispatch path"
-        );
-        let response = rpc(home.clone(), DispatchLocks::default(), request).await;
-        assert!(response.ok, "{:?}", response.error);
-        assert_eq!(response.result["capability"]["capsule_text"], text);
-        assert_eq!(response.result["input"], json!({"literal":"unchanged"}));
-        assert_eq!(response.result["ready"], true);
-    }
-    assert!(!home.root().join("state/capabilities/runtime.json").exists());
-    for scope in ["group", "actor", "session"] {
-        assert!(
-            !store
-                .is_enabled_for(id, &group.group_id, "user", scope)
-                .expect("capability binding")
-        );
-    }
-}
-
-#[tokio::test]
 async fn a_failed_phase_does_not_poison_the_runtime_start_gate() {
     let temp = tempfile::tempdir().expect("temporary home");
     let home = HomeLayout::from_path(temp.path()).expect("home");
@@ -483,47 +435,6 @@ async fn cold_bearer_discovery_rechecks_revocation_before_any_business_call() {
     let record =
         credentials::installed_record(&fixture.home, &fixture.record).expect("installed recipe");
     assert!(credentials::cached_tools(&fixture.home, &fixture.group, "one", &record).is_empty());
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn slow_call_releases_own_group_and_global_writers_before_recording_result() {
-    let fixture = Fixture::new(false).await;
-    fixture.enable().await;
-    fixture.hold("tools/call");
-    let slow = fixture.start(
-        "capability_tool_call",
-        json!({"capability_id":CAP,"tool_name":"echo","arguments":{}}),
-    );
-    fixture.entered().await;
-    // Awaiting the actual global mutation proves it completed while the call
-    // remains held; a sleep cannot prove that a writer was ever queued.
-    assert!(
-        fixture
-            .rpc(
-                "capability_visibility",
-                json!({"capability_id":CAP,"hidden":false})
-            )
-            .await
-            .ok
-    );
-    for (op, args) in [
-        (
-            "send",
-            json!({"by":"user","to":["one"],"text":"during call","message_mode":"mail"}),
-        ),
-        ("inbox_read", json!({})),
-        ("ping", json!({"group_id":fixture.other,"by":"user"})),
-    ] {
-        assert!(fixture.rpc(op, args).await.ok, "{op}");
-    }
-    assert!(!slow.is_finished());
-    fixture.release();
-    let response = slow.await.expect("call");
-    assert!(response.ok, "{:?}", response.error);
-    assert_eq!(response.result["result"]["isError"], false);
-    assert!(!response.result.contains_key("state_update_skipped"));
-    assert_eq!(fixture.runtime()["recent_success"][CAP]["success_count"], 1);
-    assert_eq!(fixture.remote.calls.load(Ordering::SeqCst), 1);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

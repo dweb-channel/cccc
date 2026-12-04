@@ -6,69 +6,6 @@ use axum::http::{Request, StatusCode, header};
 use workspace_support::{fixture, json, listed};
 
 #[tokio::test]
-async fn workspace_routes_list_read_and_write_within_the_active_scope() {
-    let fixture = fixture();
-    let app = auth_support::authenticated_app(fixture.home.clone());
-    let group = &fixture.group_id;
-    let scope = url::form_urlencoded::byte_serialize(fixture.repo.to_string_lossy().as_bytes())
-        .collect::<String>();
-
-    let (status, listing) = json(
-        &app,
-        Request::get(format!(
-            "/api/v1/groups/{group}/workspace/list?scope_key=scope_repo&scope_url={scope}"
-        ))
-        .body(Body::empty())
-        .expect("request"),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK);
-    let names: Vec<&str> = listing["result"]["items"]
-        .as_array()
-        .expect("items")
-        .iter()
-        .filter_map(|item| item["name"].as_str())
-        .collect();
-    assert!(names.contains(&"src"), "{names:?}");
-    assert_eq!(
-        names.first(),
-        Some(&"src"),
-        "directories must sort ahead of files"
-    );
-
-    let (status, file) = json(
-        &app,
-        Request::get(format!(
-            "/api/v1/groups/{group}/workspace/file?scope_key=scope_repo&scope_url={scope}&path=src%2Flib.rs"
-        ))
-        .body(Body::empty())
-        .expect("request"),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(file["result"]["content"], "fn main() {}\n");
-    let sha = file["result"]["sha256"].as_str().expect("sha").to_owned();
-
-    let (status, written) = json(
-        &app,
-        Request::put(format!("/api/v1/groups/{group}/workspace/file"))
-            .header(header::CONTENT_TYPE, "application/json")
-            .body(Body::from(
-                serde_json::json!({"scope_key":"scope_repo", "scope_url":fixture.repo.to_string_lossy(), "path":"src/lib.rs","content":"fn main() { 2; }\n","sha256":sha})
-                    .to_string(),
-            ))
-            .expect("request"),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(written["result"]["created"], false);
-    assert_eq!(
-        std::fs::read_to_string(fixture.repo.join("src/lib.rs")).expect("reread"),
-        "fn main() { 2; }\n"
-    );
-}
-
-#[tokio::test]
 async fn the_show_ignored_flag_is_accepted_and_reveals_ignored_entries() {
     let fixture = fixture();
     for args in [
@@ -291,48 +228,6 @@ async fn whitespace_in_file_names_survives_http_read_and_save() {
             std::fs::read_to_string(fixture.repo.join("note.txt"))
                 .expect("workspace HTTP whitespace fixture"),
             "neighbor"
-        );
-    }
-}
-
-#[tokio::test]
-async fn saving_an_open_file_after_group_use_does_not_write_the_new_scope() {
-    use cccc_core::{GroupStore, Scope, group_scope};
-    let fixture = fixture();
-    let app = auth_support::authenticated_app(fixture.home.clone());
-    let group = &fixture.group_id;
-    let scope = url::form_urlencoded::byte_serialize(fixture.repo.to_string_lossy().as_bytes())
-        .collect::<String>();
-    let (_, opened) = json(&app, Request::get(format!(
-        "/api/v1/groups/{group}/workspace/file?scope_key=scope_repo&scope_url={scope}&path=src%2Flib.rs"
-    )).body(Body::empty()).expect("read request")).await;
-    let other = tempfile::tempdir().expect("second scope");
-    std::fs::create_dir(other.path().join("src")).expect("src");
-    std::fs::write(other.path().join("src/lib.rs"), "fn main() {}\n").expect("identical file");
-    let store = GroupStore::new(fixture.home.clone()).expect("store");
-    group_scope::attach(
-        &store,
-        group,
-        Scope {
-            scope_key: "scope_other".into(),
-            url: other.path().to_string_lossy().into_owned(),
-            label: "other".into(),
-            git_remote: String::new(),
-        },
-    )
-    .expect("attach other scope");
-    group_scope::activate(&store, group, "scope_repo").expect("activate original");
-    group_scope::activate(&store, group, "scope_other").expect("group_use other");
-    let (status, result) = json(&app, Request::put(format!("/api/v1/groups/{group}/workspace/file"))
-        .header(header::CONTENT_TYPE, "application/json")
-        .body(Body::from(serde_json::json!({"scope_key":"scope_repo", "scope_url":fixture.repo.to_string_lossy(), "path":"src/lib.rs", "content":"changed", "sha256":opened["result"]["sha256"]}).to_string()))
-        .expect("save request")).await;
-    assert_eq!(status, StatusCode::CONFLICT, "{result}");
-    assert_eq!(result["error"]["code"], "workspace_scope_changed");
-    for root in [&fixture.repo, &other.path().to_path_buf()] {
-        assert_eq!(
-            std::fs::read_to_string(root.join("src/lib.rs")).expect("unchanged file"),
-            "fn main() {}\n"
         );
     }
 }

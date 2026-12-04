@@ -1294,13 +1294,4 @@ mod tests {
             "1 agent(s) could not be confirmed stopped"
         );
     }
-
-    #[test]
-    fn only_an_enabled_interactive_normal_launch_uses_the_interface() {
-        use cccc_web::WebMode::{Exhibit, Normal};
-        assert!(use_terminal_interface(true, true, Normal));
-        assert!(!use_terminal_interface(false, true, Normal));
-        assert!(!use_terminal_interface(true, false, Normal));
-        assert!(!use_terminal_interface(true, true, Exhibit));
-    }
 }

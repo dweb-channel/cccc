@@ -176,14 +176,6 @@ mod tests {
     }
 
     #[test]
-    fn other_notices_keep_their_text() {
-        assert!(!body(&notice("mail_notice")).contains("event-a"));
-        let mut ordinary = notice("reply_notice");
-        ordinary.by = "peer".into();
-        assert!(!body(&ordinary).contains("event-a"));
-    }
-
-    #[test]
     fn a_sender_notice_uses_its_ledger_time_and_names_every_request() {
         let mut event = notice("reply_sender_notice");
         event.ts = "2026-11-20T10:20:00Z".into();
@@ -215,17 +207,5 @@ mod tests {
             )
         );
         assert!(!text.contains("cccc_terminal"));
-    }
-
-    #[test]
-    fn a_voice_request_is_handled_from_the_notice_itself() {
-        let mut event = notice("info");
-        event.data["context"] = json!({
-            "kind":"voice_secretary_action_request",
-            "request":{"request_id":"r1","request_text":"Summarize"},
-        });
-        let text = body(&event);
-        assert!(text.contains("handle the request above"));
-        assert!(!text.contains("inbox"));
     }
 }

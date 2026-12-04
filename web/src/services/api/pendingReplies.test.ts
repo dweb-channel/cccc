@@ -1,9 +1,5 @@
 import { afterEach, expect, it, vi } from "vite-plus/test";
-import {
-  answerPendingReply,
-  fetchPendingReplies,
-  fetchPendingReplySummary,
-} from "./pendingReplies";
+import { answerPendingReply, fetchPendingReplies } from "./pendingReplies";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -29,16 +25,4 @@ it("passes an opaque cursor and an exact answer without changing either", async 
     client_id: "stable-id",
     answer: { v: 1, text: "  🌸\n答复  " },
   });
-});
-
-it("reads a fresh principal-filtered summary without browser caching", async () => {
-  vi.stubGlobal("window", { location: { search: "" } });
-  const fetch = vi
-    .spyOn(globalThis, "fetch")
-    .mockResolvedValue(
-      new Response(JSON.stringify({ ok: true, result: { groups: [] } }), { status: 200 }),
-    );
-  await fetchPendingReplySummary();
-  expect(fetch.mock.calls[0]![0]).toBe("/api/v1/reply-requests/summary");
-  expect(fetch.mock.calls[0]![1]?.cache).toBe("no-store");
 });

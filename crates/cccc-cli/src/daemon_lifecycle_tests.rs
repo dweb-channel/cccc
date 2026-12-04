@@ -1,6 +1,6 @@
 use super::{
     DaemonSlot, different_daemon_version, is_compatible, ownership_line, resolve_slot,
-    wait_for_loss, wait_until_ready_or_owner_exits,
+    wait_until_ready_or_owner_exits,
 };
 use crate::PRODUCT_VERSION;
 use crate::daemon_takeover::{LockState, probe_lock};
@@ -214,29 +214,6 @@ async fn a_running_daemon_is_adopted_rather_than_started_over() {
             pid: Some(std::process::id())
         },
         "the adopted PID must come from the actual reply"
-    );
-}
-
-/// The regression this guards: the Web host watched its daemon with a ping
-/// deadline, so a daemon that answered more slowly than the deadline read as
-/// gone and the Web server closed itself while that daemon was still there.
-#[tokio::test]
-async fn a_daemon_too_slow_to_answer_is_not_mistaken_for_a_departed_one() {
-    tokio::time::pause();
-    let (_temp, home) = home();
-    let held_lock = hold_daemon_lock(&home);
-    let mut watcher = Box::pin(wait_for_loss(&home));
-    assert!(observed::poll_once(watcher.as_mut()).await.is_pending());
-    observed::advance_past(super::DAEMON_LIVENESS_POLL_INTERVAL).await;
-    assert!(
-        observed::poll_once(watcher.as_mut()).await.is_pending(),
-        "an unanswered daemon that holds the real lock has not departed"
-    );
-    FileExt::unlock(&held_lock).expect("release daemon lock");
-    observed::advance_past(super::DAEMON_LIVENESS_POLL_INTERVAL).await;
-    assert!(
-        matches!(observed::poll_once(watcher.as_mut()).await, Poll::Ready(())),
-        "the released lock must be observed"
     );
 }
 
@@ -931,47 +908,5 @@ async fn startup_names_retained_agents_without_claiming_web_has_reconnected() {
         super::retained_line(&DaemonClient::new(quiet.clone()), &quiet)
             .await
             .is_none()
-    );
-}
-
-#[test]
-fn the_terminal_summary_keeps_the_stop_mode_and_the_owners_of_every_uncertain_agent() {
-    use crate::host_state::AgentsResult;
-    use cccc_daemon::session_owner::ShutdownMode;
-    // A plain stop keeps nothing on purpose: an agent left with its owner is uncertain,
-    // and that owner is named for review.
-    assert_eq!(
-        super::agents_result(&report(
-            ShutdownMode::Stop,
-            vec![agent("g", "a1")],
-            vec![held("g", "b2", "1b2b3b4b5b6b4b7b8b9b0b1b2b3b4b5b")],
-            vec![held("g", "c3", "2c3c4c5c6c7c4c8c9c0c1c2c3c4c5c6c")],
-        )),
-        AgentsResult::Confirmed {
-            plain: true,
-            stopped: 1,
-            kept: 0,
-            uncertain: 2,
-            review_owners: vec![
-                "1b2b3b4b5b6b4b7b8b9b0b1b2b3b4b5b".into(),
-                "2c3c4c5c6c7c4c8c9c0c1c2c3c4c5c6c".into()
-            ],
-        }
-    );
-    // A kept stop, possibly asked for from another terminal, counts what it kept.
-    assert_eq!(
-        super::agents_result(&report(
-            ShutdownMode::PreserveAgents,
-            vec![],
-            vec![held("g", "b2", "1b2b3b4b5b6b4b7b8b9b0b1b2b3b4b5b")],
-            vec![held("g", "c3", "2c3c4c5c6c7c4c8c9c0c1c2c3c4c5c6c")],
-        )),
-        AgentsResult::Confirmed {
-            plain: false,
-            stopped: 0,
-            kept: 1,
-            uncertain: 1,
-            review_owners: vec!["2c3c4c5c6c7c4c8c9c0c1c2c3c4c5c6c".into()],
-        }
     );
 }

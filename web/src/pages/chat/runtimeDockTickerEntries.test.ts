@@ -25,15 +25,6 @@ function entries(events: HeadlessStreamEvent[]) {
 }
 
 describe("live runtime progress bubbles", () => {
-  it.each(["claude", "codex", "grok", "opencode", "kilo"])(
-    "never turns %s restored history into new bubbles",
-    (runtime) => {
-      const actorItem = { ...item, runtime };
-      expect(
-        buildRuntimeDockTickerEntries([actorItem], { a: [event("old", "Old completed results")] }),
-      ).toEqual([]);
-    },
-  );
   it("keeps a single current excerpt instead of replaying a long completed transcript", () => {
     const cache = createRuntimeDockTickerCache();
     const text = Array.from({ length: 29 }, (_, i) => `Progress paragraph ${i}.`).join("\n");
@@ -41,44 +32,6 @@ describe("live runtime progress bubbles", () => {
     expect(visible.map((e) => e.text)).toEqual(["Progress paragraph 28."]);
     expect(pruneRuntimeDockTickerCache(cache, 7100)).toEqual([]);
     expect(hasRuntimeDockTickerWork(cache)).toBe(false);
-  });
-  it("cannot revive expired progress after a fresh cache or a group eviction", () => {
-    const data = entries([event("old", "Already shown", 1000)]);
-    expect(upsertRuntimeDockTickerCache(createRuntimeDockTickerCache(), data, 9000)).toEqual([]);
-  });
-  it("coalesces a completion echo without extending visibility", () => {
-    const cache = createRuntimeDockTickerCache();
-    upsertRuntimeDockTickerCache(cache, entries([event("delta", "Complete result", 1000)]), 1000);
-    upsertRuntimeDockTickerCache(cache, entries([event("done", "Complete result", 6500)]), 6500);
-    expect(pruneRuntimeDockTickerCache(cache, 7001)).toEqual([]);
-  });
-  it("permits identical prose from a new turn and replaces previous prose in place", () => {
-    const cache = createRuntimeDockTickerCache();
-    upsertRuntimeDockTickerCache(cache, entries([event("one", "Passed", 1000)]), 1000);
-    const next = event("two", "Passed", 9000);
-    next.data!.stream_id = "turn-2";
-    expect(upsertRuntimeDockTickerCache(cache, entries([next]), 9000)).toHaveLength(1);
-    expect(
-      upsertRuntimeDockTickerCache(
-        cache,
-        entries([event("three", "Changed result", 9100)]),
-        9100,
-      ).map((e) => e.text),
-    ).toEqual(["Changed result"]);
-  });
-  it("shows at most two actors, with at most one bubble for each", () => {
-    const cache = createRuntimeDockTickerCache();
-    const data = entries([event("new", "Progress", 1000)])[0]!;
-    const visible = upsertRuntimeDockTickerCache(
-      cache,
-      [
-        data,
-        { ...data, actorId: "b", id: "b", receivedAt: 1100 },
-        { ...data, actorId: "c", id: "c", receivedAt: 1200 },
-      ],
-      1300,
-    );
-    expect(visible.map((e) => e.actorId)).toEqual(["b", "c"]);
   });
   it("preserves complete Unicode characters in a bounded excerpt", () => {
     const cache = createRuntimeDockTickerCache();

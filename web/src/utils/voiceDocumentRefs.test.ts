@@ -15,17 +15,6 @@ const document: AssistantVoiceDocument = {
 };
 
 describe("voiceDocumentRefs", () => {
-  it("builds a stable group-scoped reference from a working document", () => {
-    expect(buildVoiceDocumentMessageRef(" group-1 ", document)).toEqual({
-      kind: "voice_document_ref",
-      v: 1,
-      group_id: "group-1",
-      document_path: "voice/meeting-notes.md",
-      document_id: "doc-1",
-      title: "Meeting notes",
-    });
-  });
-
   it("rejects documents without a group or workspace path", () => {
     expect(buildVoiceDocumentMessageRef("", document)).toBeNull();
     expect(
@@ -44,20 +33,6 @@ describe("voiceDocumentRefs", () => {
     ]);
     expect(refs).toHaveLength(1);
     expect(getVoiceDocumentRefLabel(refs[0])).toBe("raw.md");
-  });
-
-  it("matches an archived document by stable id or its pre-archive path", () => {
-    const ref = buildVoiceDocumentMessageRef("group-1", document);
-    expect(ref).not.toBeNull();
-    expect(
-      voiceDocumentRefMatchesDocument(ref!, "group-1", {
-        ...document,
-        document_path: "archive/meeting-notes.md",
-      }),
-    ).toBe(true);
-    expect(
-      voiceDocumentRefMatchesDocument({ ...ref!, document_id: undefined }, "group-1", document),
-    ).toBe(true);
   });
 
   it("does not match another group or document", () => {

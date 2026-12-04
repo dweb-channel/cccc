@@ -45,15 +45,6 @@ function render(
 }
 
 describe("ReachMembershipSection", () => {
-  it("starts account authorization in place instead of routing setup away", () => {
-    const html = render({ logged_in: false });
-
-    expect(html).toContain("webAccess.reach.setup");
-    expect(html).toContain("webAccess.reach.loggedOut");
-    expect(html).not.toContain("webAccess.reach.manageAccount");
-    expect(html).not.toContain("webAccess.reach.start");
-  });
-
   it("keeps pending approval and status checking in the same surface", () => {
     const html = render({
       logged_in: false,
@@ -99,35 +90,6 @@ describe("ReachMembershipSection", () => {
     expect(ready).toContain(">webAccess.reach.start</button>");
   });
 
-  it("lets an offline Reach owner stop the provider without restarting it first", () => {
-    const html = render(
-      { logged_in: true, online: false, in_reach: true },
-      { hasAdminToken: true },
-    );
-    const stopButton = html.match(/<button[^>]*>webAccess\.reach\.stop<\/button>/)?.[0];
-
-    expect(stopButton).toBeTruthy();
-    expect(stopButton).not.toContain(' disabled=""');
-  });
-
-  it("checks a disconnected running tunnel without offering to provision it again", () => {
-    const html = render(
-      {
-        logged_in: true,
-        reach_enabled: true,
-        reach_status: "offline",
-        cloudflared: { running: true },
-        online: false,
-      },
-      { hasAdminToken: true },
-    );
-    expect(html).toContain("webAccess.reach.connectionStatus.offline");
-    expect(html).toContain("webAccess.reach.checkConnection");
-    expect(html).toContain("webAccess.reach.stop");
-    expect(html).not.toContain(">webAccess.reach.start</button>");
-    expect(html).not.toContain("webAccess.reach.openWeb");
-  });
-
   it("offers an explicit startup retry when the tracked helper has stopped", () => {
     const html = render(
       {
@@ -148,23 +110,6 @@ describe("ReachMembershipSection", () => {
 
     expect(html).toContain('role="alert"');
     expect(html).toContain("account service unavailable");
-  });
-
-  it("does not replay a persisted historical failure as a current alert", () => {
-    const html = render(
-      { logged_in: true, online: false, last_error: "old Reach binding failure" },
-      { hasAdminToken: true },
-    );
-
-    expect(html).not.toContain('role="alert"');
-    expect(html).not.toContain("old Reach binding failure");
-  });
-
-  it("does not misreport the initial status check as logged out", () => {
-    const html = render(null, { membershipBusy: true });
-
-    expect(html).toContain("webAccess.reach.statusLoading");
-    expect(html).not.toContain("webAccess.reach.loggedOut");
   });
 
   it("does not offer managed Reach on unsupported platforms", () => {

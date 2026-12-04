@@ -98,90 +98,87 @@ describe("appearance choices inside their real hosts", () => {
       ? !!document.querySelector("[data-app-settings-menu]")
       : !!document.querySelector(".mobile-menu-panel");
   }
-  async function openMore() {
-    const more = document.querySelector<HTMLButtonElement>("[data-appearance-more]")!;
-    if (more.getAttribute("aria-expanded") !== "true") await click(more);
-  }
   for (const host of ["desktop", "sheet"] as const) {
-    it(`${host}: keeps theme and language in view and folds the rest behind one key`, async () => {
-      await renderHost(host, "light");
-      const more = document.querySelector<HTMLButtonElement>("[data-appearance-more]")!;
-      const folded = document.getElementById(more.getAttribute("aria-controls")!)!;
-      const names = (root: ParentNode) =>
-        [...root.querySelectorAll<HTMLElement>("[data-appearance-choice]")].map(
-          (choice) => choice.dataset.appearanceChoice,
-        );
-      expect(more.getAttribute("aria-expanded")).toBe("false");
-      expect(folded.hidden).toBe(true);
-      expect(names(folded)).toEqual(["textScale"]);
-      const preferences = document.querySelector("[data-appearance-preferences]")!;
-      expect(names(preferences).filter((name) => !names(folded).includes(name))).toEqual([
-        "theme",
-        "language",
-      ]);
-      // The key follows what stays in view, so opening it moves nothing above.
-      const language = preferences.querySelector('[data-appearance-choice="language"]')!;
-      expect(
-        language.compareDocumentPosition(more) & Node.DOCUMENT_POSITION_FOLLOWING,
-      ).toBeTruthy();
-      await click(more);
-      expect(more.getAttribute("aria-expanded")).toBe("true");
-      expect(folded.hidden).toBe(false);
-      expect(outerOpen(host)).toBe(true);
-    });
-
     for (const theme of ["light", "dark"] as const) {
-      it.each([
-        {
-          name: "theme",
-          options: ["themeLight", "themeDark", "themeSystem"],
-          pick: "themeSystem",
-          value: "system",
-        },
-        { name: "textScale", options: ["70%", "90%", "100%", "125%"], pick: "125%", value: 125 },
-        { name: "language", options: ["中文", "English", "日本語"], pick: "日本語", value: "ja" },
-      ])(
-        `${host}/${theme}: shows every $name option and applies one in a tap without dismissing its host`,
-        async ({ name, options, pick, value }) => {
-          await renderHost(host, theme);
-          if (name === "textScale") await openMore();
-          const group = document.querySelector<HTMLElement>(
-            `[data-appearance-preferences] [data-appearance-choice="${name}"]`,
-          )!;
-          expect(group.getAttribute("role")).toBe("radiogroup");
-          const radios = [...group.querySelectorAll<HTMLButtonElement>('[role="radio"]')];
-          expect(radios.map((radio) => radio.textContent)).toEqual(options);
-          const checked = radios.filter((radio) => radio.getAttribute("aria-checked") === "true");
-          expect(checked.map((radio) => radio.textContent)).toEqual([
-            name === "theme"
-              ? `theme${theme === "dark" ? "Dark" : "Light"}`
-              : name === "textScale"
-                ? "100%"
-                : "English",
-          ]);
-          await click(radios.find((radio) => radio.textContent === pick)!);
-          expect(
-            name === "theme" ? onTheme : name === "textScale" ? onScale : changeLanguage,
-          ).toHaveBeenCalledWith(value);
-          expect(outerOpen(host)).toBe(true);
-          expect(onClose).not.toHaveBeenCalled();
-        },
-      );
-    }
-  }
-
-  for (const host of ["desktop", "sheet"] as const) {
-    it(`${host}: offers no choice of interface style or motion`, async () => {
-      await renderHost(host, "light");
-      // Preview is the only style and its motion is always on.
-      for (const gone of ["style", "lcdBody", "lcdWidth", "lcdMotion", "pendingPrompts"]) {
+      it(`${host}/${theme}: exposes and applies every appearance choice without closing its host`, async () => {
+        await renderHost(host, theme);
+        const preferences = document.querySelector<HTMLElement>("[data-appearance-preferences]")!;
+        const more = preferences.querySelector<HTMLButtonElement>("[data-appearance-more]")!;
+        const folded = document.getElementById(more.getAttribute("aria-controls")!)!;
+        const names = (element: ParentNode) =>
+          [...element.querySelectorAll<HTMLElement>("[data-appearance-choice]")].map(
+            (choice) => choice.dataset.appearanceChoice,
+          );
+        expect(more.getAttribute("aria-expanded")).toBe("false");
+        expect(folded.hidden).toBe(true);
+        expect(names(folded)).toEqual(["textScale"]);
+        expect(names(preferences).filter((name) => !names(folded).includes(name))).toEqual([
+          "theme",
+          "language",
+        ]);
+        const language = preferences.querySelector('[data-appearance-choice="language"]')!;
         expect(
-          document.querySelector(
-            `[data-appearance-preferences] [data-appearance-choice="${gone}"]`,
-          ),
-          gone,
-        ).toBeNull();
-      }
-    });
+          language.compareDocumentPosition(more) & Node.DOCUMENT_POSITION_FOLLOWING,
+        ).toBeTruthy();
+        for (const retired of ["style", "lcdBody", "lcdWidth", "lcdMotion", "pendingPrompts"]) {
+          expect(
+            preferences.querySelector(`[data-appearance-choice="${retired}"]`),
+            retired,
+          ).toBeNull();
+        }
+        await click(more);
+        expect(more.getAttribute("aria-expanded")).toBe("true");
+        expect(folded.hidden).toBe(false);
+        expect(outerOpen(host)).toBe(true);
+
+        const choices = [
+          {
+            name: "textScale",
+            options: ["70%", "90%", "100%", "125%"],
+            initial: "100%",
+            pick: "125%",
+            value: 125,
+            change: onScale,
+          },
+          {
+            name: "language",
+            options: ["中文", "English", "日本語"],
+            initial: "English",
+            pick: "日本語",
+            value: "ja",
+            change: changeLanguage,
+          },
+          {
+            name: "theme",
+            options: ["themeLight", "themeDark", "themeSystem"],
+            initial: theme === "dark" ? "themeDark" : "themeLight",
+            pick: "themeSystem",
+            value: "system",
+            change: onTheme,
+          },
+        ] as const;
+        for (const choice of choices) {
+          const group = document.querySelector<HTMLElement>(
+            `[data-appearance-preferences] [data-appearance-choice="${choice.name}"]`,
+          )!;
+          expect(group.getAttribute("role"), choice.name).toBe("radiogroup");
+          const radios = [...group.querySelectorAll<HTMLButtonElement>('[role="radio"]')];
+          expect(
+            radios.map((radio) => radio.textContent),
+            choice.name,
+          ).toEqual(choice.options);
+          expect(
+            radios
+              .filter((radio) => radio.getAttribute("aria-checked") === "true")
+              .map((radio) => radio.textContent),
+            choice.name,
+          ).toEqual([choice.initial]);
+          await click(radios.find((radio) => radio.textContent === choice.pick)!);
+          expect(choice.change, choice.name).toHaveBeenCalledWith(choice.value);
+          expect(outerOpen(host), choice.name).toBe(true);
+          expect(onClose, choice.name).not.toHaveBeenCalled();
+        }
+      });
+    }
   }
 });

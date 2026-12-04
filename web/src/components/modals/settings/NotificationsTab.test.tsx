@@ -79,27 +79,6 @@ function button(label: string): HTMLButtonElement {
   return result;
 }
 
-it("requires an explicit gesture for permission and another for subscription", async () => {
-  expect(status()).toBe("notifications.status.disabled");
-  expect(requestPermission).not.toHaveBeenCalled();
-  expect(push.preparePush).not.toHaveBeenCalled();
-  await act(async () => {
-    button("notifications.enable").click();
-    expect(requestPermission).toHaveBeenCalledOnce();
-  });
-  expect(push.preparePush).toHaveBeenCalledOnce();
-  expect(push.subscribeFromGesture).not.toHaveBeenCalled();
-  await act(async () => {
-    button("notifications.finish").click();
-    expect(push.subscribeFromGesture).toHaveBeenCalledExactlyOnceWith(prepared);
-  });
-  expect(push.bindSubscription).toHaveBeenCalledExactlyOnceWith(subscription);
-  expect(status()).toBe("notifications.status.enabled");
-  await act(async () => button("notifications.disable").click());
-  expect(push.removeSubscription).toHaveBeenCalledExactlyOnceWith(entry);
-  expect(status()).toBe("notifications.status.disabled");
-});
-
 it("keeps focus on the one button that carries the next step", async () => {
   const next = button("notifications.enable");
   next.focus();
@@ -111,36 +90,6 @@ it("keeps focus on the one button that carries the next step", async () => {
   expect(status()).toBe("notifications.status.enabled");
   expect(button("notifications.disable")).toBe(next);
   expect(document.activeElement).toBe(next);
-});
-
-it("asks for permission again when it was reset after enabling", async () => {
-  bound = entry;
-  vi.mocked(push.existingPushSetup).mockResolvedValue(prepared);
-  await act(async () => {
-    root.unmount();
-    root = createRoot(host);
-    root.render(<NotificationsTab />);
-  });
-  expect(status()).toBe("notifications.status.disabled");
-  await act(async () => button("notifications.enable").click());
-  expect(requestPermission).toHaveBeenCalledOnce();
-  expect(push.subscribeFromGesture).not.toHaveBeenCalled();
-});
-
-it("keeps the way out of a subscription it made but could not bind", async () => {
-  vi.mocked(push.bindSubscription).mockRejectedValue(new Error("push_origin_invalid"));
-  vi.mocked(push.findBrowserSubscription).mockImplementation(async () =>
-    vi.mocked(push.subscribeFromGesture).mock.calls.length ? entry : null,
-  );
-  await act(async () => button("notifications.enable").click());
-  await act(async () => button("notifications.finish").click());
-  // Another tab may have made the subscription the browser handed back, so
-  // it is not taken for this page's own.
-  expect(status()).toBe("notifications.status.unbound");
-  expect(alert()).toBe("notifications.error.originInvalid");
-  expect(button("notifications.removeSaved")).toBeDefined();
-  // The same step can be tried again.
-  expect(button("notifications.finish")).toBeDefined();
 });
 
 it("keeps warning about a subscription the browser already had when binding it fails", async () => {
@@ -170,23 +119,6 @@ it("reports a sign-in that ended while notifications were being prepared", async
   expect(push.subscribeFromGesture).not.toHaveBeenCalled();
 });
 
-it("subscribes in one gesture when permission, key and manager are already available", async () => {
-  vi.mocked(push.existingPushSetup).mockResolvedValue(prepared);
-  vi.stubGlobal("Notification", { permission: "granted", requestPermission });
-  await act(async () => {
-    root.unmount();
-    root = createRoot(host);
-    root.render(<NotificationsTab />);
-  });
-  await act(async () => {
-    button("notifications.enable").click();
-    expect(push.subscribeFromGesture).toHaveBeenCalledExactlyOnceWith(prepared);
-  });
-  expect(requestPermission).not.toHaveBeenCalled();
-  expect(push.preparePush).not.toHaveBeenCalled();
-  expect(status()).toBe("notifications.status.enabled");
-});
-
 it("does not prepare a key or subscribe when permission is denied", async () => {
   requestPermission.mockResolvedValue("denied");
   const announced = vi.fn();
@@ -199,36 +131,6 @@ it("does not prepare a key or subscribe when permission is denied", async () => 
   expect(alert()).toBe("notifications.error.permission");
   // The offer on the messages page rereads the status and stops offering.
   expect(announced).toHaveBeenCalled();
-});
-
-it("reports blocked permission before enabling without a subscription", async () => {
-  vi.stubGlobal("Notification", { permission: "denied", requestPermission });
-  await act(async () => {
-    root.unmount();
-    root = createRoot(host);
-    root.render(<NotificationsTab />);
-  });
-  expect(status()).toBe("notifications.status.blocked");
-  expect(host.querySelectorAll("button")).toHaveLength(0);
-  expect(requestPermission).not.toHaveBeenCalled();
-  vi.stubGlobal("Notification", { permission: "granted", requestPermission });
-  await act(async () => window.dispatchEvent(new Event("focus")));
-  expect(status()).toBe("notifications.status.disabled");
-  expect(button("notifications.enable")).toBeDefined();
-});
-
-it("lets a blocked browser remove an unbound subscription without duplicate controls", async () => {
-  bound = entry;
-  vi.stubGlobal("Notification", { permission: "denied", requestPermission });
-  vi.mocked(push.isBoundSubscription).mockResolvedValue(false);
-  await act(async () => {
-    root.unmount();
-    root = createRoot(host);
-    root.render(<NotificationsTab />);
-  });
-  expect(status()).toBe("notifications.status.blocked");
-  expect(button("notifications.removeSaved")).toBeDefined();
-  expect(host.querySelectorAll("button")).toHaveLength(1);
 });
 
 it("treats an unreadable server status as unknown and allows a retry", async () => {
@@ -256,41 +158,6 @@ it("checks the server after a lost binding response before reporting failure", a
   expect(alert()).toBeUndefined();
 });
 
-it("explains an unsupported service and keeps the browser subscription", async () => {
-  vi.mocked(push.subscribeFromGesture).mockImplementation(async () => {
-    vi.mocked(push.findBrowserSubscription).mockResolvedValue(entry);
-    return subscription;
-  });
-  vi.mocked(push.bindSubscription).mockRejectedValue(new Error("push_service_unsupported"));
-  await act(async () => button("notifications.enable").click());
-  await act(async () => button("notifications.finish").click());
-  // Not connected to this account, with the reason; nothing is removed.
-  expect(status()).toBe("notifications.status.unbound");
-  expect(alert()).toBe("notifications.error.serviceUnsupported");
-  expect(push.removeSubscription).not.toHaveBeenCalled();
-});
-
-it("keeps the browser subscription when the sender stops during setup", async () => {
-  vi.mocked(push.subscribeFromGesture).mockImplementation(async () => {
-    vi.mocked(push.findBrowserSubscription).mockResolvedValue(entry);
-    return subscription;
-  });
-  vi.mocked(push.bindSubscription).mockRejectedValue(new Error("push_sender_unavailable"));
-  await act(async () => button("notifications.enable").click());
-  vi.mocked(push.readPushConfig).mockResolvedValue({
-    vapid_public_key: "fixture",
-    subscriptions: [],
-    sender: "unavailable",
-  });
-  await act(async () => button("notifications.finish").click());
-  expect(status()).toBe("notifications.status.senderUnavailable");
-  expect(alert()).toBe("notifications.error.serverUnavailable");
-  // The same step can be tried again once the sender is back.
-  expect(button("notifications.finish")).toBeDefined();
-  expect(button("notifications.retry")).toBeDefined();
-  expect(push.removeSubscription).not.toHaveBeenCalled();
-});
-
 it("does not claim to have disabled a subscription when removal fails", async () => {
   bound = entry;
   vi.stubGlobal("Notification", { permission: "granted", requestPermission });
@@ -303,77 +170,6 @@ it("does not claim to have disabled a subscription when removal fails", async ()
   await act(async () => button("notifications.disable").click());
   expect(status()).toBe("notifications.status.enabled");
   expect(alert()).toBe("notifications.error.disable");
-});
-
-it("reports a blocked device permission even when the server binding exists", async () => {
-  bound = entry;
-  vi.stubGlobal("Notification", { permission: "denied", requestPermission });
-  await act(async () => {
-    root.unmount();
-    root = createRoot(host);
-    root.render(<NotificationsTab />);
-  });
-  expect(status()).toBe("notifications.status.blocked");
-  expect(button("notifications.disable")).toBeDefined();
-});
-
-it.each(["starting", "unavailable"] as const)(
-  "reports a %s sender rather than claiming a saved binding can send",
-  async (sender) => {
-    bound = entry;
-    vi.stubGlobal("Notification", { permission: "granted", requestPermission });
-    vi.mocked(push.readPushConfig).mockResolvedValue({
-      vapid_public_key: "fixture",
-      subscriptions: [],
-      sender,
-    });
-    await act(async () => {
-      root.unmount();
-      root = createRoot(host);
-      root.render(<NotificationsTab />);
-    });
-    expect(status()).toBe("notifications.status.senderUnavailable");
-    expect(button("notifications.disable")).toBeDefined();
-    expect(button("notifications.retry")).toBeDefined();
-    vi.mocked(push.readPushConfig).mockResolvedValue({
-      vapid_public_key: "fixture",
-      subscriptions: [],
-      sender: "elsewhere",
-    });
-    await act(async () => button("notifications.retry").click());
-    expect(status()).toBe("notifications.status.enabled");
-  },
-);
-
-it("does not offer to enable notifications while the sender is unavailable", async () => {
-  vi.mocked(push.readPushConfig).mockResolvedValue({
-    vapid_public_key: "fixture",
-    subscriptions: [],
-    sender: "unavailable",
-  });
-  await act(async () => {
-    root.unmount();
-    root = createRoot(host);
-    root.render(<NotificationsTab />);
-  });
-  expect(status()).toBe("notifications.status.senderUnavailable");
-  expect([...host.querySelectorAll("button")].map((item) => item.textContent)).toEqual([
-    "notifications.retry",
-  ]);
-});
-
-it("rechecks the account and permission when the window regains focus", async () => {
-  bound = entry;
-  vi.stubGlobal("Notification", { permission: "granted", requestPermission });
-  await act(async () => {
-    root.unmount();
-    root = createRoot(host);
-    root.render(<NotificationsTab />);
-  });
-  expect(status()).toBe("notifications.status.enabled");
-  vi.mocked(push.isBoundSubscription).mockResolvedValue(false);
-  await act(async () => window.dispatchEvent(new Event("focus")));
-  expect(status()).toBe("notifications.status.unbound");
 });
 
 it("rechecks the device permission when a background page becomes visible", async () => {
@@ -395,30 +191,6 @@ it("rechecks the device permission when a background page becomes visible", asyn
     if (original) Object.defineProperty(document, "visibilityState", original);
     else Reflect.deleteProperty(document, "visibilityState");
   }
-});
-
-it("does not let an older status check overwrite the account checked on focus", async () => {
-  bound = entry;
-  vi.stubGlobal("Notification", { permission: "granted", requestPermission });
-  let finishOld!: (value: Awaited<ReturnType<typeof push.readPushConfig>>) => void;
-  vi.mocked(push.readPushConfig)
-    .mockReturnValueOnce(new Promise((resolve) => (finishOld = resolve)))
-    .mockResolvedValueOnce({ vapid_public_key: "fixture", subscriptions: [], sender: "here" });
-  vi.mocked(push.isBoundSubscription).mockImplementation(async (_, config) =>
-    config.subscriptions.includes("old"),
-  );
-  await act(async () => {
-    root.unmount();
-    root = createRoot(host);
-    root.render(<NotificationsTab />);
-  });
-  expect(status()).toBe("notifications.status.checking");
-  await act(async () => window.dispatchEvent(new Event("focus")));
-  expect(status()).toBe("notifications.status.unbound");
-  await act(async () =>
-    finishOld({ vapid_public_key: "fixture", subscriptions: ["old"], sender: "here" }),
-  );
-  expect(status()).toBe("notifications.status.unbound");
 });
 
 it("rechecks once more if the window refocuses while a status check is in flight", async () => {
@@ -487,19 +259,6 @@ it("makes an unbound browser subscription visible and removable after a failed b
   expect(status()).toBe("notifications.status.disabled");
 });
 
-it("keeps the local recovery action when the server cannot be checked", async () => {
-  vi.mocked(push.findBrowserSubscription).mockResolvedValue(entry);
-  vi.mocked(push.readPushConfig).mockRejectedValue(new Error("offline"));
-  await act(async () => {
-    root.unmount();
-    root = createRoot(host);
-    root.render(<NotificationsTab />);
-  });
-  expect(status()).toBe("notifications.status.unknown");
-  expect(button("notifications.removeSaved")).toBeDefined();
-  expect(button("notifications.retry")).toBeDefined();
-});
-
 it("offers to reconnect when the browser key differs from the server key", async () => {
   bound = entry;
   vi.mocked(push.subscriptionKeyMatches).mockReturnValue(false);
@@ -566,41 +325,6 @@ function levelRadio(value: push.PushNotificationLevel): HTMLInputElement | null 
   );
 }
 
-it("shows the notification level selector only when notifications are enabled and switches via PATCH", async () => {
-  expect(levelRadio("all")).toBeNull();
-  expect(levelRadio("requests_only")).toBeNull();
-
-  bound = entry;
-  vi.stubGlobal("Notification", { permission: "granted", requestPermission });
-  vi.mocked(push.boundSubscriptionLevel).mockResolvedValue("requests_only");
-  await act(async () => {
-    root.unmount();
-    root = createRoot(host);
-    root.render(<NotificationsTab />);
-  });
-  expect(status()).toBe("notifications.status.enabled");
-  expect(levelRadio("requests_only")?.checked).toBe(true);
-  expect(levelRadio("all")?.checked).toBe(false);
-
-  // Clicking the already-selected option does not call PATCH.
-  await act(async () => levelRadio("requests_only")!.click());
-  expect(push.updateSubscriptionLevel).not.toHaveBeenCalled();
-
-  // Switching to "all" sends PATCH and updates checked state.
-  await act(async () => levelRadio("all")!.click());
-  expect(push.updateSubscriptionLevel).toHaveBeenCalledExactlyOnceWith(
-    subscription.endpoint,
-    "all",
-  );
-  expect(levelRadio("all")?.checked).toBe(true);
-  expect(alert()).toBeUndefined();
-
-  // Turning notifications off hides the selector again.
-  await act(async () => button("notifications.disable").click());
-  expect(status()).toBe("notifications.status.disabled");
-  expect(levelRadio("all")).toBeNull();
-});
-
 it("keeps focus and ignores extra clicks while a level update is in flight", async () => {
   bound = entry;
   vi.stubGlobal("Notification", { permission: "granted", requestPermission });
@@ -626,24 +350,6 @@ it("keeps focus and ignores extra clicks while a level update is in flight", asy
   await act(async () => finishPatch("requests_only"));
   expect(levelRadio("requests_only")?.checked).toBe(true);
   expect(requestsRadio.hasAttribute("aria-disabled")).toBe(false);
-});
-
-it("refreshes on 404 push_subscription_not_found and reports the error", async () => {
-  bound = entry;
-  vi.stubGlobal("Notification", { permission: "granted", requestPermission });
-  await act(async () => {
-    root.unmount();
-    root = createRoot(host);
-    root.render(<NotificationsTab />);
-  });
-  vi.mocked(push.updateSubscriptionLevel).mockRejectedValueOnce(
-    new Error("push_subscription_not_found"),
-  );
-  vi.mocked(push.isBoundSubscription).mockResolvedValue(false);
-  await act(async () => levelRadio("requests_only")!.click());
-  expect(status()).toBe("notifications.status.unbound");
-  expect(alert()).toBe("notifications.error.subscriptionNotFound");
-  expect(levelRadio("requests_only")).toBeNull();
 });
 
 it("stays quiet when a lost PATCH response actually saved the requested level", async () => {

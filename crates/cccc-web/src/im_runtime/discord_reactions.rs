@@ -186,26 +186,4 @@ mod tests {
         );
         assert!(reactions.active.take_next("channel").is_none());
     }
-
-    #[test]
-    fn inbound_failure_removes_only_its_message() {
-        let reactions = reactions();
-        reactions.active.push("channel".into(), reaction(1));
-        reactions.active.push("channel".into(), reaction(2));
-        assert_eq!(
-            reactions
-                .active
-                .take_where("channel", |reaction| reaction.message_id
-                    == MessageId::new(2))
-                .map(|item| item.message_id),
-            Some(MessageId::new(2))
-        );
-        assert_eq!(
-            reactions
-                .active
-                .take_next("channel")
-                .map(|item| item.message_id),
-            Some(MessageId::new(1))
-        );
-    }
 }

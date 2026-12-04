@@ -1,0 +1,56 @@
+{
+  "role": "additional compiled handshake witnesses, outside the 308 file inventory; no extra trial treatment text",
+  "source_files": {
+    "crates/cccc-mcp/src/lib.rs": {
+      "old_bytes": 22579,
+      "new_bytes": 22252,
+      "old_sha256": "ba9f8b98734d694fc0982fafd81d42e74b33fa64d845c22e76f6e593c45f2c84",
+      "new_sha256": "eb616bc78cb6669264909a3b5c8bb5ebc3b678dbf525e51373d91004658ec432",
+      "consumer_lines": {
+        "before": [
+          44,
+          366
+        ],
+        "after": [
+          44,
+          366
+        ]
+      },
+      "before_instructions_bytes": 511,
+      "after_instructions_bytes": 184
+    },
+    "crates/cccc-web/src/routes/web_model_dots.rs": {
+      "old_bytes": 25321,
+      "new_bytes": 25321,
+      "old_sha256": "a0a3193190471b1d990f8ccbc6da05811d42b53308d9fe1103d31bbe62d92614",
+      "new_sha256": "a0a3193190471b1d990f8ccbc6da05811d42b53308d9fe1103d31bbe62d92614",
+      "consumer_lines": {
+        "before": [
+          161
+        ],
+        "after": [
+          161
+        ]
+      }
+    }
+  },
+  "semantic_units": [
+    {
+      "selector": "list of capability subject areas",
+      "class": 1,
+      "evidence": "resources/capability_recommendations.json and cccc_capability_search",
+      "action": "removed duplicated list"
+    },
+    {
+      "selector": "select tool according to the unresolved task need",
+      "class": 3,
+      "action": "condensed in the on-demand discovery route"
+    },
+    {
+      "selector": "check the returned requirements and activate the selected skill",
+      "class": 2,
+      "evidence": "capability_search result and capability_use active dispatch",
+      "action": "only the concise invocation survives in the shipped handshake"
+    }
+  ]
+}

@@ -18,8 +18,8 @@ export type JiraConnection = {
 };
 export type TrackerSettings = { github_repo: string | null; jira: JiraConnection | null };
 export type TrackerSettingsInput = {
-  github_repo: string;
-  jira: (Omit<JiraConnection, "configured"> & { token: string }) | null;
+  github_repo?: string | null;
+  jira?: (Omit<JiraConnection, "configured"> & { token: string }) | null;
 };
 
 const base = (group: string) => `/api/v1/groups/${encodeURIComponent(group)}/trackers`;

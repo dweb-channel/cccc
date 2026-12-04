@@ -14,6 +14,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+// #region reply-wire-limits
 pub const VERSION: u64 = 1;
 /// Answers with both a selected option and an accompanying note use their own shape.
 pub const ANSWER_WITH_NOTE_VERSION: u64 = 2;
@@ -26,6 +27,7 @@ pub const MAX_ANSWER_CHARS: usize = 4000;
 /// Option ids in display order. A choice offers two to four of them; the
 /// interface always adds its own free-text answer.
 pub const OPTION_IDS: [&str; 4] = ["A", "B", "C", "D"];
+// #endregion reply-wire-limits
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

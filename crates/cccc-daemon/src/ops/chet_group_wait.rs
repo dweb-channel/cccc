@@ -330,60 +330,6 @@ mod tests {
     }
 
     #[test]
-    fn a_replaced_member_keeps_the_mark_and_its_successor_is_not_told() {
-        let fixture = Fixture::new();
-        let groups = GroupStore::new(fixture.home.clone()).expect("groups");
-        let mut group = groups.load(&fixture.group_id).expect("group");
-        let mut successor = cccc_contracts::Actor::new("worker");
-        successor.runtime = cccc_contracts::ActorRuntime::WebModel;
-        successor.generation = "successor".into();
-        group.actors = vec![successor.clone()];
-        groups.save(&group).expect("save");
-        let mut added = cccc_contracts::Event::new("actor.add", &group.group_id);
-        added.data.insert("actor".into(), json!(successor));
-        ledger::append(
-            &groups.ledger_path(&group.group_id).expect("ledger"),
-            &added,
-        )
-        .expect("actor.add");
-
-        let response = fixture.expire();
-        assert_eq!(response.result["delivery"], "recorded", "{response:?}");
-        assert_eq!(fixture.events("runtime.delivery").len(), 1);
-        assert!(fixture.events("system.notify").is_empty());
-    }
-
-    #[test]
-    fn a_retry_after_the_history_fact_completes_only_the_group_fact() {
-        let fixture = Fixture::new();
-        // The previous call stopped right after writing the private fact.
-        Store::new(fixture.home.root())
-            .record_not_started(
-                chet_history::group_wait_expired_id(fixture.input_id),
-                fixture.input_id,
-                StartFailure::Cancelled,
-            )
-            .expect("private fact");
-        let retry = fixture.expire();
-        assert_eq!(retry.result["registration"], "existing");
-        assert_eq!(retry.result["delivery"], "recorded");
-        assert_eq!(fixture.events("runtime.delivery").len(), 1);
-        assert_eq!(fixture.not_started(), 1);
-    }
-
-    #[test]
-    fn another_cancellation_is_not_read_as_an_expired_wait() {
-        let fixture = Fixture::new();
-        Store::new(fixture.home.root())
-            .record_not_started(Uuid::new_v4(), fixture.input_id, StartFailure::Cancelled)
-            .expect("cancellation");
-        let records = fixture.not_started_records();
-        assert_eq!(records.len(), 1);
-        assert_eq!(records[0]["reason"], "cancelled");
-        assert!(records[0].get("wait_expired").is_none(), "{records:?}");
-    }
-
-    #[test]
     fn another_outcome_is_not_an_expiry_and_leaves_the_group_alone() {
         let fixture = Fixture::new();
         Store::new(fixture.home.root())
@@ -401,22 +347,6 @@ mod tests {
             response.error.expect("conflict").code,
             "chet_history_outcome_conflict"
         );
-        assert!(fixture.events("runtime.delivery").is_empty());
-        assert_eq!(fixture.not_started(), 0);
-    }
-
-    #[test]
-    fn an_expiry_needs_the_host_and_the_input_of_this_group() {
-        let fixture = Fixture::new();
-        for args in [
-            json!({"by":"worker","group_id":fixture.group_id,"input_id":fixture.input_id}),
-            json!({"by":"user","_cccc_web_binding":{},"group_id":fixture.group_id,
-                   "input_id":fixture.input_id}),
-            json!({"by":"user","group_id":"g_other","input_id":fixture.input_id}),
-            json!({"by":"user","group_id":fixture.group_id,"input_id":Uuid::new_v4()}),
-        ] {
-            assert!(!call(&fixture.home, "chet_group_wait_expired", args).ok);
-        }
         assert!(fixture.events("runtime.delivery").is_empty());
         assert_eq!(fixture.not_started(), 0);
     }

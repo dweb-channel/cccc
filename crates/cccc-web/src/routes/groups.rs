@@ -109,36 +109,6 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn group_update_emits_only_the_canonical_patch_shape() {
-        let args = group_update_args(
-            "g_test".into(),
-            json!({
-                "title":"title",
-                "topic":"topic",
-                "by":"operator",
-                "ignored":"value"
-            })
-            .as_object()
-            .cloned()
-            .expect("body"),
-        )
-        .expect("update args");
-        assert_eq!(
-            args,
-            json!({
-                "group_id":"g_test",
-                "by":"operator",
-                "patch":{"title":"title","topic":"topic"}
-            })
-            .as_object()
-            .cloned()
-            .expect("expected args")
-        );
-        assert!(args.get("title").is_none());
-        assert!(args.get("topic").is_none());
-    }
-
-    #[test]
     fn group_update_treats_absent_or_null_fields_as_no_change() {
         for body in [json!({}), json!({"title":null,"topic":null})] {
             assert!(

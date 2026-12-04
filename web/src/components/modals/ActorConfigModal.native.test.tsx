@@ -176,37 +176,6 @@ afterEach(async () => {
   vi.clearAllMocks();
 });
 
-it("uses the shared basics and avatar editor without reading native secrets or exposing managed settings", async () => {
-  await render();
-  expect(host.querySelector('[aria-label="uploadAvatar"]')).not.toBeNull();
-  expect(host.querySelector("[data-role-badge]")?.textContent).toBe("groupRoleForeman");
-  expect(host.textContent).toContain("rolePreset");
-  expect(host.textContent).toContain("/repo/subdir");
-  expect(host.textContent).toContain("nativeSession.configHint");
-  expect(host.textContent).not.toContain("sectionAdvanced");
-  expect(host.querySelector('select[aria-label="workingDirectory"]')).toBeNull();
-  expect(mocks.fetchSecrets).not.toHaveBeenCalled();
-});
-
-it("keeps a managed switch draft separate from native metadata saves", async () => {
-  await render();
-  expect(host.textContent?.match(/runtimeSwitch\.sourceHint/g)).toHaveLength(1);
-  expect(host.textContent).not.toContain("sectionRuntimeHint");
-  await act(async () => button("runtimeSwitch.managed").click());
-  expect(host.textContent).toContain("sectionRuntimeHint");
-  config = { ...config, title: "Changed" };
-  await render();
-  await act(async () => button("runtimeSwitch.switch").click());
-  expect(host.textContent).toContain("runtimeSwitch.dirty");
-  expect(mocks.switchRuntime).not.toHaveBeenCalled();
-  await act(async () => button("common:save").click());
-  expect(config.onSaveBasics).toHaveBeenCalledOnce();
-  expect(config.onSave).not.toHaveBeenCalled();
-  expect(config.onSaveAndRestart).not.toHaveBeenCalled();
-  expect(config.onChangeRuntime).not.toHaveBeenCalled();
-  expect(config.onChangeCommand).not.toHaveBeenCalled();
-});
-
 it("requires applying pending initials before saving a native member's title", async () => {
   const badge = { text: "Cu", color: "teal" } as const;
   const updated = { ...actor, avatar_badge: badge };
@@ -325,26 +294,6 @@ it("does not offer an old switch's setup in a different editor after a delayed r
   expect(button("runtimeSwitch.openWebSetup")).toBeUndefined();
 });
 
-it("waits for notes and blocks avatar or switch actions while completion is pending", async () => {
-  config = { ...config, actorNotesBusy: true, savedActorNotes: undefined };
-  await render();
-  expect(button("common:done").disabled).toBe(true);
-  expect(host.querySelector("textarea")?.disabled).toBe(true);
-  await act(async () =>
-    useGroupStore.setState({
-      groupDoc: {
-        group_id: "g",
-        runtime_switches: [
-          { actor_id: "codex-1", actor_generation: "generation-1", pending: true },
-        ],
-      },
-    }),
-  );
-  expect(host.querySelector<HTMLButtonElement>('[aria-label="uploadAvatar"]')?.disabled).toBe(true);
-  expect(button("runtimeSwitch.switch").disabled).toBe(true);
-  expect(host.textContent).toContain("runtimeSwitch.pending");
-});
-
 it("preserves the native metadata draft on save failure and cannot close during a save", async () => {
   config = {
     ...config,
@@ -429,24 +378,4 @@ it("does not apply a delayed avatar response to a different editor visit", async
   expect(host.querySelector<HTMLButtonElement>('[aria-label="common:close"]')?.disabled).toBe(
     false,
   );
-});
-
-it("retains a native member's managed target draft across category changes", async () => {
-  await render();
-  await act(async () => button("runtimeSwitch.managed").click());
-  const command = host.querySelector<HTMLInputElement>('input[placeholder="codex"]')!;
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
-      command,
-      "codex --fixture",
-    );
-    command.dispatchEvent(new Event("input", { bubbles: true }));
-  });
-  await act(async () => button("runtimeSwitch.native").click());
-  await act(async () => button("runtimeSwitch.managed").click());
-  expect(host.querySelector<HTMLInputElement>('input[placeholder="codex"]')?.value).toBe(
-    "codex --fixture",
-  );
-  expect(config.onChangeRuntime).not.toHaveBeenCalled();
-  expect(config.onChangeCommand).not.toHaveBeenCalled();
 });

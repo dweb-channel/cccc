@@ -93,28 +93,27 @@ describe("useComposerMenuHeight", () => {
     vi.unstubAllGlobals();
   });
 
-  for (const viewportCase of VIEWPORT_CASES) {
-    for (const menu of MENUS) {
-      it(`keeps the ${menu.name} visible above the composer (${viewportCase.name})`, async () => {
-        appBoxClientTop = viewportCase.appBoxClientTop;
-        vi.stubGlobal(
-          "visualViewport",
-          Object.assign(new EventTarget(), { offsetTop: viewportCase.viewportOffsetTop }),
-        );
-
+  it("keeps both menus above the composer across viewport coordinate systems", async () => {
+    for (const viewport of VIEWPORT_CASES) {
+      appBoxClientTop = viewport.appBoxClientTop;
+      vi.stubGlobal(
+        "visualViewport",
+        Object.assign(new EventTarget(), { offsetTop: viewport.viewportOffsetTop }),
+      );
+      for (const menu of MENUS) {
+        const scenario = [viewport.name, menu.name].join(" / ");
         await act(async () =>
           root.render(
-            <div {...{ [VISUAL_VIEWPORT_BOX_ATTRIBUTE]: "" }}>
+            <div key={scenario} {...{ [VISUAL_VIEWPORT_BOX_ATTRIBUTE]: "" }}>
               <OpenComposerMenu trigger={menu.name.startsWith("@") ? "@" : "/"}>
                 {menu.render()}
               </OpenComposerMenu>
             </div>,
           ),
         );
-
         const listbox = host.querySelector<HTMLElement>("[role='listbox']");
-        expect(listbox?.style.maxHeight).toBe(EXPECTED_MAX_HEIGHT);
-      });
+        expect(listbox?.style.maxHeight, scenario).toBe(EXPECTED_MAX_HEIGHT);
+      }
     }
-  }
+  });
 });

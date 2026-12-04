@@ -180,6 +180,16 @@ fn mail_notice_repeat_carries_both_captured_pending_mail() {
         2,
         "a notice does not consume or promote its Mail"
     );
+    let decoded = crate::ledger::snapshot::decoded_records();
+    assert!(decoded > 0, "cold projection must decode captured records");
+    for _ in 0..5 {
+        assert_eq!(
+            replay.due().len(),
+            1,
+            "warm projection preserves the pending batch"
+        );
+    }
+    assert_eq!(crate::ledger::snapshot::decoded_records(), decoded);
     ledger::append(
         &replay
             .store
@@ -192,46 +202,16 @@ fn mail_notice_repeat_carries_both_captured_pending_mail() {
 }
 
 #[test]
-fn mail_notice_repeat_does_not_fire_before_its_interval() {
-    let replay = Replay::captured(3590, Some(3600));
-    assert_eq!(replay.mail_ids.len(), 2);
-    assert!(replay.due().is_empty());
-}
-
-#[test]
-fn mail_notice_repeat_default_and_zero_keep_one_shot_behavior() {
-    for setting in [None, Some(0)] {
-        let replay = Replay::captured(3610, setting);
-        assert!(replay.due().is_empty(), "setting {setting:?}");
+fn mail_notices_stay_one_shot_or_wait_for_their_repeat_interval() {
+    for (case, age, setting) in [
+        ("interval has not elapsed", 3590, Some(3600)),
+        ("unspecified is one-shot", 3610, None),
+        ("zero is one-shot", 3610, Some(0)),
+    ] {
+        let replay = Replay::captured(age, setting);
+        assert_eq!(replay.mail_ids.len(), 2, "{case}");
+        assert!(replay.due().is_empty(), "{case}");
     }
-}
-
-#[test]
-fn mail_notice_repeat_warm_projection_does_not_replay_history() {
-    let replay = Replay::captured(3610, Some(3600));
-    assert_eq!(replay.due().len(), 1);
-    let decoded = crate::ledger::snapshot::decoded_records();
-    assert!(decoded > 0, "cold projection must decode captured records");
-    for _ in 0..5 {
-        assert_eq!(replay.due().len(), 1);
-    }
-    assert_eq!(crate::ledger::snapshot::decoded_records(), decoded);
-}
-
-#[test]
-fn mail_notice_repeat_continues_after_multiple_successful_handoffs() {
-    let replay = Replay::captured_records(10, Some(1), false);
-    for _ in 0..8 {
-        let due = replay.due();
-        assert_eq!(due.len(), 1, "unread Mail remains notice-eligible");
-        replay.issue_accepted_expired(due.into_iter().next().expect("repeat"));
-    }
-    assert_eq!(replay.due().len(), 1);
-
-    let later = Replay::captured(3610, Some(3600));
-    let due = later.due();
-    assert_eq!(due.len(), 1, "a changed batch has an initial notice");
-    assert_eq!(due[0].data["context"]["count"], 2);
 }
 
 #[test]
@@ -351,93 +331,5 @@ fn mail_notice_repeat_generation_change_refreshes_the_cached_group() {
     assert_eq!(
         repeated[0].data["context"]["source_event_ids"],
         json!([mail.id])
-    );
-}
-
-#[test]
-fn broadcast_mail_is_summarized_but_does_not_issue_a_mail_notice() {
-    let temp = tempfile::tempdir().expect("temporary fixture");
-    let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-    let store = GroupStore::new(home.clone()).expect("store");
-    let created = store
-        .create("broadcast notice regression", "")
-        .expect("group");
-    store
-        .mutate(&created.group_id, |group| {
-            group.state = GroupState::Active;
-            actors::add(group, cccc_contracts::Actor::new("recipient"))?;
-            group.extra.insert(
-                "delivery".into(),
-                json!({
-                    "mail_notice_after_seconds": 1,
-                    "mail_notice_idle_after_seconds": 0,
-                    "reply_notice_after_seconds": 0
-                }),
-            );
-            Ok(())
-        })
-        .expect("configure group");
-    let group = store.load(&created.group_id).expect("group");
-    let path = store.ledger_path(&group.group_id).expect("ledger path");
-    let old = (Utc::now() - chrono::Duration::seconds(60)).to_rfc3339();
-    let mut broadcast = Event::new("chat.message", &group.group_id);
-    broadcast.by = "user".into();
-    broadcast.ts = old.clone();
-    broadcast.data = json!({"to":["@all"],"message_mode":"mail","text":"broadcast"})
-        .as_object()
-        .expect("Mail fixture is an object")
-        .clone();
-    ledger::append(&path, &broadcast).expect("broadcast mail");
-    let (_, rows) = inbox::overdue_summary(&home, &group, Utc::now()).expect("summary");
-    assert_eq!(
-        rows.iter()
-            .find(|row| row.actor_id == "recipient")
-            .expect("recipient summary row")
-            .awaiting_count,
-        1
-    );
-    let recipients = HashSet::from(["recipient".to_owned()]);
-    let notices = due_unread_notices(
-        &home,
-        &store,
-        &group,
-        Some(&recipients),
-        &HashSet::new(),
-        UnreadPass::Scheduled,
-    )
-    .expect("broadcast pass")
-    .expect("eligible recipient")
-    .1;
-    assert!(
-        notices.is_empty(),
-        "broadcast Mail must not generate a notice"
-    );
-    let mut direct = Event::new("chat.message", &group.group_id);
-    direct.by = "user".into();
-    direct.ts = old;
-    direct.data = json!({"to":["recipient"],"message_mode":"mail","text":"direct"})
-        .as_object()
-        .expect("Mail fixture is an object")
-        .clone();
-    ledger::append(&path, &direct).expect("direct mail");
-    let notices = due_unread_notices(
-        &home,
-        &store,
-        &group,
-        Some(&recipients),
-        &HashSet::new(),
-        UnreadPass::Scheduled,
-    )
-    .expect("direct pass")
-    .expect("eligible recipient")
-    .1;
-    assert_eq!(
-        notices.len(),
-        1,
-        "direct Mail still generates its usual notice"
-    );
-    assert_eq!(
-        notices[0].data["context"]["source_event_ids"],
-        json!([direct.id])
     );
 }

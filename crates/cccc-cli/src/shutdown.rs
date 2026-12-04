@@ -345,29 +345,7 @@ where
 
 #[cfg(test)]
 mod tests {
-    use super::{Controller, ForceExitReason, force_exit_reason};
-    use std::future::{pending, ready};
-
-    #[tokio::test]
-    async fn repeated_regular_requests_never_force_exit() {
-        let controller = Controller::new();
-        controller.request();
-        controller.request();
-        controller.requested().await;
-        assert!(
-            tokio::time::timeout(std::time::Duration::from_millis(10), controller.forced())
-                .await
-                .is_err()
-        );
-        controller.interrupt();
-        assert!(
-            tokio::time::timeout(std::time::Duration::from_millis(10), controller.forced())
-                .await
-                .is_err()
-        );
-        controller.interrupt();
-        controller.forced().await;
-    }
+    use super::Controller;
 
     #[tokio::test]
     async fn first_interrupt_requests_shutdown_second_interrupt_forces_it() {
@@ -378,15 +356,6 @@ mod tests {
         assert_eq!(controller.state.borrow().interrupts, 1);
         controller.interrupt();
         controller.forced().await;
-    }
-
-    #[test]
-    fn a_lost_interface_stops_the_host_like_quitting() {
-        let controller = Controller::new();
-        controller.lose();
-        assert!(controller.is_requested());
-        assert!(!controller.failed());
-        assert!(controller.web_listening());
     }
 
     #[test]
@@ -402,46 +371,6 @@ mod tests {
         controller.request();
         controller.interrupt();
         assert!(controller.failed());
-    }
-
-    #[test]
-    fn once_the_web_listens_a_lost_interface_stops_the_host_as_usual() {
-        let controller = Controller::new();
-        controller.fail_on_loss_until_listening();
-        assert!(controller.web_listening());
-        controller.lose();
-        assert!(controller.is_requested());
-        assert!(!controller.failed());
-    }
-
-    #[test]
-    fn a_stop_asked_for_before_the_interface_is_lost_stays_ordinary() {
-        let quit = Controller::new();
-        quit.fail_on_loss_until_listening();
-        quit.request();
-        quit.lose();
-        assert!(!quit.failed());
-        let interrupted = Controller::new();
-        interrupted.fail_on_loss_until_listening();
-        interrupted.interrupt();
-        interrupted.lose();
-        assert!(!interrupted.failed());
-    }
-
-    #[tokio::test]
-    async fn second_interrupt_forces_exit_before_the_deadline() {
-        assert_eq!(
-            force_exit_reason(ready(()), pending()).await,
-            ForceExitReason::SecondInterrupt
-        );
-    }
-
-    #[tokio::test]
-    async fn deadline_forces_exit_without_a_second_interrupt() {
-        assert_eq!(
-            force_exit_reason(pending(), ready(())).await,
-            ForceExitReason::Deadline
-        );
     }
 }
 

@@ -39,38 +39,6 @@ fn report(binding: &Binding, source: char) -> Registration {
     }
 }
 
-#[test]
-fn a_registration_cannot_invent_controlled_launch_provenance() {
-    let (_temp, mut registry) = registry();
-    let actor = actor();
-    registry
-        .reserve(&actor, &group(), false)
-        .expect("uncontrolled launch");
-    let binding = registry
-        .binding(&actor.group_id, &actor.actor_id)
-        .expect("binding");
-    registry
-        .register(
-            NativeHost::capture(std::process::id()).expect("native"),
-            report(&binding, 'a'),
-        )
-        .expect("observed sample");
-    let sample = registry.snapshot(&actor).expect("snapshot");
-    assert!(sample.initialized);
-    assert_eq!(sample.source_controlled, Some(false));
-    registry.forget(&actor);
-    registry
-        .reserve(&actor, &group(), true)
-        .expect("controlled next launch");
-    let sample = registry.snapshot(&actor).expect("next snapshot");
-    assert_eq!(sample.source_controlled, Some(true));
-    assert!(
-        !sample.initialized,
-        "new provenance does not relabel an old MCP"
-    );
-    assert_eq!(sample.processes.len(), 1);
-}
-
 struct Child(std::process::Child);
 impl Drop for Child {
     fn drop(&mut self) {

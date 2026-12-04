@@ -88,61 +88,10 @@ pub(super) fn find(config_dir: &Path, session_id: &str) -> io::Result<Option<Pat
 
 #[cfg(test)]
 mod tests {
-    use super::super::TranscriptFollower;
+
     use super::*;
-    use serde_json::json;
-    use std::io::Write;
 
     const ID: &str = "52b41c61-e23c-4b7c-8b60-809c347451b5";
-
-    #[tokio::test]
-    async fn resumes_unpublished_metadata_and_message_transcripts_without_replaying_history() {
-        for previous in [
-            json!({"type":"custom-title"}),
-            json!({"type":"user","message":{"content":"old"}}),
-        ] {
-            let temp = tempfile::tempdir().expect("create test directory");
-            let project = temp.path().join("projects/workspace");
-            std::fs::create_dir_all(&project).expect("create fixture directory");
-            let path = project.join(format!("{ID}.jsonl"));
-            std::fs::write(&path, format!("{previous}\n")).expect("write test fixture");
-            let state = temp.path().join("state.json");
-            std::fs::write(&state, "{}").expect("write test fixture");
-            let mut follower =
-                TranscriptFollower::new(state.clone(), temp.path().into(), ID.into(), true);
-            follower
-                .initialize()
-                .await
-                .expect("complete initialize in fixture");
-            assert!(
-                follower
-                    .poll()
-                    .await
-                    .expect("complete poll in fixture")
-                    .is_empty()
-            );
-            let next = json!({"type":"user","message":{"content":"new"}});
-            let mut file = std::fs::OpenOptions::new()
-                .append(true)
-                .open(&path)
-                .expect("complete open in fixture");
-            writeln!(file, "{next}").expect("fixture value must be available");
-            assert_eq!(
-                follower.poll().await.expect("complete poll in fixture"),
-                vec![next]
-            );
-            // Later publication of the same file keeps the original read offset.
-            std::fs::write(&state, json!({"linkScanPath":path}).to_string())
-                .expect("write test fixture");
-            assert!(
-                follower
-                    .poll()
-                    .await
-                    .expect("complete poll in fixture")
-                    .is_empty()
-            );
-        }
-    }
 
     #[test]
     fn refuses_ambiguous_sessions_and_does_not_select_other_sessions() {

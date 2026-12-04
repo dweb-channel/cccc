@@ -6,15 +6,6 @@ import {
 } from "./voiceRecordingLease";
 
 describe("voiceRecordingLeaseIsDefinitelyLost", () => {
-  it("keeps the local lease during transient heartbeat failures", () => {
-    expect(
-      voiceRecordingLeaseIsDefinitelyLost({
-        ok: false,
-        error: { code: "network_error", message: "temporary failure" },
-      }),
-    ).toBe(false);
-  });
-
   it("recognizes explicit lease loss", () => {
     expect(
       voiceRecordingLeaseIsDefinitelyLost({

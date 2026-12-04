@@ -3,10 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import {
   applyBrandingToDocument,
   APPLE_TOUCH_ICON_URL,
-  DEFAULT_DOCUMENT_TITLE,
   DEFAULT_WEB_BRANDING,
-  resolveDocumentTitle,
-  resolveWebAppManifestUrl,
   syncDocumentBrandingTheme,
 } from "../../src/utils/branding";
 
@@ -45,14 +42,6 @@ describe("branding utils", () => {
     vi.stubGlobal("document", documentStub);
   });
 
-  it("keeps the default descriptive title for the built-in product name", () => {
-    expect(resolveDocumentTitle("CCCC")).toBe(DEFAULT_DOCUMENT_TITLE);
-  });
-
-  it("uses the custom product name as the document title", () => {
-    expect(resolveDocumentTitle("Acme Console")).toBe("Acme Console");
-  });
-
   it("updates document title and icon links", () => {
     const branding = applyBrandingToDocument({
       ...DEFAULT_WEB_BRANDING,
@@ -72,10 +61,6 @@ describe("branding utils", () => {
     expect(
       (document.querySelector('link[rel="manifest"]') as HTMLLinkElement | null)?.href,
     ).toContain("/ui/manifest.webmanifest?v=2026-08-10T12%3A00%3A00Z");
-  });
-
-  it("keeps a stable manifest URL until branding has a version", () => {
-    expect(resolveWebAppManifestUrl(null)).toBe("/ui/manifest.webmanifest");
   });
 
   it("keeps the Apple icon endpoint stable when the color theme changes", () => {

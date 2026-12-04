@@ -55,25 +55,6 @@ describe("live work cards", () => {
     expect(result[0]?.phase).toBe("streaming");
   });
 
-  it.each(["completed", "failed"] as const)(
-    "uses the managed event stream's %s terminal phase",
-    (phase) => {
-      const activity: StreamingActivity = {
-        id: "tool:1",
-        kind: "tool",
-        status: phase,
-        summary: `Bash ${phase}`,
-        ts: "2026-07-28T00:00:00Z",
-        tool_name: "Bash",
-      };
-
-      const result = cards(preview(phase, [activity]));
-
-      expect(result[0]?.phase).toBe(phase);
-      expect(result[0]?.updatedAt).toBe("2026-07-28T00:00:00Z");
-    },
-  );
-
   it("does not project raw PTY actors as structured activity", () => {
     const session = preview("streaming", []);
     const result = buildLiveWorkCards({

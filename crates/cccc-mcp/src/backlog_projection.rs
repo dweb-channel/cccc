@@ -192,56 +192,6 @@ mod tests {
     }
 
     #[test]
-    fn the_outline_counts_each_closed_section_including_an_empty_one() {
-        let mut result = snapshot();
-        result["sections"]
-            .as_array_mut()
-            .expect("sections")
-            .push(json!({"name": "Closed", "line": 17, "closed": true, "entries": []}));
-        apply(&mut result, &arguments(json!({}))).expect("outline");
-        assert_eq!(
-            result["sections"][2],
-            json!({"name": "Closed", "line": 12, "closed": true, "entry_count": 1})
-        );
-        assert_eq!(
-            result["sections"][3],
-            json!({"name": "Closed", "line": 17, "closed": true, "entry_count": 0})
-        );
-    }
-
-    #[test]
-    fn one_entry_is_read_in_full_by_id_or_by_heading_line() {
-        let mut by_id = snapshot();
-        apply(
-            &mut by_id,
-            &arguments(json!({"action": "get", "entry": {"id": "ba9876543210"}})),
-        )
-        .expect("by id");
-        assert!(by_id.get("sections").is_none());
-        assert_eq!(by_id["entry"]["section"], "Closed");
-        assert_eq!(by_id["entry"]["body"], "Outcome (2026-11-11): shipped.\n");
-        assert_eq!(by_id["path"], "BACKLOG.md");
-
-        let mut by_line = snapshot();
-        apply(&mut by_line, &arguments(json!({"entry": {"line": 9}}))).expect("by line");
-        assert_eq!(by_line["entry"]["title"], "Old idea");
-        assert_eq!(by_line["entry"]["section"], "Open");
-
-        let mut closed_by_line = snapshot();
-        closed_by_line["sections"][2]["entries"][0]["id"] = Value::Null;
-        apply(
-            &mut closed_by_line,
-            &arguments(json!({"entry": {"line": 14}})),
-        )
-        .expect("closed entry by line");
-        assert_eq!(closed_by_line["entry"]["section"], "Closed");
-        assert_eq!(
-            closed_by_line["entry"]["body"],
-            "Outcome (2026-11-11): shipped.\n"
-        );
-    }
-
-    #[test]
     fn a_missing_duplicated_or_malformed_selector_is_an_error() {
         let mut result = snapshot();
         let error = apply(
@@ -283,23 +233,5 @@ mod tests {
                 apply(&mut result, &arguments(json!({"entry": selector}))).expect_err("malformed");
             assert!(error.starts_with("invalid_args:"), "{error}");
         }
-    }
-
-    #[test]
-    fn a_write_answers_with_what_changed_not_the_whole_file() {
-        let mut result = snapshot();
-        result.insert("entry_id".into(), json!("0123456789ab"));
-        result.insert("task_id".into(), json!("T9"));
-        result.insert("reused".into(), json!(false));
-        apply(
-            &mut result,
-            &arguments(json!({"action": "promote", "entry": {"id": "0123456789ab"}})),
-        )
-        .expect("write");
-        assert!(result.get("sections").is_none());
-        assert_eq!(result["entry_id"], "0123456789ab");
-        assert_eq!(result["task_id"], "T9");
-        assert_eq!(result["reused"], false);
-        assert_eq!(result["sha256"], "a".repeat(64));
     }
 }

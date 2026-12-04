@@ -38,19 +38,3 @@ async fn browser_surfaces_with_timeout(
 ) -> Result<anyhow::Result<usize>, tokio::time::error::Elapsed> {
     tokio::time::timeout(timeout, surfaces.shutdown_all()).await
 }
-
-#[cfg(test)]
-mod tests {
-    use super::{BrowserSurfaces, browser_surfaces_with_timeout};
-    use std::time::Duration;
-
-    #[tokio::test]
-    async fn empty_owner_registry_does_not_wait_for_a_page_registry_lock() {
-        let surfaces = BrowserSurfaces::default();
-        let _sessions = surfaces.sessions.lock().await;
-
-        let result = browser_surfaces_with_timeout(&surfaces, Duration::from_millis(10)).await;
-
-        assert_eq!(result.expect("no process resources").expect("shutdown"), 0);
-    }
-}

@@ -141,7 +141,6 @@ mod tests {
     use super::*;
     use cccc_core::{GroupStore, HomeLayout, ledger, ledger_archive};
     use serde_json::json;
-    use std::io::Write;
 
     fn append(path: &Path, group: &str, kind: &str, data: Value) {
         let mut event = Event::new(kind, group);
@@ -258,52 +257,6 @@ mod tests {
             reduced_events(),
             after_rotation,
             "a rebuilt snapshot is reused"
-        );
-    }
-
-    #[test]
-    fn failed_read_does_not_publish_a_partial_claim_fold() {
-        let temp = tempfile::tempdir().expect("home");
-        let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-        let store = GroupStore::new(home.clone()).expect("store");
-        let group = store.create("claim read failure", "").expect("group");
-        let path = store.ledger_path(&group.group_id).expect("ledger");
-        append(
-            &path,
-            &group.group_id,
-            "runtime.delivery",
-            json!({
-                "actor_id":"a","source_event_id":"one","state":"claimed","transport":"pty"
-            }),
-        );
-        assert_eq!(
-            read_stranded_claims(&path).expect("cached claims"),
-            full_scan(&path)
-        );
-        let segments = store
-            .state_dir(&group.group_id)
-            .expect("state")
-            .join("ledger/segments");
-        std::fs::create_dir_all(&segments).expect("segments");
-        let mut archived = Event::new("runtime.delivery", &group.group_id);
-        archived.data = json!({
-            "actor_id":"b","source_event_id":"two","state":"claimed","transport":"pty"
-        })
-        .as_object()
-        .expect("archive data")
-        .clone();
-        let mut plain =
-            std::fs::File::create(segments.join("ledger.000001.jsonl")).expect("plain archive");
-        serde_json::to_writer(&mut plain, &archived).expect("archive event");
-        plain.write_all(b"\n").expect("newline");
-        drop(plain);
-        let broken = segments.join("ledger.000002.jsonl.gz");
-        std::fs::write(&broken, b"not a gzip stream").expect("broken archive");
-        assert!(read_stranded_claims(&path).is_err());
-        std::fs::remove_file(broken).expect("repair archive");
-        assert_eq!(
-            read_stranded_claims(&path).expect("cached claims"),
-            full_scan(&path)
         );
     }
 

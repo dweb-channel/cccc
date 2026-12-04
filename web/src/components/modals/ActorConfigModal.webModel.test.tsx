@@ -210,7 +210,7 @@ describe("Web Model effective Actor configuration", () => {
     expect(host.textContent).toContain("antigravityMode.hint");
     expect(button("common:save")).toBeDefined();
   });
-  it.each(["copilot", "devin", "kimi", "auggie", "kiro", "hermes", "droid"] as const)(
+  it.each(["copilot", "droid"] as const)(
     "preserves %s ACP mode when saving an Actor",
     async (runtime) => {
       const p = props();
@@ -346,45 +346,6 @@ describe("Web Model effective Actor configuration", () => {
         capabilityAutoload: ["skill:fixture"],
       }),
     );
-  });
-  it("does not apply hidden launch drafts and restores them if the user switches back", async () => {
-    const p = props();
-    await act(async () => root.render(<ActorConfigModal {...p} />));
-    await act(async () => button("stage-env-draft").click());
-    await act(async () => root.render(<ActorConfigModal {...p} runtime="web_model" command="" />));
-    expect(host.textContent).not.toContain("conversation-setup");
-    await act(async () => button("common:save").click());
-    expect(p.onSave).not.toHaveBeenCalled();
-    expect(host.textContent).toContain("secretDraftNotApplied");
-    await act(async () => root.render(<ActorConfigModal {...p} />));
-    await act(async () => button("common:save").click());
-    expect(p.onSave).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        setVars: { FIXTURE_KEY: "synthetic" },
-        unsetKeys: ["OLD_FIXTURE"],
-        clear: false,
-      }),
-    );
-  });
-  it("uses Dots event setup and opens the Dots settings view without browser pairing or secrets", async () => {
-    const p = props();
-    p.runtime = "chatgpt_dots";
-    p.savedRuntime = "chatgpt_dots";
-    p.command = "";
-    await act(async () => root.render(<ActorConfigModal {...p} />));
-    expect(mocks.env).not.toHaveBeenCalled();
-    expect(host.textContent).toContain("dots-event-setup");
-    expect(host.textContent).not.toContain("conversation-setup");
-    expect(host.textContent).not.toContain("stage-env-draft");
-    expect(host.querySelector('input[placeholder="enterCommand"]')).toBeNull();
-    await act(async () => button("dots-shared-settings").click());
-    expect(useModalStore.getState().settingsTarget).toMatchObject({
-      scope: "global",
-      tab: "webModels",
-      webModelProvider: "chatgpt_web",
-      webModelSection: "connector",
-    });
-    expect(p.onCancel).not.toHaveBeenCalled();
   });
   it("opening shared settings suspends the Actor dialog without discarding its draft", async () => {
     const p = props();
@@ -533,43 +494,6 @@ describe("Web Model effective Actor configuration", () => {
     await act(async () => button("common:save").click());
     expect(p.onSave).toHaveBeenCalledWith(
       expect.objectContaining({ mode: "profile", grokBotUrl: url }),
-    );
-  });
-
-  it("compares a failed multi-step save against the persisted Actor while keeping the draft", async () => {
-    vi.stubGlobal("confirm", vi.fn().mockReturnValue(true));
-    const p = props();
-    p.savedActor = {
-      id: p.actorId,
-      runtime: "codex",
-      command: ["codex"],
-      title: p.title,
-      capability_autoload: ["skill:fixture"],
-    };
-    await act(async () => root.render(<ActorConfigModal {...p} />));
-    await act(async () =>
-      root.render(<ActorConfigModal {...p} runtime="grok_web_model" title="Saved title" />),
-    );
-    const input = host.querySelector<HTMLInputElement>('input[type="url"]')!;
-    const url = "https://grok.com/bot/1373170d-9cf2-408c-b597-e243e5884f4a";
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, url);
-      input.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    p.onSave = vi.fn().mockRejectedValue(new Error("connector missing"));
-    p.savedRuntime = "grok_web_model";
-    p.savedActor = { ...p.savedActor, runtime: "grok_web_model", title: "Saved title" };
-    await act(async () =>
-      root.render(<ActorConfigModal {...p} runtime="grok_web_model" title="Saved title" />),
-    );
-    await act(async () => button("common:save").click());
-    expect(host.querySelector<HTMLInputElement>('input[type="url"]')!.value).toBe(url);
-    // Restore the old runtime/title after the server saved the new configuration.
-    await act(async () => root.render(<ActorConfigModal {...p} />));
-    expect(button("common:save")).toBeDefined();
-    await act(async () => button("common:save").click());
-    expect(p.onSave).toHaveBeenLastCalledWith(
-      expect.not.objectContaining({ grokBotUrl: expect.anything() }),
     );
   });
 

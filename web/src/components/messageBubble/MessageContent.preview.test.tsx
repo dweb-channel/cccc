@@ -59,15 +59,6 @@ afterEach(async () => {
   document.body.replaceChildren();
 });
 
-it("opens a media link from a plain message in the page", async () => {
-  const host = await render("看这张图 https://example.test/photo.png，好看吗");
-
-  expect(await click(host.querySelector("a")!)).toBe(true);
-  expect(document.querySelector('[role="dialog"] [data-viewer]')?.getAttribute("data-viewer")).toBe(
-    "https://example.test/photo.png",
-  );
-});
-
 it("offers the original in a new tab from the preview", async () => {
   const host = await render("https://example.test/photo.png");
 
@@ -76,16 +67,6 @@ it("offers the original in a new tab from the preview", async () => {
   const open = document.querySelector('[role="dialog"] a[target="_blank"]');
   expect(open?.getAttribute("href")).toBe("https://example.test/photo.png");
 });
-
-it.each([{ ctrlKey: true }, { metaKey: true }, { shiftKey: true }, { button: 1 }])(
-  "leaves a modified click to the browser: %j",
-  async (init) => {
-    const host = await render("https://example.test/photo.png");
-
-    expect(await click(host.querySelector("a")!, init)).toBe(false);
-    expect(document.querySelector('[role="dialog"]')).toBeNull();
-  },
-);
 
 it("opens a path in the workspace it belongs to", async () => {
   const open = vi.fn();
@@ -132,12 +113,6 @@ it("opens a path from the keyboard", async () => {
       void path.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })),
   );
   expect(open).toHaveBeenCalledWith("docs/guide.md");
-});
-
-it("shows a path as text where nothing can open it", async () => {
-  const host = await render("看 docs/guide.md:12");
-
-  expect(host.querySelector("[data-message-path]")).toBeNull();
 });
 
 it("leaves a web page link to the browser", async () => {

@@ -1533,65 +1533,63 @@ path.write_text(json.dumps(servers))
     }
 }
 
-fn assert_native_codex_setup_preserved(policy: &str) {
-    for form in ["split", "equals", "extra_args", "default_home"] {
+#[test]
+fn ordinary_setup_preserves_native_registration_across_provider_policies_and_shapes() {
+    for policy in ["overwrite", "already_exists"] {
         let fixture = CodexSetupFixture::new(policy);
         let original_home = fixture.home("native-home");
-        let other_home = fixture.home("other-home");
         fixture.run(
             &["sessions", "enable", "--runtime", "codex"],
             &original_home,
         );
-        let mut registered = fixture.registry();
+        let base = fixture.registry();
         assert_eq!(
-            registered["cccc"]["transport"]["args"],
-            json!(["mcp", "--local-session-runtime", "codex"])
+            base["cccc"]["transport"]["args"],
+            json!(["mcp", "--local-session-runtime", "codex"]),
+            "{policy}"
         );
-        if form == "equals" {
-            registered["cccc"]["transport"]["args"] =
-                json!(["mcp", "--local-session-runtime=codex"]);
-            registered["cccc"]["enabled"] = json!(false);
-        } else if form == "extra_args" {
-            registered["cccc"]["transport"]["args"] = json!([
-                "mcp",
-                "--local-session-host-pid",
-                std::process::id().to_string(),
-                "--local-session-runtime",
-                "codex"
-            ]);
-        } else if form == "default_home" {
-            registered["cccc"]["transport"]["env"] = json!({});
-        }
-        registered["cccc"]["startup_timeout_sec"] = json!(17.0);
-        registered["cccc"]["transport"]["env"]["UNRELATED_FIXTURE"] = json!("keep");
-        fixture.write_registry(&registered);
         let hooks = fixture.hooks();
-        let response = fixture.run(&["setup", "--runtime", "codex"], &other_home);
-        assert_eq!(
-            fixture.registry(),
-            registered,
-            "ordinary setup must not replace the native MCP registration or its original Home"
-        );
-        assert_eq!(fixture.hooks(), hooks);
-        assert_eq!(response["status"], "ready");
-        assert_eq!(response["preserved"], true);
-        assert_eq!(response["enabled"], registered["cccc"]["enabled"]);
-        assert_eq!(
-            response["home"],
-            registered["cccc"]["transport"]["env"]["CCCC_HOME"]
-        );
-        fixture.assert_tool_contract(&registered["cccc"], &other_home, true);
+        for form in ["split", "equals", "extra_args", "default_home"] {
+            let mut registered = base.clone();
+            if form == "equals" {
+                registered["cccc"]["transport"]["args"] =
+                    json!(["mcp", "--local-session-runtime=codex"]);
+                registered["cccc"]["enabled"] = json!(false);
+            } else if form == "extra_args" {
+                registered["cccc"]["transport"]["args"] = json!([
+                    "mcp",
+                    "--local-session-host-pid",
+                    std::process::id().to_string(),
+                    "--local-session-runtime",
+                    "codex"
+                ]);
+            } else if form == "default_home" {
+                registered["cccc"]["transport"]["env"] = json!({});
+            }
+            registered["cccc"]["startup_timeout_sec"] = json!(17.0);
+            registered["cccc"]["transport"]["env"]["UNRELATED_FIXTURE"] = json!("keep");
+            fixture.write_registry(&registered);
+            let other_home = fixture.home(&format!("other-home-{form}"));
+            let response = fixture.run(&["setup", "--runtime", "codex"], &other_home);
+            assert_eq!(
+                fixture.registry(),
+                registered,
+                "provider={policy}, form={form}: ordinary setup must preserve the native MCP registration and its original Home"
+            );
+            assert_eq!(fixture.hooks(), hooks, "{policy} {form}");
+            assert_eq!(response["status"], "ready", "{policy} {form}");
+            assert_eq!(response["preserved"], true, "{policy} {form}");
+            assert_eq!(
+                response["enabled"], registered["cccc"]["enabled"],
+                "{policy} {form}"
+            );
+            assert_eq!(
+                response["home"], registered["cccc"]["transport"]["env"]["CCCC_HOME"],
+                "{policy} {form}"
+            );
+            fixture.assert_tool_contract(&registered["cccc"], &other_home, true);
+        }
     }
-}
-
-#[test]
-fn ordinary_codex_setup_preserves_native_with_overwriting_provider() {
-    assert_native_codex_setup_preserved("overwrite");
-}
-
-#[test]
-fn ordinary_codex_setup_preserves_native_with_duplicate_rejecting_provider() {
-    assert_native_codex_setup_preserved("already_exists");
 }
 
 #[test]

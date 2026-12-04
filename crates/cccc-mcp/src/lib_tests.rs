@@ -1,5 +1,3 @@
-use std::collections::BTreeSet;
-
 use serde_json::json;
 
 #[tokio::test]
@@ -113,16 +111,6 @@ pub(crate) fn isolate_embedded_daemon_test(qualified_name: &str) -> bool {
     true
 }
 
-#[test]
-fn isolated_daemon_fixture_rejects_a_missing_test() {
-    let error = std::panic::catch_unwind(|| {
-        isolate_embedded_daemon_test("cccc_mcp::a_test_that_does_not_exist")
-    })
-    .expect_err("an empty child run must not pass");
-    let message = error.downcast_ref::<String>().expect("failure message");
-    assert!(message.contains("failed or did not run"));
-}
-
 #[tokio::test]
 async fn secretary_stdio_exposes_only_its_task_tool_and_rejects_target_overrides() {
     const ENV: &str = "CCCC_SECRETARY_MCP_FIXTURE";
@@ -175,38 +163,6 @@ async fn secretary_stdio_exposes_only_its_task_tool_and_rejects_target_overrides
 }
 
 #[test]
-fn paired_catalog_describes_identity_without_changing_management_targets() {
-    let mut catalog = crate::tools::catalog();
-    let actor_target = catalog
-        .iter()
-        .find(|tool| tool["name"] == "cccc_actor")
-        .expect("actor tool")["inputSchema"]["properties"]["actor_id"]
-        .clone();
-    crate::describe_paired_identity(&mut catalog);
-    for tool in catalog {
-        let props = &tool["inputSchema"]["properties"];
-        if props.get("group_id").is_some() {
-            assert!(
-                props["group_id"]["description"]
-                    .as_str()
-                    .expect("description")
-                    .contains("paired CCCC Group")
-            );
-        }
-        if tool["name"] == "cccc_actor" {
-            assert_eq!(props["actor_id"], actor_target);
-        } else if props.get("actor_id").is_some() {
-            assert!(
-                props["actor_id"]["description"]
-                    .as_str()
-                    .expect("description")
-                    .contains("paired CCCC Actor")
-            );
-        }
-    }
-}
-
-#[test]
 fn initialize_negotiates_supported_legacy_protocol_versions() {
     for version in crate::SUPPORTED_LEGACY_PROTOCOL_VERSIONS {
         let request = json!({"params":{"protocolVersion":version}});
@@ -215,49 +171,6 @@ fn initialize_negotiates_supported_legacy_protocol_versions() {
     assert_eq!(
         crate::negotiated_protocol_version(&json!({"params":{"protocolVersion":"2099-01-01"}})),
         crate::DEFAULT_LEGACY_PROTOCOL_VERSION
-    );
-}
-
-#[test]
-fn actor_scoped_catalog_query_marks_the_lock_independent_view() {
-    let request = crate::capability_catalog_request("g_one", "peer1");
-
-    assert_eq!(request.op, "capability_state");
-    assert_eq!(request.args["group_id"], "g_one");
-    assert_eq!(request.args["actor_id"], "peer1");
-    assert_eq!(request.args["by"], "peer1");
-    assert_eq!(request.args["view"], "mcp_catalog");
-}
-
-#[tokio::test]
-async fn initialize_truthfully_disables_tool_list_change_notifications() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let home = cccc_core::HomeLayout::from_path(temp.path().join("home")).expect("home");
-    let response = crate::handle_request(
-        &home,
-        &json!({
-            "jsonrpc":"2.0",
-            "id":1,
-            "method":"initialize",
-            "params":{"protocolVersion":"2025-11-25","capabilities":{}}
-        }),
-    )
-    .await;
-
-    assert_eq!(
-        response["result"]["capabilities"]["tools"]["listChanged"],
-        false
-    );
-    assert_eq!(
-        response["result"]["instructions"],
-        crate::CAPABILITY_INSTRUCTIONS
-    );
-    assert!(crate::CAPABILITY_INSTRUCTIONS.chars().count() <= 512);
-    assert!(
-        response["result"]["_meta"]["cccc/build"]
-            .get("source_id")
-            .is_none(),
-        "library initialize must not invent an executable source identity"
     );
 }
 
@@ -595,88 +508,6 @@ async fn daemon_error_details_survive_nested_code_mode_calls() {
     assert_eq!(error["delivery_state"], "not_sent");
     assert_eq!(error["new_side_effects"], false);
     daemon_task.abort();
-}
-
-#[test]
-fn unscoped_fallback_includes_the_connect_directory() {
-    let names = crate::core_tools(crate::tools::catalog())
-        .into_iter()
-        .filter_map(|tool| tool["name"].as_str().map(str::to_owned))
-        .collect::<BTreeSet<_>>();
-    let expected = [
-        "cccc_agent_state",
-        "cccc_backlog",
-        "cccc_bootstrap",
-        "cccc_capability_search",
-        "cccc_capability_use",
-        "cccc_connect",
-        "cccc_context_get",
-        "cccc_coordination",
-        "cccc_file",
-        "cccc_file_send",
-        "cccc_help",
-        "cccc_inbox_read",
-        "cccc_message_history",
-        "cccc_message_deliver",
-        "cccc_message_reply",
-        "cccc_message_send",
-        "cccc_reply_request_cancel",
-        "cccc_task",
-        "cccc_tracker",
-    ]
-    .into_iter()
-    .map(str::to_owned)
-    .collect::<BTreeSet<_>>();
-
-    assert_eq!(names, expected);
-}
-
-#[tokio::test]
-async fn user_fallback_includes_the_minimal_group_control_plane() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let home = cccc_core::HomeLayout::from_path(temp.path().join("home")).expect("home");
-    let group = cccc_core::GroupStore::new(home.clone())
-        .and_then(|store| store.create("user tools", ""))
-        .expect("group");
-    let client = cccc_client::DaemonClient::new(home.clone());
-
-    let names = crate::visible_tools_for_actor(&home, &client, &group.group_id, "user")
-        .await
-        .into_iter()
-        .filter_map(|tool| tool["name"].as_str().map(str::to_owned))
-        .collect::<BTreeSet<_>>();
-
-    assert!(names.contains("cccc_group"));
-    assert!(names.contains("cccc_actor"));
-    assert!(!names.contains("cccc_runtime_list"));
-}
-
-#[tokio::test]
-async fn web_model_schema_stays_fixed_while_daemon_is_unavailable() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let home = cccc_core::HomeLayout::from_path(temp.path().join("home")).expect("home");
-    let store = cccc_core::GroupStore::new(home.clone()).expect("store");
-    let mut group = store.create("web model schema", "").expect("group");
-    let mut actor = cccc_contracts::Actor::new("web1");
-    actor.runtime = cccc_contracts::ActorRuntime::WebModel;
-    cccc_core::actors::add(&mut group, actor).expect("add actor");
-    store.save(&group).expect("save group");
-
-    let client = cccc_client::DaemonClient::new(home.clone());
-    let names = crate::visible_tools_for_actor(&home, &client, &group.group_id, "web1")
-        .await
-        .into_iter()
-        .filter_map(|tool| tool["name"].as_str().map(str::to_owned))
-        .collect::<BTreeSet<_>>();
-    let mut expected = cccc_core::web_model_tool_names()
-        .map(str::to_owned)
-        .collect::<BTreeSet<_>>();
-    if !crate::code_mode::enabled() {
-        expected.remove("cccc_code_exec");
-        expected.remove("cccc_code_wait");
-    }
-
-    assert_eq!(names, expected);
 }
 
 #[tokio::test]

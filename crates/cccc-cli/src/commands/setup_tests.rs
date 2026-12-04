@@ -25,19 +25,37 @@ fn public_launcher_override_must_be_an_existing_absolute_file() {
 }
 
 #[test]
-fn builds_codex_command_with_compiled_binary() {
-    assert_eq!(
-        add_command("codex", Path::new("/opt/cccc")).expect("command"),
-        ["codex", "mcp", "add", "cccc", "--", "/opt/cccc", "mcp"]
-    );
-}
-
-#[test]
-fn antigravity_uses_native_registration_with_inherited_launcher() {
-    assert_eq!(
-        add_command("antigravity", Path::new("/opt/cccc")).expect("command"),
-        ["agy", "mcp", "add", "cccc", "cccc", "mcp"]
-    );
+fn registration_commands_use_each_providers_supported_cli_form() {
+    let executable = Path::new("/opt/cccc");
+    for (runtime, expected) in [
+        (
+            "codex",
+            &["codex", "mcp", "add", "cccc", "--", "/opt/cccc", "mcp"][..],
+        ),
+        (
+            "antigravity",
+            &["agy", "mcp", "add", "cccc", "cccc", "mcp"][..],
+        ),
+        (
+            "cline",
+            &[
+                "cline",
+                "mcp",
+                "add",
+                "cccc",
+                "--yes",
+                "--",
+                "/opt/cccc",
+                "mcp",
+            ][..],
+        ),
+    ] {
+        assert_eq!(
+            add_command(runtime, executable).expect("registration command"),
+            expected,
+            "{runtime}"
+        );
+    }
 }
 
 #[test]
@@ -68,61 +86,38 @@ fn overview_lists_each_runtime_once_with_what_setup_would_write() {
 }
 
 #[test]
-fn builds_noninteractive_cline_command_with_compiled_binary() {
-    assert_eq!(
-        add_command("cline", Path::new("/opt/cccc")).expect("command"),
-        [
-            "cline",
-            "mcp",
-            "add",
-            "cccc",
-            "--yes",
-            "--",
-            "/opt/cccc",
-            "mcp"
-        ]
-    );
-}
-
-fn assert_managed_setup(runtime: &str, actor_runtime: ActorRuntime) {
+fn managed_runtimes_report_per_session_mcp_from_the_same_installation() {
     let temp = tempfile::tempdir().expect("tempdir");
     let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-    let args = SetupArgs {
-        runtime: Some(runtime.into()),
-        path: ".".into(),
-        runtime_mode: "default".into(),
-        login: false,
-    };
-    let value = setup_one(
-        &home,
-        &args,
-        runtime,
-        Path::new("/opt/cccc"),
-        &json!({"mcpServers":{}}),
-    )
-    .expect("managed setup");
-
-    assert_eq!(value["status"], "ready");
-    assert_eq!(value["managed"], true);
-    assert_eq!(value["mode"], "managed_session");
-    assert_eq!(value["mcp"], "injected_per_session");
-    assert!(cccc_core::runtime_mcp::add_command(actor_runtime, Path::new("/opt/cccc")).is_none());
-    assert!(cccc_core::runtime_mcp::remove_command(actor_runtime).is_none());
-}
-
-#[test]
-fn claude_setup_reports_session_owned_mcp_without_global_config_mutation() {
-    assert_managed_setup("claude", ActorRuntime::Claude);
-}
-
-#[test]
-fn opencode_setup_reports_session_owned_mcp_without_global_config_mutation() {
-    assert_managed_setup("opencode", ActorRuntime::Opencode);
-}
-
-#[test]
-fn pi_setup_reports_session_owned_mcp_without_global_config_mutation() {
-    assert_managed_setup("pi", ActorRuntime::Pi);
+    let executable = Path::new("/opt/cccc");
+    let global_config = json!({"mcpServers":{}});
+    for actor_runtime in [
+        ActorRuntime::Claude,
+        ActorRuntime::Opencode,
+        ActorRuntime::Pi,
+    ] {
+        let runtime = actor_runtime.wire_name();
+        let args = SetupArgs {
+            runtime: Some(runtime.into()),
+            path: ".".into(),
+            runtime_mode: "default".into(),
+            login: false,
+        };
+        let value =
+            setup_one(&home, &args, runtime, executable, &global_config).expect("managed setup");
+        assert_eq!(value["status"], "ready", "{runtime}");
+        assert_eq!(value["managed"], true, "{runtime}");
+        assert_eq!(value["mode"], "managed_session", "{runtime}");
+        assert_eq!(value["mcp"], "injected_per_session", "{runtime}");
+        assert!(
+            cccc_core::runtime_mcp::add_command(actor_runtime, executable).is_none(),
+            "{runtime}"
+        );
+        assert!(
+            cccc_core::runtime_mcp::remove_command(actor_runtime).is_none(),
+            "{runtime}"
+        );
+    }
 }
 
 #[test]

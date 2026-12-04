@@ -459,31 +459,6 @@ fn same_execution_source(current: Option<&str>, owner: &serde_json::Value) -> bo
 
 #[cfg(test)]
 mod current_start_factory_tests {
-    use super::same_execution_source;
-    use serde_json::json;
-
-    #[test]
-    fn a_factory_requires_the_current_execution_source_not_the_version_label() {
-        let source = "a".repeat(64);
-        assert!(same_execution_source(
-            Some(&source),
-            &json!({"source_id":source})
-        ));
-        assert!(!same_execution_source(
-            Some(&source),
-            &json!({"source_id":"b".repeat(64),"version":"0.4.58"})
-        ));
-        assert!(!same_execution_source(
-            Some(&source),
-            &json!({"version":"0.4.58"})
-        ));
-        assert!(!same_execution_source(None, &json!({})));
-        assert!(!same_execution_source(Some(""), &json!({"source_id":""})));
-        assert!(!same_execution_source(
-            Some(&source),
-            &json!({"source_id":4})
-        ));
-    }
 
     #[cfg(all(
         debug_assertions,

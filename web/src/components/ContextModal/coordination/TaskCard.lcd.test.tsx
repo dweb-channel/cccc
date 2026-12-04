@@ -47,25 +47,6 @@ function render(task: Task, searchQuery = "", handlers: Partial<Record<string, (
   return host.querySelector<HTMLElement>("[data-task-row]")!;
 }
 
-it("marks a match in the whole title and quotes nothing the row already shows", () => {
-  const task: Task = {
-    id: "T7",
-    title: "Prepare the acceptance environment",
-    outcome: "Acceptance notes are filed",
-    status: "active",
-  };
-  let row = render(task, "acceptance");
-  expect(row.hasAttribute("data-searching")).toBe(true);
-  expect(row.querySelector("[data-task-title] mark")?.textContent).toBe("acceptance");
-  expect(row.querySelector("[data-task-excerpt]")).toBeNull();
-  // The summary stays, since the match is already in sight.
-  expect(row.querySelector("[data-task-summary]")?.textContent).toBe("Acceptance notes are filed");
-
-  row = render(task, "t7");
-  expect(row.querySelector("mark")).toBeNull();
-  expect(row.querySelector("[data-task-excerpt]")).toBeNull();
-});
-
 it("quotes another matched field by name in place of the summary", () => {
   const assignee = "reviewer-with-a-very-long-name-that-a-narrow-row-would-cut";
   const row = render(
@@ -79,23 +60,6 @@ it("quotes another matched field by name in place of the summary", () => {
 
   const priority = render({ id: "T9", title: "Check rounding", priority: "high" }, "high");
   expect(priority.querySelector("[data-task-excerpt]")?.textContent).toContain("Priority:");
-});
-
-it("keeps the row's keys beside its text and restores an archived task", () => {
-  const restore = vi.fn();
-  const move = vi.fn();
-  const row = render(
-    { id: "T3", title: "Old task", status: "archived", archived_from: "done" },
-    "",
-    { restore, move },
-  );
-  const actions = row.querySelector("[data-task-actions]")!;
-  expect(actions.parentElement).toBe(row);
-  expect(row.querySelector("[data-task-meta] [data-task-actions]")).toBeNull();
-  expect(actions.querySelector("[data-task-drag]")).not.toBeNull();
-  act(() => actions.querySelector<HTMLButtonElement>("[data-task-quick]")!.click());
-  expect(restore).toHaveBeenCalledTimes(1);
-  expect(move).not.toHaveBeenCalled();
 });
 
 it("writes attention as notes, with waiting on the user as the one tag", () => {

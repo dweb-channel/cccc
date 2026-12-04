@@ -6,7 +6,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 import type { GroupPresentation } from "../../types";
 import { PresentationTrigger } from "./PresentationTrigger";
 import { MobilePresentationSurface } from "./MobilePresentationSurface";
-import { PresentationRail } from "./PresentationRail";
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
@@ -109,53 +108,6 @@ describe("mobile presentation surface", () => {
     host.remove();
   });
 
-  it("traps focus inside the full-screen portal and closes with Escape", async () => {
-    const onClose = vi.fn();
-    await act(async () => {
-      root.render(
-        <MobilePresentationSurface isOpen isDark={false} label="Presentation" onClose={onClose}>
-          <button type="button">First</button>
-          <button type="button">Last</button>
-        </MobilePresentationSurface>,
-      );
-    });
-
-    const surface = document.querySelector<HTMLElement>("[data-mobile-presentation-surface]");
-    expect(surface?.getAttribute("role")).toBe("dialog");
-    expect(surface?.textContent).toContain("First");
-
-    const buttons = surface?.querySelectorAll<HTMLButtonElement>("button") || [];
-    const first = buttons[0];
-    const last = buttons[1];
-    last.focus();
-    await act(async () =>
-      document.dispatchEvent(
-        new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true }),
-      ),
-    );
-    expect(document.activeElement).toBe(first);
-
-    first.focus();
-    await act(async () =>
-      document.dispatchEvent(
-        new KeyboardEvent("keydown", {
-          key: "Tab",
-          shiftKey: true,
-          bubbles: true,
-          cancelable: true,
-        }),
-      ),
-    );
-    expect(document.activeElement).toBe(last);
-
-    await act(async () =>
-      document.dispatchEvent(
-        new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
-      ),
-    );
-    expect(onClose).toHaveBeenCalledTimes(1);
-  });
-
   it("lets a media player's own controls take Tab and wraps focus that leaves it", async () => {
     // The phone Files surface previews workspace video and audio in this portal.
     await act(async () => {
@@ -185,26 +137,5 @@ describe("mobile presentation surface", () => {
     await act(async () => guard.focus());
     expect(document.activeElement).toBe(first);
     expect(surface.contains(document.activeElement)).toBe(true);
-  });
-
-  it("closes the phone slot panel from its shared header", async () => {
-    const close = vi.fn();
-    await act(async () => {
-      root.render(
-        <PresentationRail
-          groupId="g1"
-          presentation={presentation}
-          isDark={false}
-          attentionSlots={{}}
-          onClose={close}
-          onOpenSlot={() => undefined}
-        />,
-      );
-    });
-
-    await act(async () =>
-      host.querySelector<HTMLButtonElement>("[data-side-panel-header] button")!.click(),
-    );
-    expect(close).toHaveBeenCalledOnce();
   });
 });

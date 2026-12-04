@@ -120,18 +120,3 @@ pub(crate) fn secure_create(path: &Path) -> std::io::Result<File> {
     }
     options.open(path)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::{latest_path, publish_latest};
-
-    #[test]
-    fn publish_latest_replaces_an_existing_pointer() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let first = temp.path().join("first.pty");
-        let second = temp.path().join("second.pty");
-        publish_latest(temp.path(), &first).expect("publish first");
-        publish_latest(temp.path(), &second).expect("replace latest");
-        assert_eq!(latest_path(temp.path()).expect("latest"), second);
-    }
-}

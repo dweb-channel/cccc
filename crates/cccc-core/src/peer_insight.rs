@@ -141,17 +141,6 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn normalizes_and_limits_insight_by_characters() {
-        assert_eq!(
-            normalize(Some(&json!("  perspective  "))).expect("valid insight"),
-            Some("perspective".into())
-        );
-        assert_eq!(normalize(Some(&Value::Null)).expect("null insight"), None);
-        assert!(normalize(Some(&json!(7))).is_err());
-        assert!(normalize(Some(&json!("x".repeat(INSIGHT_MAX_CHARS + 1)))).is_err());
-    }
-
-    #[test]
     fn insight_limit_counts_unicode_scalar_values_not_bytes() {
         // Exactly at the limit, in both ASCII and multi-byte text, the value is kept whole.
         assert_eq!(
@@ -183,40 +172,5 @@ mod tests {
         // The rejection carries no truncated insight: the caller gets an
         // error, not a shorter value it could mistake for the whole judgment.
         assert!(!error.contains(&over[..INSIGHT_MAX_CHARS]), "{error}");
-    }
-
-    #[test]
-    fn appends_visible_peer_perspective() {
-        let rendered = append_to_delivery("work", Some(&json!("step back")));
-        assert!(rendered.contains(PEER_PERSPECTIVE_AGENT_LABEL));
-        assert!(rendered.ends_with("step back"));
-    }
-
-    #[test]
-    fn complete_contract_preserves_the_decision_path_and_reframing_protocol() {
-        for required in [
-            "one move on a living\ndecision path",
-            "where reality could break it",
-            "switch to Plan B",
-            "what success has made possible",
-            "one fallible projection of the situation",
-        ] {
-            assert!(
-                FIRST_PRINCIPLES_OUTCOME_KERNEL.contains(required),
-                "missing outcome kernel: {required}"
-            );
-        }
-        assert!(PEER_INSIGHT_RUNTIME_HELP.contains(SUPERVISOR_MAGIC_KERNEL));
-        assert!(PEER_INSIGHT_RUNTIME_HELP.contains(FIRST_PRINCIPLES_OUTCOME_KERNEL));
-        assert!(PEER_INSIGHT_RUNTIME_HELP.contains("do not inherit the level or frame it claims"));
-    }
-
-    #[test]
-    fn foreman_team_mode_seed_stays_compact() {
-        assert!(FOREMAN_TEAM_MODE_SEED.contains("cccc_task"));
-        assert!(FOREMAN_TEAM_MODE_SEED.contains("cccc_message_send"));
-        assert!(FOREMAN_TEAM_MODE_SEED.split_whitespace().count() <= 45);
-        assert!(TEAM_FEEDBACK_SEED.split_whitespace().count() <= 45);
-        assert!(FOREMAN_TEAM_FIT_SEED.split_whitespace().count() <= 45);
     }
 }

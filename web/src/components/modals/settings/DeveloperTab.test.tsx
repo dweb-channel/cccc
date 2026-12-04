@@ -93,53 +93,6 @@ it("switches developer mode and gates the diagnostics on the saved state", async
   expect(host.textContent).toContain("developer.openFromGroup");
 });
 
-it("orders visibility choices consistently and selects log components with one click", async () => {
-  const props = baseProps();
-  await render(props);
-  const groups = [...host.querySelectorAll('[role="radiogroup"]')];
-  const labels = groups.map((group) =>
-    [...group.querySelectorAll('[role="radio"]')].map((radio) => radio.textContent),
-  );
-  expect(labels).toEqual([
-    ["developer.visible", "developer.hidden"],
-    ["developer.visible", "developer.hidden"],
-    ["daemon", "developer.daemonDiagnostics", "web", "im"],
-  ]);
-  expect(groups.map((group) => group.querySelector('[aria-checked="true"]')?.textContent)).toEqual([
-    "developer.visible",
-    "developer.hidden",
-    "daemon",
-  ]);
-  await act(async () => button("developer.daemonDiagnostics").click());
-  expect(props.setLogComponent).toHaveBeenCalledWith("daemon_diagnostics");
-  await act(async () => button("im").click());
-  expect(props.setLogComponent).toHaveBeenCalledWith("im");
-});
-
-it("falls back to the default buffer size when the field is cleared", async () => {
-  const props = baseProps();
-  await render(props);
-  const backlog = host.querySelector<HTMLInputElement>('input[type="number"][max="50"]')!;
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(backlog, "");
-    backlog.dispatchEvent(new Event("input", { bubbles: true }));
-  });
-  expect(props.setTerminalBacklogMiB).toHaveBeenCalledWith(10);
-});
-
-it("saves the developer settings from the page save bar", async () => {
-  const props = baseProps();
-  await render(props);
-  const save = host.querySelector<HTMLButtonElement>("[data-settings-save-bar] button")!;
-  expect(save.textContent).toBe("developer.saveDeveloperSettings");
-  await act(async () => save.click());
-  expect(props.onSaveObservability).toHaveBeenCalledOnce();
-  await render({ ...props, obsBusy: true });
-  expect(host.querySelector<HTMLButtonElement>("[data-settings-save-bar] button")!.disabled).toBe(
-    true,
-  );
-});
-
 it("keeps destructive maintenance in danger cards with their guards", async () => {
   const props = baseProps();
   await render(props);

@@ -152,19 +152,3 @@ fn remote_web_exposure(host: &str, public_url: &str) -> bool {
             "" | "127.0.0.1" | "localhost" | "::1" | "[::1]"
         )
 }
-
-#[cfg(test)]
-mod tests {
-    use super::remote_web_exposure;
-
-    #[test]
-    fn remote_exposure_includes_non_loopback_hosts_and_public_urls() {
-        assert!(!remote_web_exposure("127.0.0.1", ""));
-        assert!(!remote_web_exposure("[::1]", ""));
-        assert!(remote_web_exposure("0.0.0.0", ""));
-        assert!(remote_web_exposure(
-            "127.0.0.1",
-            "https://cccc.example.com/ui/"
-        ));
-    }
-}

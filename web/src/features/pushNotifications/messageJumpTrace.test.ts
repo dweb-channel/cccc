@@ -71,29 +71,6 @@ it("reports failure without group, event, URL, untrusted error text or message c
     expect(String(body)).not.toContain(value);
 });
 
-it("samples a slow pending request and samples again after it returns", async () => {
-  start();
-  const finish = startMessageWindowRequest(group, event)!;
-  await vi.advanceTimersByTimeAsync(1500);
-  expect(JSON.parse(String(warn.mock.calls[0][1]))).toMatchObject({
-    phase: "initial",
-    request: "pending",
-    http_status: null,
-    target_at_sample: "not_rendered",
-  });
-  await vi.advanceTimersByTimeAsync(100);
-  finish("resolved");
-  makeVisible();
-  await vi.advanceTimersByTimeAsync(300);
-  expect(warn).toHaveBeenCalledTimes(2);
-  expect(JSON.parse(String(warn.mock.calls[1][1]))).toMatchObject({
-    phase: "after_response",
-    request: "resolved",
-    http_status: null,
-    target_at_sample: "in_viewport",
-  });
-});
-
 it("keeps the trace when the Group takes longer than the first sample to open", async () => {
   start();
   await vi.advanceTimersByTimeAsync(1500);

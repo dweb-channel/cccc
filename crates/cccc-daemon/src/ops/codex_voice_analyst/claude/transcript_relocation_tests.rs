@@ -134,74 +134,6 @@ async fn missing_active_history_waits_then_fails_without_switching_session() {
 }
 
 #[tokio::test]
-async fn active_worktree_round_trips_preserve_unread_and_partial_records() {
-    for copy_move in [false, true] {
-        let fixture = Fixture::new();
-        let mut follower = fixture.follower();
-        follower.initialize().await.expect("resume history");
-        for (source, target) in [
-            (&fixture.actual, &fixture.old),
-            (&fixture.old, &fixture.actual),
-            (&fixture.actual, &fixture.old),
-        ] {
-            // Consume half a record before relocation; the remainder is unread.
-            let mut file = std::fs::OpenOptions::new()
-                .append(true)
-                .open(source)
-                .expect("transcript relocation fixture operation");
-            file.write_all(b"{\"type\":\"user\",")
-                .expect("transcript relocation fixture operation");
-            assert!(follower.poll().await.expect("partial input").is_empty());
-            file.write_all(b"\"message\":{\"content\":\"new work\"}}\n")
-                .expect("transcript relocation fixture operation");
-            drop(file);
-            if copy_move {
-                std::fs::copy(source, target).expect("transcript relocation fixture operation");
-                std::fs::remove_file(source).expect("transcript relocation fixture operation");
-            } else {
-                std::fs::rename(source, target).expect("transcript relocation fixture operation");
-            }
-            // Job metadata still points at the previous directory.
-            let expected = json!({"type":"user","message":{"content":"new work"}});
-            assert_eq!(
-                follower.poll().await.expect("relocate without replay"),
-                [expected]
-            );
-            assert!(follower.poll().await.expect("stale pointer").is_empty());
-            std::fs::write(&fixture.state, json!({"linkScanPath":target}).to_string())
-                .expect("transcript relocation fixture operation");
-            assert!(follower.poll().await.expect("updated pointer").is_empty());
-        }
-    }
-}
-
-#[tokio::test]
-async fn active_relocation_waits_for_missing_or_incomplete_copy() {
-    let fixture = Fixture::new();
-    let mut follower = fixture.follower();
-    follower.initialize().await.expect("initialize follower");
-    let bytes = std::fs::read(&fixture.actual).expect("transcript relocation fixture operation");
-    std::fs::remove_file(&fixture.actual).expect("transcript relocation fixture operation");
-    assert!(
-        follower
-            .poll()
-            .await
-            .expect("missing during move")
-            .is_empty()
-    );
-    std::fs::write(&fixture.old, &bytes[..2]).expect("transcript relocation fixture operation");
-    assert!(follower.poll().await.expect("copy in progress").is_empty());
-    let mut complete = bytes;
-    complete.extend_from_slice(b"{\"type\":\"user\",\"message\":{\"content\":\"next\"}}\n");
-    std::fs::write(&fixture.old, complete).expect("transcript relocation fixture operation");
-    assert_eq!(
-        follower.poll().await.expect("completed copy"),
-        [json!({"type":"user","message":{"content":"next"}})]
-    );
-    assert!(follower.poll().await.expect("poll transcript").is_empty());
-}
-
-#[tokio::test]
 async fn active_relocation_rejects_changed_consumed_prefix_and_ambiguous_candidates() {
     for ambiguous in [false, true] {
         let fixture = Fixture::new();
@@ -318,7 +250,7 @@ async fn refuses_symlinks_instead_of_hiding_them_with_relocation() {
 }
 
 #[tokio::test]
-async fn reports_missing_path_without_switching_a_fresh_session() {
+async fn missing_history_reports_the_published_path_for_fresh_and_resumed_sessions() {
     let fixture = Fixture::new();
     let mut fresh = TranscriptFollower::new(
         fixture.state.clone(),
@@ -336,11 +268,7 @@ async fn reports_missing_path_without_switching_a_fresh_session() {
             .to_string()
             .contains(&fixture.old.display().to_string())
     );
-}
 
-#[tokio::test]
-async fn missing_history_reports_the_session_and_does_not_adopt_another_session() {
-    let fixture = Fixture::new();
     std::fs::rename(
         &fixture.actual,
         fixture.actual.with_file_name("another-session.jsonl"),

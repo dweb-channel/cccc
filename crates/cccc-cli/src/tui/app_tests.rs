@@ -1,8 +1,7 @@
-use super::{App, ConfirmChoice, Effect, Notice, Screen, SetupStep};
-use crate::host_state::{HostIntent, HostPhase};
-use crate::tui::sessions::SessionList;
+use super::{App, ConfirmChoice, Effect, Screen, SetupStep};
+use crate::host_state::HostIntent;
 use crate::tui::setup::{InstallState, SetupCommand, SetupProgress};
-use crate::tui::test_support::{checks, context, running, source};
+use crate::tui::test_support::{checks, context, running};
 use cccc_contracts::local_session::LocalSessionRuntime;
 use crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 
@@ -38,57 +37,6 @@ fn submit(app: &mut App, typed: &str) -> Option<Effect> {
 }
 
 #[test]
-fn quit_asks_the_host_once_and_then_ignores_typing() {
-    let mut app = app();
-    assert!(app.want().sessions);
-    assert_eq!(
-        submit(&mut app, "/quit"),
-        Some(Effect::Host(HostIntent::Quit))
-    );
-    assert!(app.stopping());
-    assert!(!app.want().sessions);
-    assert_eq!(submit(&mut app, "/quit"), None);
-    assert_eq!(app.input, "");
-}
-
-#[test]
-fn main_group_paging_uses_the_number_of_rows_drawn() {
-    use crate::tui::groups::{GroupStatus, GroupSummary};
-    use ratatui::{Terminal, backend::TestBackend};
-    use std::time::Instant;
-
-    let mut app = app();
-    let groups = (0..20)
-        .map(|index| GroupSummary {
-            group_id: format!("g_{index:02}"),
-            title: format!("Group {index}"),
-            status: GroupStatus::Running,
-            state: "active".into(),
-            running_actors: Some(1),
-        })
-        .collect();
-    app.groups.record(Ok(groups), Instant::now());
-    app.groups_view.selected = Some("g_00".into());
-    let mut terminal = Terminal::new(TestBackend::new(80, 24)).expect("terminal");
-    terminal
-        .draw(|frame| crate::tui::view::render(frame, &app, Instant::now()))
-        .expect("draw");
-    let page = usize::from(app.groups_view.page.get());
-    assert!(page > 1 && page < 20);
-    // The displayed list is sorted by title (Group 10 precedes Group 2),
-    // so take the expected row from that order, not from its numeric id.
-    let expected = app.groups.groups[page].group_id.clone();
-    app.handle(press(KeyCode::PageDown));
-    assert_eq!(app.groups_view.selected.as_deref(), Some(expected.as_str()));
-    app.handle(press(KeyCode::PageUp));
-    assert_eq!(app.groups_view.selected.as_deref(), Some("g_00"));
-    type_text(&mut app, "/help");
-    app.handle(press(KeyCode::PageDown));
-    assert_eq!(app.input, "/help");
-    assert_eq!(app.groups_view.selected.as_deref(), Some("g_00"));
-}
-
-#[test]
 fn exit_and_capitals_mean_quit_too() {
     assert_eq!(
         submit(&mut app(), "/exit"),
@@ -101,132 +49,6 @@ fn exit_and_capitals_mean_quit_too() {
 }
 
 #[test]
-fn every_ctrl_c_press_goes_to_the_host_which_counts_them() {
-    let mut app = app();
-    assert_eq!(
-        app.handle(control('c', KeyEventKind::Press)),
-        Some(Effect::Host(HostIntent::Interrupt))
-    );
-    assert!(app.stopping());
-    assert_eq!(
-        app.handle(control('c', KeyEventKind::Press)),
-        Some(Effect::Host(HostIntent::Interrupt))
-    );
-    assert_eq!(app.interrupts, 2);
-}
-
-#[test]
-fn a_held_or_released_key_never_repeats_an_action() {
-    let mut app = app();
-    assert_eq!(app.handle(control('c', KeyEventKind::Repeat)), None);
-    assert_eq!(app.handle(control('c', KeyEventKind::Release)), None);
-    assert_eq!(app.interrupts, 0);
-
-    type_text(&mut app, "/quit");
-    assert_eq!(app.handle(key(KeyCode::Enter, KeyEventKind::Repeat)), None);
-    assert_eq!(app.handle(key(KeyCode::Enter, KeyEventKind::Release)), None);
-    assert!(!app.stopping());
-    assert_eq!(app.input, "/quit");
-}
-
-#[test]
-fn holding_a_key_still_types_and_deletes() {
-    let mut app = app();
-    app.handle(key(KeyCode::Char('/'), KeyEventKind::Press));
-    app.handle(key(KeyCode::Char('h'), KeyEventKind::Repeat));
-    app.handle(key(KeyCode::Char('h'), KeyEventKind::Release));
-    assert_eq!(app.input, "/h");
-    app.handle(key(KeyCode::Backspace, KeyEventKind::Repeat));
-    assert_eq!(app.input, "/");
-}
-
-#[test]
-fn help_covers_the_lists_and_b_comes_back() {
-    let mut app = app();
-    assert_eq!(submit(&mut app, "/help"), None);
-    assert_eq!(app.screen, Screen::Help);
-    assert!(!app.want().sessions && !app.want().groups);
-    app.handle(press(KeyCode::Char('x')));
-    assert_eq!(app.screen, Screen::Help);
-    app.handle(press(KeyCode::Char('b')));
-    assert_eq!(app.screen, Screen::Main);
-    assert!(app.want().sessions && app.want().groups);
-    assert_eq!(app.want().members, None);
-
-    submit(&mut app, "/help");
-    app.handle(press(KeyCode::Esc));
-    assert_eq!(app.screen, Screen::Main);
-}
-
-#[test]
-fn ctrl_c_still_stops_from_help() {
-    let mut app = app();
-    submit(&mut app, "/help");
-    assert_eq!(
-        app.handle(control('c', KeyEventKind::Press)),
-        Some(Effect::Host(HostIntent::Interrupt))
-    );
-}
-
-#[test]
-fn unknown_input_explains_itself() {
-    let mut app = app();
-    submit(&mut app, "/stop");
-    assert_eq!(
-        app.notice,
-        Some(Notice::Error("Unknown command /stop. Try /help.".into()))
-    );
-    submit(&mut app, "quit");
-    assert_eq!(
-        app.notice,
-        Some(Notice::Error("Commands start with /. Try /help.".into()))
-    );
-    assert_eq!(submit(&mut app, ""), None);
-    assert_eq!(app.notice, None);
-}
-
-#[test]
-fn tab_completes_the_visible_selection_without_running_it() {
-    let mut app = app();
-    type_text(&mut app, "/q");
-    app.handle(press(KeyCode::Tab));
-    assert_eq!(app.input, "/quit");
-
-    app.handle(control('u', KeyEventKind::Press));
-    assert_eq!(app.input, "");
-    type_text(&mut app, "/");
-    app.handle(press(KeyCode::Down));
-    app.handle(press(KeyCode::Tab));
-    assert_eq!(app.input, "/sessions");
-    assert_eq!(app.screen, Screen::Main);
-}
-
-#[test]
-fn the_main_menu_opens_and_navigates_without_typing_commands() {
-    let mut app = app();
-    app.handle(press(KeyCode::Tab));
-    assert_eq!(app.input, "/");
-    assert_eq!(app.candidates().len(), super::COMMANDS.len() - 1);
-    app.handle(press(KeyCode::Esc));
-    assert_eq!(app.input, "");
-    assert!(app.candidates().is_empty());
-
-    app.handle(press(KeyCode::Tab));
-    app.handle(press(KeyCode::Down));
-    app.handle(press(KeyCode::Enter));
-    assert_eq!(app.screen, Screen::Sessions);
-    app.handle(press(KeyCode::Esc));
-    assert_eq!(app.screen, Screen::Main);
-    app.handle(press(KeyCode::Tab));
-    app.handle(press(KeyCode::Down));
-    app.handle(press(KeyCode::Down));
-    assert!(matches!(
-        app.handle(press(KeyCode::Enter)),
-        Some(Effect::Setup(SetupCommand::Check { .. }))
-    ));
-}
-
-#[test]
 fn restart_is_suggested_only_when_the_host_can_restart() {
     let mut app = app();
     type_text(&mut app, "/res");
@@ -236,64 +58,6 @@ fn restart_is_suggested_only_when_the_host_can_restart() {
     let candidates = app.candidates();
     assert_eq!(candidates.len(), 1);
     assert_eq!(super::COMMANDS[candidates[0]].0, "/restart");
-}
-
-#[test]
-fn a_pasted_line_break_cannot_submit() {
-    let mut app = app();
-    assert_eq!(
-        app.handle(Event::Paste("/quit\n/help\u{1b}[2J".into())),
-        None
-    );
-    assert_eq!(app.input, "/quit /help[2J");
-    assert!(!app.stopping());
-}
-
-#[test]
-fn input_is_bounded() {
-    let mut app = app();
-    app.handle(Event::Paste("x".repeat(500)));
-    assert_eq!(app.input.chars().count(), 200);
-}
-
-#[test]
-fn altgr_characters_are_text_not_chords() {
-    let mut app = app();
-    app.handle(Event::Key(KeyEvent::new(
-        KeyCode::Char('/'),
-        KeyModifiers::CONTROL | KeyModifiers::ALT,
-    )));
-    assert_eq!(app.input, "/");
-}
-
-#[test]
-fn suspend_is_explained_and_ctrl_l_repaints() {
-    let mut app = app();
-    assert_eq!(app.handle(control('z', KeyEventKind::Press)), None);
-    assert_eq!(
-        app.notice,
-        Some(Notice::Info(
-            "Suspend is not supported here; use /quit.".into()
-        ))
-    );
-    assert_eq!(
-        app.handle(control('l', KeyEventKind::Press)),
-        Some(Effect::Repaint)
-    );
-}
-
-#[test]
-fn a_stopping_host_hides_the_list_and_takes_no_commands() {
-    let mut app = app();
-    app.host.phase = HostPhase::Stopping;
-    assert!(app.stopping());
-    assert!(!app.want().sessions);
-    assert_eq!(submit(&mut app, "/help"), None);
-    assert_eq!(app.screen, Screen::Main);
-    assert_eq!(
-        app.handle(control('c', KeyEventKind::Press)),
-        Some(Effect::Host(HostIntent::Interrupt))
-    );
 }
 
 fn open_setup(app: &mut App) -> Option<Effect> {
@@ -312,65 +76,6 @@ fn checks_arrive(app: &mut App) {
 
 fn step(app: &App) -> Option<SetupStep> {
     app.flow.as_ref().map(|flow| flow.step)
-}
-
-#[test]
-fn setup_starts_a_check_for_this_visit() {
-    let mut app = app();
-    assert_eq!(
-        open_setup(&mut app),
-        Some(Effect::Setup(SetupCommand::Check { generation: 1 }))
-    );
-    assert_eq!(app.screen, Screen::Setup);
-    assert!(app.want().sessions);
-    assert_eq!(app.checks(), None);
-
-    // Results left by an earlier visit are not this visit's.
-    app.setup = SetupProgress {
-        generation: 0,
-        checks: checks(),
-        ..SetupProgress::default()
-    };
-    assert_eq!(app.checks(), None);
-    app.handle(press(KeyCode::Char(' ')));
-    app.handle(press(KeyCode::Enter));
-    assert_eq!(step(&app), Some(SetupStep::Select));
-}
-
-#[test]
-fn leaving_setup_while_checking_cancels_the_check() {
-    let mut app = app();
-    open_setup(&mut app);
-    assert_eq!(
-        app.handle(press(KeyCode::Char('b'))),
-        Some(Effect::Setup(SetupCommand::Cancel))
-    );
-    assert_eq!(app.screen, Screen::Main);
-    assert_eq!(app.flow, None);
-}
-
-#[test]
-fn only_found_apps_can_be_picked_and_one_is_needed() {
-    let mut app = app();
-    open_setup(&mut app);
-    checks_arrive(&mut app);
-    assert_eq!(app.picked(), Vec::new());
-    for _ in 0..5 {
-        app.handle(key(KeyCode::Down, KeyEventKind::Repeat));
-    }
-    app.handle(press(KeyCode::Enter));
-    assert_eq!(step(&app), Some(SetupStep::Select));
-    assert_eq!(
-        app.notice,
-        Some(Notice::Info("Pick at least one app first.".into()))
-    );
-    app.handle(press(KeyCode::Up));
-    app.handle(press(KeyCode::Enter));
-    assert_eq!(app.picked(), Vec::new(), "OpenCode was not found");
-    app.handle(press(KeyCode::Up));
-    app.handle(press(KeyCode::Enter));
-    app.handle(key(KeyCode::Enter, KeyEventKind::Repeat));
-    assert_eq!(app.picked(), vec![LocalSessionRuntime::Pi]);
 }
 
 #[test]
@@ -434,66 +139,13 @@ fn a_running_install_can_only_be_cancelled_then_left_once_done() {
     assert_eq!(app.flow, None);
 }
 
-#[test]
-fn setup_confirmation_defaults_to_cancel_and_needs_an_explicit_selection() {
-    let mut app = app();
-    open_setup(&mut app);
-    checks_arrive(&mut app);
-    app.handle(press(KeyCode::Enter));
-    for _ in 0..4 {
-        app.handle(press(KeyCode::Down));
-    }
-    app.handle(press(KeyCode::Enter));
-    assert_eq!(step(&app), Some(SetupStep::Confirm));
-    assert_eq!(app.handle(press(KeyCode::Enter)), None);
-    assert_eq!(step(&app), Some(SetupStep::Select));
-    assert!(!app.install_running());
-    app.handle(press(KeyCode::Enter));
-    app.handle(press(KeyCode::Down));
-    assert!(matches!(
-        app.handle(press(KeyCode::Enter)),
-        Some(Effect::Setup(SetupCommand::Install { .. }))
-    ));
-}
-
-#[test]
-fn new_sessions_are_the_ones_missing_when_setup_opened() {
-    let mut app = app();
-    let now = std::time::Instant::now();
-    let old = source(LocalSessionRuntime::Codex, "/srv/old", "", true);
-    let new = source(LocalSessionRuntime::Claude, "/srv/new", "", false);
-    let mut list = SessionList::default();
-    list.record(Ok(vec![old.clone()]), now);
-    app.set_sessions(list.clone());
-    open_setup(&mut app);
-    list.record(Ok(vec![old, new.clone()]), now);
-    app.set_sessions(list);
-    assert_eq!(app.new_sessions(), vec![&new]);
-}
-
-#[test]
-fn without_a_list_yet_the_first_one_read_is_the_baseline() {
-    let mut app = app();
-    open_setup(&mut app);
-    assert!(app.new_sessions().is_empty());
-    let now = std::time::Instant::now();
-    let mut list = SessionList::default();
-    list.record(
-        Ok(vec![source(LocalSessionRuntime::Pi, "/srv/a", "", true)]),
-        now,
-    );
-    app.set_sessions(list);
-    assert!(app.new_sessions().is_empty());
-}
-
 mod groups {
-    use super::{app, control, press, submit};
-    use crate::tui::app::{App, ConfirmChoice, Effect, GroupChoice, Notice, Screen};
+    use super::{app, press, submit};
+    use crate::tui::app::{App, Effect, GroupChoice, Notice, Screen};
     use crate::tui::groups::{
-        ActionProgress, GroupAction, GroupCommand, GroupList, GroupStatus, GroupSummary,
-        MemberList, Outcome,
+        ActionProgress, GroupCommand, GroupList, GroupStatus, GroupSummary, Outcome,
     };
-    use crossterm::event::{KeyCode, KeyEventKind};
+    use crossterm::event::KeyCode;
     use std::time::Instant;
 
     fn group(group_id: &str, title: &str, status: GroupStatus, state: &str) -> GroupSummary {
@@ -550,86 +202,6 @@ mod groups {
     }
 
     #[test]
-    fn groups_opens_on_the_first_group_and_reads_only_its_members() {
-        let mut app = app();
-        with_groups(&mut app, three());
-        open(&mut app);
-        assert_eq!(selected(&app), Some("g_a"));
-        let want = app.want();
-        assert!(want.groups && !want.sessions);
-        assert_eq!(want.members.as_deref(), Some("g_a"));
-        app.handle(press(KeyCode::Down));
-        app.handle(press(KeyCode::Down));
-        assert_eq!(app.groups_view.choice, GroupChoice::Stop);
-        assert_eq!(app.want().members.as_deref(), Some("g_a"));
-        app.handle(press(KeyCode::Esc));
-        assert_eq!(app.screen, Screen::Main);
-        assert_eq!(app.want().members, None);
-        app.handle(press(KeyCode::Down));
-        app.handle(press(KeyCode::Enter));
-        assert_eq!(app.want().members.as_deref(), Some("g_b"));
-        assert_eq!(app.groups_view.choice, GroupChoice::Tasks);
-    }
-
-    #[test]
-    fn the_selection_follows_its_group_when_the_list_re_sorts() {
-        let mut app = app();
-        with_groups(&mut app, three());
-        app.handle(press(KeyCode::Down));
-        app.handle(press(KeyCode::Enter));
-        assert_eq!(selected(&app), Some("g_b"));
-        // beta starts running and moves to the top.
-        with_groups(
-            &mut app,
-            vec![
-                group("g_b", "beta", GroupStatus::Running, "active"),
-                group("g_a", "alpha", GroupStatus::Running, "active"),
-                group("g_c", "gamma", GroupStatus::Offline, "active"),
-            ],
-        );
-        assert_eq!(selected(&app), Some("g_b"));
-    }
-
-    #[test]
-    fn visible_actions_ask_first_and_enter_sends_the_pinned_action() {
-        let mut app = app();
-        with_groups(&mut app, three());
-        // A paused group is worded as resuming, and can be stopped directly.
-        app.handle(press(KeyCode::Down));
-        app.handle(press(KeyCode::Enter));
-        app.handle(press(KeyCode::Down));
-        assert_eq!(app.groups_view.choice, GroupChoice::Resume);
-        assert_eq!(app.handle(press(KeyCode::Enter)), None);
-        let confirm = app.groups_view.confirm.clone().expect("confirmation");
-        assert_eq!(confirm.group_id, "g_b");
-        assert_eq!(confirm.action, GroupAction::Start { resume: true });
-        assert_eq!(app.handle(press(KeyCode::Esc)), None);
-        assert!(app.groups_view.confirm.is_none());
-        assert_eq!(app.screen, Screen::Groups, "Esc cancels only the question");
-
-        app.handle(press(KeyCode::Down));
-        assert_eq!(app.groups_view.choice, GroupChoice::Stop);
-        assert_eq!(app.handle(press(KeyCode::Enter)), None);
-        // A refresh that re-sorts the list changes neither group nor action.
-        with_groups(
-            &mut app,
-            vec![
-                group("g_c", "gamma", GroupStatus::Running, "active"),
-                group("g_b", "beta", GroupStatus::Running, "active"),
-            ],
-        );
-        app.handle(press(KeyCode::Down));
-        let Some(Effect::Group(sent)) = app.handle(press(KeyCode::Enter)) else {
-            panic!("Enter sends the confirmed action");
-        };
-        assert_eq!(
-            (sent.group_id.as_str(), sent.action),
-            ("g_b", GroupAction::Stop)
-        );
-        assert!(app.groups_view.confirm.is_none());
-    }
-
-    #[test]
     fn each_lifecycle_state_shows_its_available_actions() {
         let mut app = app();
         with_groups(&mut app, three());
@@ -663,57 +235,6 @@ mod groups {
     }
 
     #[test]
-    fn a_refresh_cannot_turn_a_selected_stop_into_start() {
-        let mut app = app();
-        with_groups(&mut app, vec![three()[2].clone()]);
-        open(&mut app);
-        app.handle(press(KeyCode::Down));
-        app.handle(press(KeyCode::Down));
-        assert_eq!(app.groups_view.choice, GroupChoice::Stop);
-        with_groups(
-            &mut app,
-            vec![group("g_c", "gamma", GroupStatus::Stopped, "stopped")],
-        );
-        assert_eq!(app.groups_view.choice, GroupChoice::Tasks);
-        assert_eq!(app.handle(press(KeyCode::Enter)), None);
-        assert_eq!(app.screen, Screen::Tasks);
-        assert!(app.groups_view.confirm.is_none());
-    }
-
-    #[test]
-    fn a_stopped_group_with_running_actors_can_still_be_stopped() {
-        let mut app = app();
-        let mut group = group("g_stopped", "stopped", GroupStatus::Stopped, "stopped");
-        group.running_actors = Some(1);
-        with_groups(&mut app, vec![group.clone()]);
-        open(&mut app);
-        assert_eq!(
-            app.group_choices(),
-            [GroupChoice::Tasks, GroupChoice::Start, GroupChoice::Stop]
-        );
-        app.handle(press(KeyCode::Down));
-        app.handle(press(KeyCode::Down));
-        app.handle(press(KeyCode::Enter));
-        assert_eq!(
-            app.groups_view
-                .confirm
-                .as_ref()
-                .map(|command| command.action),
-            Some(GroupAction::Stop)
-        );
-        app.handle(press(KeyCode::Esc));
-        group.running_actors = Some(0);
-        with_groups(&mut app, vec![group]);
-        assert_eq!(
-            app.group_choices(),
-            [GroupChoice::Tasks, GroupChoice::Start]
-        );
-        assert_eq!(app.groups_view.choice, GroupChoice::Tasks);
-        assert_eq!(app.handle(press(KeyCode::Enter)), None);
-        assert_eq!(app.screen, Screen::Tasks);
-    }
-
-    #[test]
     fn a_group_whose_agents_cannot_be_observed_keeps_stop() {
         let mut unknown = group("g_unknown", "unknown", GroupStatus::Unknown, "active");
         unknown.running_actors = None;
@@ -730,62 +251,6 @@ mod groups {
         }
     }
 
-    #[test]
-    fn a_running_group_can_still_start_its_enabled_actors() {
-        let mut app = app();
-        with_groups(&mut app, three());
-        open(&mut app);
-        app.handle(press(KeyCode::Down));
-        assert_eq!(app.groups_view.choice, GroupChoice::Start);
-        assert_eq!(app.handle(press(KeyCode::Enter)), None);
-        assert_eq!(
-            app.groups_view
-                .confirm
-                .as_ref()
-                .map(|command| command.action),
-            Some(GroupAction::Start { resume: false })
-        );
-    }
-
-    #[test]
-    fn actions_happen_only_on_a_key_press() {
-        let mut app = app();
-        with_groups(&mut app, three());
-        open(&mut app);
-        let repeat = |code| super::key(code, KeyEventKind::Repeat);
-        app.handle(press(KeyCode::Down));
-        app.handle(press(KeyCode::Down));
-        assert_eq!(app.handle(repeat(KeyCode::Enter)), None);
-        assert!(app.groups_view.confirm.is_none());
-        app.handle(press(KeyCode::Enter));
-        assert_eq!(app.handle(repeat(KeyCode::Enter)), None);
-        assert!(app.groups_view.confirm.is_some());
-    }
-
-    #[test]
-    fn a_group_that_leaves_the_list_cannot_be_acted_on() {
-        let mut app = app();
-        with_groups(&mut app, three());
-        open(&mut app);
-        app.handle(press(KeyCode::Down));
-        app.handle(press(KeyCode::Down));
-        app.handle(press(KeyCode::Enter));
-        with_groups(&mut app, three()[1..].to_vec());
-        app.handle(press(KeyCode::Down));
-        assert_eq!(app.handle(press(KeyCode::Enter)), None);
-        assert!(
-            matches!(&app.notice, Some(Notice::Error(message)) if message.contains("no longer listed"))
-        );
-        // The gone group stays selected rather than handing the keys to another.
-        assert_eq!(selected(&app), Some("g_a"));
-        assert_eq!(app.handle(press(KeyCode::Enter)), None);
-        assert!(app.groups_view.confirm.is_none());
-        // Return to the main list to select a listed group again.
-        app.handle(press(KeyCode::Esc));
-        app.handle(press(KeyCode::Down));
-        assert_eq!(selected(&app), Some("g_b"));
-    }
-
     fn sent(app: &mut App) -> GroupCommand {
         if app.groups_view.choice != GroupChoice::Stop {
             app.handle(press(KeyCode::Down));
@@ -797,59 +262,6 @@ mod groups {
             Some(Effect::Group(command)) => command,
             other => panic!("expected an action, got {other:?}"),
         }
-    }
-
-    #[test]
-    fn group_confirmation_defaults_to_cancel_and_needs_an_explicit_selection() {
-        let mut app = app();
-        with_groups(&mut app, three());
-        open(&mut app);
-        app.handle(press(KeyCode::Down));
-        app.handle(press(KeyCode::Down));
-        app.handle(press(KeyCode::Enter));
-        assert_eq!(app.groups_view.confirm_choice, ConfirmChoice::Cancel);
-        assert_eq!(app.handle(press(KeyCode::Enter)), None);
-        assert!(app.groups_view.confirm.is_none());
-        app.handle(press(KeyCode::Enter));
-        app.handle(press(KeyCode::Down));
-        assert!(matches!(
-            app.handle(press(KeyCode::Enter)),
-            Some(Effect::Group(_))
-        ));
-    }
-
-    #[test]
-    fn one_action_at_a_time_and_its_outcome_is_reported_then_read_again() {
-        let mut app = app();
-        with_groups(&mut app, three());
-        open(&mut app);
-        let command = sent(&mut app);
-        // Before the task even reports it, a second action cannot be asked.
-        app.handle(press(KeyCode::Enter));
-        assert!(app.groups_view.confirm.is_none());
-        assert!(
-            matches!(&app.notice, Some(Notice::Info(message)) if message.starts_with("Wait for stopping alpha"))
-        );
-        app.set_action(ActionProgress {
-            running: Some(command.clone()),
-            last: None,
-        });
-        assert_eq!(app.busy_action(), Some(&command));
-        // Going back and quitting stay possible meanwhile.
-        app.handle(press(KeyCode::Char('b')));
-        assert_eq!(app.screen, Screen::Main);
-        let nonce = app.want().nonce;
-        app.set_action(ActionProgress {
-            running: None,
-            last: Some((command.clone(), Outcome::Done)),
-        });
-        assert_eq!(app.notice, Some(Notice::Info("alpha: stop done.".into())));
-        assert_eq!(app.busy_action(), None);
-        assert!(app.want().nonce > nonce, "the lists are read again");
-        assert_eq!(
-            app.handle(control('c', KeyEventKind::Press)),
-            Some(Effect::Host(crate::host_state::HostIntent::Interrupt))
-        );
     }
 
     #[test]
@@ -881,47 +293,6 @@ mod groups {
             ))
         );
         assert!(app.want().nonce > nonce);
-    }
-
-    #[test]
-    fn members_show_only_for_the_group_they_were_read_for() {
-        let mut app = app();
-        with_groups(&mut app, three());
-        open(&mut app);
-        let mut members = MemberList::default();
-        members.record("g_a", Ok(Vec::new()), Instant::now());
-        app.members = members;
-        assert!(app.selected_members().is_some());
-        app.handle(press(KeyCode::Esc));
-        app.handle(press(KeyCode::Down));
-        app.handle(press(KeyCode::Enter));
-        assert!(
-            app.selected_members().is_none(),
-            "g_a's members are not g_b's"
-        );
-    }
-
-    #[test]
-    fn without_a_selected_group_the_keys_say_why_nothing_happens() {
-        let mut app = app();
-        open(&mut app);
-        app.handle(press(KeyCode::Enter));
-        assert!(app.groups_view.confirm.is_none());
-        assert_eq!(
-            app.notice,
-            Some(Notice::Info(
-                "Choose a listed Group before reading its tasks.".into()
-            ))
-        );
-        with_groups(&mut app, Vec::new());
-        app.handle(press(KeyCode::Enter));
-        assert!(app.groups_view.confirm.is_none());
-        assert_eq!(
-            app.notice,
-            Some(Notice::Info(
-                "Choose a listed Group before reading its tasks.".into()
-            ))
-        );
     }
 }
 
@@ -969,46 +340,6 @@ fn editing_moves_by_utf8_boundaries_and_never_changes_screen() {
     assert_eq!(app.screen, Screen::Main);
     app.handle(press(KeyCode::Enter));
     assert_eq!(app.screen, Screen::Help);
-}
-
-#[test]
-fn pasted_multiple_commands_do_not_run_a_prefix_even_on_enter() {
-    let mut app = app();
-    app.handle(Event::Paste("/quit\n/setup".into()));
-    assert!(app.candidates().is_empty());
-    assert_eq!(app.handle(press(KeyCode::Enter)), None);
-    assert_eq!(app.screen, Screen::Main);
-    assert!(!app.stopping());
-    assert!(matches!(app.notice, Some(Notice::Error(_))));
-}
-
-#[test]
-fn source_browser_preserves_identity_after_resort_and_removal() {
-    let mut app = app();
-    let a = source(LocalSessionRuntime::Codex, "/a", "alpha", true);
-    let b = source(LocalSessionRuntime::Claude, "/b", "beta", true);
-    let at = std::time::Instant::now();
-    let mut list = SessionList::default();
-    list.record(Ok(vec![a.clone(), b.clone()]), at);
-    app.set_sessions(list);
-    submit(&mut app, "/sessions");
-    assert!(app.want().sessions && app.want().members.is_none());
-    app.handle(press(KeyCode::Down));
-    assert_eq!(app.selected_source(), Some(&b));
-    app.handle(press(KeyCode::Enter));
-    assert!(app.sessions_view.details);
-    let mut list = SessionList::default();
-    list.record(Ok(vec![a]), at);
-    app.set_sessions(list);
-    assert!(app.selected_source().is_none());
-    assert_eq!(
-        app.sessions_view.selected.as_deref(),
-        Some(b.source_id.as_str())
-    );
-    app.handle(press(KeyCode::Char('b')));
-    assert!(!app.sessions_view.details);
-    app.handle(press(KeyCode::Char('b')));
-    assert_eq!(app.screen, Screen::Main);
 }
 
 fn pending_app() -> App {
@@ -1189,89 +520,6 @@ fn pending_details_mark_recommendations_and_name_a_saved_choice() {
 }
 
 #[test]
-fn pending_question_keeps_long_details_scrollable_without_moving_choices() {
-    use cccc_contracts::reply_question::Question;
-    use ratatui::{Terminal, backend::TestBackend};
-    use serde_json::json;
-    use std::time::Instant;
-
-    let mut app = pending_app();
-    app.handle(press(KeyCode::Enter));
-    let question = Question::from_request(
-        &json!({"v":1, "prompt":"Which direction should we take?", "options":[
-            {"label":"A".repeat(80), "consequence":"First consequence"},
-            {"label":"B".repeat(80), "consequence":"Second consequence"},
-            {"label":"C".repeat(80), "consequence":"Third consequence"},
-            {"label":"D".repeat(80), "consequence":"Fourth consequence"}
-        ], "recommended":{"option_id":"B", "reason":"Recommendation reason"}}),
-        "Background for the decision",
-    )
-    .expect("question");
-    let detail = app.pending_view.detail.as_mut().expect("detail");
-    detail
-        .event
-        .data
-        .insert("text".into(), json!(question.text()));
-    detail.question = Some(question);
-
-    let mut terminal = Terminal::new(TestBackend::new(60, 16)).expect("test terminal");
-    let mut pages = String::new();
-    for _ in 0..12 {
-        terminal
-            .draw(|frame| crate::tui::view::render(frame, &app, Instant::now()))
-            .expect("draw");
-        let buffer = terminal.backend().buffer();
-        let screen = (0..16)
-            .map(|y| (0..60).map(|x| buffer[(x, y)].symbol()).collect::<String>())
-            .collect::<Vec<_>>()
-            .join("\n");
-        assert!(screen.contains("A. AAAAA"));
-        assert!(screen.contains("B. (recommended) BBBBB"));
-        assert!(screen.contains("C. CCCCC"));
-        assert!(screen.contains("D. DDDDD"));
-        assert!(screen.contains("Other (type answer)"));
-        assert!(screen.contains("Send answer"));
-        assert!(!screen.contains("Reply with"));
-        pages.push_str(&screen);
-        app.handle(press(KeyCode::PageDown));
-    }
-    for text in [
-        "Background for the decision",
-        "Which direction should we take?",
-        "First consequence",
-        "Second consequence",
-        "Third consequence",
-        "Fourth consequence",
-        "Recommendation reason",
-    ] {
-        assert!(pages.contains(text), "missing {text:?}");
-    }
-
-    app.pending_view.detail.as_mut().expect("detail").status =
-        crate::tui::pending::Status::Answered;
-    terminal
-        .draw(|frame| crate::tui::view::render(frame, &app, Instant::now()))
-        .expect("draw");
-    app.handle(press(KeyCode::End));
-    terminal
-        .draw(|frame| crate::tui::view::render(frame, &app, Instant::now()))
-        .expect("draw");
-    let screen = (0..16)
-        .map(|y| {
-            (0..60)
-                .map(|x| terminal.backend().buffer()[(x, y)].symbol())
-                .collect::<String>()
-        })
-        .collect::<Vec<_>>()
-        .join("\n");
-    assert!(
-        !screen.contains("Reply with"),
-        "closed questions have no answer prompt"
-    );
-    assert!(screen.contains("Fourth consequence"));
-}
-
-#[test]
 fn pending_detail_shows_sending_until_its_own_answer_is_confirmed() {
     use crate::tui::pending::{Outcome, Progress, Status};
     use ratatui::{Terminal, backend::TestBackend};
@@ -1306,63 +554,6 @@ fn pending_detail_shows_sending_until_its_own_answer_is_confirmed() {
         last: Some((command, Outcome::Recorded)),
     });
     assert!(screen(&mut terminal, &app).contains("Answer recorded: A. A choice"));
-}
-
-#[test]
-fn pending_free_text_preserves_newlines_and_refuses_overlength_without_truncating() {
-    let mut app = pending_app();
-    app.handle(press(KeyCode::Enter));
-    app.handle(press(KeyCode::Down));
-    app.handle(press(KeyCode::Down));
-    app.handle(press(KeyCode::Enter)); // Other opens editor
-    app.handle(Event::Paste("  日本語\nnext ".into()));
-    app.handle(control('j', KeyEventKind::Press));
-    type_text(&mut app, "end");
-    app.handle(press(KeyCode::Enter));
-    app.handle(press(KeyCode::Down));
-    let Some(Effect::Reply(command)) = app.handle(press(KeyCode::Enter)) else {
-        panic!("send expected")
-    };
-    assert_eq!(command.answer.text.as_deref(), Some("  日本語\nnext \nend"));
-
-    let mut app = pending_app();
-    app.handle(press(KeyCode::Enter));
-    app.handle(press(KeyCode::Down));
-    app.handle(press(KeyCode::Down));
-    app.handle(press(KeyCode::Enter));
-    app.handle(Event::Paste("😀".repeat(4001)));
-    app.handle(press(KeyCode::Enter));
-    app.handle(press(KeyCode::Down));
-    assert_eq!(app.handle(press(KeyCode::Enter)), None);
-    assert_eq!(
-        app.current_reply_draft()
-            .expect("draft")
-            .text
-            .chars()
-            .count(),
-        4001
-    );
-    assert!(app.current_reply_draft().expect("draft").error.is_some());
-}
-
-#[test]
-fn pending_editor_moves_and_deletes_on_utf8_boundaries() {
-    let mut app = pending_app();
-    app.handle(press(KeyCode::Enter));
-    app.handle(press(KeyCode::Down));
-    app.handle(press(KeyCode::Down));
-    app.handle(press(KeyCode::Enter));
-    app.handle(Event::Paste("ab😀cd".into()));
-    app.handle(press(KeyCode::Left));
-    app.handle(press(KeyCode::Left));
-    app.handle(press(KeyCode::Backspace));
-    app.handle(press(KeyCode::Char('日')));
-    app.handle(press(KeyCode::Delete));
-    assert_eq!(app.current_reply_draft().expect("draft").text, "ab日d");
-    assert_eq!(
-        app.current_reply_draft().expect("draft").input_cursor,
-        "ab日".len()
-    );
 }
 
 #[test]

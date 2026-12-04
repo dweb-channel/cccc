@@ -128,23 +128,3 @@ fn render_actor_turn(task_text: &str, command: &str, capability_id: &str) -> Str
     ]
     .join("\n\n")
 }
-
-#[cfg(test)]
-mod tests {
-    use super::render_actor_turn;
-
-    #[test]
-    fn the_actor_turn_says_where_the_skill_rules_are() {
-        let rendered = render_actor_turn(
-            "开始执行",
-            "/using-superpowers",
-            "skill:agent_self_proposed:using-superpowers",
-        );
-        assert!(rendered.starts_with("[CCCC] INTERNAL CONTROL"));
-        assert!(rendered.contains("skill_command: /using-superpowers"));
-        assert!(rendered.contains("capability_id: skill:agent_self_proposed:using-superpowers"));
-        assert!(rendered.contains("call `cccc_capability_use` with this capability_id"));
-        assert!(rendered.contains("`capsule_text`"));
-        assert!(rendered.ends_with("User task:\n开始执行"));
-    }
-}

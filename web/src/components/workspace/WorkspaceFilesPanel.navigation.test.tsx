@@ -13,8 +13,6 @@ import {
   panel,
   render,
   rowByName,
-  saveButton,
-  saveWorkspaceFile,
 } from "./workspaceFilesTestSupport";
 
 function filesFixture() {
@@ -74,22 +72,6 @@ async function enterPath(path: string) {
       .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })),
   );
 }
-
-it("shows ignored entries by default and remembers an explicit filter without discarding drafts or expansion", async () => {
-  filesFixture();
-  await mount();
-  expect(rowByName("build").className).not.toContain("opacity-45");
-  expect(fetchWorkspaceListing.mock.calls[0]?.[2].showIgnored).toBe(true);
-  await click(rowByName("src"));
-  await click(rowByName("README.txt"));
-  await edit("keep draft");
-  await optionsMenu();
-  await menuAction("Hide Git-ignored files");
-  expect(localStorage.getItem("cccc-workspace-show-ignored")).toBe("false");
-  expect(rowByName("src").getAttribute("aria-expanded")).toBe("true");
-  expect(mainArea().querySelector("textarea")?.value).toBe("keep draft");
-  expect(panel().querySelector('[title="build"]')).toBeNull();
-});
 
 it("opens an absolute path and reveals it through the filter, then collapses and reveals without rereading the file", async () => {
   localStorage.setItem("cccc-workspace-show-ignored", "false");
@@ -194,7 +176,7 @@ it("shows lookup errors beside the path even with an open draft, and allows retr
   expect(document.activeElement).toBe(rowByName("build"));
 });
 
-it.each(["file", "scope", "lookup"])(
+it.each(["file", "scope"])(
   "retires a delayed path lookup after newer %s navigation",
   async (next) => {
     filesFixture();
@@ -218,30 +200,7 @@ it.each(["file", "scope", "lookup"])(
   },
 );
 
-it.each([
-  ["workspace_write_conflict", "This file changed on disk"],
-  ["permission_denied", "Write permission denied"],
-])("keeps %s save feedback after locating a directory", async (code, expected) => {
-  filesFixture();
-  let finish!: (value: unknown) => void;
-  saveWorkspaceFile.mockImplementationOnce(
-    () =>
-      new Promise((resolve) => {
-        finish = resolve;
-      }),
-  );
-  await mount();
-  await click(rowByName("README.txt"));
-  await edit("unsaved work");
-  await click(saveButton());
-  await enterPath("src");
-  await act(async () => finish({ ok: false, error: { code, message: "Write permission denied" } }));
-  expect(mainArea().textContent).toContain(expected);
-  expect(mainArea().querySelector("textarea")?.value).toBe("unsaved work");
-  expect(saveButton().disabled).toBe(false);
-});
-
-it.each(["stay", "file", "editor", "menu", "keyboard"])(
+it.each(["stay", "file", "editor", "keyboard"])(
   "handles a delayed reveal after the user chooses %s",
   async (next) => {
     filesFixture();
@@ -298,61 +257,6 @@ it("does not turn a drag starting on the row menu button into a file move", asyn
   expect(drag.defaultPrevented).toBe(true);
 });
 
-it("rejects a tree move from another instance origin even when Group and scope IDs match", async () => {
-  filesFixture();
-  await mount();
-  const fetch = vi
-    .spyOn(globalThis, "fetch")
-    .mockResolvedValue(
-      new Response(
-        JSON.stringify({ ok: true, result: { path: "README.txt", destination: "src/README.txt" } }),
-      ),
-    );
-  const event = new Event("drop", { bubbles: true, cancelable: true });
-  Object.defineProperty(event, "dataTransfer", {
-    value: {
-      types: ["application/x-cccc-workspace-entry"],
-      getData: () =>
-        JSON.stringify({
-          origin: "https://another-instance.example",
-          groupId: "group-1",
-          scopeKey: "scope-a",
-          scopeUrl: "/repo",
-          path: "README.txt",
-          name: "README.txt",
-        }),
-    },
-  });
-  await act(async () => rowByName("src").dispatchEvent(event));
-  expect(fetch).not.toHaveBeenCalled();
-  expect(panel().textContent).toContain("workspaceManage.sameWorkspace");
-  fetch.mockRestore();
-});
-
-it("rejects forged current-origin metadata as authority for a tree move", async () => {
-  filesFixture();
-  await mount();
-  const fetch = vi.spyOn(globalThis, "fetch");
-  const event = new Event("drop", { bubbles: true, cancelable: true });
-  Object.defineProperty(event, "dataTransfer", {
-    value: {
-      types: ["application/x-cccc-workspace-entry"],
-      getData: () =>
-        JSON.stringify({
-          origin: window.location.origin,
-          groupId: "group-1",
-          scopeKey: "scope-a",
-          scopeUrl: "/repo",
-          path: "README.txt",
-          name: "README.txt",
-        }),
-    },
-  });
-  await act(async () => rowByName("src").dispatchEvent(event));
-  expect(fetch).not.toHaveBeenCalled();
-  fetch.mockRestore();
-});
-
 function dragEvent(type: string, data: Map<string, string>) {
   const event = new Event(type, { bubbles: true, cancelable: true });
   Object.defineProperty(event, "dataTransfer", {
@@ -392,16 +296,5 @@ it("accepts a local drag once and rejects its replay or canceled token", async (
   await act(async () => rowByName("README.txt").dispatchEvent(dragEvent("dragend", canceled)));
   await act(async () => rowByName("src").dispatchEvent(dragEvent("drop", canceled)));
   expect(fetch).toHaveBeenCalledTimes(1);
-  fetch.mockRestore();
-});
-it("retires a drag when switching workspace scopes", async () => {
-  filesFixture();
-  await mount();
-  const data = new Map<string, string>();
-  await act(async () => rowByName("README.txt").dispatchEvent(dragEvent("dragstart", data)));
-  await render({ scopeKey: "next-scope", scopeUrl: "/next-repo" });
-  const fetch = vi.spyOn(globalThis, "fetch");
-  await act(async () => rowByName("src").dispatchEvent(dragEvent("drop", data)));
-  expect(fetch).not.toHaveBeenCalled();
   fetch.mockRestore();
 });

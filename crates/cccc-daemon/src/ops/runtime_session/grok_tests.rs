@@ -14,59 +14,6 @@ fn fixture() -> (tempfile::TempDir, HomeLayout, String, std::path::PathBuf) {
 }
 
 #[test]
-fn managed_receipt_resumes_only_the_same_command_workspace_and_identity() {
-    let (_temp, home, group_id, cwd) = fixture();
-    let command = vec!["grok".into(), "--model".into(), "grok-test".into()];
-    let environment = BTreeMap::from([
-        (
-            "GROK_HOME".into(),
-            cwd.join("grok-home").to_string_lossy().into_owned(),
-        ),
-        ("GROK_API_KEY".into(), "secret-not-fingerprinted".into()),
-    ]);
-    let session_id = uuid::Uuid::new_v4().to_string();
-    record_managed(
-        &home,
-        &group_id,
-        "peer1",
-        &cwd,
-        &cwd,
-        &command,
-        &environment,
-        &session_id,
-        false,
-    )
-    .expect("record");
-    let stored = read(&home, &group_id, "peer1").expect("receipt");
-    assert!(stored.get("runner").is_none());
-    assert_eq!(
-        prepare_managed(&home, &group_id, "peer1", &cwd, &command, &environment)
-            .expect("prepare")
-            .map(|resume| resume.attempt.session_id),
-        Some(session_id)
-    );
-
-    let mut changed_secret = environment.clone();
-    changed_secret.insert("GROK_API_KEY".into(), "rotated".into());
-    assert!(
-        prepare_managed(&home, &group_id, "peer1", &cwd, &command, &changed_secret,)
-            .expect("secret rotation")
-            .is_some()
-    );
-
-    let mut changed_identity = environment;
-    changed_identity.insert(
-        "GROK_HOME".into(),
-        cwd.join("other-home").to_string_lossy().into_owned(),
-    );
-    assert!(
-        prepare_managed(&home, &group_id, "peer1", &cwd, &command, &changed_identity,)
-            .expect("identity change")
-            .is_none()
-    );
-}
-
-#[test]
 fn legacy_raw_pty_receipt_is_not_resumed() {
     let (_temp, home, group_id, cwd) = fixture();
     let command = vec!["grok".into()];

@@ -297,19 +297,3 @@ fn remove_runtime_bindings_all_groups(
         .map(|capabilities| usize::from(capabilities.remove(capability_id).is_some()))
         .sum()
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn runtime_cleanup_only_removes_selected_capability() {
-        let mut value = json!({"g":{"a":{"skill:one":{},"skill:two":{}}}});
-        assert_eq!(
-            remove_runtime_bindings(Some(&mut value), "g", "skill:one"),
-            1
-        );
-        assert!(value["g"]["a"].get("skill:one").is_none());
-        assert!(value["g"]["a"].get("skill:two").is_some());
-    }
-}

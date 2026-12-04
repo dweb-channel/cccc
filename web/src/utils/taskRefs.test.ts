@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import type { Task, TaskMessageRef } from "../types";
-import { getTaskRefChipLabel, getTaskRefStateKey } from "./taskRefs";
+import { getTaskRefStateKey } from "./taskRefs";
 
 function makeRef(overrides: Partial<TaskMessageRef> = {}): TaskMessageRef {
   return {
@@ -25,12 +25,6 @@ function makeTask(overrides: Partial<Task> = {}): Task {
 }
 
 describe("taskRefs", () => {
-  it("uses live task truth when deriving chip label", () => {
-    const ref = makeRef({ title: "Old title" });
-    const task = makeTask({ title: "Fresh title from task" });
-    expect(getTaskRefChipLabel(ref, task)).toBe("T001 · Fresh title from task");
-  });
-
   it("projects waiting_user and handoff from live task", () => {
     const ref = makeRef();
     expect(getTaskRefStateKey(ref, makeTask({ waiting_on: "user" }))).toBe("waiting_user");

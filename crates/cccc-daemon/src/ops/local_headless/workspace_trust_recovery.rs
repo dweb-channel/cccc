@@ -8,9 +8,6 @@ use std::sync::{
     atomic::{AtomicU8, Ordering},
 };
 
-#[cfg(test)]
-use std::sync::atomic::AtomicBool;
-
 const ACTIVE: u8 = 0;
 const CANCELLED: u8 = 1;
 const FAILED: u8 = 2;

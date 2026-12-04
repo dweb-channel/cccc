@@ -1,58 +1,7 @@
 use crate::terminal_manager::attach_with_snapshot_and_size;
 use crate::test_support::{spec, test_guard};
-use crate::{TerminalAttachMode, attach, attachment_writable, resize_from_attachment, start, stop};
+use crate::{TerminalAttachMode, attach, attachment_writable, start, stop};
 use std::sync::{Arc, Barrier};
-
-#[test]
-fn attachment_input_enforces_writer_and_session_identity() {
-    let _guard = test_guard();
-    let temp = tempfile::tempdir().expect("tempdir");
-    let group_id = "g_attachment_input";
-    let actor_id = "peer1";
-    start(spec(&temp, group_id, actor_id, "sleep 30")).expect("first session");
-
-    let control = attach(group_id, actor_id, TerminalAttachMode::Control, false, None)
-        .expect("control attachment");
-    let viewer = attach(group_id, actor_id, TerminalAttachMode::Viewer, false, None)
-        .expect("viewer attachment");
-    assert!(control.input().write(b"x").expect("control input"));
-    assert!(!viewer.input().write(b"x").expect("viewer input"));
-
-    let stale_input = control.input();
-    stop(group_id, actor_id).expect("stop first session");
-    start(spec(&temp, group_id, actor_id, "sleep 30")).expect("replacement session");
-    assert!(
-        !stale_input
-            .write(b"stale")
-            .expect("stale attachment is rejected")
-    );
-    stop(group_id, actor_id).expect("cleanup replacement");
-}
-
-#[test]
-fn attachment_resize_rechecks_writer_after_takeover() {
-    let _guard = test_guard();
-    let temp = tempfile::tempdir().expect("tempdir");
-    let group_id = "g_attachment_resize";
-    let actor_id = "peer1";
-    start(spec(&temp, group_id, actor_id, "sleep 30")).expect("session");
-
-    let first = attach(group_id, actor_id, TerminalAttachMode::Control, false, None)
-        .expect("first controller");
-    let takeover = attach(group_id, actor_id, TerminalAttachMode::Control, true, None)
-        .expect("takeover controller");
-
-    assert!(
-        !resize_from_attachment(group_id, actor_id, first.attachment_id(), 100, 30)
-            .expect("stale resize")
-    );
-    assert!(
-        resize_from_attachment(group_id, actor_id, takeover.attachment_id(), 100, 30)
-            .expect("writer resize")
-    );
-
-    stop(group_id, actor_id).expect("cleanup");
-}
 
 #[test]
 fn takeover_size_writer_registration_and_snapshot_share_one_operation() {

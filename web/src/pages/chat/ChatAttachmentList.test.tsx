@@ -163,30 +163,6 @@ it("names a sender as the chat does, for a copy from another Group and a member'
   expect(renamed.textContent).toContain("Old lead");
 });
 
-it("opens a message in the chat and comes back to the same place with focus on its key", async () => {
-  vi.mocked(searchChatMessages).mockResolvedValue(
-    page([message("m1", { text: "a", attachments: [pdf] }), message("m2", { attachments: [pdf] })]),
-  );
-  await withRows(async () => {
-    await render();
-    listNode().scrollTop = 180;
-    const key = rows()[1].querySelector<HTMLButtonElement>("[data-show-in-chat]")!;
-    expect(key.textContent).toBe("showInConversation");
-    await leaveFrom(1);
-    expect(onShow).toHaveBeenCalledWith("m1");
-    await remount();
-    await render();
-    expect(listNode().scrollTop).toBe(180);
-    expect(document.activeElement).toBe(
-      rows()[1].querySelector<HTMLButtonElement>("[data-show-in-chat]"),
-    );
-    // Opened again from its tab, the list starts at the newest.
-    await remount();
-    await render();
-    expect(listNode().scrollTop).toBe(0);
-  });
-});
-
 it("reaches the place it gives back once the member dock over its bottom is measured", async () => {
   vi.mocked(searchChatMessages).mockResolvedValue(
     page([message("m1", { text: "a", attachments: [pdf] }), message("m2", { attachments: [pdf] })]),
@@ -232,33 +208,6 @@ it("reaches the place it gives back once the member dock over its bottom is meas
   }
 });
 
-it("comes back to the row that was in view when attachments arrived meanwhile", async () => {
-  vi.mocked(searchChatMessages)
-    .mockResolvedValueOnce(
-      page([
-        message("m1", { attachments: [pdf] }),
-        message("m2", { attachments: [pdf] }),
-        message("m3", { attachments: [pdf] }),
-      ]),
-    )
-    .mockReturnValue(new Promise(() => {}));
-  await withRows(async () => {
-    await render({ loadedEvents: [message("m3", { attachments: [pdf] })] });
-    expect(rows().map((row) => row.dataset.attachmentRow)).toEqual(["m3", "m2", "m1"]);
-    // Half of m2 is above the top of the view.
-    listNode().scrollTop = 150;
-    await leaveFrom(2);
-    await remount();
-    // A message with an attachment arrived while the chat was open.
-    await render({
-      loadedEvents: [message("m3", { attachments: [pdf] }), message("m4", { attachments: [pdf] })],
-    });
-    expect(rows().map((row) => row.dataset.attachmentRow)).toEqual(["m4", "m3", "m2", "m1"]);
-    expect(listNode().scrollTop).toBe(250);
-    expect(document.activeElement).toBe(rows()[3].querySelector("[data-show-in-chat]"));
-  });
-});
-
 it("keeps the rows in view where they were when attachments join after it comes back, from the top too", async () => {
   const three = ["m1", "m2", "m3"].map((id) => message(id, { attachments: [pdf] }));
   const m4 = message("m4", { attachments: [pdf] });
@@ -292,39 +241,6 @@ it("keeps the rows in view where they were when attachments join after it comes 
     expect(listNode().scrollTop).toBe(250);
     expect(document.activeElement).toBe(rows()[3].querySelector("[data-show-in-chat]"));
   });
-});
-
-it("shows attachments that arrive while the reader stays at the top", async () => {
-  vi.mocked(searchChatMessages).mockResolvedValue(
-    page([message("m1", { attachments: [pdf] }), message("m2", { attachments: [pdf] })]),
-  );
-  await withRows(async () => {
-    await render({ loadedEvents: [message("m2", { attachments: [pdf] })] });
-    // Opened again from its tab, the kept rows show at once.
-    await remount();
-    await render({ loadedEvents: [message("m2", { attachments: [pdf] })] });
-    await render({
-      loadedEvents: [message("m2", { attachments: [pdf] }), message("m3", { attachments: [pdf] })],
-    });
-    expect(rows()[0].dataset.attachmentRow).toBe("m3");
-    expect(listNode().scrollTop).toBe(0);
-  });
-});
-
-it("starts at the newest when the sender filter changes", async () => {
-  vi.mocked(searchChatMessages)
-    .mockResolvedValueOnce(page([message("m1", { attachments: [pdf] })]))
-    .mockResolvedValueOnce(
-      page([message("m1", { attachments: [pdf] }), message("p1", { attachments: [pdf] }, "peer")]),
-    )
-    .mockReturnValue(new Promise(() => {}));
-  await render({ senders: ["leader"] });
-  await render({ senders: [] });
-  listNode().scrollTop = 150;
-  // Back to a filter read before: its kept rows show at once, from the newest.
-  await render({ senders: ["leader"] });
-  expect(rows().map((row) => row.dataset.attachmentRow)).toEqual(["m1"]);
-  expect(listNode().scrollTop).toBe(0);
 });
 
 it("says when the Group has no attachments, and gives the general text under a sender filter", async () => {

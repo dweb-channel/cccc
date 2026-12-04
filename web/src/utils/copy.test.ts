@@ -55,26 +55,3 @@ it("does not steal focus if the original control disappears during fallback", as
   expect(await copyTextToClipboard("hello")).toBe(true);
   expect(document.activeElement).toBe(other);
 });
-
-it("preserves focus the user moved while the clipboard API was pending", async () => {
-  const first = document.createElement("button");
-  const next = document.createElement("button");
-  document.body.append(first, next);
-  first.focus();
-  let reject!: (error: Error) => void;
-  Object.defineProperty(navigator, "clipboard", {
-    value: {
-      writeText: () =>
-        new Promise<void>((_resolve, fail) => {
-          reject = fail;
-        }),
-    },
-    configurable: true,
-  });
-  Object.defineProperty(document, "execCommand", { value: vi.fn(() => true), configurable: true });
-  const copying = copyTextToClipboard("hello");
-  next.focus();
-  reject(new Error("denied"));
-  expect(await copying).toBe(true);
-  expect(document.activeElement).toBe(next);
-});

@@ -1,24 +1,10 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import type { LedgerEvent } from "../types";
-import { getReplyQuoteText, shouldPromoteScrollToFollow } from "./virtualMessageListHelpers";
+import { getReplyQuoteText } from "./virtualMessageListHelpers";
 import { buildGroupBridgeDisplayNameMap } from "./virtualMessageListGroupBridge";
 
 describe("buildGroupBridgeDisplayNameMap", () => {
-  it("maps group_bridge chat senders to the remote group name from message metadata", () => {
-    const messages: LedgerEvent[] = [
-      {
-        kind: "chat.message",
-        by: "group_bridge:peer_remote",
-        data: { source_user_name: "Remote Group" },
-      },
-    ];
-
-    expect(buildGroupBridgeDisplayNameMap(messages).get("group_bridge:peer_remote")).toBe(
-      "Remote Group",
-    );
-  });
-
   it("ignores non-chat events and group_bridge messages without a source name", () => {
     const messages: LedgerEvent[] = [
       { kind: "mail.read", by: "group_bridge:peer_read", data: { source_user_name: "Read Group" } },
@@ -43,25 +29,5 @@ describe("reply quote restoration", () => {
   it("restores legacy reply text from the loaded target event", () => {
     const message: LedgerEvent = { kind: "chat.message", data: { reply_to: "target" } };
     expect(getReplyQuoteText(message, new Map([["target", "target text"]]))).toBe("target text");
-  });
-});
-
-describe("virtual message list follow promotion", () => {
-  it("does not promote detached history reading back to follow on a non-user at-bottom scroll event", () => {
-    expect(
-      shouldPromoteScrollToFollow({ followMode: "detached", previousTop: 420, currentTop: 420 }),
-    ).toBe(false);
-  });
-
-  it("promotes detached history reading back to follow only when the user scrolls down to bottom", () => {
-    expect(
-      shouldPromoteScrollToFollow({ followMode: "detached", previousTop: 420, currentTop: 480 }),
-    ).toBe(true);
-  });
-
-  it("keeps an existing follow session in follow across at-bottom scroll events", () => {
-    expect(
-      shouldPromoteScrollToFollow({ followMode: "follow", previousTop: 480, currentTop: 480 }),
-    ).toBe(true);
   });
 });

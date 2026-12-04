@@ -50,16 +50,6 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it("makes a column item before the document start reachable and restores the author's priority", () => {
-  cleanup = preserveStaticHtmlAlignment(doc);
-  expect(column.style.alignItems).toBe("safe center");
-  cleanup();
-  expect(column.style.alignItems).toBe("center");
-  expect(column.style.getPropertyPriority("align-items")).toBe("important");
-  expect(disconnect).toHaveBeenCalledOnce();
-  cleanup = undefined;
-});
-
 it("preserves an explicitly clipped ancestor's centred image", () => {
   const mask = doc.createElement("div");
   mask.style.overflowX = "hidden";

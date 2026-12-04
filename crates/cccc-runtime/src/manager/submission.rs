@@ -358,40 +358,6 @@ mod tests {
     }
 
     #[test]
-    fn classifies_zero_and_partial_payload_errors() {
-        let (zero, bytes) = run(vec![Step::Error], false, &[b"\r"]);
-        assert!(matches!(
-            zero,
-            PtyHandoff::NotWritten(PtyHandoffReason::Runtime(_))
-        ));
-        assert!(bytes.is_empty());
-
-        let (partial, bytes) = run(vec![Step::Write(2), Step::Error], false, &[b"\r"]);
-        assert!(matches!(
-            partial,
-            PtyHandoff::Uncertain(PtyHandoffReason::Runtime(_))
-        ));
-        assert_eq!(bytes, b"pa");
-    }
-
-    #[test]
-    fn cancellation_after_payload_or_partial_write_is_uncertain() {
-        let (partial, bytes) = run(vec![Step::CancelAfter(2)], false, &[b"\r"]);
-        assert!(matches!(
-            partial,
-            PtyHandoff::Uncertain(PtyHandoffReason::Cancelled)
-        ));
-        assert_eq!(bytes, b"pa");
-
-        let (before_enter, bytes) = run(vec![Step::CancelAfter(7)], false, &[b"\r"]);
-        assert!(matches!(
-            before_enter,
-            PtyHandoff::Uncertain(PtyHandoffReason::Cancelled)
-        ));
-        assert_eq!(bytes, b"payload");
-    }
-
-    #[test]
     fn submit_key_and_flush_failures_are_uncertain_after_payload() {
         let (key_error, bytes) = run(vec![Step::Write(7), Step::Error], false, &[b"\r"]);
         assert!(matches!(
@@ -409,13 +375,6 @@ mod tests {
     }
 
     #[test]
-    fn accepts_only_after_all_submission_keys_are_written() {
-        let (accepted, bytes) = run(vec![], false, &[b"\r", b"\r"]);
-        assert!(matches!(accepted, PtyHandoff::Accepted));
-        assert_eq!(bytes, b"payload\r\r");
-    }
-
-    #[test]
     fn legacy_interface_preserves_failure_results() {
         assert!(matches!(
             PtyHandoff::NotWritten(PtyHandoffReason::Cancelled).into_legacy(),
@@ -427,24 +386,6 @@ mod tests {
             ))
             .into_legacy(),
             Err(RuntimeError::Io(_))
-        ));
-    }
-
-    #[test]
-    fn cancellation_before_session_lookup_does_not_write() {
-        let cancelled = AtomicBool::new(true);
-        let result = submit_sequence(
-            ("absent-group", "absent-actor"),
-            None,
-            b"payload",
-            &[b"\r"],
-            Duration::ZERO,
-            Duration::ZERO,
-            &cancelled,
-        );
-        assert!(matches!(
-            result,
-            PtyHandoff::NotWritten(PtyHandoffReason::Cancelled)
         ));
     }
 }

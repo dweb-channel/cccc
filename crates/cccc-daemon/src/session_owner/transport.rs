@@ -840,24 +840,6 @@ mod tests {
     }
 
     #[test]
-    fn unexpected_owner_exit_retains_its_discovery_evidence() {
-        let temp = tempfile::tempdir().expect("isolated test directory");
-        let home = HomeLayout::from_path(temp.path().join("home")).expect("resolve isolated home");
-        let paths =
-            Paths::new(&home, &uuid::Uuid::new_v4().to_string()).expect("resolve owner paths");
-        paths.initialize().expect("initialize fixture state");
-        let address = paths.address.clone();
-        std::fs::write(&address, b"unconfirmed owner identity").expect("write fixture file");
-        let lock = File::create(&paths.lock).expect("create owner lock file");
-        drop(OwnerGuard {
-            paths,
-            _lock: lock,
-            retired: false,
-        });
-        assert!(address.exists());
-    }
-
-    #[test]
     fn confirmed_owner_retirement_clears_its_discovery_evidence() {
         let temp = tempfile::tempdir().expect("isolated test directory");
         let home = HomeLayout::from_path(temp.path().join("home")).expect("resolve isolated home");

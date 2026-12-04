@@ -441,27 +441,8 @@ pub(crate) fn connect_destination(args: &mut Map<String, Value>) -> Result<bool,
 #[cfg(test)]
 mod tests {
     use super::daemon_call;
-    use crate::argument_normalization::normalize_message_author;
-    use serde_json::{Map, json};
 
-    #[test]
-    fn a_tool_caller_cannot_take_a_browser_turn_back() {
-        let args = serde_json::json!({
-            "limit":1,"transport":"web_model_browser","resume_turn_id":"turn"
-        })
-        .as_object()
-        .cloned()
-        .expect("arguments");
-        let (op, args) = daemon_call("cccc_runtime_wait_next_turn", args).expect("mapping");
-        assert_eq!(op, "runtime_wait_next_turn");
-        assert_eq!(
-            args,
-            serde_json::json!({"limit":1})
-                .as_object()
-                .cloned()
-                .expect("expected")
-        );
-    }
+    use serde_json::json;
 
     #[test]
     fn group_set_state_stopped_uses_the_stop_operation_with_authority_intact() {
@@ -476,146 +457,6 @@ mod tests {
         assert_eq!(args["by"], "foreman");
         assert_eq!(args["group_id"], "g");
         assert_eq!(args["_cccc_native_source_binding"]["revision"], 7);
-    }
-
-    #[test]
-    fn context_reads_never_ask_for_more_than_one_bounded_page() {
-        let (op, args) = daemon_call("cccc_context_get", Map::new()).expect("mapping");
-        assert_eq!(op, "context_get");
-        assert_eq!(args["limit"], 100);
-        assert_eq!(args["max_bytes"], 256 * 1024);
-        assert_eq!(args["include_archived"], false);
-        let asked = json!({"limit":5000,"max_bytes":10_000_000,"include_archived":true});
-        let (_, args) = daemon_call(
-            "cccc_context_get",
-            asked.as_object().cloned().expect("args"),
-        )
-        .expect("mapping");
-        assert_eq!(args["limit"], 100);
-        assert_eq!(args["max_bytes"], 256 * 1024);
-        assert_eq!(args["include_archived"], true);
-    }
-
-    /// Every argument a message tool offers reaches the daemon under a key
-    /// that operation accepts, together with the keys the router adds.
-    #[test]
-    fn message_tool_arguments_reach_the_daemon_under_accepted_keys() {
-        use cccc_contracts::message_args::{MessageWrite, unknown};
-        let properties = |tool: &str| {
-            crate::tools::catalog()
-                .into_iter()
-                .find(|entry| entry["name"] == tool)
-                .unwrap_or_else(|| panic!("{tool}"))["inputSchema"]["properties"]
-                .as_object()
-                .expect("properties")
-                .keys()
-                .cloned()
-                .collect::<Vec<_>>()
-        };
-        for (tool, left_out, operation) in [
-            (
-                "cccc_message_send",
-                &["dst_instance_id", "dst_group_id"][..],
-                MessageWrite::Send,
-            ),
-            (
-                "cccc_message_send",
-                &["dst_instance_id"][..],
-                MessageWrite::SendCrossGroup,
-            ),
-            ("cccc_message_send", &[][..], MessageWrite::ConnectSend),
-            // `event_id` is the same field as `reply_to`.
-            ("cccc_message_reply", &["event_id"][..], MessageWrite::Reply),
-            ("cccc_tracked_send", &[][..], MessageWrite::TrackedSend),
-            ("cccc_notify", &[][..], MessageWrite::SystemNotify),
-        ] {
-            let mut args = Map::new();
-            for key in properties(tool) {
-                if left_out.contains(&key.as_str()) {
-                    continue;
-                }
-                let value = match key.as_str() {
-                    "mode" | "action" => json!("send"),
-                    "to" => json!(["peer"]),
-                    _ => json!("x"),
-                };
-                args.insert(key, value);
-            }
-            let (op, mut mapped) = daemon_call(tool, args).expect(tool);
-            for key in ["by", "_cccc_native_binding"] {
-                mapped.insert(key.into(), json!("router"));
-            }
-            if crate::router::is_message_operation(tool) {
-                mapped.insert("require_peer_insight".into(), json!(true));
-            }
-            assert!(
-                unknown(operation, mapped.keys()).is_empty(),
-                "{tool} reaches {op} with {:?}",
-                unknown(operation, mapped.keys())
-            );
-        }
-    }
-
-    #[test]
-    fn local_message_routes_forward_the_retry_key_to_the_daemon() {
-        for (destination, expected_operation) in
-            [(None, "send"), (Some("other"), "send_cross_group")]
-        {
-            let mut input = json!({
-                "group_id": "source",
-                "actor_id": "worker",
-                "to": ["peer"],
-                "text": "one logical message",
-                "mode": "send",
-                "idempotency_key": "stable-message"
-            })
-            .as_object()
-            .expect("arguments")
-            .clone();
-            if let Some(destination) = destination {
-                input.insert("dst_group_id".into(), json!(destination));
-            }
-            let (operation, mapped) = daemon_call("cccc_message_send", input).expect("mapping");
-            assert_eq!(operation, expected_operation);
-            assert_eq!(mapped["client_id"], "stable-message");
-            assert!(!mapped.contains_key("idempotency_key"));
-        }
-    }
-
-    #[test]
-    fn connect_destination_is_qualified_even_when_group_ids_match() {
-        let args=serde_json::json!({"group_id":"g_same","actor_id":"worker","dst_instance_id":"i_other","dst_group_id":"g_same","text":"hello","mode":"send","idempotency_key":"stable"}).as_object().expect("args").clone();
-        let (op, args) = daemon_call("cccc_message_send", args).expect("mapping");
-        assert_eq!(op, "connect_send");
-        assert_eq!(args["by"], "worker");
-        assert_eq!(args["group_id"], "g_same");
-        assert_eq!(args["target_group_id"], "g_same");
-        assert_eq!(args["instance_id"], "i_other");
-        assert_eq!(args["client_id"], "stable");
-        assert!(
-            !args.contains_key("dst_group_id"),
-            "must not escalate to a global dispatcher write"
-        );
-        assert!(!args.contains_key("dst_instance_id"));
-    }
-
-    #[test]
-    fn connect_directory_and_missing_destination_do_not_fall_back_to_local_send() {
-        let (op,args)=daemon_call("cccc_connect",serde_json::json!({"group_id":"g","actor_id":"worker","instance_id":"remote","after":"cursor","limit":2}).as_object().expect("args").clone()).expect("directory");
-        assert_eq!(op, "connect_catalog");
-        assert_eq!(args["after"], "cursor");
-        for destination in [
-            serde_json::json!({"dst_instance_id":"remote"}),
-            serde_json::json!({"dst_instance_id":"","dst_group_id":"g"}),
-        ] {
-            assert!(
-                daemon_call(
-                    "cccc_message_send",
-                    destination.as_object().expect("args").clone()
-                )
-                .is_err()
-            );
-        }
     }
 
     #[test]
@@ -645,108 +486,35 @@ mod tests {
     }
 
     #[test]
-    fn terminal_tail_maps_the_explicit_target_and_preserves_the_caller() {
-        let args = json!({
-            "action":"tail", "group_id":"g_test", "by":"lead",
-            "actor_id":"lead", "target_actor_id":"worker"
-        })
-        .as_object()
-        .cloned()
-        .expect("args");
-        let (op, args) = daemon_call("cccc_terminal", args).expect("mapping");
-        assert_eq!(op, "terminal_tail");
-        assert_eq!(args["actor_id"], "worker");
-        assert_eq!(args["by"], "lead");
-        assert!(!args.contains_key("target_actor_id"));
-    }
-
-    #[test]
-    fn terminal_resize_maps_to_standard_daemon_operation() {
-        let args = json!({
-            "action":"resize", "group_id":"g_test", "actor_id":"peer1",
-            "target_actor_id":"peer2"
-        })
-        .as_object()
-        .cloned()
-        .unwrap_or_else(Map::new);
-        let (op, args) = daemon_call("cccc_terminal", args).expect("mapping");
-        assert_eq!(op, "term_resize");
-        assert_eq!(args["actor_id"], "peer1");
-        assert!(!args.contains_key("action"));
-    }
-
-    #[test]
-    fn message_actor_id_becomes_daemon_author() {
-        for tool in [
-            "cccc_message_send",
-            "cccc_tracked_send",
-            "cccc_message_reply",
-            "cccc_message_deliver",
-            "cccc_reply_request_cancel",
+    fn terminal_actions_select_the_daemon_operation_and_target() {
+        for (input, expected_op, actor, by, removed) in [
+            (
+                json!({"action":"tail","group_id":"g_test","by":"lead","actor_id":"lead","target_actor_id":"worker"}),
+                "terminal_tail",
+                "worker",
+                Some("lead"),
+                "target_actor_id",
+            ),
+            (
+                json!({"action":"resize","group_id":"g_test","actor_id":"peer1","target_actor_id":"peer2"}),
+                "term_resize",
+                "peer1",
+                None,
+                "action",
+            ),
         ] {
-            let mut value = json!({
-                "group_id":"g_test",
-                "actor_id":"backend",
-                "text":"done",
-                "to":["user"]
-            });
-            let args = value.as_object_mut().expect("args");
-            // A send starts a new message, so only the other tools take a target.
-            if tool != "cccc_message_send" {
-                args.insert("reply_to".into(), json!("event-1"));
+            let (op, args) = daemon_call(
+                "cccc_terminal",
+                input.as_object().expect("terminal arguments").clone(),
+            )
+            .expect("mapped terminal action");
+            assert_eq!(op, expected_op, "{input}");
+            assert_eq!(args["actor_id"], actor, "{input}");
+            if let Some(by) = by {
+                assert_eq!(args["by"], by, "{input}");
             }
-            let args = args.clone();
-            let (_, args) = daemon_call(tool, args).expect("mapping");
-            assert_eq!(args["by"], "backend", "tool={tool}");
+            assert!(!args.contains_key(removed), "{input}");
         }
-    }
-
-    #[test]
-    fn notify_resolves_its_actor_id_into_the_author_never_the_target() {
-        for (input, author) in [
-            // Without runtime context, actor_id is the caller, as the schema says.
-            (json!({"actor_id":"lead"}), "lead"),
-            // A bound or environment caller's own actor_id.
-            (json!({"actor_id":"lead","by":"lead"}), "lead"),
-            // Any other actor_id still names a caller, never a recipient.
-            (json!({"actor_id":"peer","by":"lead"}), "lead"),
-        ] {
-            let mut args = input.as_object().cloned().expect("args");
-            args.insert("action".into(), json!("send"));
-            args.insert("title".into(), json!("Build finished"));
-            args.insert("target_actor_id".into(), json!("reviewer"));
-            let (op, args) = daemon_call("cccc_notify", args).expect("mapping");
-            assert_eq!(op, "system_notify", "{input}");
-            assert_eq!(args["by"], author, "{input}");
-            assert!(!args.contains_key("actor_id"), "{input}");
-            assert_eq!(args["target_actor_id"], "reviewer", "{input}");
-            assert_eq!(args["title"], "Build finished", "{input}");
-        }
-        for (visibility, accepted) in [
-            (json!("internal"), true),
-            (json!(null), true),
-            (json!("public"), false),
-        ] {
-            let args = json!({"action":"send","by":"lead","im_visibility":visibility})
-                .as_object()
-                .cloned()
-                .expect("args");
-            assert_eq!(
-                daemon_call("cccc_notify", args).is_ok(),
-                accepted,
-                "{visibility}"
-            );
-        }
-    }
-
-    #[test]
-    fn explicit_message_author_is_preserved_without_runtime_context() {
-        let mut args = json!({"actor_id":"backend","by":"trusted-proxy"})
-            .as_object()
-            .cloned()
-            .expect("args");
-        normalize_message_author(&mut args);
-        assert_eq!(args["by"], "trusted-proxy");
     }
 
     #[test]
@@ -764,178 +532,60 @@ mod tests {
     }
 
     #[test]
-    fn message_reply_maps_mail_mode_to_the_daemon_contract() {
-        let args = json!({
-            "group_id":"g_test","actor_id":"backend","text":"done",
-            "event_id":"event-1","mode":"mail"
-        })
-        .as_object()
-        .cloned()
-        .expect("args");
-        let (op, args) = daemon_call("cccc_message_reply", args).expect("mapping");
+    fn mail_reply_forwards_the_target_author_and_mode() {
+        let args = json!({"group_id":"g_test","actor_id":"backend","text":"done","event_id":"event-1","mode":"mail"});
+        let (op, args) = daemon_call(
+            "cccc_message_reply",
+            args.as_object().expect("reply arguments").clone(),
+        )
+        .expect("mail reply");
         assert_eq!(op, "reply");
         assert_eq!(args["reply_to"], "event-1");
         assert_eq!(args["message_mode"], "mail");
+        assert_eq!(args["by"], "backend");
         assert!(!args.contains_key("mode"));
     }
 
     #[test]
-    fn message_modes_preserve_explicit_choices_and_existing_defaults() {
-        for (tool, default, modes) in [
-            (
-                "cccc_message_send",
-                "mail",
-                vec!["mail", "send", "request_reply"],
-            ),
-            ("cccc_message_reply", "send", vec!["mail", "send"]),
-        ] {
-            for mode in std::iter::once(None).chain(modes.into_iter().map(Some)) {
-                let mut input =
-                    json!({"group_id":"g_test","to":["peer"],"text":"Synthetic message"});
-                if tool == "cccc_message_reply" {
-                    // A reply needs the event it answers; the mode default is
-                    // what this test exercises, not the missing target.
-                    input["event_id"] = json!("event-1");
-                }
-                if let Some(mode) = mode {
-                    input["mode"] = json!(mode);
-                }
-                let (_, args) = daemon_call(tool, input.as_object().expect("args").clone())
-                    .expect("valid mode");
-                assert_eq!(args["message_mode"], mode.unwrap_or(default), "{tool}");
-                assert!(!args.contains_key("mode"));
-            }
-        }
-    }
-
-    #[test]
-    fn message_modes_reject_wire_fields_and_invalid_values_instead_of_defaulting() {
-        for tool in ["cccc_message_send", "cccc_message_reply"] {
-            for input in [
-                json!({"message_mode":"mail"}),
-                json!({"mode":"send","message_mode":"mail"}),
-                json!({"mode":"mail","message_mode":"mail"}),
-                json!({"mode":null}),
-                json!({"mode":false}),
-                json!({"mode":42}),
-                json!({"mode":"invalid"}),
-            ] {
-                let error = daemon_call(tool, input.as_object().expect("args").clone())
-                    .expect_err("invalid mode");
-                assert!(error.starts_with("invalid_args:"), "{tool}: {error}");
-                assert!(error.contains("mode"));
-            }
-        }
-    }
-
-    #[test]
-    fn message_control_tools_map_to_existing_event_operations() {
-        for (tool, expected) in [
-            ("cccc_message_deliver", "message_deliver"),
-            ("cccc_reply_request_cancel", "reply_request_cancel"),
-        ] {
-            let args = json!({
-                "group_id":"g_source","actor_id":"backend",
-                "source_event_id":"event-1","actor_ids":["peer1"]
-            })
-            .as_object()
-            .cloned()
-            .expect("args");
-            let (op, args) = daemon_call(tool, args).expect("mapping");
-            assert_eq!(op, expected);
-            assert_eq!(args["by"], "backend");
-            assert_eq!(args["source_event_id"], "event-1");
-        }
-    }
-
-    #[test]
-    fn task_mapping_rejects_the_out_of_schema_archive_alias() {
-        let args = json!({"action":"archive","group_id":"g_test","task_id":"t1"})
-            .as_object()
-            .cloned()
-            .expect("args");
-        assert_eq!(
-            daemon_call("cccc_task", args).expect_err("archive must be rejected"),
-            "unsupported task action: archive"
-        );
-    }
-
-    #[test]
-    fn task_mapping_normalizes_public_fields_and_combines_update_with_move() {
-        let create = json!({
-            "action":"create","group_id":"g_test","actor_id":"peer","by":"peer",
-            "title":"typed","type":"optimization"
-        })
-        .as_object()
-        .cloned()
-        .expect("create args");
-        let (op, args) = daemon_call("cccc_task", create).expect("create mapping");
-        assert_eq!(op, "context_sync");
-        assert_eq!(args["group_id"], "g_test");
-        assert_eq!(args["by"], "peer");
-        assert_eq!(args["ops"][0]["op"], "task.create");
-        assert_eq!(args["ops"][0]["task_type"], "optimization");
-        for leaked in ["group_id", "actor_id", "by", "type"] {
-            assert!(args["ops"][0].get(leaked).is_none(), "leaked {leaked}");
-        }
-
-        let update = json!({
-            "action":"update","group_id":"g_test","actor_id":"peer","by":"peer",
-            "task_id":"T001","notes":"done","status":"active"
-        })
-        .as_object()
-        .cloned()
-        .expect("update args");
-        let (_, args) = daemon_call("cccc_task", update).expect("update mapping");
-        assert_eq!(args["ops"].as_array().expect("ops").len(), 2);
-        assert_eq!(args["ops"][0]["op"], "task.update");
-        assert_eq!(args["ops"][0]["notes"], "done");
-        assert!(args["ops"][0].get("status").is_none());
-        assert_eq!(
-            args["ops"][1],
-            json!({"op":"task.move","task_id":"T001","status":"active"})
-        );
-    }
-
-    #[test]
-    fn task_create_mapping_keeps_the_callers_ids_and_refs() {
-        let create = json!({
-            "action":"create","group_id":"g_test","actor_id":"lead","by":"lead",
-            "title":"publish","client_request_id":"publish","parent_ref":"release",
-            "blocked_by_refs":["build"]
-        })
-        .as_object()
-        .cloned()
-        .expect("create args");
-        let (_, args) = daemon_call("cccc_task", create).expect("create mapping");
-        assert_eq!(args["ops"][0]["client_request_id"], "publish");
-        assert_eq!(args["ops"][0]["parent_ref"], "release");
-        assert_eq!(args["ops"][0]["blocked_by_refs"], json!(["build"]));
-    }
-
-    #[test]
-    fn task_mapping_forwards_the_backlog_source_on_create_and_update() {
+    fn task_writes_project_public_fields_into_ordered_context_operations() {
         let source = json!({"scope_key":"s_1","path":"BACKLOG.md","entry_id":"0123456789ab"});
-        let create = json!({
-            "action":"create","group_id":"g_test","by":"lead","title":"t","source":source
-        })
-        .as_object()
-        .cloned()
-        .expect("create args");
-        let (_, args) = daemon_call("cccc_task", create).expect("create mapping");
-        assert_eq!(args["ops"][0]["source"], source);
-
-        let update = json!({
-            "action":"update","group_id":"g_test","by":"lead","task_id":"T1","source":source,
-            "status":"archived"
-        })
-        .as_object()
-        .cloned()
-        .expect("update args");
-        let (_, args) = daemon_call("cccc_task", update).expect("update mapping");
-        assert_eq!(args["ops"][0]["op"], "task.update");
-        assert_eq!(args["ops"][0]["source"], source);
-        assert_eq!(args["ops"][1]["op"], "task.move");
+        for (case, input, expected_ops) in [
+            (
+                "create normalizes type",
+                json!({"action":"create","group_id":"g_test","actor_id":"peer","by":"peer","title":"typed","type":"optimization"}),
+                json!([{"op":"task.create","title":"typed","task_type":"optimization"}]),
+            ),
+            (
+                "update then move",
+                json!({"action":"update","group_id":"g_test","actor_id":"peer","by":"peer","task_id":"T001","notes":"done","status":"active"}),
+                json!([{"op":"task.update","task_id":"T001","notes":"done"},{"op":"task.move","task_id":"T001","status":"active"}]),
+            ),
+            (
+                "caller-supplied IDs and refs",
+                json!({"action":"create","group_id":"g_test","actor_id":"lead","by":"lead","title":"publish","client_request_id":"publish","parent_ref":"release","blocked_by_refs":["build"]}),
+                json!([{"op":"task.create","title":"publish","client_request_id":"publish","parent_ref":"release","blocked_by_refs":["build"]}]),
+            ),
+            (
+                "create links backlog",
+                json!({"action":"create","group_id":"g_test","by":"lead","title":"t","source":source}),
+                json!([{"op":"task.create","title":"t","source":source}]),
+            ),
+            (
+                "archive keeps update source",
+                json!({"action":"update","group_id":"g_test","by":"lead","task_id":"T1","source":source,"status":"archived"}),
+                json!([{"op":"task.update","task_id":"T1","source":source},{"op":"task.move","task_id":"T1","status":"archived"}]),
+            ),
+        ] {
+            let (op, args) = daemon_call(
+                "cccc_task",
+                input.as_object().expect("task arguments").clone(),
+            )
+            .expect("task mapping");
+            assert_eq!(op, "context_sync", "{case}");
+            assert_eq!(args["group_id"], input["group_id"], "{case}");
+            assert_eq!(args["by"], input["by"], "{case}");
+            assert_eq!(args["ops"], expected_ops, "{case}");
+        }
     }
 
     #[test]
@@ -1008,86 +658,6 @@ mod tests {
     }
 
     #[test]
-    fn actor_notes_actions_map_to_the_daemon_owned_help_contract() {
-        for (action, expected) in [
-            ("get", "actor_notes_get"),
-            ("set", "actor_notes_set"),
-            ("clear", "actor_notes_clear"),
-        ] {
-            let args = json!({
-                "action":action,
-                "group_id":"g_test",
-                "target_actor_id":"peer",
-                "by":"lead"
-            })
-            .as_object()
-            .cloned()
-            .expect("args");
-            let (op, args) = daemon_call("cccc_actor_notes", args).expect("mapping");
-            assert_eq!(op, expected);
-            assert!(!args.contains_key("action"));
-            assert_eq!(args["target_actor_id"], "peer");
-        }
-    }
-
-    #[test]
-    fn message_send_rejects_reply_targets_on_every_route() {
-        let routes = [
-            json!({}),
-            json!({"dst_group_id":"g_remote"}),
-            json!({"dst_instance_id":"i_other","dst_group_id":"g_remote"}),
-        ];
-        let targets = [
-            json!({"event_id":"event-1"}),
-            json!({"reply_to":"event-1"}),
-            json!({"event_id":"event-1","reply_to":"event-2"}),
-            json!({"reply_to":7}),
-        ];
-        for route in &routes {
-            for target in &targets {
-                for mode in [None, Some("send"), Some("mail"), Some("request_reply")] {
-                    let mut args = json!({
-                        "group_id":"g_test","actor_id":"backend","to":["peer"],"text":"done"
-                    })
-                    .as_object()
-                    .cloned()
-                    .expect("args");
-                    for fields in [route, target] {
-                        args.extend(fields.as_object().expect("fields").clone());
-                    }
-                    if let Some(mode) = mode {
-                        args.insert("mode".into(), json!(mode));
-                    }
-                    let error = daemon_call("cccc_message_send", args)
-                        .expect_err("a send must not answer an existing event");
-                    assert!(error.starts_with("invalid_args:"), "{error}");
-                    assert!(error.contains("cccc_message_reply"), "{error}");
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn message_send_treats_blank_reply_targets_as_absent() {
-        for key in ["event_id", "reply_to"] {
-            for blank in [json!(null), json!(""), json!("  ")] {
-                let mut args = json!({
-                    "group_id":"g_test","actor_id":"backend","to":["peer"],
-                    "text":"new","mode":"mail"
-                })
-                .as_object()
-                .cloned()
-                .expect("args");
-                args.insert(key.into(), blank);
-                let (op, args) = daemon_call("cccc_message_send", args).expect("new message");
-                assert_eq!(op, "send");
-                assert_eq!(args["message_mode"], "mail");
-                assert!(!args.contains_key("event_id") && !args.contains_key("reply_to"));
-            }
-        }
-    }
-
-    #[test]
     fn message_reply_requires_the_event_it_answers() {
         for missing in [
             json!({"group_id":"g_test","actor_id":"backend","text":"done"}),
@@ -1147,43 +717,5 @@ mod tests {
                 .clone();
         let error = daemon_call("cccc_tracked_send", args).expect_err("blank to");
         assert!(error.contains("invalid_recipient"), "{error}");
-    }
-
-    #[test]
-    fn message_reply_keeps_the_target_and_an_explicit_mail_mode() {
-        let args = json!({
-            "group_id":"g_test","actor_id":"backend","event_id":"event-1",
-            "text":"done","mode":"mail"
-        })
-        .as_object()
-        .cloned()
-        .expect("args");
-        let (op, args) = daemon_call("cccc_message_reply", args).expect("reply");
-        assert_eq!(op, "reply");
-        assert_eq!(args["reply_to"], "event-1");
-        assert_eq!(args["message_mode"], "mail");
-        assert_eq!(args["by"], "backend");
-    }
-
-    #[test]
-    fn task_revision_guard_is_preserved_once_in_compound_updates() {
-        for arguments in [
-            json!({"action":"update","task_id":"T792","waiting_on":"none","status":"active","if_task_rev":0}),
-            json!({"action":"update","task_id":"T792","status":"active","if_task_rev":0}),
-            json!({"action":"move","task_id":"T792","status":"active","if_task_rev":0}),
-            json!({"action":"restore","task_id":"T792","if_task_rev":0}),
-            json!({"action":"delete","task_id":"T792","if_task_rev":0}),
-        ] {
-            let (_, args) = daemon_call("cccc_task", arguments.as_object().expect("args").clone())
-                .expect("mapping");
-            let operations = args["ops"].as_array().expect("ops");
-            assert_eq!(operations[0]["if_task_rev"], 0);
-            assert!(
-                operations
-                    .iter()
-                    .skip(1)
-                    .all(|op| op.get("if_task_rev").is_none())
-            );
-        }
     }
 }

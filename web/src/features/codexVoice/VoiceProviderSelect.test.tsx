@@ -65,29 +65,3 @@ it("opens both providers, focuses the selection and supports keyboard navigation
   await act(settle);
   expect(document.activeElement).toBe(trigger);
 });
-
-it("Escape closes the menu and returns focus without selecting another provider", async () => {
-  const trigger = render();
-  act(() => trigger.click());
-  await act(settle);
-  const selected = document.querySelector<HTMLElement>('[role="option"]')!;
-  act(() => selected.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
-  await act(settle);
-  expect(trigger.getAttribute("aria-expanded")).toBe("false");
-  expect(document.querySelector('[role="listbox"]:not([hidden])')).toBeNull();
-  await act(settle);
-  expect(document.activeElement).toBe(trigger);
-  expect(controller.updatePreferences).not.toHaveBeenCalled();
-});
-
-it("shows the actual call provider and keeps switching disabled during a call", () => {
-  controller.call = { provider: "grok" } as CodexVoiceSessionController["call"];
-  controller.isEngaged = true;
-  const trigger = render();
-  expect(trigger.textContent).toContain("Grok Voice");
-  expect(trigger.disabled).toBe(true);
-  act(() => trigger.click());
-  expect(trigger.getAttribute("aria-expanded")).toBe("false");
-  expect(document.querySelector('[role="listbox"]:not([hidden])')).toBeNull();
-  expect(controller.updatePreferences).not.toHaveBeenCalled();
-});

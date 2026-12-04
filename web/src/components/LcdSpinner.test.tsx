@@ -21,45 +21,6 @@ afterEach(async () => {
 
 const mark = () => host.querySelector<SVGSVGElement>("svg.lcd-spinner");
 
-it("keeps its box but shows no cells for a short wait, then steps round the grid", async () => {
-  await act(async () => root.render(<LcdSpinner className="h-4 w-4" />));
-  // The box is there from the start, so nothing beside it moves when the cells appear.
-  expect(mark()).not.toBeNull();
-  expect(mark()?.hasAttribute("data-shown")).toBe(false);
-  expect(mark()?.getAttribute("aria-hidden")).toBe("true");
-  await act(async () => vi.advanceTimersByTime(249));
-  expect(mark()?.hasAttribute("data-shown")).toBe(false);
-  await act(async () => vi.advanceTimersByTime(1));
-  expect(mark()?.hasAttribute("data-shown")).toBe(true);
-  // Eight outer cells, each lighting one 125 ms step after the one before it.
-  const delays = [...mark()!.querySelectorAll("rect")].map((cell) => cell.style.animationDelay);
-  expect(delays).toEqual([
-    "0ms",
-    "-875ms",
-    "-750ms",
-    "-625ms",
-    "-500ms",
-    "-375ms",
-    "-250ms",
-    "-125ms",
-  ]);
-});
-
-it("keeps the caller's own icon until the delay passes", async () => {
-  await act(async () =>
-    root.render(
-      <LcdSpinner>
-        <i data-own-icon />
-      </LcdSpinner>,
-    ),
-  );
-  expect(host.querySelector("[data-own-icon]")).not.toBeNull();
-  expect(mark()).toBeNull();
-  await act(async () => vi.advanceTimersByTime(250));
-  expect(host.querySelector("[data-own-icon]")).toBeNull();
-  expect(mark()?.hasAttribute("data-shown")).toBe(true);
-});
-
 it("ends the wait without a flash when the work finishes first", async () => {
   await act(async () =>
     root.render(

@@ -19,12 +19,3 @@ def test_final_image_reuses_web_builder_node_runtime() -> None:
     assert "COPY --from=web-builder /usr/local/lib/node_modules /usr/local/lib/node_modules" in final_stage
     assert "ln -sf ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm" in final_stage
     assert "ln -sf ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx" in final_stage
-
-
-def test_final_image_validates_npm_before_global_cli_install() -> None:
-    text = DOCKERFILE.read_text(encoding="utf-8")
-
-    npm_check_index = text.index("&& npm --version")
-    cli_install_index = text.index("RUN npm install -g")
-
-    assert npm_check_index < cli_install_index

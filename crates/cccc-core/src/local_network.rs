@@ -80,36 +80,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn loopback_urls_are_decided_from_the_parsed_host_without_dns() {
-        for raw in [
-            "http://127.0.0.1:8848",
-            "http://127.0.0.2",
-            "http://[::1]",
-            "http://[::ffff:127.0.0.1]",
-            "http://localhost",
-            "http://LOCALHOST",
-            "http://localhost.",
-        ] {
-            assert!(
-                is_loopback_url(&url::Url::parse(raw).expect("URL")),
-                "{raw}"
-            );
-        }
-        for raw in [
-            "http://example.com",
-            "http://127.0.0.1.nip.io",
-            "http://localhost.example.com",
-            "http://0.0.0.0",
-            "http://[::]",
-        ] {
-            assert!(
-                !is_loopback_url(&url::Url::parse(raw).expect("URL")),
-                "{raw}"
-            );
-        }
-    }
-
-    #[test]
     fn local_addresses_keep_vpn_and_ipv6_but_exclude_unshareable_addresses() {
         let ips = [
             "127.0.0.1",

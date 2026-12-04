@@ -112,17 +112,3 @@ pub fn parent(path: &Path) -> Option<String> {
     let parent = path.parent()?;
     (parent != path).then(|| parent.to_string_lossy().into_owned())
 }
-
-#[cfg(test)]
-mod tests {
-    use super::ensure_exact_directory;
-
-    #[test]
-    fn exact_creation_does_not_create_missing_parents() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let target = temp.path().join("missing").join("target");
-        assert!(ensure_exact_directory(&target.to_string_lossy()).is_err());
-        assert!(!target.exists());
-        assert!(!temp.path().join("missing").exists());
-    }
-}

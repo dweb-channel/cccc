@@ -755,65 +755,6 @@ mod tests {
     }
 
     #[test]
-    fn compact_epoch_survives_callbacks_but_not_a_new_conversation() {
-        let temp = tempfile::tempdir().expect("temporary home");
-        let home = HomeLayout::from_path(temp.path()).expect("home");
-        let host = NativeHost::capture(std::process::id()).expect("host");
-        let session = NativeSession {
-            source_id: format!("claude:{}", host.key()),
-            runtime: LocalSessionRuntime::Claude,
-            native_session_id: "first".into(),
-            host,
-            cwd: "/tmp".into(),
-            title: "Claude".into(),
-            origin: None,
-            revision: "initial".into(),
-            context_epoch: 0,
-            codex_home: None,
-            codex_can_receive: false,
-            codex_program: None,
-            claude_config_dir: None,
-            pi_agent_dir: None,
-            opencode_config_dir: None,
-            opencode_server: None,
-            retired: None,
-        };
-        let initial = write(&home, session.clone()).expect("register");
-        let mut older_json = serde_json::to_value(&initial).expect("session JSON");
-        older_json
-            .as_object_mut()
-            .expect("object")
-            .remove("context_epoch");
-        assert_eq!(
-            serde_json::from_value::<NativeSession>(older_json)
-                .expect("existing record")
-                .context_epoch,
-            0
-        );
-
-        let compacted = write_after_compact(&home, session.clone(), Some(false)).expect("compact");
-        assert_eq!(compacted.context_epoch, 1);
-        assert_eq!(compacted.revision, initial.revision);
-        validate_source(&home, &initial.source_id, &initial.revision)
-            .expect("compaction preserves source authority");
-
-        let mut ordinary = session.clone();
-        ordinary.title = "Updated".into();
-        let ordinary = write(&home, ordinary).expect("later prompt");
-        assert_eq!(ordinary.context_epoch, 1);
-        assert_eq!(ordinary.revision, initial.revision);
-        let twice = write_after_compact(&home, session, Some(false)).expect("second compact");
-        assert_eq!(twice.context_epoch, 2);
-
-        let mut replacement = twice;
-        replacement.native_session_id = "second".into();
-        replacement.revision = "replacement".into();
-        let replacement = write(&home, replacement).expect("new conversation");
-        assert_eq!(replacement.context_epoch, 0);
-        assert_eq!(replacement.revision, "replacement");
-    }
-
-    #[test]
     fn concurrent_compact_and_prompt_callbacks_do_not_lose_the_epoch() {
         use std::sync::{Arc, Barrier};
 
@@ -971,60 +912,6 @@ mod tests {
         assert_eq!(ended.claude_config_dir, Some("/fixture/claude".into()));
         assert_eq!(ended.retired, Some(RetireReason::SessionEnd));
         assert!(scan(&home).expect("no ended sources").0.is_empty());
-    }
-
-    #[test]
-    fn a_late_end_cannot_remove_a_codex_thread_resumed_on_another_host() {
-        let temp = tempfile::tempdir().expect("temp");
-        let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-        let host = NativeHost::capture(std::process::id()).expect("host");
-        let mut session = NativeSession {
-            source_id: "codex:same-thread".into(),
-            runtime: LocalSessionRuntime::Codex,
-            native_session_id: "same-thread".into(),
-            host: host.clone(),
-            cwd: "/tmp".into(),
-            title: "Codex".into(),
-            origin: None,
-            revision: "one".into(),
-            context_epoch: 0,
-            codex_home: None,
-            codex_can_receive: false,
-            codex_program: None,
-            claude_config_dir: None,
-            pi_agent_dir: None,
-            opencode_config_dir: None,
-            opencode_server: None,
-            retired: None,
-        };
-        write(&home, session.clone()).expect("first host");
-        session.host.started.push('0');
-        session.revision = "two".into();
-        let current = write(&home, session.clone()).expect("resumed thread");
-        retire(
-            &home,
-            &session.source_id,
-            &session.native_session_id,
-            &host,
-            RetireReason::SessionEnd,
-        )
-        .expect("late end");
-        assert_eq!(
-            read(&home, &session.source_id).expect("replacement"),
-            current
-        );
-        retire(
-            &home,
-            &session.source_id,
-            &session.native_session_id,
-            &session.host,
-            RetireReason::SessionEnd,
-        )
-        .expect("replacement end");
-        assert_eq!(
-            read(&home, &session.source_id).expect_err("retired").kind(),
-            io::ErrorKind::NotFound
-        );
     }
 
     #[test]

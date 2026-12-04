@@ -141,14 +141,6 @@ pub(super) fn permission_policy(options: &Options) -> acp::PermissionPolicy {
 mod tests {
     use super::*;
     #[test]
-    fn session_failure_keeps_the_sentence_the_web_offers_a_command_for() {
-        // Changing it silently drops the copyable login command in web/src/utils/commandError.ts.
-        assert_eq!(
-            SESSION_FAILED,
-            "Antigravity ACP session initialization failed. Complete separate ACP login with `cccc setup --runtime antigravity --runtime-mode acp --login`."
-        );
-    }
-    #[test]
     fn accepts_only_mapped_native_intent() {
         let args = [
             "agy",

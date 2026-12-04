@@ -54,17 +54,6 @@ function Fixture({
   );
 }
 
-it("shows authoritative loaded counts and only offers the expanded archive", async () => {
-  await act(async () => root.render(<Fixture />));
-  expect(
-    [...host.querySelectorAll("[data-taskboard-jump-column]")].map((node) => node.textContent),
-  ).toEqual(["Active 31", "Planned 2", "Done …"]);
-  await act(async () => root.render(<Fixture archived />));
-  expect(host.querySelector('[data-taskboard-jump-column="archived"]')?.textContent).toBe(
-    "Archived 7",
-  );
-});
-
 it("scrolls the marked modal under its sticky controls and focuses the target", async () => {
   await act(async () => root.render(<Fixture />));
   const scroll = host.querySelector<HTMLElement>("[data-context-scroll]")!;

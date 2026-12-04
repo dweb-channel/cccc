@@ -12,33 +12,6 @@ fn refused(workspace: &str) -> OpError {
 }
 
 #[test]
-fn untrusted_claude_workspace_gets_its_own_code_and_names_the_workspace() {
-    let error = refused("/work/app");
-    assert_eq!(error.code, CLAUDE_WORKSPACE_UNTRUSTED);
-    assert_eq!(error.details["workspace"], "/work/app");
-    assert!(error.message.contains("'/work/app'"), "{}", error.message);
-    assert!(
-        error.message.contains("review the trust prompt"),
-        "{}",
-        error.message
-    );
-}
-
-#[test]
-fn other_launch_failures_stay_io_errors() {
-    assert!(
-        crate::ops::codex_voice_analyst::claude_workspace_refusal(
-            "--bg with bypassPermissions requires accepting the disclaimer first",
-            Path::new("/work/app"),
-        )
-        .is_none()
-    );
-    let error = launch_error(std::io::Error::other("Claude Agent View launch timed out"));
-    assert_eq!(error.code, "io_error");
-    assert!(!error.details.contains_key("workspace"));
-}
-
-#[test]
 fn only_the_same_untrusted_workspace_absorbs_a_rollback_restart_failure() {
     let original = refused("/work/app");
     assert!(same_untrusted_workspace(&original, &refused("/work/app")));

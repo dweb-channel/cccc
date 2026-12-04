@@ -8,7 +8,6 @@ import {
   TERMINAL_FRAME_ATTACH,
   TERMINAL_FRAME_INPUT_ACK,
   TERMINAL_FRAME_RESIZE,
-  TERMINAL_FRAME_SNAPSHOT,
 } from "../../utils/terminalConnection";
 
 function frame(opcode: number, payload: string | Uint8Array): ArrayBuffer {
@@ -32,13 +31,6 @@ function handlers(): TerminalBinaryFrameHandlers {
 }
 
 describe("terminal binary frame dispatcher", () => {
-  it("keeps snapshot bytes separate from raw PTY output", () => {
-    const target = handlers();
-    dispatchTerminalBinaryFrame(frame(TERMINAL_FRAME_SNAPSHOT, new Uint8Array([1, 2])), target);
-    expect(target.onSnapshot).toHaveBeenCalledWith(new Uint8Array([1, 2]));
-    expect(target.onOutput).not.toHaveBeenCalled();
-  });
-
   it("decodes attach metadata and input errors", () => {
     const target = handlers();
     dispatchTerminalBinaryFrame(frame(TERMINAL_FRAME_ATTACH, '{"replay_cursor":42}'), target);

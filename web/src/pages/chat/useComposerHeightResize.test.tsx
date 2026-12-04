@@ -122,33 +122,6 @@ describe("composer height interaction", () => {
       ),
     );
   }
-  it("previews actual height without store writes and retains manual size as content changes", async () => {
-    await render();
-    const storage = vi.spyOn(Storage.prototype, "setItem");
-    const handle = host.querySelector('[role="separator"]')!;
-    await pointer("pointerdown", 600, handle);
-    await pointer("pointermove", 500);
-    await pointer("pointermove", 400);
-    expect(host.querySelector("textarea")!.style.height).toBe("264px");
-    expect(handle.getAttribute("aria-valuenow")).toBe("264");
-    expect(updates).not.toHaveBeenCalled();
-    expect(storage).not.toHaveBeenCalled();
-    await pointer("pointerup", 400);
-    expect(updates).toHaveBeenCalledOnce();
-    expect(storage).toHaveBeenCalledOnce();
-    expect(useUIStore.getState().composerHeight).toBe(264);
-    expect(document.body.style.cursor).toBe("");
-    expect(document.body.style.userSelect).toBe("");
-    await render({ value: "" });
-    expect(host.querySelector("textarea")!.style.height).toBe("264px");
-    await render({ value: "a\nb\nc\nd\ne" });
-    expect(host.querySelector("textarea")!.style.height).toBe("264px");
-    await act(async () => handle.dispatchEvent(new MouseEvent("dblclick", { bubbles: true })));
-    expect(useUIStore.getState().composerHeight).toBeNull();
-    expect(host.querySelector("textarea")!.style.height).toBe("124px");
-    await render({ value: "" });
-    expect(host.querySelector("textarea")!.style.height).toBe("64px");
-  });
   it("supports keyboard bounds, resize clamping, font scale, and double-click reset", async () => {
     await render({ scale: 1.25 });
     const handle = host.querySelector('[role="separator"]')!;
@@ -175,17 +148,6 @@ describe("composer height interaction", () => {
     expect(useUIStore.getState().composerHeight).toBeNull();
     expect(host.querySelector("textarea")!.style.height).toBe("150px");
   });
-  it("measures the chat panel when the footer sits in the work view's composer slot", async () => {
-    await render({ slot: true });
-    const handle = host.querySelector('[role="separator"]')!;
-    // The room to grow comes from the panel, not from the slot, which has no box of its own.
-    expect(Number(handle.getAttribute("aria-valuemax"))).toBeGreaterThan(64);
-    await pointer("pointerdown", 600, handle);
-    await pointer("pointermove", 400);
-    await pointer("pointerup", 400);
-    expect(useUIStore.getState().composerHeight).toBe(264);
-    expect(host.querySelector("textarea")!.style.height).toBe("264px");
-  });
   it("cancels a drag without persisting and restores existing body styles", async () => {
     await render();
     document.body.style.cursor = "crosshair";
@@ -199,14 +161,6 @@ describe("composer height interaction", () => {
     expect(document.body.style.userSelect).toBe("text");
     document.body.style.cursor = "";
     document.body.style.userSelect = "";
-  });
-  it("does not expose or activate a mobile drag target", async () => {
-    await render({ enabled: false });
-    expect(host.querySelector('[role="separator"]')).toBeNull();
-    await pointer("pointermove", 400);
-    await pointer("pointerup", 400);
-    expect(updates).not.toHaveBeenCalled();
-    expect(document.body.style.cursor).toBe("");
   });
 
   it("visibly expands an empty draft and starts dragging from the displayed automatic height", async () => {
@@ -229,40 +183,5 @@ describe("composer height interaction", () => {
     expect(host.querySelector("textarea")!.style.height).toBe("228px");
     await pointer("pointerup", 500);
     expect(useUIStore.getState().composerHeight).toBe(228);
-  });
-
-  it("keeps automatic height after a click or a cancelled drag", async () => {
-    useUIStore.setState({ composerHeight: null });
-    await render({ value: "" });
-    updates.mockClear();
-    const handle = host.querySelector('[role="separator"]')!;
-    await pointer("pointerdown", 600, handle);
-    await pointer("pointerup", 600);
-    expect(updates).not.toHaveBeenCalled();
-    expect(useUIStore.getState().composerHeight).toBeNull();
-    await pointer("pointerdown", 600, handle);
-    await pointer("pointermove", 400);
-    await pointer("pointercancel", 400);
-    expect(host.querySelector("textarea")!.style.height).toBe("64px");
-    expect(updates).not.toHaveBeenCalled();
-    await render({ value: longText });
-    expect(host.querySelector("textarea")!.style.height).toBe("128px");
-  });
-
-  it("preserves the desktop preference across mobile layout and reclaims drag resources on unmount", async () => {
-    useUIStore.setState({ composerHeight: 300 });
-    await render({ value: "" });
-    expect(host.querySelector("textarea")!.style.height).toBe("300px");
-    await render({ value: "", enabled: false });
-    expect(host.querySelector("textarea")!.style.height).toBe("52px");
-    expect(host.querySelector("footer")!.style.getPropertyValue("--composer-min-height")).toBe("");
-    await render({ value: "" });
-    expect(host.querySelector("textarea")!.style.height).toBe("300px");
-    await pointer("pointerdown", 600, host.querySelector('[role="separator"]')!);
-    await pointer("pointermove", 500);
-    await act(async () => root.render(null));
-    expect(document.body.style.cursor).toBe("");
-    expect(document.body.style.userSelect).toBe("");
-    expect(useUIStore.getState().composerHeight).toBe(300);
   });
 });

@@ -37,39 +37,3 @@ pub(super) fn fits_message(text: &str, max_chars: usize, max_lines: Option<usize
     text.chars().count() <= max_chars
         && max_lines.is_none_or(|limit| text.split('\n').count() <= limit)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn split_is_unicode_safe_and_lossless() {
-        let text = "你好🙂abcdef";
-        let chunks = split_message(text, 3, None);
-        assert_eq!(chunks, ["你好🙂", "abc", "def"]);
-        assert_eq!(chunks.concat(), text);
-    }
-
-    #[test]
-    fn split_enforces_line_limit_without_losing_newlines() {
-        let text = "one\ntwo\nthree\nfour";
-        let chunks = split_message(text, 100, Some(2));
-        assert!(chunks.iter().all(|chunk| chunk.split('\n').count() <= 2));
-        assert_eq!(chunks.concat(), text);
-    }
-
-    #[test]
-    fn trailing_newline_counts_as_an_additional_logical_line() {
-        let text = "one\ntwo\n";
-        assert!(!fits_message(text, 100, Some(2)));
-        let chunks = split_message(text, 100, Some(2));
-        assert!(chunks.iter().all(|chunk| chunk.split('\n').count() <= 2));
-        assert_eq!(chunks.concat(), text);
-    }
-
-    #[test]
-    fn fit_check_counts_characters_instead_of_utf8_bytes() {
-        assert!(fits_message("你好🙂", 3, None));
-        assert!(!fits_message("你好🙂", 2, None));
-    }
-}

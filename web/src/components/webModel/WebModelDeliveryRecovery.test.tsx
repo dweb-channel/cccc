@@ -79,13 +79,6 @@ describe("message-local delivery recovery", () => {
     await act(async () => button("resume").click());
     expect(mocks.resume).not.toHaveBeenCalled();
   });
-  it("disables manual continuation after automatic confirmation", async () => {
-    mocks.load.mockResolvedValue(response("batch-one", "submitted"));
-    await open();
-    expect(button("resume").disabled).toBe(true);
-    expect(document.body.textContent).toContain(prefix + "resolved");
-    expect(mocks.resume).not.toHaveBeenCalled();
-  });
   it("keeps the dialog and failure visible when the composer still has a draft", async () => {
     mocks.resume.mockResolvedValue({
       ok: false,

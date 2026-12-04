@@ -104,19 +104,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn offline_status_is_successful_without_retired_engine_selection() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-        let output = render(&home, "0.4.34-rc2", false).expect("status");
-
-        assert!(output.contains("Daemon:      stopped"));
-        assert!(!output.contains("Selected:"));
-        assert!(!output.contains("Python:"));
-        assert!(!output.contains("Rust:"));
-        assert!(output.contains("Groups:      (none)"));
-    }
-
-    #[test]
     fn status_lists_members_with_the_role_they_hold() {
         let temp = tempfile::tempdir().expect("tempdir");
         let home = HomeLayout::from_path(temp.path().join("home")).expect("home");

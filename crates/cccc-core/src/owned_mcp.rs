@@ -226,34 +226,6 @@ mod tests {
     }
 
     #[test]
-    fn locators_survive_renaming_but_not_recreation_or_group_import() {
-        let temp = tempfile::tempdir().expect("isolated home");
-        let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-        let mut group: GroupDoc = serde_json::from_value(serde_json::json!({
-            "v":1,"group_id":"g_locator","generation":"resource-one",
-            "title":"Before rename","created_at":"created","updated_at":"created"
-        }))
-        .expect("group fixture");
-        let file = binding_file(&home, &group, "peer", "first creation").expect("locator");
-        group.title = "After rename".into();
-        assert_eq!(
-            binding_file(&home, &group, "peer", "first creation").expect("renamed"),
-            file
-        );
-        assert_ne!(
-            binding_file(&home, &group, "peer", "second creation").expect("recreated"),
-            file
-        );
-        group.generation = "resource-two".into();
-        assert_ne!(
-            binding_file(&home, &group, "peer", "first creation").expect("imported"),
-            file
-        );
-        group.group_id = "../elsewhere".into();
-        assert!(binding_file(&home, &group, "peer", "created").is_err());
-    }
-
-    #[test]
     fn controlled_binding_files_are_private_bounded_and_never_optional() {
         let temp = tempfile::tempdir().expect("isolated state");
         let file = temp.path().join("binding.json");

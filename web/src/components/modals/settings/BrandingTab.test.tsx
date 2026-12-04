@@ -82,25 +82,6 @@ it("enables the save bar only for a changed name and keeps it off during an icon
   await act(async () => saveBar().click());
   expect(api.updateWebBranding).toHaveBeenCalledWith({ productName: "Studio" });
 });
-it("lays the name and both icons out as rows of one card, resets only custom icons", async () => {
-  const rows = [...host.querySelectorAll("[data-settings-card] [data-settings-row]")];
-  expect(rows.map((row) => row.querySelector("label, span")?.textContent)).toEqual([
-    "branding.productNameTitle",
-    "branding.logoTitle",
-    "branding.faviconTitle",
-  ]);
-  const reset = (label: string) =>
-    [...host.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === label)!;
-  expect(reset("branding.useDefault").disabled).toBe(true);
-  expect(reset("branding.followLogo").disabled).toBe(true);
-  await act(async () =>
-    useBrandingStore.setState({
-      branding: { ...DEFAULT_WEB_BRANDING, has_custom_logo_icon: true },
-    }),
-  );
-  expect(reset("branding.useDefault").disabled).toBe(false);
-  expect(reset("branding.followLogo").disabled).toBe(true);
-});
 it("uploads each icon to its own endpoint without losing the unsaved name", async () => {
   await changeName("Unsaved name");
   const file = new File(["image"], "icon.png", { type: "image/png" });

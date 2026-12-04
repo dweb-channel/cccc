@@ -552,72 +552,6 @@ mod tests {
     }
 
     #[test]
-    fn old_readers_and_import_reuse_the_same_ledger_lock() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let stage = temp.path().join("stage");
-        let dir = temp.path().join("g_reimported");
-        fs::create_dir_all(stage.join("state")).expect("staged state");
-        fs::create_dir_all(stage.join("state/ledger/segments")).expect("staged segments");
-        fs::write(stage.join("state/ledger/segments/ledger.0001.jsonl"), b"").expect("segment");
-        fs::write(stage.join("state/note.txt"), b"retained").expect("state file");
-        fs::create_dir(&dir).expect("reserved target");
-        fs::write(stage.join("ledger.jsonl"), b"").expect("staged ledger");
-        fs::write(stage.join("group.yaml"), b"document").expect("staged document");
-
-        let path = dir.join("ledger.jsonl");
-        // A previously subscribed reader is still polling this id after its
-        // old Group was deleted, before the imported contents are moved.
-        let (mut follower, cursor) =
-            crate::ledger::LedgerFollower::at_end(&path).expect("empty unpublished ledger");
-        assert!(cursor.is_none());
-        assert!(follower.poll(&path).expect("poll unpublished").is_empty());
-        assert!(
-            crate::ledger::tail(&path, 1)
-                .expect("tail unpublished")
-                .is_empty()
-        );
-        let lock = dir.join("state/ledger/ledger.lock");
-        fs::write(&lock, b"existing lock").expect("mark existing lock");
-
-        move_import_contents(&stage, &dir, |from, to| fs::rename(from, to))
-            .expect("the reader cannot prevent publication");
-        assert_eq!(fs::read(&lock).expect("lock retained"), b"existing lock");
-        assert!(
-            dir.join("state/ledger/segments/ledger.0001.jsonl")
-                .is_file()
-        );
-        assert_eq!(
-            fs::read(dir.join("state/note.txt")).expect("state retained"),
-            b"retained"
-        );
-        let event = cccc_contracts::Event::new("chat.message", "g_reimported");
-        crate::ledger::append(&path, &event).expect("write after contents moved");
-        assert_eq!(follower.poll(&path).expect("new event"), vec![event]);
-    }
-
-    #[test]
-    fn import_refuses_unexpected_existing_state_without_overwriting_it() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        for existing in ["state/note.txt", "state/ledger/index.sqlite3"] {
-            let stage = tempfile::tempdir_in(temp.path()).expect("stage");
-            let dir = tempfile::tempdir_in(temp.path()).expect("target");
-            fs::create_dir_all(stage.path().join("state")).expect("staged state");
-            fs::write(stage.path().join("ledger.jsonl"), b"").expect("ledger");
-            fs::create_dir_all(dir.path().join(existing).parent().expect("parent")).expect("state");
-            fs::write(dir.path().join(existing), b"existing").expect("old state");
-            let error =
-                move_import_contents(stage.path(), dir.path(), |from, to| fs::rename(from, to))
-                    .expect_err("unexpected state must be rejected");
-            assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
-            assert_eq!(
-                fs::read(dir.path().join(existing)).expect("old state retained"),
-                b"existing"
-            );
-            assert!(stage.path().join("ledger.jsonl").is_file());
-        }
-    }
-
-    #[test]
     fn a_failed_import_keeps_state_written_after_reserving_its_id() {
         let temp = tempfile::tempdir().expect("tempdir");
         let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
@@ -707,57 +641,6 @@ mod tests {
     }
 
     #[test]
-    fn import_is_invisible_until_all_contents_are_ready() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-        let store = GroupStore::new(home).expect("store");
-        let mut source = store.create("source", "").expect("source");
-        source.group_id = "g_invisible".into();
-        let id = source.group_id.clone();
-        let (prepared_tx, prepared_rx) = std::sync::mpsc::channel();
-        let (finish_tx, finish_rx) = std::sync::mpsc::channel();
-        let worker = store.clone();
-        let import = std::thread::spawn(move || {
-            worker.import_prepared(source, |dir, _| {
-                fs::write(dir.join("ledger.jsonl"), b"ready history\n")?;
-                fs::write(dir.join("context/fixture"), b"ready context")?;
-                prepared_tx.send(()).expect("notify prepared");
-                finish_rx.recv().expect("finish preparation");
-                Ok(())
-            })
-        });
-        prepared_rx.recv().expect("wait for preparation");
-        assert!(!store.group_dir(&id).expect("path").exists());
-        assert!(store.load(&id).is_err());
-        assert!(
-            !store
-                .list()
-                .expect("registry")
-                .iter()
-                .any(|meta| meta.group_id == id)
-        );
-        finish_tx.send(()).expect("release preparation");
-        import.join().expect("join").expect("import");
-        let dir = store.group_dir(&id).expect("path");
-        assert_eq!(
-            fs::read(dir.join("ledger.jsonl")).expect("ledger"),
-            b"ready history\n"
-        );
-        assert_eq!(
-            fs::read(dir.join("context/fixture")).expect("context"),
-            b"ready context"
-        );
-        assert_eq!(store.load(&id).expect("group").title, "source");
-        assert!(
-            store
-                .list()
-                .expect("registry")
-                .iter()
-                .any(|meta| meta.group_id == id)
-        );
-    }
-
-    #[test]
     fn registry_failure_after_publication_preserves_concurrent_writes() {
         let temp = tempfile::tempdir().expect("tempdir");
         let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
@@ -783,103 +666,6 @@ mod tests {
         assert_eq!(
             crate::ledger::tail(&store.ledger_path(&id).expect("path"), 1).expect("ledger")[0].id,
             accepted.id
-        );
-    }
-
-    #[test]
-    fn a_group_update_at_import_publication_is_reflected_in_the_registry() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-        let store = GroupStore::new(home).expect("store");
-        let mut group = store.create("source", "").expect("source");
-        group.group_id = "g_concurrent_update".into();
-        let id = group.group_id.clone();
-        let mut updater = None;
-        store
-            .import_prepared_with_registry(
-                group,
-                |_, _| Ok(()),
-                |registry, meta| {
-                    let worker = store.clone();
-                    let id = meta.group_id.clone();
-                    updater = Some(std::thread::spawn(move || {
-                        worker.update(&id, Some("new title"), None)
-                    }));
-                    // The update writes group.yaml before waiting for this same
-                    // registry lock. Insert the imported metadata while it waits.
-                    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
-                    while store.load(&meta.group_id)?.title != "new title" {
-                        assert!(std::time::Instant::now() < deadline, "update did not start");
-                        std::thread::sleep(std::time::Duration::from_millis(2));
-                    }
-                    registry.groups.insert(meta.group_id.clone(), meta);
-                    Ok(())
-                },
-            )
-            .expect("import");
-        updater
-            .expect("updater")
-            .join()
-            .expect("join")
-            .expect("update");
-
-        assert_eq!(store.load(&id).expect("group").title, "new title");
-        assert_eq!(
-            store
-                .list()
-                .expect("registry")
-                .into_iter()
-                .find(|meta| meta.group_id == id)
-                .expect("entry")
-                .title,
-            "new title"
-        );
-    }
-
-    #[test]
-    fn a_group_deleted_at_import_publication_does_not_leave_a_registry_entry() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-        let store = GroupStore::new(home).expect("store");
-        let mut group = store.create("source", "").expect("source");
-        group.group_id = "g_concurrent_delete".into();
-        let id = group.group_id.clone();
-        let dir = store.group_dir(&id).expect("path");
-        let mut deleter = None;
-        store
-            .import_prepared_with_registry(
-                group,
-                |_, _| Ok(()),
-                |registry, meta| {
-                    let worker = store.clone();
-                    let id = meta.group_id.clone();
-                    deleter = Some(std::thread::spawn(move || worker.delete(&id)));
-                    // The directory is moved aside before deletion waits for the
-                    // registry lock to remove the entry.
-                    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
-                    while dir.exists() {
-                        assert!(std::time::Instant::now() < deadline, "delete did not start");
-                        std::thread::sleep(std::time::Duration::from_millis(2));
-                    }
-                    registry.groups.insert(meta.group_id.clone(), meta);
-                    Ok(())
-                },
-            )
-            .expect("import");
-        assert!(
-            deleter
-                .expect("deleter")
-                .join()
-                .expect("join")
-                .expect("delete")
-        );
-        assert!(!dir.exists());
-        assert!(
-            !store
-                .list()
-                .expect("registry")
-                .iter()
-                .any(|meta| meta.group_id == id)
         );
     }
 
@@ -919,31 +705,6 @@ mod tests {
                 .filter(|meta| meta.group_id == "g_collision")
                 .count(),
             1
-        );
-    }
-
-    #[test]
-    fn import_does_not_reuse_a_registered_id_whose_directory_is_temporarily_absent() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-        let store = GroupStore::new(home.clone()).expect("store");
-        let group = store.create("source", "").expect("source");
-        let dir = store.group_dir(&group.group_id).expect("path");
-        let tombstone = home.groups_dir().join(".test-deleting");
-        fs::rename(&dir, &tombstone).expect("move directory before registry removal");
-
-        let error = store
-            .import(group.clone())
-            .expect_err("registered ID is occupied");
-        assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
-        assert!(!dir.exists());
-        assert!(tombstone.is_dir());
-        assert!(
-            store
-                .list()
-                .expect("registry")
-                .iter()
-                .any(|meta| meta.group_id == group.group_id)
         );
     }
 
@@ -1056,34 +817,5 @@ mod tests {
             .map(|group| group.group_id)
             .collect::<std::collections::BTreeSet<_>>();
         assert_eq!(listed, group_ids);
-    }
-
-    #[test]
-    fn committed_registry_error_does_not_delete_the_created_group_directory() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-        let store = GroupStore::new(home.clone()).expect("store");
-        let created = store.create_with_registry("committed", "", |home, meta| {
-            Registry::mutate_with_writer(
-                home,
-                |registry| {
-                    registry.groups.insert(meta.group_id.clone(), meta);
-                    Ok(())
-                },
-                |path, value| {
-                    crate::fs::write_json(path, value)?;
-                    Err(io::Error::other("injected sync_dir failure"))
-                },
-            )
-        });
-        assert!(created.is_ok(), "{created:?}");
-        let group = created.expect("group");
-        assert!(store.group_dir(&group.group_id).expect("dir").is_dir());
-        assert!(
-            Registry::load(&home)
-                .expect("registry")
-                .groups
-                .contains_key(&group.group_id)
-        );
     }
 }

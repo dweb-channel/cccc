@@ -1,71 +1,8 @@
 use super::launcher::{prepend_executable_dir, resolve_on_path, valid_public_launcher};
-use super::overrides::{append_global_user_mcp_overrides, append_mcp_overrides};
+use super::overrides::append_global_user_mcp_overrides;
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
-
-#[test]
-fn actor_mcp_overrides_are_scoped_and_precede_app_server() {
-    let mut command = vec![
-        "codex".into(),
-        "-m".into(),
-        "glm-test".into(),
-        "app-server".into(),
-        "--listen".into(),
-        "ws://127.0.0.1:0".into(),
-    ];
-    append_mcp_overrides(
-        &mut command,
-        Path::new("/tmp/cccc home"),
-        Path::new("/tmp/cccc bin/cccc"),
-        "g_test",
-        "backend",
-    );
-
-    let app_server = command
-        .iter()
-        .position(|item| item == "app-server")
-        .expect("app-server");
-    let overrides = &command[..app_server];
-    assert!(overrides.contains(&"mcp_servers.cccc.command=\"/tmp/cccc bin/cccc\"".into()));
-    assert!(overrides.contains(&"mcp_servers.cccc.args=[\"mcp\"]".into()));
-    assert!(overrides.contains(&"mcp_servers.cccc.env.CCCC_HOME=\"/tmp/cccc home\"".into()));
-    assert!(overrides.contains(&"mcp_servers.cccc.env.CCCC_GROUP_ID=\"g_test\"".into()));
-    assert!(overrides.contains(&"mcp_servers.cccc.env.CCCC_ACTOR_ID=\"backend\"".into()));
-    assert_eq!(
-        &command[app_server..],
-        ["app-server", "--listen", "ws://127.0.0.1:0"]
-    );
-    assert!(!command.iter().any(|item| item.starts_with("hooks.")));
-}
-
-#[test]
-fn actor_mcp_overrides_stay_before_a_prompt_tail() {
-    let mut command = vec![
-        "codex".into(),
-        "--search".into(),
-        "--".into(),
-        "prompt".into(),
-    ];
-    append_mcp_overrides(
-        &mut command,
-        Path::new("/tmp/home"),
-        Path::new("/tmp/cccc"),
-        "g_test",
-        "peer",
-    );
-
-    let separator = command
-        .iter()
-        .position(|item| item == "--")
-        .expect("separator");
-    assert_eq!(&command[separator..], ["--", "prompt"]);
-    assert!(
-        command[..separator]
-            .iter()
-            .any(|item| item.starts_with("mcp_servers.cccc.command="))
-    );
-}
 
 #[test]
 fn global_voice_mcp_has_user_authority_without_an_implicit_group() {

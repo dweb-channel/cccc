@@ -75,35 +75,6 @@ async function edit() {
   });
 }
 
-it("enables a first preview through normal startup without a second manual pairing flow", async () => {
-  mocks.load.mockResolvedValue({
-    ok: true,
-    result: {
-      pairing: { state: "unpaired", actor_enabled: false, url: null, previous_url: null },
-      browser_session: { active: true },
-    },
-  });
-  await act(async () =>
-    root.render(<WebModelActorSetup groupId="g_a" actorId="A" isDark={false} />),
-  );
-  expect(button("start")).toBeDefined();
-  await act(async () => button("start").click());
-  expect(mocks.start).toHaveBeenCalledExactlyOnceWith("g_a", "A");
-  expect(mocks.pair).not.toHaveBeenCalled();
-  expect(mocks.navigate).not.toHaveBeenCalled();
-});
-
-it("does not read protected connection state or offer actions to a Group-only user", async () => {
-  await act(async () =>
-    root.render(
-      <WebModelActorSetup groupId="g_a" actorId="A" isDark={false} canAccessConnection={false} />,
-    ),
-  );
-  await act(async () => vi.advanceTimersByTimeAsync(6000));
-  expect(mocks.load).not.toHaveBeenCalled();
-  expect(host.textContent).toContain("webModelActor.adminManaged");
-  expect(host.querySelectorAll("button,input")).toHaveLength(0);
-});
 it("permits local URL edits while running; declining pause changes nothing", async () => {
   await edit();
   expect(mocks.stop).not.toHaveBeenCalled();

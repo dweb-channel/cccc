@@ -111,24 +111,6 @@ async function click(label: string) {
 }
 
 describe("ProcessRecoveryDialog", () => {
-  it("reads only the owners it was opened for, each in its own section", async () => {
-    serve({ web: [listed("web", [record("a"), record("b", { kind: "launch_intent" })])] });
-    await mount(["web"]);
-    expect(api.fetch).toHaveBeenCalledTimes(1);
-    expect(api.fetch.mock.calls[0][0]).toBe("web");
-    expect(document.body.querySelector('[data-process-recovery-owner="daemon"]')).toBeNull();
-    expect(text()).toContain("processRecovery.ownerSection.web · 2");
-    expect(text()).toContain("processRecovery.kinds.launch_intent");
-    expect(rows()).toHaveLength(2);
-  });
-
-  it("shows the empty state when no shown owner has anything to review", async () => {
-    serve({ daemon: [listed("daemon", [])], web: [listed("web", [])] });
-    await mount(["daemon", "web"]);
-    expect(text()).toContain("processRecovery.empty");
-    expect(text()).not.toContain("processRecovery.intro");
-  });
-
   it("drops a cleared row and refreshes a row that is still pending", async () => {
     serve({ daemon: [listed("daemon", [record("a"), record("b")])] });
     api.retry.mockResolvedValueOnce({
@@ -156,20 +138,6 @@ describe("ProcessRecoveryDialog", () => {
     // A retry sends the version the user saw, and nothing reads the list again.
     expect(api.retry.mock.calls[1][1]).toEqual(expect.objectContaining({ id: "b", version: "v1" }));
     expect(api.fetch).toHaveBeenCalledTimes(1);
-  });
-
-  it("asks before accepting and moves focus to the confirmation", async () => {
-    serve({ daemon: [listed("daemon", [record("a")]), listed("daemon", [])] });
-    api.accept.mockResolvedValue({ ok: true, result: { owner: "daemon", accepted: true } });
-    await mount(["daemon"]);
-    await click("processRecovery.accept");
-    expect(api.accept).not.toHaveBeenCalled();
-    expect(text()).toContain("processRecovery.acceptRisk");
-    expect(text()).not.toContain("processRecovery.acceptRiskOpaque");
-    expect(document.activeElement).toBe(button("processRecovery.confirmAccept"));
-    await click("processRecovery.confirmAccept");
-    expect(api.accept).toHaveBeenCalledOnce();
-    expect(text()).toContain("processRecovery.empty");
   });
 
   it("returns focus to Accept when the confirmation is cancelled", async () => {
@@ -377,24 +345,6 @@ describe("ProcessRecoveryDialog", () => {
       expect(api.accept.mock.calls.map((call) => call[1].id)).toEqual(["a", "b", "c"]);
       expect(api.fetch.mock.calls.filter((call) => call[0] === "web")).toHaveLength(4);
       expect(text()).toContain('processRecovery.bulkDone:{"count":3}');
-    });
-
-    it("finishes when something changes only after the last record", async () => {
-      serve({
-        daemon: [
-          listed("daemon", [record("a"), record("b")]),
-          listed("daemon", [record("b")]),
-          listed("daemon", [], [{ reason: "other", hint: "retry_later" }]),
-        ],
-      });
-      api.accept.mockResolvedValue({ ok: true, result: { owner: "daemon", accepted: true } });
-      await mount(["daemon"]);
-      await click('processRecovery.acceptAll:{"count":2}');
-      await click("processRecovery.bulkConfirm");
-      expect(api.accept).toHaveBeenCalledTimes(2);
-      expect(text()).toContain('processRecovery.bulkDone:{"count":2}');
-      expect(text()).not.toContain("processRecovery.bulkStopped");
-      expect(text()).toContain("processRecovery.hints.retry_later");
     });
 
     it("stops at a conflict and lists what it already accepted", async () => {

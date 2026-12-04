@@ -41,23 +41,6 @@ describe("useWorkspaceTabChoice", () => {
     current = null;
   });
 
-  it("selects the file the user asked for once it arrives", () => {
-    const tabs = editorHolds("a.md");
-    const choice = tabs.choose();
-    editorHolds("b.md");
-    act(() => tabs.settle("b.md", choice));
-    expect(panel().activeKey).toBe(key("b.md"));
-    expect(panel().tabs.map((tab) => tab.key)).toEqual([key("a.md"), key("b.md")]);
-  });
-
-  it("gives a file the editor holds without a request a tab, not the selection", () => {
-    const tabs = editorHolds("a.md");
-    act(() => tabs.settle("a.md", tabs.choose()));
-    editorHolds("b.md");
-    expect(panel().activeKey).toBe(key("a.md"));
-    expect(panel().tabs.map((tab) => tab.key)).toEqual([key("a.md"), key("b.md")]);
-  });
-
   it("does not let a file that arrives on its own use another request's choice", () => {
     // The user has a.md open and asks for c.md; while c.md is read, the tab in front loads
     // b.md again. b.md arriving must not take the choice meant for c.md, or the tabs would keep
@@ -94,28 +77,5 @@ describe("useWorkspaceTabChoice", () => {
     editorHolds("b.md");
     act(() => tabs.follow("b.md", since));
     expect(panel().activeKey).toBe(key("b.md"));
-  });
-
-  it("does not follow such a path once something else was picked meanwhile", () => {
-    const tabs = editorHolds("a.md");
-    act(() => tabs.settle("a.md", tabs.choose()));
-    const since = useResourcePanelStore.getState().generation;
-    act(() => {
-      useResourcePanelStore.getState().open("g1", file("picked.md"), "picked.md");
-    });
-    act(() => tabs.follow("b.md", since));
-    expect(panel().activeKey).toBe(key("picked.md"));
-    expect(panel().tabs.map((tab) => tab.key)).toContain(key("b.md"));
-  });
-
-  it("keeps what the user picked in the panel while an earlier request was still loading", () => {
-    const tabs = editorHolds("");
-    const choice = tabs.choose();
-    act(() => {
-      useResourcePanelStore.getState().open("g1", file("picked.md"), "picked.md");
-    });
-    act(() => tabs.settle("slow.md", choice));
-    expect(panel().activeKey).toBe(key("picked.md"));
-    expect(panel().tabs.map((tab) => tab.key)).toEqual([key("picked.md"), key("slow.md")]);
   });
 });

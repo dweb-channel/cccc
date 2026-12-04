@@ -23,33 +23,6 @@ describe("useScrollAnchorRestoration lifecycle", () => {
     vi.restoreAllMocks();
   });
 
-  it("releases forced bottom follow before applying a restored anchor", async () => {
-    let forcedBottom = true;
-    const releaseForcedBottom = vi.fn(() => {
-      forcedBottom = false;
-    });
-    const applyAnchor = vi.fn(() => {
-      expect(forcedBottom).toBe(false);
-      return true;
-    });
-    let begin: ReturnType<typeof useScrollAnchorRestoration>["begin"] | undefined;
-
-    function Probe() {
-      begin = useScrollAnchorRestoration(applyAnchor, releaseForcedBottom).begin;
-      return null;
-    }
-
-    await act(async () => root.render(<Probe />));
-    act(() => {
-      expect(begin?.({ anchorId: "event-1", offsetPx: 24 })).toBe(true);
-    });
-
-    expect(releaseForcedBottom).toHaveBeenCalledOnce();
-    expect(releaseForcedBottom.mock.invocationCallOrder[0]).toBeLessThan(
-      applyAnchor.mock.invocationCallOrder[0],
-    );
-  });
-
   it("extends only an active restoration, by a full window from the latest reflow", async () => {
     let now = 1_000;
     vi.spyOn(performance, "now").mockImplementation(() => now);

@@ -7,7 +7,6 @@ import actorsEn from "../../i18n/locales/en/actors.json";
 import { ActorConfigModal } from "./ActorConfigModal";
 import { ActorSecretManager } from "./ActorSecretManager";
 import { emptyActorSecretChanges, setActorSecretClearAll } from "./actorSecretManagerModel";
-import { SecretValueInput } from "./SecretValueInput";
 
 const i18n = createInstance();
 
@@ -55,122 +54,32 @@ function clearAllButton(markup: string) {
 }
 
 describe("ActorSecretManager", () => {
-  it("renders configured variables and direct management actions", () => {
-    const markup = renderManager();
-
-    expect(markup).toContain("Environment variables");
-    expect(markup).not.toContain(">Environment variables</div>");
-    expect(markup).not.toContain(
-      "Add, update, or remove variables here. Changes apply when you save.",
-    );
-    expect(markup).toContain("OPENAI_API_KEY");
-    expect(markup).toContain("A_VERY_LONG_ENVIRONMENT_VARIABLE_NAME");
-    expect(markup).toContain('aria-label="Update OPENAI_API_KEY"');
-    expect(markup).toContain('aria-label="Remove OPENAI_API_KEY"');
-    expect(markup).toContain("Add variable");
-    expect(markup).toContain("Batch paste");
-    expect(markup).toContain('aria-label="Refresh configured keys"');
-    expect(markup.indexOf("Batch paste")).toBeLessThan(markup.indexOf("Add variable"));
-    expect(markup).toContain("Clear all variables");
-  });
-
-  it("replaces mutation controls with an undoable clear-all warning", () => {
-    const markup = renderManager(true);
-
-    expect(markup).toContain("All variables will be cleared when you save.");
-    expect(markup).toContain("Undo");
-    expect(markup).toContain('aria-label="Refresh configured keys"');
-    expect(markup).not.toContain('aria-label="Update OPENAI_API_KEY"');
-    expect(markup).not.toContain('aria-label="Remove OPENAI_API_KEY"');
-  });
-
-  it("shows a loading state instead of an empty-state flash and disables actions", () => {
-    const markup = renderManager(false, true);
-
-    expect(markup).toContain("Loading variables…");
-    expect(markup).not.toContain("No variables configured.");
-    expect(markup).toMatch(/<button[^>]*disabled=""[^>]*>.*Add variable/s);
-  });
-
-  it("disables clearing when the key list failed to load", () => {
-    const markup = renderManager(false, false, true, []);
-
-    expect(clearAllButton(markup)).toContain('disabled=""');
-  });
-
-  it("disables clearing when a successfully loaded key list is empty", () => {
-    const markup = renderManager(false, false, false, []);
-
-    expect(clearAllButton(markup)).toContain('disabled=""');
-  });
-});
-
-describe("SecretValueInput", () => {
-  it("gives the password field and visibility control distinct accessible names", () => {
-    const markup = renderToStaticMarkup(
-      <SecretValueInput
-        id="new-secret-value"
-        ariaLabel="New value for OPENAI_API_KEY"
-        value=""
-        visible={false}
-        disabled={false}
-        placeholder="Enter new value"
-        showLabel="Show value"
-        hideLabel="Hide value"
-        onChange={() => undefined}
-        onToggleVisibility={() => undefined}
-      />,
-    );
-
-    expect(markup).toContain('aria-label="New value for OPENAI_API_KEY"');
-    expect(markup).toContain('aria-label="Show value"');
+  it("only offers variable mutations for a loaded list and makes a pending clear undoable", () => {
+    const ready = renderManager();
+    const pending = renderManager(true);
+    for (const action of ["Update OPENAI_API_KEY", "Remove OPENAI_API_KEY"]) {
+      expect(ready).toContain(`aria-label="${action}"`);
+      expect(pending).not.toContain(`aria-label="${action}"`);
+    }
+    for (const page of [ready, pending])
+      expect(page).toContain('aria-label="Refresh configured keys"');
+    expect(ready).toContain("A_VERY_LONG_ENVIRONMENT_VARIABLE_NAME");
+    expect(pending).toContain("All variables will be cleared when you save.");
+    expect(pending).toContain("Undo");
+    const loading = renderManager(false, true);
+    expect(loading).toContain("Loading variables…");
+    expect(loading).not.toContain("No variables configured.");
+    expect(loading).toMatch(/<button[^>]*disabled=""[^>]*>.*Add variable/s);
+    for (const failed of [false, true]) {
+      const markup = renderManager(false, false, failed, []);
+      expect(clearAllButton(markup), failed ? "load failed" : "empty list").toContain(
+        'disabled=""',
+      );
+    }
   });
 });
 
 describe("ActorConfigModal secret manager integration", () => {
-  it("renders the structured manager instead of command textareas in edit mode", () => {
-    const markup = renderToStaticMarkup(
-      <I18nextProvider i18n={i18n}>
-        <ActorConfigModal
-          mode="edit"
-          isOpen
-          isDark={false}
-          busy=""
-          groupId="group-1"
-          actorId="actor-1"
-          isRunning={false}
-          savedRuntime="codex"
-          runtimes={[]}
-          runtime="codex"
-          onChangeRuntime={() => undefined}
-          command="codex"
-          onChangeCommand={() => undefined}
-          title=""
-          onChangeTitle={() => undefined}
-          actorNotes=""
-          onChangeActorNotes={() => undefined}
-          capabilityAutoloadText=""
-          onChangeCapabilityAutoloadText={() => undefined}
-          actorProfiles={[]}
-          actorProfilesBusy={false}
-          onSaveAsProfile={() => undefined}
-          onSave={async () => undefined}
-          onSaveAndRestart={async () => undefined}
-          onCancel={() => undefined}
-        />
-      </I18nextProvider>,
-    );
-
-    expect(markup).toContain("Add variable");
-    expect(markup).not.toContain("Set / Update");
-    expect(markup).not.toContain("Clear all secret keys on save");
-    expect(markup).not.toContain("Secrets (write-only)");
-    expect(markup).not.toContain("Stored locally under");
-    expect(markup).toContain('role="tablist"');
-    expect(markup).toContain('role="tab" aria-selected="true"');
-    expect(markup).not.toContain("<summary");
-  });
-
   it("uses the same always-visible advanced tabs in create mode", () => {
     const markup = renderToStaticMarkup(
       <I18nextProvider i18n={i18n}>

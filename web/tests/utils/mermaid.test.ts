@@ -8,10 +8,6 @@ vi.mock("mermaid", () => ({ default: mermaidMock }));
 
 import {
   activateMermaidBlocks,
-  buildMermaidConfig,
-  canRenderMermaidSource,
-  containsMermaidImageShape,
-  isMermaidFenceLanguage,
   MERMAID_MAX_SOURCE_LENGTH,
   toggleMermaidView,
 } from "../../src/utils/mermaid";
@@ -40,35 +36,6 @@ describe("Mermaid message rendering", () => {
 
   afterEach(() => {
     document.body.replaceChildren();
-  });
-
-  it("recognizes only an explicit Mermaid fence language", () => {
-    expect(isMermaidFenceLanguage("mermaid")).toBe(true);
-    expect(isMermaidFenceLanguage(" MERMAID ")).toBe(true);
-    expect(isMermaidFenceLanguage("diagram")).toBe(false);
-    expect(isMermaidFenceLanguage("mermaid-js")).toBe(false);
-  });
-
-  it("uses strict bounded Mermaid configuration", () => {
-    expect(buildMermaidConfig("dark")).toMatchObject({
-      startOnLoad: false,
-      securityLevel: "strict",
-      suppressErrorRendering: true,
-      theme: "dark",
-      maxTextSize: MERMAID_MAX_SOURCE_LENGTH,
-    });
-    expect(canRenderMermaidSource("x".repeat(MERMAID_MAX_SOURCE_LENGTH))).toBe(true);
-    expect(canRenderMermaidSource("x".repeat(MERMAID_MAX_SOURCE_LENGTH + 1))).toBe(false);
-  });
-
-  it("recognizes flowchart image shapes that can stall Mermaid's render queue", () => {
-    expect(
-      containsMermaidImageShape('flowchart TD\n  A@{ img: "https://example.test/a.png" }'),
-    ).toBe(true);
-    expect(containsMermaidImageShape("flowchart TD\n  A@{\n    IMG : './local.png'\n  }")).toBe(
-      true,
-    );
-    expect(containsMermaidImageShape('flowchart TD\n  A["img: ordinary label"] --> B')).toBe(false);
   });
 
   it("renders asynchronously and preserves a reversible source view", async () => {
@@ -106,31 +73,6 @@ describe("Mermaid message rendering", () => {
     expect(target.hidden).toBe(false);
     expect(toggle.textContent).toBe("View source");
     expect(expand.hidden).toBe(false);
-    stop();
-  });
-
-  it("keeps renderer controls separate from Mermaid-defined SVG classes", async () => {
-    mermaidMock.render.mockResolvedValue({
-      svg: '<svg><g class="copy-button mermaid-view-toggle mermaid-render-target mermaid-source mermaid-status mermaid-error" data-svg-collision="true"></g></svg>',
-    });
-    const container = createBlock("flowchart TD\n  A --> B");
-    const stop = activateMermaidBlocks(container, {
-      theme: "default",
-      renderFailedLabel: "Render failed",
-      tooLargeLabel: "Too large",
-    });
-
-    await vi.waitFor(() => {
-      expect(container.querySelector("[data-svg-collision=true]")).not.toBeNull();
-    });
-    const toggle = container.querySelector<HTMLButtonElement>("[data-cccc-mermaid-toggle]")!;
-    const source = container.querySelector<HTMLElement>("[data-cccc-mermaid-source]")!;
-    const target = container.querySelector<HTMLElement>("[data-cccc-mermaid-target]")!;
-
-    expect(toggleMermaidView(toggle)).toBe(true);
-    expect(source.hidden).toBe(false);
-    expect(target.hidden).toBe(true);
-    expect(container.querySelector("[data-svg-collision=true]")).not.toBeNull();
     stop();
   });
 

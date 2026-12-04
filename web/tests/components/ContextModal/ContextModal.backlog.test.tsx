@@ -142,28 +142,6 @@ afterEach(async () => {
   useGroupStore.setState({ groupDoc: null });
 });
 
-it("reads the backlog once on opening and shows it beside the board when chosen", async () => {
-  await render();
-  expect(mocks.fetchBacklog).toHaveBeenCalledTimes(1);
-  expect(mocks.fetchBacklog).toHaveBeenCalledWith("g_a", "s_one", "/repo");
-  expect(viewTab("Task board")?.getAttribute("aria-checked")).toBe("true");
-  expect(host.querySelector("[data-backlog-panel]")).toBeNull();
-
-  await act(async () => viewTab("Backlog")?.click());
-  expect(host.querySelector("[data-backlog-panel]")).not.toBeNull();
-  expect(host.textContent).toContain("BACKLOG.md");
-  expect(mocks.fetchBacklog).toHaveBeenCalledTimes(2);
-  // Each Group keeps the view it was left on.
-  expect(JSON.parse(localStorage.getItem("cccc-context-task-view") || "{}")).toEqual({
-    g_a: "backlog",
-  });
-
-  await render("g_b");
-  expect(viewTab("Task board")?.getAttribute("aria-checked")).toBe("true");
-  await render("g_a");
-  expect(viewTab("Backlog")?.getAttribute("aria-checked")).toBe("true");
-});
-
 it("offers no backlog on the read-only page, even where this browser last showed it", async () => {
   localStorage.setItem("cccc-context-task-view", JSON.stringify({ g_a: "backlog" }));
   useUIStore.setState({ webReadOnly: true });

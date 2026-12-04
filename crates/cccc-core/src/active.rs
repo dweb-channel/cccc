@@ -67,60 +67,35 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn reads_python_document_without_clearing_selection() {
+    fn reading_active_group_formats_preserves_the_original_document() {
         let temp = tempfile::tempdir().expect("tempdir");
         let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
         home.initialize().expect("initialize");
         let path = home.root().join("active.json");
-        write_json(
-            &path,
-            &json!({
-                "v":1,
-                "active_group_id":"g_python",
-                "updated_at":"2026-08-09T00:00:00Z"
-            }),
-        )
-        .expect("python document");
-
-        assert_eq!(get(&home).expect("active").as_deref(), Some("g_python"));
-        let persisted: Value = read_json(&path).expect("persisted");
-        assert_eq!(persisted["active_group_id"], "g_python");
-        assert!(persisted.get("group_id").is_none());
-    }
-
-    #[test]
-    fn reads_legacy_rust_document_without_writeback() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-        home.initialize().expect("initialize");
-        let path = home.root().join("active.json");
-        write_json(&path, &json!({"group_id":"g_legacy"})).expect("legacy document");
-
-        assert_eq!(get(&home).expect("active").as_deref(), Some("g_legacy"));
-        let persisted: Value = read_json(&path).expect("persisted");
-        assert_eq!(persisted, json!({"group_id":"g_legacy"}));
-    }
-
-    #[test]
-    fn canonical_key_wins_over_stale_legacy_key() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-        home.initialize().expect("initialize");
-        let path = home.root().join("active.json");
-        write_json(
-            &path,
-            &json!({
-                "v":1,
-                "active_group_id":"",
-                "group_id":"g_stale",
-                "updated_at":"2026-08-09T00:00:00Z"
-            }),
-        )
-        .expect("conflicting document");
-
-        assert_eq!(get(&home).expect("active"), None);
-        let persisted: Value = read_json(&path).expect("persisted");
-        assert_eq!(persisted["active_group_id"], "");
-        assert_eq!(persisted["group_id"], "g_stale");
+        for (case, document, expected) in [
+            (
+                "Python v1",
+                json!({"v":1,"active_group_id":"g_python","updated_at":"2026-08-09T00:00:00Z"}),
+                Some("g_python"),
+            ),
+            (
+                "legacy Rust",
+                json!({"group_id":"g_legacy"}),
+                Some("g_legacy"),
+            ),
+            (
+                "empty canonical selection overrides stale legacy",
+                json!({"v":1,"active_group_id":"","group_id":"g_stale","updated_at":"2026-08-09T00:00:00Z"}),
+                None,
+            ),
+        ] {
+            write_json(&path, &document).expect("write fixture");
+            assert_eq!(get(&home).expect("read").as_deref(), expected, "{case}");
+            assert_eq!(
+                read_json::<Value>(&path).expect("unchanged file"),
+                document,
+                "{case}"
+            );
+        }
     }
 }

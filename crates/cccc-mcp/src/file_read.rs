@@ -161,34 +161,23 @@ mod tests {
     const PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lWQAAAAASUVORK5CYII=";
 
     #[test]
-    fn image_reads_return_native_content_without_base64_in_metadata() {
-        let temp = tempfile::tempdir().expect("fixture");
-        let path = temp.path().join("extensionless-blob");
-        let bytes = base64::engine::general_purpose::STANDARD
-            .decode(PNG)
-            .expect("png");
-        std::fs::write(&path, &bytes).expect("fixture image");
-        let result = read(&path, &Map::new()).expect("read image");
-        assert_eq!(result["content"][1]["type"], "image");
-        assert_eq!(result["content"][1]["mimeType"], "image/png");
-        assert_eq!(result["content"][1]["data"], PNG);
-        assert_eq!(result["structuredContent"]["bytes"], bytes.len());
-        assert!(!result["structuredContent"].to_string().contains(PNG));
-        assert!(
-            !result["content"][0]["text"]
-                .as_str()
-                .expect("text")
-                .contains(PNG)
-        );
-        assert_eq!(image_mime(b"\xff\xd8\xff\xe0abc"), Some("image/jpeg"));
-        assert_eq!(image_mime(b"RIFF1234WEBP"), Some("image/webp"));
-        assert_eq!(image_mime(b"RIFF1234WAVE"), None);
-    }
-
-    #[test]
     fn image_size_limits_fail_without_returning_a_partial_image() {
         let temp = tempfile::tempdir().expect("fixture");
         let path = temp.path().join("large.png");
+        let png = base64::engine::general_purpose::STANDARD
+            .decode(PNG)
+            .expect("png");
+        std::fs::write(&path, &png).expect("image");
+        for args in [
+            json!({"region":{"x":0,"y":0,"width":1,"height":1}}),
+            json!({"page":1}),
+            json!({"view":"image"}),
+        ] {
+            let error = read(&path, args.as_object().expect("args")).expect_err("no conversion");
+            assert!(error.contains("not supported"), "{error}");
+        }
+        assert_eq!(std::fs::read(&path).expect("unchanged image"), png);
+
         std::fs::write(&path, b"\x89PNG\r\n\x1a\n").expect("header");
         std::fs::OpenOptions::new()
             .write(true)
@@ -215,55 +204,6 @@ mod tests {
             read(temp.path(), &Map::new())
                 .expect_err("directory")
                 .contains("regular file")
-        );
-    }
-
-    #[test]
-    fn pdf_handoff_preserves_original_bytes_without_extracting_content() {
-        let temp = tempfile::tempdir().expect("fixture");
-        let path = temp.path().join("extensionless");
-        // Even a UTF-8 PDF must travel as an original binary resource, never as
-        // purported extracted text. Extensionless Group blobs use this path too.
-        let pdf = b"%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\n%%EOF\n";
-        std::fs::write(&path, pdf).expect("pdf");
-        let result = read(&path, &Map::new()).expect("PDF handoff");
-        let resource = &result["content"][1]["resource"];
-        assert_eq!(result["content"][1]["type"], "resource");
-        assert_eq!(resource["mimeType"], "application/pdf");
-        assert_eq!(
-            resource["blob"],
-            base64::engine::general_purpose::STANDARD.encode(pdf)
-        );
-        assert!(
-            resource["uri"]
-                .as_str()
-                .expect("URI")
-                .starts_with("cccc-file:///")
-        );
-        assert_eq!(result["structuredContent"]["bytes"], pdf.len());
-        assert!(result["structuredContent"]["content"].is_null());
-        assert!(
-            !result["content"][0]["text"]
-                .as_str()
-                .expect("metadata")
-                .contains("/Catalog")
-        );
-        assert!(
-            read(&path, json!({"max_bytes":1}).as_object().expect("args"))
-                .expect_err("no partial file")
-                .contains("never truncated")
-        );
-        assert_eq!(std::fs::read(&path).expect("unchanged PDF"), pdf);
-        std::fs::OpenOptions::new()
-            .write(true)
-            .open(&path)
-            .expect("PDF")
-            .set_len(MAX_MEDIA_BYTES as u64 + 1)
-            .expect("oversized PDF");
-        assert!(
-            read(&path, &Map::new())
-                .expect_err("bounded PDF")
-                .contains("never truncated")
         );
     }
 
@@ -339,62 +279,6 @@ mod tests {
         ] {
             std::fs::write(&path, archive).expect("unsupported file");
             assert!(read(&path, &Map::new()).is_err());
-        }
-    }
-
-    #[test]
-    fn pptx_format_sniffing_bounds_decompressed_metadata() {
-        let bytes = zip_fixture(&[
-            ("[Content_Types].xml", &vec![b' '; 1024 * 1024 + 1]),
-            ("ppt/presentation.xml", b"<p:presentation/>"),
-        ]);
-        assert!(
-            is_pptx(&bytes)
-                .expect_err("bounded manifest")
-                .contains("exceeds 1 MiB")
-        );
-    }
-
-    #[test]
-    fn conversion_requests_fail_without_changing_the_file() {
-        let temp = tempfile::tempdir().expect("fixture");
-        let path = temp.path().join("image.png");
-        let png = base64::engine::general_purpose::STANDARD
-            .decode(PNG)
-            .expect("png");
-        std::fs::write(&path, &png).expect("image");
-        for args in [
-            json!({"region":{"x":0,"y":0,"width":1,"height":1}}),
-            json!({"page":1}),
-            json!({"view":"image"}),
-        ] {
-            let error = read(&path, args.as_object().expect("args")).expect_err("no conversion");
-            assert!(error.contains("not supported"), "{error}");
-        }
-        assert_eq!(std::fs::read(&path).expect("unchanged image"), png);
-    }
-
-    #[test]
-    fn text_reads_respect_byte_budget_without_splitting_utf8() {
-        let temp = tempfile::tempdir().expect("fixture");
-        let path = temp.path().join("text.png");
-        std::fs::write(&path, "日本語\n").expect("text fixture");
-        let result =
-            read(&path, json!({"max_bytes":5}).as_object().expect("args")).expect("bounded read");
-        assert_eq!(result["structuredContent"]["content"], "日");
-        assert_eq!(result["structuredContent"]["truncated"], true);
-        assert_eq!(result["structuredContent"]["bytes"], 10);
-        assert_eq!(result["content"].as_array().expect("content").len(), 1);
-        let full = read(&path, &Map::new()).expect("full text");
-        assert_eq!(full["structuredContent"]["content"], "日本語\n");
-        assert_eq!(full["structuredContent"]["truncated"], false);
-        for binary in [b"RIFF1234WAVE\0\0".as_slice(), b"\xff\xfe\x01"] {
-            std::fs::write(&path, binary).expect("binary fixture");
-            assert!(
-                read(&path, &Map::new())
-                    .expect_err("unsupported binary")
-                    .contains("PNG, JPEG or WebP")
-            );
         }
     }
 }

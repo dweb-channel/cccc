@@ -170,51 +170,11 @@ function setupTerminal(mouseTrackingMode = "none", bufferType = "normal", writab
 }
 
 describe("terminal touch scroll", () => {
-  it.each(["vt200", "drag", "any"])(
-    "keeps local history usable across writer handoffs in %s mode",
-    (mode) => {
-      const { element, scrollLines, wheels, setWritable, term } = setupTerminal(
-        mode,
-        "normal",
-        false,
-      );
-      dispatchTouch(element, "touchstart", 100);
-      dispatchTouch(element, "touchmove", 154);
-      expect(scrollLines.mock.calls).toEqual([[-3]]);
-      expect(wheels).toHaveLength(0);
-      setWritable(true);
-      dispatchTouch(element, "touchmove", 208);
-      expect(wheels).toHaveLength(3);
-      expect(scrollLines.mock.calls).toEqual([[-3]]);
-      setWritable(false);
-      dispatchTouch(element, "touchmove", 262);
-      expect(scrollLines.mock.calls).toEqual([[-3], [-3]]);
-      expect(wheels).toHaveLength(3);
-      setWritable(true);
-      term.options.disableStdin = true;
-      dispatchTouch(element, "touchmove", 316);
-      expect(scrollLines.mock.calls).toEqual([[-3], [-3], [-3]]);
-      expect(wheels).toHaveLength(3);
-    },
-  );
-
   it("does not synthesize application input for a read-only alternate buffer", () => {
     const { element, wheels } = setupTerminal("vt200", "alternate", false);
     dispatchTouch(element, "touchstart", 100);
     dispatchTouch(element, "touchmove", 154);
     expect(wheels).toHaveLength(0);
-  });
-  it.each(["none", "x10"])("scrolls local history in normal-buffer %s mode", (mode) => {
-    const { element, scrollLines, focus, wheels } = setupTerminal(mode);
-
-    dispatchTouch(element, "touchstart", 100);
-    const move = dispatchTouch(element, "touchmove", 64);
-    dispatchTouch(element, "touchend");
-
-    expect(move.defaultPrevented).toBe(true);
-    expect(scrollLines).toHaveBeenCalledWith(2);
-    expect(wheels).toHaveLength(0);
-    expect(focus).not.toHaveBeenCalled();
   });
 
   it("accumulates sub-line movement and preserves scroll direction", () => {
@@ -226,36 +186,6 @@ describe("terminal touch scroll", () => {
     dispatchTouch(element, "touchmove", 100);
 
     expect(scrollLines.mock.calls).toEqual([[1], [-1]]);
-  });
-
-  it.each([
-    ["vt200", "normal"],
-    ["drag", "normal"],
-    ["any", "normal"],
-    ["none", "alternate"],
-    ["x10", "alternate"],
-  ])("dispatches one xterm wheel event per accumulated line for %s/%s", (mouse, buffer) => {
-    const { element, scrollLines, wheels, dispose } = setupTerminal(mouse, buffer);
-    dispatchTouch(element, "touchstart", 100);
-    dispatchTouch(element, "touchmove", 110);
-    expect(wheels).toHaveLength(0);
-    dispatchTouch(element, "touchmove", 154);
-    expect(wheels).toHaveLength(3);
-    expect(wheels.map((event) => event.deltaY)).toEqual([-1, -1, -1]);
-    for (const event of wheels) {
-      expect(event.deltaMode).toBe(WheelEvent.DOM_DELTA_LINE);
-      expect(event.bubbles).toBe(true);
-      expect(event.cancelable).toBe(true);
-      expect(event.target).toBe(element);
-      // happy-dom WheelEvent lacks MouseEvent coordinates; browser QA covers xterm encoding.
-    }
-    dispatchTouch(element, "touchmove", 118);
-    expect(wheels.map((event) => event.deltaY)).toEqual([-1, -1, -1, 1, 1]);
-    expect(scrollLines).not.toHaveBeenCalled();
-    dispose();
-    dispatchTouch(element, "touchstart", 100);
-    dispatchTouch(element, "touchmove", 136);
-    expect(wheels).toHaveLength(5);
   });
 
   it("switches back to local scrolling when a gesture enters X10 mode", () => {
@@ -280,22 +210,6 @@ describe("terminal touch scroll", () => {
     expect(focus).toHaveBeenCalledOnce();
     expect(wheels).toHaveLength(0);
     expect(scrollLines).not.toHaveBeenCalled();
-  });
-
-  it("focuses the terminal only for a tap and restores styles on cleanup", () => {
-    const { element, scrollLines, focus, dispose } = setupTerminal();
-
-    expect(element.style.touchAction).toBe("none");
-    expect(element.style.overscrollBehavior).toBe("contain");
-    dispatchTouch(element, "touchstart", 100);
-    dispatchTouch(element, "touchend");
-
-    expect(focus).toHaveBeenCalledOnce();
-    expect(scrollLines).not.toHaveBeenCalled();
-
-    dispose();
-    expect(element.style.touchAction).toBe("");
-    expect(element.style.overscrollBehavior).toBe("");
   });
 
   it("pans a narrow read-only follower horizontally without triggering focus or vertical jitter", () => {

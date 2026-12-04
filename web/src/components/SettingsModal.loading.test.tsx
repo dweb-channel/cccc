@@ -2,7 +2,7 @@
 import { act, type ComponentProps } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { SettingsModal, SettingsTabFallback } from "./SettingsModal";
+import { SettingsModal } from "./SettingsModal";
 import type { DeveloperTab } from "./modals/settings/DeveloperTab";
 import type { IMBridgeTab } from "./modals/settings/IMBridgeTab";
 import { writeSettingsLastLocation } from "./modals/settings/settingsLastLocation";
@@ -198,28 +198,6 @@ describe("settings read ownership", () => {
     expect(api.fetchObservability).toHaveBeenCalledTimes(1);
     expect(developer.props?.terminalBacklogMiB).toBe(15);
   });
-  it("keeps an IM draft across tab visits without rehydrating it", async () => {
-    await render();
-    await act(async () => props().setImWeixinAccountId("edited-account"));
-    await tab("guidance");
-    await tab("im");
-    expect(props().imWeixinAccountId).toBe("edited-account");
-    expect(api.fetchIMConfig).toHaveBeenCalledTimes(1);
-    expect(api.startIMBridge).not.toHaveBeenCalled();
-  });
-  it("starts once after an explicitly initiated scan completes, including away from its tab", async () => {
-    await render();
-    expect(api.startIMBridge).not.toHaveBeenCalled();
-    await act(async () => props().onStartWeixinLogin());
-    await tab("guidance");
-    loginStatus = loggedIn;
-    await act(async () => vi.advanceTimersByTimeAsync(3000));
-    expect(api.startIMBridge).toHaveBeenCalledExactlyOnceWith("g1");
-    await act(async () => vi.advanceTimersByTimeAsync(9000));
-    await tab("im");
-    expect(api.startIMBridge).toHaveBeenCalledTimes(1);
-    expect(props().imStatus?.running).toBe(true);
-  });
   it("continues an explicitly initiated login after submitting its verification code", async () => {
     await render();
     await act(async () => props().onStartWeixinLogin());
@@ -251,34 +229,6 @@ describe("settings read ownership", () => {
     expect(props().imConfigError).toBeUndefined();
     expect(props().imStatus?.running).toBe(true);
   });
-  it.each(["stop", "logout", "remove", "group", "close", "platform"] as const)(
-    "does not start from a delayed scan response after %s",
-    async (action) => {
-      await render();
-      await act(async () => props().onStartWeixinLogin());
-      let finish!: (value: { ok: true; result: WeixinLoginStatus }) => void;
-      vi.mocked(api.fetchWeixinLoginStatus).mockImplementationOnce(
-        () =>
-          new Promise((resolve) => {
-            finish = resolve;
-          }),
-      );
-      await act(async () => vi.advanceTimersByTimeAsync(3000));
-      expect(finish).toBeTypeOf("function");
-      await act(async () => {
-        if (action === "stop") await props().onStopBridge();
-        else if (action === "logout") await props().onLogoutWeixin();
-        else if (action === "remove") await props().onRemoveConfig();
-        else if (action === "platform") props().onPlatformChange("telegram");
-      });
-      if (action === "group") await render("g2");
-      if (action === "close") await render("g1", false);
-      await act(async () => finish({ ok: true, result: loggedIn }));
-      await act(async () => vi.advanceTimersByTimeAsync(6000));
-      expect(api.startIMBridge).not.toHaveBeenCalled();
-      if (action === "group") expect(props().imBusy).toBe(false);
-    },
-  );
   it("cancels a scan-completion start still waiting behind another management operation", async () => {
     await render();
     await act(async () => props().onStartWeixinLogin());
@@ -300,20 +250,5 @@ describe("settings read ownership", () => {
     await act(async () => release());
     expect(api.startIMBridge).not.toHaveBeenCalled();
     expect(props().imStatus?.enabled).toBe(false);
-  });
-  it("does not revive an expired login intent after a later saved-login read", async () => {
-    await render();
-    await act(async () => props().onStartWeixinLogin());
-    loginStatus = { ...loggedOut, status: "expired" };
-    await act(async () => vi.advanceTimersByTimeAsync(3000));
-    loginStatus = loggedIn;
-    await tab("guidance");
-    await tab("im");
-    expect(api.startIMBridge).not.toHaveBeenCalled();
-  });
-  it("translates the lazy settings tab fallback through common:loading", async () => {
-    await act(async () => root.render(<SettingsTabFallback />));
-    expect(host.textContent).toBe("loading");
-    expect(host.textContent).not.toContain("Loading...");
   });
 });

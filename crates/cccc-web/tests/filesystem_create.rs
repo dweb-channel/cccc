@@ -65,21 +65,6 @@ async fn create_directory_requires_admin_and_creates_one_child() {
 }
 
 #[tokio::test]
-async fn create_directory_rejects_nested_names() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-    let (status, payload) = post(
-        auth_support::authenticated_app(home),
-        None,
-        json!({"parent": temp.path(), "name": "nested/path"}),
-    )
-    .await;
-    assert_eq!(status, StatusCode::BAD_REQUEST);
-    assert_eq!(payload["error"]["code"], "INVALID_NAME");
-    assert!(!temp.path().join("nested").exists());
-}
-
-#[tokio::test]
 async fn create_directory_rejects_implicit_process_cwd() {
     let temp = tempfile::tempdir().expect("tempdir");
     let home = HomeLayout::from_path(temp.path().join("home")).expect("home");

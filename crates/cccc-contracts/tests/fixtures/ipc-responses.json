@@ -1,0 +1,4 @@
+[
+  {"v":1,"ok":true,"result":{"ipc_v":1}},
+  {"v":1,"ok":false,"result":{},"error":{"code":"unknown_op","message":"Unknown operation","details":{}}}
+]

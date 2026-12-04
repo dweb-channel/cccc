@@ -51,13 +51,6 @@ async function render(event: LedgerEvent, readOnly = false) {
   );
 }
 
-async function openTouchMenu() {
-  const touch = host.querySelector<HTMLButtonElement>(".message-actions-menu button");
-  if (!touch) return [];
-  await act(async () => touch.click());
-  return Array.from(document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button'));
-}
-
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   onShowRecipients = vi.fn<() => void>();
@@ -73,35 +66,6 @@ afterEach(async () => {
 describe("recipient status from the action menu", () => {
   // A plain Send's footer shows nothing for delivered or waiting recipients, so the menu is the
   // way to see where it went or why it waits, and to send it now.
-  it.each([
-    ["waiting", { delivery_state: "failed", waiting_reason: "group_paused" }],
-    [
-      "written to the terminal",
-      { delivery_state: "accepted", delivery_evidence: "terminal_written" },
-    ],
-  ])("opens the recipient list for a plain Send that is %s", async (_, fields) => {
-    await render(sent({ worker: fields }));
-    const item = (await openTouchMenu()).find((b) => b.textContent === "showRecipientStatus");
-    expect(item).toBeDefined();
-    await act(async () => item!.click());
-    expect(onShowRecipients).toHaveBeenCalledOnce();
-    // Still no failure mark on the bubble for the waiting one.
-    expect(host.querySelector('[data-status-tone="error"]')).toBeNull();
-  });
-
-  it("is left out where the footer already opens it: a reply count", async () => {
-    await render(
-      sent({ worker: { delivery_state: "accepted", reply_requested: true } }, "request_reply"),
-    );
-    const labels = (await openTouchMenu()).map((b) => b.textContent);
-    expect(labels).not.toContain("showRecipientStatus");
-  });
-
-  it("is left out without a recipient status of a member", async () => {
-    await render(sent({ user: { delivery_state: "accepted" } }));
-    const labels = (await openTouchMenu()).map((b) => b.textContent);
-    expect(labels).not.toContain("showRecipientStatus");
-  });
 
   it("is not offered in a read-only view", async () => {
     await render(

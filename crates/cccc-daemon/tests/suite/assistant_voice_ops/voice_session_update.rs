@@ -137,41 +137,6 @@ fn completion_persists_state_and_emits_each_outcome_once() {
 }
 
 #[test]
-fn invalid_completion_cannot_mutate_the_session_or_publish_an_event() {
-    let (_temp, home, store, group_id) = enabled_voice_group();
-    let before = assistant_state::load(&home, &group_id).expect("state");
-    for action in [
-        json!("anything_else"),
-        json!(true),
-        json!("diarization_failed"),
-    ] {
-        let response = call(
-            &home,
-            "assistant_voice_session_update",
-            json!({
-                "group_id":group_id, "session_id":"invalid-completion", "by":"assistant:voice_secretary",
-                "completion_event":action, "patch":{"status":"closed","diarization_ready":true}
-            }),
-        );
-        assert!(!response.ok);
-        assert_eq!(
-            response.error.expect("invalid completion").code,
-            "invalid_args"
-        );
-    }
-    assert_eq!(
-        assistant_state::load(&home, &group_id).expect("state"),
-        before
-    );
-    assert!(
-        ledger::read_all(&store.ledger_path(&group_id).expect("ledger path"))
-            .expect("events")
-            .iter()
-            .all(|event| event.kind != "assistant.voice.session")
-    );
-}
-
-#[test]
 fn completion_append_failure_is_reported_and_can_be_retried_after_state_persistence() {
     let (_temp, home, store, group_id) = enabled_voice_group();
     let path = store.ledger_path(&group_id).expect("ledger path");

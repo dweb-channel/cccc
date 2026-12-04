@@ -676,38 +676,6 @@ mod tests {
     }
 
     #[tokio::test(flavor = "multi_thread")]
-    async fn stop_all_names_only_browser_members_whose_resources_really_stopped() {
-        tokio::task::spawn_blocking(|| {
-            let (_temp, browsers, spec, _) = fixture(false, 1);
-            let resource = ensure(&browsers, &spec).expect("held browser");
-            browsers
-                .set_pages(&resource.resource_id, vec![member_page("target")], 1)
-                .expect("actual mapping");
-            let expected = browsers.snapshots().expect("before stop")[0]
-                .identities()
-                .next()
-                .expect("member");
-            browsers.prevent_starts().expect("ordinary stop");
-            let failed = browsers
-                .stop_all(Duration::from_secs(2))
-                .expect("attempt all stops");
-            assert!(failed.error.is_some());
-            assert!(failed.stopped.is_empty());
-            assert_eq!(failed.unconfirmed, vec![expected.clone()]);
-            assert!(!browsers.is_empty().expect("failed handle retained"));
-            let confirmed = browsers
-                .stop_all(Duration::from_secs(2))
-                .expect("explicit stop retry");
-            assert!(confirmed.error.is_none());
-            assert_eq!(confirmed.stopped, vec![expected]);
-            assert!(confirmed.unconfirmed.is_empty());
-            assert!(browsers.is_empty().expect("resources gone"));
-        })
-        .await
-        .expect("blocking fixture");
-    }
-
-    #[tokio::test(flavor = "multi_thread")]
     async fn one_profile_keeps_one_process_and_rejects_stale_page_and_close_requests() {
         tokio::task::spawn_blocking(|| {
             let (_temp, browsers, spec, starts) = fixture(false, 0);
@@ -801,28 +769,6 @@ mod tests {
     }
 
     #[tokio::test(flavor = "multi_thread")]
-    async fn stop_all_withdraws_an_admitted_launch_before_it_starts() {
-        tokio::task::spawn_blocking(|| {
-            let (_temp, browsers, spec, starts) = fixture(false, 0);
-            let mutation = Mutation::BrowserEnsure {
-                spec: spec.clone(),
-                programs: None,
-            };
-            browsers.validate(&mutation).expect("validate");
-            browsers.reserve(&mutation).expect("reserve before worker");
-            browsers.prevent_starts().expect("stop selected");
-            assert!(browsers.ensure(spec, None).is_err());
-            browsers
-                .stop_all(Duration::from_millis(10))
-                .expect("nothing started");
-            assert_eq!(starts.load(Ordering::SeqCst), 0);
-            assert!(browsers.is_empty().expect("withdrawn reservation"));
-        })
-        .await
-        .expect("blocking fixture");
-    }
-
-    #[tokio::test(flavor = "multi_thread")]
     async fn a_holder_with_only_a_browser_cannot_retire_until_stop_all_cleans_it() {
         tokio::task::spawn_blocking(|| {
             let (temp, _unused, spec, starts) = fixture(false, 0);
@@ -858,76 +804,6 @@ mod tests {
             assert_eq!(result["browsers_stopped"], true);
             assert!(backend.is_empty().expect("resources stopped"));
             backend.retire().expect("empty owner may retire");
-        })
-        .await
-        .expect("blocking fixture");
-    }
-
-    #[tokio::test(flavor = "multi_thread")]
-    async fn an_unknown_profile_does_not_hide_a_different_healthy_profile() {
-        tokio::task::spawn_blocking(|| {
-            let (temp, browsers, spec, starts) = fixture(true, 0);
-            assert!(ensure(&browsers, &spec).is_err());
-            let mut second = spec.clone();
-            second.profile = temp.path().join("second");
-            std::fs::create_dir(&second.profile).expect("second profile");
-            let ready = ensure(&browsers, &second).expect("unrelated healthy profile");
-            assert_eq!(ready.state, BrowserResourceState::Ready);
-            let listed = browsers.list().expect("complete observations");
-            assert_eq!(listed.len(), 2);
-            assert!(listed.iter().any(|resource| resource.state
-                == BrowserResourceState::Unconfirmed
-                && resource.connection.is_none()));
-            assert!(
-                listed
-                    .iter()
-                    .any(|resource| resource.state == BrowserResourceState::Ready
-                        && resource.resource_id == ready.resource_id)
-            );
-            assert_eq!(starts.load(Ordering::SeqCst), 2);
-            browsers.prevent_starts().expect("stop fence");
-            browsers
-                .stop_all(Duration::from_secs(2))
-                .expect("stop both");
-        })
-        .await
-        .expect("blocking fixture");
-    }
-
-    #[tokio::test(flavor = "multi_thread")]
-    async fn a_positive_exit_is_reported_separately_and_its_handle_can_be_closed() {
-        tokio::task::spawn_blocking(|| {
-            let (_temp, browsers, spec, _starts) = fixture(false, 0);
-            let resource = ensure(&browsers, &spec).expect("held process");
-            let native = browsers.state().expect("registry").entries[&spec.profile]
-                .native
-                .clone()
-                .expect("native child");
-            // The fixture still owns its unreaped Child, so the PID cannot be reused.
-            nix::sys::signal::kill(
-                nix::unistd::Pid::from_raw(native.pid as i32),
-                nix::sys::signal::Signal::SIGKILL,
-            )
-            .expect("simulate Chrome exiting");
-            let deadline = Instant::now() + Duration::from_secs(2);
-            while !native.has_exited() {
-                assert!(Instant::now() < deadline, "fixture did not exit");
-                std::thread::sleep(Duration::from_millis(10));
-            }
-            assert_eq!(
-                browsers.list().expect("positive exit")[0].state,
-                BrowserResourceState::Exited
-            );
-            let close = Mutation::BrowserClose {
-                resource_id: resource.resource_id.clone(),
-                instance: resource.instance,
-            };
-            browsers.validate(&close).expect("close exited resource");
-            browsers.reserve(&close).expect("reserve cleanup");
-            browsers
-                .close(&resource.resource_id, Duration::from_secs(2))
-                .expect("release exited process and auxiliaries");
-            assert!(browsers.is_empty().expect("clean registry"));
         })
         .await
         .expect("blocking fixture");

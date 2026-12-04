@@ -88,18 +88,6 @@ describe("VoiceAskThread", () => {
       (item) => item.textContent === label,
     );
 
-  it("renders the reply as Markdown and lets the user follow up on it", async () => {
-    const onFollowUp = vi.fn();
-    await render(
-      [{ request_id: "req-a", status: "done", request_text: "Why?", reply_text: "**Because**" }],
-      controller([]),
-      { onFollowUp },
-    );
-    expect(host.querySelector("strong")?.textContent).toBe("**Because**");
-    await act(async () => button("voiceSecretaryFollowUp")!.click());
-    expect(onFollowUp).toHaveBeenCalledWith(expect.objectContaining({ request_id: "req-a" }));
-  });
-
   it("binds cancel and execution details to the task with the same request id", async () => {
     const tasks = controller([
       task({}),

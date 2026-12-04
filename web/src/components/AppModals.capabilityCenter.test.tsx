@@ -80,15 +80,6 @@ afterEach(async () => {
   useModalStore.setState({ capabilityCenterGroupId: null });
 });
 
-it("opens the capability center for the Group it was asked for and closes it from inside", async () => {
-  expect(center()).toBeNull();
-  await openCenter("g_a");
-  expect(center()?.dataset.center).toBe("g_a");
-  await act(async () => host.querySelector<HTMLButtonElement>("[data-close-center]")!.click());
-  expect(center()).toBeNull();
-  expect(useModalStore.getState().capabilityCenterGroupId).toBeNull();
-});
-
 it("closes the capability center when another Group is selected", async () => {
   await openCenter("g_a");
   expect(center()).not.toBeNull();

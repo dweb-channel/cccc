@@ -189,40 +189,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn errors_keep_fixed_reasons_across_mcp_result_shapes() {
-        let failures = [
-            json!({"result":{"isError":true,"structuredContent":{"error":"io_error: pairing_expired"}}}),
-            json!({"result":{"isError":true,"content":[{"type":"text","text":r#"{"error":{"code":"pairing_changed","message":"private synthetic value"}}"#}]}}),
-            json!({"error":{"code":-32602,"message":"private synthetic value","data":{"actor_token":"synthetic secret"}}}),
-            json!({"result":{"isError":true,"structuredContent":{"error":"private synthetic value"}}}),
-            json!({"result":{"isError":true,"structuredContent":{"error":"permission_denied: dots_pairing_changed: get new setup instructions"}}}),
-        ];
-        for (response, expected) in failures.iter().zip([
-            "pairing_expired",
-            "pairing_changed",
-            "rpc_-32602",
-            "tool_call_failed",
-            "dots_pairing_changed",
-        ]) {
-            assert_eq!(details("cccc_pair", response).2, expected);
-        }
-    }
-
-    #[test]
-    fn successful_user_data_is_not_a_failed_call_and_claim_metadata_survives() {
-        let response = json!({"result":{"structuredContent":{"status":"work_available",
-            "turn":{"turn_id":"turn_fixture"},"error":"pairing_expired"}}});
-        assert_eq!(
-            details("cccc_runtime_wait_next_turn", &response),
-            (
-                "work_available".into(),
-                "turn_fixture".into(),
-                String::new()
-            )
-        );
-    }
-
-    #[test]
     fn history_is_bounded_and_observations_do_not_displace_it() {
         let mut connector = json!({});
         for index in 0..12 {

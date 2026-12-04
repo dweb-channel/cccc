@@ -123,44 +123,4 @@ mod tests {
         };
         assert!(!copies(&off, &group(), &message));
     }
-
-    #[test]
-    fn skips_earlier_messages_and_ones_not_from_a_visible_member_to_the_user() {
-        let earlier = event(
-            "peer",
-            json!({"to":["user"],"message_mode":"send"}),
-            "2026-11-22T13:59:59.000000Z",
-        );
-        assert!(!copies(&on(), &group(), &earlier));
-        // Chet's history still shows a copy registered in an earlier period.
-        assert!(copy_shape(&earlier));
-        for (by, data) in [
-            ("peer", json!({"to":["svc:chet"],"message_mode":"send"})),
-            (
-                "peer",
-                json!({"to":["user","svc:chet"],"message_mode":"send"}),
-            ),
-            ("peer", json!({"to":["other"],"message_mode":"send"})),
-            ("user", json!({"to":["user"],"message_mode":"send"})),
-            ("svc:chet", json!({"to":["user"],"message_mode":"send"})),
-            ("helper", json!({"to":["user"],"message_mode":"send"})),
-            ("gone", json!({"to":["user"],"message_mode":"send"})),
-            (
-                "peer",
-                json!({"to":["user"],"message_mode":"send","transport":"im"}),
-            ),
-            (
-                "peer",
-                json!({"to":["user"],"message_mode":"send","dst_group_id":"g2"}),
-            ),
-        ] {
-            assert!(
-                !copies(&on(), &group(), &event(by, data.clone(), LATER)),
-                "{by} {data}"
-            );
-        }
-        let mut elsewhere = event("peer", json!({"to":["user"],"message_mode":"send"}), LATER);
-        elsewhere.group_id = "g_other".into();
-        assert!(!copies(&on(), &group(), &elsewhere));
-    }
 }

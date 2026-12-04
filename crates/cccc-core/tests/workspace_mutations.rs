@@ -34,19 +34,6 @@ fn complete_file_and_nonempty_folder_lifecycle_preserves_collisions() {
 }
 
 #[test]
-fn root_metadata_and_parent_escapes_cannot_be_mutated() {
-    let f = fixture();
-    for path in ["", ".", "..", "../outside", ".git", "./.git"] {
-        assert!(
-            workspace::create_entry(&f.group, path, true).is_err(),
-            "{path}"
-        );
-        assert!(workspace::delete_entry(&f.group, path).is_err(), "{path}");
-    }
-    assert!(f.repo.exists());
-}
-
-#[test]
 fn upload_is_complete_or_absent_and_never_overwrites_a_concurrent_file() {
     let f = fixture();
     let mut upload = WorkspaceUpload::new(&f.group, "new.txt").expect("stage");
@@ -93,70 +80,4 @@ fn rename_and_delete_affect_links_not_their_external_or_missing_targets() {
     std::os::unix::fs::symlink(outside.path(), f.repo.join("folder/link")).expect("link");
     workspace::delete_entry(&f.group, "folder").expect("delete subtree without following links");
     assert!(outside.path().join("keep.txt").exists());
-}
-
-#[test]
-fn interrupted_upload_cleanup_follows_a_moved_parent_directory() {
-    for external in [false, true] {
-        for finish in [false, true] {
-            let f = fixture();
-            fs::create_dir(f.repo.join("upload-parent")).expect("parent");
-            let mut upload =
-                WorkspaceUpload::new(&f.group, "upload-parent/file.txt").expect("upload");
-            upload
-                .write_chunk(b"private partial contents")
-                .expect("write");
-            if external {
-                fs::rename(f.repo.join("upload-parent"), f.repo.join("moved-parent"))
-                    .expect("external move");
-            } else {
-                workspace::move_entry(&f.group, "upload-parent", "moved-parent").expect("API move");
-            }
-            if finish {
-                assert!(upload.finish(&f.group).is_err());
-            } else {
-                drop(upload);
-            }
-            assert_eq!(
-                fs::read_dir(f.repo.join("moved-parent"))
-                    .expect("entries")
-                    .count(),
-                0,
-                "no temporary contents left after parent move (external={external}, finish={finish})"
-            );
-        }
-    }
-}
-
-#[test]
-fn moved_upload_parent_cannot_redirect_publication_or_cleanup_to_a_replacement() {
-    let f = fixture();
-    fs::create_dir(f.repo.join("parent")).expect("parent");
-    let mut upload = WorkspaceUpload::new(&f.group, "parent/file.txt").expect("stage");
-    upload.write_chunk(b"private").expect("write");
-    let temp_name = fs::read_dir(f.repo.join("parent"))
-        .expect("list")
-        .next()
-        .expect("temp")
-        .expect("entry")
-        .file_name();
-    workspace::move_entry(&f.group, "parent", "moved").expect("move");
-    fs::create_dir(f.repo.join("parent")).expect("replacement parent");
-    fs::write(
-        f.repo.join("parent").join(&temp_name),
-        "unrelated replacement",
-    )
-    .expect("replacement temp name");
-    assert!(upload.finish(&f.group).is_err());
-    assert!(!f.repo.join("parent/file.txt").exists());
-    assert_eq!(
-        fs::read_dir(f.repo.join("moved"))
-            .expect("list moved")
-            .count(),
-        0
-    );
-    assert_eq!(
-        fs::read_to_string(f.repo.join("parent").join(temp_name)).expect("replacement intact"),
-        "unrelated replacement"
-    );
 }

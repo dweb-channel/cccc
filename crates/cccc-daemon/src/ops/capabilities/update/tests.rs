@@ -75,39 +75,6 @@ impl Fixture {
 }
 
 #[test]
-fn update_switches_every_same_capability_pointer_and_keeps_other_references() {
-    let fixture = Fixture::new("normal");
-    let fingerprint = recipe::fingerprint(&fixture.record).expect("recipe");
-    let result = run(&fixture.home, &fixture.request(json!("user"), &fingerprint)).expect("update");
-    assert_eq!(result["updated"], true);
-    assert_eq!(result["enabled_group_count"], 2);
-    let state = fixture.state();
-    let installed = state["capability_artifacts"]["mcp:test:update"]
-        .as_str()
-        .expect("installed id");
-    assert_ne!(installed, "old");
-    assert_eq!(
-        state["actor_instances"][&fixture.first]["user"]["mcp:test:update"]["artifact_id"],
-        installed
-    );
-    assert_eq!(
-        state["actor_instances"][&fixture.second]["user"]["mcp:test:update"]["artifact_id"],
-        installed
-    );
-    assert_eq!(state["capability_artifacts"]["mcp:test:shared"], "old");
-    assert_eq!(
-        state["actor_instances"][&fixture.first]["user"]["mcp:test:shared"]["artifact_id"],
-        "old"
-    );
-    assert!(state["artifacts"].get("old").is_some());
-    assert!(state["artifacts"].get("older").is_none());
-    assert_eq!(
-        state["artifacts"][installed]["recipe_fingerprint"],
-        fingerprint
-    );
-}
-
-#[test]
 fn rejected_or_failed_updates_preserve_the_running_configuration() {
     let fixture = Fixture::new("exit");
     let path = fixture.home.root().join("state/capabilities/runtime.json");

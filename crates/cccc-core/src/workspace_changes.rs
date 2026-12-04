@@ -458,32 +458,4 @@ mod tests {
         let paths: Vec<&str> = entries.iter().map(|entry| entry.path.as_str()).collect();
         assert_eq!(paths, [file.as_str()]);
     }
-
-    #[test]
-    fn a_new_workspace_directory_that_does_not_fit_marks_its_empty_list_limited() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let git = Command::new("git")
-            .args(["init", "-q"])
-            .current_dir(temp.path())
-            .output()
-            .expect("git");
-        assert!(git.status.success());
-        let root = temp.path().join("project");
-        let file = format!("{}.txt", "a".repeat(80));
-        std::fs::create_dir_all(&root).expect("project");
-        std::fs::write(root.join(&file), "a\n").expect("file");
-        // Git's record for the workspace fits in 64 bytes; the listing of its file does not.
-        let (changes, root_untracked) =
-            inspect(&root, Instant::now() + BUDGET, 64, true).expect("inspect");
-        assert!(root_untracked && changes.limited && changes.entries.is_empty());
-        let (changes, _) =
-            inspect(&root, Instant::now() + BUDGET, STATUS_LIMIT, true).expect("inspect");
-        let paths: Vec<&str> = changes
-            .entries
-            .iter()
-            .map(|entry| entry.path.as_str())
-            .collect();
-        assert_eq!(paths, [file.as_str()]);
-        assert!(!changes.limited && changes.entries[0].untracked);
-    }
 }

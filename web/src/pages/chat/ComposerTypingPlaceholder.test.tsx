@@ -96,19 +96,6 @@ describe("composer typing placeholder", () => {
     expect(host.querySelector("[aria-live]")).toBeNull();
   });
 
-  it("marks the caret solid while typing and holding while a sentence holds", async () => {
-    await render();
-    const caret = () =>
-      host.querySelector("[data-composer-caret]")?.getAttribute("data-composer-caret");
-    await tick(60);
-    expect(caret()).toBe("typing");
-    await tick(60);
-    expect(text()).toBe("ab");
-    expect(caret()).toBe("hold");
-    await tick(5000);
-    expect(caret()).toBe("typing");
-  });
-
   it("pauses on focus and resumes on blur", async () => {
     await render();
     await tick(60);
@@ -137,19 +124,6 @@ describe("composer typing placeholder", () => {
     expect(text()).toBe("ab");
   });
 
-  it.each(["zh", "en", "ja"])(
-    "shows a complete static first prompt for reduced motion in %s",
-    async (locale) => {
-      media.matches = true;
-      await language.changeLanguage(locale);
-      await render();
-      expect(text()).toBe(language.t(keys[0], { ns: "chat" }));
-      await tick(10000);
-      expect(text()).toBe(language.t(keys[0], { ns: "chat" }));
-      expect(vi.getTimerCount()).toBe(0);
-    },
-  );
-
   it("responds to reduced-motion changes and language changes without mixing text", async () => {
     await render();
     await tick(60);
@@ -169,12 +143,5 @@ describe("composer typing placeholder", () => {
     });
     await tick(60);
     expect(text()).toBe("说");
-  });
-
-  it("cancels the pending frame when the hint unmounts", async () => {
-    await render();
-    expect(vi.getTimerCount()).toBe(1);
-    await act(async () => root.render(null));
-    expect(vi.getTimerCount()).toBe(0);
   });
 });

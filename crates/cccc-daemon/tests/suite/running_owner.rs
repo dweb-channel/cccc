@@ -1,12 +1,12 @@
-use cccc_contracts::{Actor, ActorRuntime, ActorSubmit, DaemonRequest, DaemonResponse};
+use cccc_contracts::{Actor, ActorRuntime, DaemonRequest, DaemonResponse};
 use cccc_core::profiles::ProfileStore;
 use cccc_core::{GroupStore, HomeLayout, ledger};
 use serde_json::{Value, json};
 use std::time::{Duration, Instant};
 
-/// Reads CCCC's first line and the message after it, each ended by the submit key.
-const READER: &str = "stty -icanon -echo; IFS= read -r preamble; IFS= read -r message; \
-    printf '%s\\n' \"$message\" > received; exec sleep 30";
+/// Keep reading the same PTY so later configuration edits can be tested on its original owner.
+const READER: &str = "stty -icanon -echo; IFS= read -r preamble; \
+    while IFS= read -r message; do printf '%s\\n' \"$message\" >> received; done";
 
 struct Fixture {
     _temp: tempfile::TempDir,
@@ -135,16 +135,21 @@ impl Fixture {
         }
     }
 
-    fn received(&self) -> String {
+    fn assert_received(&self, event_id: &str, message: &str) {
         let path = self._temp.path().join("project/received");
         let deadline = Instant::now() + Duration::from_secs(5);
         loop {
-            if let Ok(text) = std::fs::read_to_string(&path)
-                && text.ends_with('\n')
-            {
-                return text;
+            if std::fs::read_to_string(&path).is_ok_and(|log| {
+                log.split_inclusive('\n').any(|line| {
+                    line.ends_with('\n') && line.contains(event_id) && line.contains(message)
+                })
+            }) {
+                return;
             }
-            assert!(Instant::now() < deadline, "the terminal read no message");
+            assert!(
+                Instant::now() < deadline,
+                "the PTY never read {event_id}: {message}"
+            );
             std::thread::sleep(Duration::from_millis(50));
         }
     }
@@ -159,68 +164,12 @@ impl Fixture {
             .find(|actor| actor.id == "member")
             .expect("member")
     }
-
-    fn group_text(&self) -> String {
-        let root = self.home.root().join("groups").join(&self.group_id);
-        let mut text = String::new();
-        for entry in std::fs::read_dir(root).expect("group directory") {
-            let path = entry.expect("entry").path();
-            if path.is_file() {
-                text.push_str(&String::from_utf8_lossy(
-                    &std::fs::read(path).expect("file"),
-                ));
-            }
-        }
-        text
-    }
 }
 
 impl Drop for Fixture {
     fn drop(&mut self) {
         let _ = self.request("actor_stop", json!({"actor_id":"member","by":"user"}));
     }
-}
-
-#[test]
-fn a_member_takes_its_profile_at_the_launch_that_replaces_the_owner() {
-    let fixture = Fixture::new();
-    let first = fixture.save_profile("custom", "exec sleep 30", "enter");
-    ProfileStore::new(fixture.home.clone())
-        .expect("profiles")
-        .update_secrets(
-            "shared",
-            json!({"PROFILE_ONLY":"never-in-the-group"})
-                .as_object()
-                .expect("private values"),
-            &[],
-            false,
-        )
-        .expect("private value");
-    fixture.add_linked_member();
-    fixture.call("actor_start", json!({"actor_id":"member","by":"user"}));
-    let launched = fixture.member();
-    assert_eq!(launched.profile_revision_applied, first);
-    assert_eq!(launched.submit, ActorSubmit::Enter);
-
-    // Saving the Profile leaves the running member alone, and so does a Start
-    // that finds it running.
-    let second = fixture.save_profile("custom", "exec sleep 31", "newline");
-    assert_ne!(first, second);
-    assert_eq!(fixture.member().command, launched.command);
-    fixture.call("actor_start", json!({"actor_id":"member","by":"user"}));
-    let untouched = fixture.member();
-    assert_eq!(untouched.command, launched.command);
-    assert_eq!(untouched.profile_revision_applied, first);
-
-    fixture.call("actor_restart", json!({"actor_id":"member","by":"user"}));
-    let adopted = fixture.member();
-    assert_eq!(adopted.command, ["sh", "-c", "exec sleep 31"]);
-    assert_eq!(adopted.submit, ActorSubmit::Newline);
-    assert_eq!(adopted.profile_revision_applied, second);
-    assert!(
-        !fixture.group_text().contains("never-in-the-group"),
-        "private Profile values stay out of the Group"
-    );
 }
 
 #[test]
@@ -250,46 +199,43 @@ fn a_running_terminal_stays_reachable_until_a_launch_replaces_it() {
 }
 
 #[test]
-fn messages_reach_the_terminal_that_runs_whatever_was_saved_since() {
-    for runtime in ["web_model", "deepseek"] {
-        let fixture = Fixture::new();
-        fixture.start_reader();
-        fixture.save_for_next_launch(json!({"runtime":runtime}));
-
-        let event = fixture.send("FOR_THE_RUNNING_TERMINAL");
-
-        assert_eq!(fixture.accepted_on(&event), "pty", "saved as {runtime}");
-        assert!(fixture.received().contains("FOR_THE_RUNNING_TERMINAL"));
-    }
-}
-
-#[test]
-fn a_running_member_receives_messages_after_a_deepseek_replacement_requires_setup() {
+fn the_running_terminal_owns_delivery_until_a_replacement_really_starts() {
     let fixture = Fixture::new();
     fixture.start_reader();
-    fixture.save_for_next_launch(json!({"runtime":"deepseek"}));
-    for operation in ["actor_restart", "actor_new_session"] {
-        let response = fixture.request(operation, json!({"actor_id":"member","by":"user"}));
+    let deliver = |text| {
+        let event = fixture.send(text);
+        assert_eq!(fixture.accepted_on(&event), "pty", "{text}");
+        fixture.assert_received(&event, text);
+    };
+    fixture.save_for_next_launch(json!({"submit":"none"}));
+    deliver("SUBMITTED_AS_LAUNCHED");
+    fixture.save_for_next_launch(json!({"submit":"newline"}));
+
+    for runtime in ["web_model", "deepseek"] {
+        fixture.save_for_next_launch(json!({"runtime":runtime}));
+        deliver("FOR_THE_RUNNING_TERMINAL");
+    }
+    for op in ["actor_restart", "actor_new_session"] {
+        let response = fixture.request(op, json!({"actor_id":"member","by":"user"}));
         assert_eq!(
             response.error.expect("setup required").code,
-            "setup_required"
+            "setup_required",
+            "{op}"
         );
     }
-    let event = fixture.send("AFTER_REFUSED_REPLACEMENT");
-    assert_eq!(fixture.accepted_on(&event), "pty");
-    assert!(fixture.received().contains("AFTER_REFUSED_REPLACEMENT"));
-}
+    deliver("AFTER_REFUSED_REPLACEMENT");
 
-#[test]
-fn a_terminal_keeps_the_submit_key_it_launched_with() {
-    let fixture = Fixture::new();
-    fixture.start_reader();
-    fixture.save_for_next_launch(json!({"submit":"none"}));
-
-    let event = fixture.send("SUBMITTED_AS_LAUNCHED");
-
-    assert_eq!(fixture.accepted_on(&event), "pty");
-    assert!(fixture.received().contains("SUBMITTED_AS_LAUNCHED"));
+    fixture.save_for_next_launch(json!({"runtime":"web_model"}));
+    let pull = || {
+        fixture.call(
+            "runtime_wait_next_turn",
+            json!({"actor_id":"member","by":"member","transport":"web_model_pull"}),
+        )["status"]
+            .clone()
+    };
+    assert_eq!(pull(), "stopped");
+    fixture.call("actor_restart", json!({"actor_id":"member","by":"user"}));
+    assert_eq!(pull(), "idle");
 }
 
 #[test]
@@ -303,31 +249,7 @@ fn messages_follow_a_profile_that_changed_runtime_before_start() {
     let event = fixture.send("FOR_THE_NEW_TERMINAL");
 
     assert_eq!(fixture.accepted_on(&event), "pty");
-    assert!(fixture.received().contains("FOR_THE_NEW_TERMINAL"));
-}
-
-#[test]
-fn a_profile_that_became_a_web_model_starts_without_a_terminal() {
-    let fixture = Fixture::new();
-    fixture.save_profile("custom", "exec sleep 30", "enter");
-    fixture.add_linked_member();
-    fixture.save_profile("web_model", "exec sleep 30", "enter");
-
-    fixture.call("actor_start", json!({"actor_id":"member","by":"user"}));
-
-    assert_eq!(fixture.member().runtime, ActorRuntime::WebModel);
-    let event = fixture.send("WAITS_FOR_ITS_CONNECTION");
-    let listed = fixture.call("actor_list", json!({"by":"user"}));
-    assert_eq!(listed["actors"][0]["runtime"], "web_model", "{listed}");
-    let turn = fixture.call(
-        "runtime_wait_next_turn",
-        json!({"actor_id":"member","by":"member","transport":"web_model_browser"}),
-    );
-    assert_eq!(turn["turn"]["event_ids"], json!([event]), "{turn}");
-    assert!(
-        !fixture.group_text().contains("not running"),
-        "a Web Model waiting for its connection is not reported as stopped"
-    );
+    fixture.assert_received(&event, "FOR_THE_NEW_TERMINAL");
 }
 
 #[test]
@@ -349,28 +271,5 @@ fn a_launch_that_ends_a_web_model_settles_the_turn_it_held() {
     // Never submitted by the browser, so the terminal receives it.
     assert_eq!(fixture.member().runtime, ActorRuntime::Custom);
     assert_eq!(fixture.accepted_on(&event), "pty");
-    assert!(
-        fixture
-            .received()
-            .contains("CLAIMED_BEFORE_THE_NEW_TERMINAL")
-    );
-}
-
-#[test]
-fn a_pull_waits_for_the_terminal_that_still_runs() {
-    let fixture = Fixture::new();
-    fixture.start_reader();
-    fixture.save_for_next_launch(json!({"runtime":"web_model"}));
-    let pull = || {
-        fixture.call(
-            "runtime_wait_next_turn",
-            json!({"actor_id":"member","by":"member","transport":"web_model_pull"}),
-        )["status"]
-            .clone()
-    };
-
-    assert_eq!(pull(), "stopped");
-
-    fixture.call("actor_restart", json!({"actor_id":"member","by":"user"}));
-    assert_eq!(pull(), "idle");
+    fixture.assert_received(&event, "CLAIMED_BEFORE_THE_NEW_TERMINAL");
 }

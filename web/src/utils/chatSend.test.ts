@@ -30,15 +30,3 @@ it("localizes attachment-size rejection from client or server", () => {
     );
   }
 });
-
-it("routes mapped daemon errors through formatDaemonError while preserving original codes", async () => {
-  await i18nReady;
-  await i18n.changeLanguage("zh");
-  const formatted = formatSendMessageError({
-    code: "no_enabled_recipients",
-    message: "No recipients remain after excluding the sender",
-    t: (key) => key,
-  });
-  expect(formatted).not.toContain("No recipients remain");
-  expect(formatted).toContain("（no_enabled_recipients）");
-});

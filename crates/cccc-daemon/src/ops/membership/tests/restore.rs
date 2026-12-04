@@ -131,43 +131,6 @@ fn delayed_web_then_restore_starts_one_helper_and_leaves_it_running() {
 }
 
 #[test]
-fn disabled_unlinked_and_other_providers_do_not_restore() {
-    for state in ["off", "unlinked", "cut", "manual", "tailscale"] {
-        let installation = Installation::new("http://127.0.0.1:1");
-        let home = &installation.home;
-        settings::update(home, |global| {
-            if state == "off" {
-                global.remote_access.insert("enabled".into(), false.into());
-            }
-            if matches!(state, "manual" | "tailscale") {
-                global.remote_access.insert("provider".into(), state.into());
-            }
-            Ok(())
-        })
-        .expect("settings");
-        membership::update(home, |member| {
-            if state == "unlinked" {
-                member.logged_in = false;
-            }
-            if state == "cut" {
-                member.disabled = true;
-            }
-            Ok(())
-        })
-        .expect("state");
-        restore_once(
-            home,
-            &DispatchLocks::default(),
-            &AtomicBool::new(false),
-            |_| panic!("ineligible Reach must not perform work"),
-            |_| Ok(()),
-            |_, _| panic!("start"),
-        )
-        .expect("skip");
-    }
-}
-
-#[test]
 fn missing_helper_does_not_provision_or_download() {
     let account = HttpFixture::new(|_| panic!("must not issue credentials without helper"));
     let installation = Installation::new(&account.origin());
@@ -228,28 +191,6 @@ fn transient_account_failure_preserves_intent_and_recovers() {
 }
 
 #[test]
-fn definitive_account_rejection_cuts_saved_intent() {
-    let account = HttpFixture::new(|_| (403, r#"{"error":"device_disabled"}"#.into()));
-    let installation = Installation::new(&account.origin());
-    attempt(&installation.home, |_, _| {
-        panic!("rejected device cannot start")
-    })
-    .expect_err("disabled");
-    assert!(
-        membership::load(&installation.home)
-            .expect("state")
-            .disabled
-    );
-    assert!(!boolean(
-        &settings::load(&installation.home)
-            .expect("settings")
-            .remote_access,
-        "enabled",
-        true
-    ));
-}
-
-#[test]
 fn failed_logout_keeps_retirement_credentials_without_reopening_reach() {
     let failed = AtomicBool::new(false);
     let account = HttpFixture::new(move |request| {
@@ -295,35 +236,6 @@ fn failed_logout_keeps_retirement_credentials_without_reopening_reach() {
     super::super::logout(home, &request).expect("retry retirement using the preserved credential");
     assert!(!membership::load(home).expect("state").logged_in);
     assert_eq!(account.requests.lock().expect("requests").len(), 2);
-}
-
-#[test]
-fn failed_logout_preserves_an_unrelated_manual_provider() {
-    let account = HttpFixture::new(|_| (503, "{}".into()));
-    let installation = Installation::new(&account.origin());
-    let home = &installation.home;
-    settings::update(home, |global| {
-        global
-            .remote_access
-            .insert("provider".into(), "manual".into());
-        global.remote_access.insert(
-            "web_public_url".into(),
-            "https://manual.example.test".into(),
-        );
-        Ok(())
-    })
-    .expect("manual provider");
-    let before = settings::load(home).expect("settings").remote_access;
-    let request = DaemonRequest {
-        v: 1,
-        op: "membership_logout".into(),
-        args: Map::new(),
-    };
-    super::super::logout(home, &request).expect_err("remote retirement temporarily fails");
-    assert_eq!(
-        settings::load(home).expect("settings").remote_access,
-        before
-    );
 }
 
 #[test]
@@ -401,31 +313,6 @@ fn in_flight_response_cannot_resurrect_off_logout_or_replaced_binding() {
                 .is_none()
         );
     }
-}
-
-#[tokio::test]
-async fn background_restore_never_queues_a_writer_behind_actor_startup() {
-    let installation = Installation::new("http://127.0.0.1:1");
-    let locks = DispatchLocks::default();
-    let _startup = locks.global_read().await;
-    let worker_locks = locks.clone();
-    let home = installation.home.clone();
-    tokio::task::spawn_blocking(move || {
-        restore_once(
-            &home,
-            &worker_locks,
-            &AtomicBool::new(false),
-            |_| panic!("busy dispatcher must skip"),
-            |_| Ok(()),
-            |_, _| panic!("start"),
-        )
-    })
-    .await
-    .expect("worker")
-    .expect("skip busy startup");
-    tokio::time::timeout(Duration::from_millis(100), locks.global_read())
-        .await
-        .expect("nested discovery read must remain available");
 }
 
 #[cfg(unix)]

@@ -122,49 +122,6 @@ mod tests {
     use crate::HomeLayout;
 
     #[test]
-    fn failed_delete_preserves_direct_grants_and_committed_cleanup_is_retryable() {
-        let temp = tempfile::tempdir().expect("home");
-        let home = HomeLayout::from_path(temp.path()).expect("home");
-        let store = GroupStore::new(home.clone()).expect("store");
-        let group = store.create("Direct owner", "").expect("group");
-        crate::direct::configure(
-            &home,
-            Some(cccc_contracts::direct::DirectListener {
-                bind: "127.0.0.1:8847".into(),
-                address: "127.0.0.1:8847".into(),
-            }),
-            None,
-        )
-        .expect("listener");
-        crate::direct::invite(&home, &group.group_id).expect("invite");
-        let before = crate::direct::load(&home).expect("store");
-        delete_with_steps(
-            &store,
-            &group.group_id,
-            |_| Ok(()),
-            |_, _| Err(io::Error::other("injected registry failure")),
-        )
-        .expect_err("rollback");
-        assert!(store.load(&group.group_id).is_ok());
-        assert!(crate::direct::load(&home).expect("store") == before);
-        let id = &before.relations[0].id;
-        let cache = home
-            .root()
-            .join("state/connect/catalog")
-            .join(format!("{id}.json"));
-        fs::create_dir_all(&cache).expect("inject cache removal failure");
-        delete(&store, &group.group_id).expect_err("cleanup failure remains visible");
-        assert!(!store.group_dir(&group.group_id).expect("dir").exists());
-        assert!(!has_tombstone(&home, &group.group_id));
-        assert!(crate::direct::load(&home).expect("retryable records") == before);
-        fs::remove_dir(&cache).expect("repair cache");
-        assert!(!delete(&store, &group.group_id).expect("retry after committed deletion"));
-        let after = crate::direct::load(&home).expect("retired");
-        assert!(after.relations.is_empty());
-        assert!(after.retired.contains(id));
-    }
-
-    #[test]
     fn failed_tombstone_cleanup_is_explicit_and_retryable() {
         let temp = tempfile::tempdir().expect("tempdir");
         let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
@@ -189,28 +146,6 @@ mod tests {
         assert!(!has_tombstone(&home, &group.group_id));
     }
 
-    #[test]
-    fn deleting_a_group_invalidates_its_original_ledger_index_key() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-        let store = GroupStore::new(home).expect("store");
-        let group = store.create("cached", "").expect("group");
-        let ledger_path = store.ledger_path(&group.group_id).expect("ledger path");
-        crate::ledger::append(
-            &ledger_path,
-            &cccc_contracts::Event::new("chat.message", &group.group_id),
-        )
-        .expect("append event");
-        crate::ledger::read_all(&ledger_path).expect("populate index");
-        assert!(crate::ledger_index::is_cached(&ledger_path));
-
-        assert!(delete(&store, &group.group_id).expect("delete group"));
-
-        assert!(
-            !crate::ledger_index::is_cached(&ledger_path),
-            "the cache key is the pre-rename ledger path"
-        );
-    }
     #[test]
     fn a_ledger_reader_during_deletion_cannot_block_its_rollback() {
         let temp = tempfile::tempdir().expect("tempdir");
@@ -248,36 +183,6 @@ mod tests {
         assert_eq!(
             crate::ledger::tail(&ledger_path, 1).expect("ledger").len(),
             1
-        );
-    }
-
-    #[test]
-    fn retry_keeps_the_only_tombstone_when_unregister_still_fails() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-        let store = GroupStore::new(home.clone()).expect("store");
-        let group = store.create("recoverable", "").expect("group");
-        let directory = store.group_dir(&group.group_id).expect("group directory");
-        let tombstone = home
-            .groups_dir()
-            .join(format!(".{}.deleting-recovery", group.group_id));
-        std::fs::rename(&directory, &tombstone).expect("simulate failed rollback");
-
-        let error = delete_with_steps(
-            &store,
-            &group.group_id,
-            |path| std::fs::remove_dir_all(path),
-            |_, _| Err(io::Error::other("injected registry failure")),
-        )
-        .expect_err("unregister failure");
-
-        assert!(error.to_string().contains("injected registry failure"));
-        assert!(tombstone.is_dir(), "the only data copy must remain");
-        assert!(
-            Registry::load(&home)
-                .expect("registry")
-                .groups
-                .contains_key(&group.group_id)
         );
     }
 

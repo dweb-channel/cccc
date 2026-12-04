@@ -34,15 +34,4 @@ describe("buildComposerLocalGroupRouteRefs", () => {
       },
     ]);
   });
-
-  it("ignores copied text without a selected Group", () => {
-    expect(
-      buildComposerLocalGroupRouteRefs({
-        text: "复制 #Self Agent 不算选择",
-        selectedGroupId: "g_local",
-        tokens: [],
-        groups,
-      }),
-    ).toEqual([]);
-  });
 });

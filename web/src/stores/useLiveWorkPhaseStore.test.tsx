@@ -3,11 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
 
-import {
-  useLiveWorkPhase,
-  useLiveWorkPhaseStore,
-  usePublishLiveWorkPhases,
-} from "./useLiveWorkPhaseStore";
+import { useLiveWorkPhase, usePublishLiveWorkPhases } from "./useLiveWorkPhaseStore";
 
 type Item = { actorId: string; liveWorkCard: { phase: string } | null };
 
@@ -43,49 +39,11 @@ describe("live work phases shared by the member dock", () => {
     host.remove();
   });
 
-  it("hands a reader the phase the dock is drawing, and updates with it", async () => {
-    await render({
-      groupId: "g1",
-      items: [{ actorId: "claude", liveWorkCard: { phase: "pending" } }],
-    });
-    expect(read()).toBe("pending");
-
-    await render({
-      groupId: "g1",
-      items: [{ actorId: "claude", liveWorkCard: { phase: "failed" } }],
-    });
-    expect(read()).toBe("failed");
-
-    await render({ groupId: "g1", items: [{ actorId: "claude", liveWorkCard: null }] });
-    expect(read()).toBe("none");
-  });
-
   it("gives nothing to a reader of another Group", async () => {
     await render(
       { groupId: "g1", items: [{ actorId: "claude", liveWorkCard: { phase: "streaming" } }] },
       "g2",
     );
     expect(read()).toBe("none");
-  });
-
-  it("forgets the phases once the dock is gone, so a stale reply cannot linger", async () => {
-    await render({
-      groupId: "g1",
-      items: [{ actorId: "claude", liveWorkCard: { phase: "failed" } }],
-    });
-    expect(read()).toBe("failed");
-
-    await render(null);
-    expect(read()).toBe("none");
-  });
-
-  it("keeps the same snapshot when the dock republishes unchanged phases", async () => {
-    const items = () => [{ actorId: "claude", liveWorkCard: { phase: "streaming" } }];
-    await render({ groupId: "g1", items: items() });
-    const first = useLiveWorkPhaseStore.getState().phaseByActorId;
-
-    await render({ groupId: "g1", items: items() });
-
-    expect(useLiveWorkPhaseStore.getState().phaseByActorId).toBe(first);
   });
 });

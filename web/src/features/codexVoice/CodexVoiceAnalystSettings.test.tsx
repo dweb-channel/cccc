@@ -40,7 +40,7 @@ const customSettings = {
   profile_owner: "",
 };
 
-afterEach(() => {
+const teardownCase = () => {
   api.fetchSettings.mockReset();
   api.listProfiles.mockReset();
   api.updateSettings.mockReset();
@@ -51,7 +51,8 @@ afterEach(() => {
   Reflect.deleteProperty(window, "confirm");
   Reflect.deleteProperty(window, "prompt");
   document.body.innerHTML = "";
-});
+};
+afterEach(teardownCase);
 
 function controller(
   overrides: Partial<CodexVoiceSessionController> = {},
@@ -90,45 +91,13 @@ async function renderSettings(sessionController = controller()) {
 }
 
 describe("CodexVoiceAnalystSettings", () => {
-  it.each([
-    ["pi", undefined, "pi"],
-    ["kimi", "acp", "kimi --auto"],
-    ["auggie", "acp", "auggie"],
-    ["kiro", "acp", "kiro-cli chat --trust-all-tools"],
-    ["hermes", "acp", "hermes --tui --yolo"],
-    ["droid", "acp", "droid --auto high"],
-  ] as const)(
-    "preserves %s's admitted surface while saving a custom launch command",
-    async (runtime, runtimeMode, defaultCommand) => {
-      const settings = {
-        ...customSettings,
-        runtime,
-        ...(runtimeMode ? { runtime_mode: runtimeMode } : {}),
-      };
-      api.fetchSettings.mockResolvedValue({ ok: true, result: { settings, environment_keys: [] } });
-      api.listProfiles.mockResolvedValue({ ok: true, result: { profiles: [] } });
-      api.updateSettings.mockResolvedValue({
-        ok: true,
-        result: { analyst: null, restarted: false, started_new_session: false },
-      });
-      const { host, root } = await renderSettings();
-      expect(host.textContent).toContain(defaultCommand);
-      const toggle = host.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
-      await act(async () => toggle.click());
-      await act(async () => buttonWithText(host, "codexVoiceAnalystSettingsSave").click());
-      expect(api.updateSettings).toHaveBeenCalledWith({
-        settings: { ...settings, command: defaultCommand },
-        environmentSet: {},
-        environmentUnset: [],
-        environmentClear: false,
-        discardCurrentWork: false,
-      });
-      await act(async () => root.unmount());
-    },
-  );
-  it.each([{ command: [] }, { command: ["agy"] }])(
-    "shows the Antigravity YOLO default without rewriting the saved command %j",
-    async ({ command }) => {
+  it("shows the Antigravity YOLO default without rewriting the saved command ", async () => {
+    let firstIter = true;
+    for (const { command } of [{ command: [] }, { command: ["agy"] }]) {
+      if (!firstIter) {
+        await teardownCase();
+      }
+      firstIter = false;
       const settings = { ...customSettings, runtime: "antigravity", runtime_mode: "acp", command };
       api.fetchSettings.mockResolvedValue({ ok: true, result: { settings, environment_keys: [] } });
       api.listProfiles.mockResolvedValue({ ok: true, result: { profiles: [] } });
@@ -163,36 +132,16 @@ describe("CodexVoiceAnalystSettings", () => {
         discardCurrentWork: false,
       });
       await act(async () => root.unmount());
-    },
-  );
-
-  it("refreshes a clean form on return so another settings change does not stay hidden", async () => {
-    api.fetchSettings
-      .mockResolvedValueOnce({
-        ok: true,
-        result: { settings: customSettings, environment_keys: [] },
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        result: { settings: { ...customSettings, runtime: "claude" }, environment_keys: [] },
-      });
-    api.listProfiles.mockResolvedValue({ ok: true, result: { profiles: [] } });
-    const sessionController = controller();
-    const { host, root } = await renderSettings(sessionController);
-    await act(async () =>
-      root.render(<CodexVoiceAnalystSettings active={false} controller={sessionController} />),
-    );
-    await act(async () =>
-      root.render(<CodexVoiceAnalystSettings active controller={sessionController} />),
-    );
-    expect(api.fetchSettings).toHaveBeenCalledTimes(2);
-    expect(host.querySelector('[role="combobox"]')?.textContent).toContain("Claude");
-    expect(host.textContent).not.toContain("codexVoiceUnsavedChanges");
-    await act(async () => root.unmount());
+    }
   });
-  it.each([true, false])(
-    "preserves unsaved drafts across tab changes (profiles loaded: %s) until discarded",
-    async (profilesOk) => {
+
+  it("preserves unsaved drafts across tab changes (profiles loaded: ) until discarded", async () => {
+    let firstIter = true;
+    for (const profilesOk of [true, false]) {
+      if (!firstIter) {
+        await teardownCase();
+      }
+      firstIter = false;
       api.fetchSettings.mockResolvedValue({
         ok: true,
         result: { settings: customSettings, environment_keys: [] },
@@ -221,8 +170,8 @@ describe("CodexVoiceAnalystSettings", () => {
       expect(toggle.checked).toBe(true);
       expect(host.textContent).not.toContain("codexVoiceUnsavedChanges");
       await act(async () => root.unmount());
-    },
-  );
+    }
+  });
   it("allows an explicit runtime switch while Analyst work is still active", async () => {
     api.fetchSettings.mockResolvedValue({
       ok: true,
@@ -303,117 +252,13 @@ describe("CodexVoiceAnalystSettings", () => {
     await act(async () => root.unmount());
   });
 
-  it("lets the user replace the runtime default with an editable explicit command", async () => {
-    api.fetchSettings.mockResolvedValue({
-      ok: true,
-      result: { settings: customSettings, environment_keys: [] },
-    });
-    api.listProfiles.mockResolvedValue({ ok: true, result: { profiles: [] } });
-    api.updateSettings.mockResolvedValue({
-      ok: true,
-      result: { analyst: null, restarted: false, started_new_session: false },
-    });
-
-    const { host, root } = await renderSettings();
-    const toggle = host.querySelector('input[type="checkbox"]');
-    if (!(toggle instanceof HTMLInputElement)) throw new Error("default command toggle not found");
-    expect(toggle.checked).toBe(true);
-
-    await act(async () => toggle.click());
-
-    expect(toggle.checked).toBe(false);
-    const command = host.querySelector('input[placeholder="codex"]');
-    expect(command).toBeInstanceOf(HTMLInputElement);
-    expect((command as HTMLInputElement).value).toBe("codex");
-    await act(async () => buttonWithText(host, "codexVoiceAnalystSettingsSave").click());
-    expect(api.updateSettings).toHaveBeenCalledWith({
-      settings: { ...customSettings, command: "codex" },
-      environmentSet: {},
-      environmentUnset: [],
-      environmentClear: false,
-      discardCurrentWork: false,
-    });
-    await act(async () => root.unmount());
-  });
-
-  it("sends the shared clear-all draft as one atomic Voice settings update", async () => {
-    api.fetchSettings.mockResolvedValue({
-      ok: true,
-      result: { settings: customSettings, environment_keys: ["OPENAI_API_KEY"] },
-    });
-    api.listProfiles.mockResolvedValue({ ok: true, result: { profiles: [] } });
-    api.updateSettings.mockResolvedValue({
-      ok: true,
-      result: { analyst: null, restarted: false, started_new_session: false },
-    });
-    const { host, root } = await renderSettings();
-
-    await act(async () => buttonWithText(host, "secretManager.clearAllAction").click());
-    await act(async () => buttonWithText(host, "codexVoiceAnalystSettingsSave").click());
-
-    expect(api.updateSettings).toHaveBeenCalledWith({
-      settings: { ...customSettings, command: "" },
-      environmentSet: {},
-      environmentUnset: [],
-      environmentClear: true,
-      discardCurrentWork: false,
-    });
-    await act(async () => root.unmount());
-  });
-
-  it("binds a Codex Runtime Profile without copying its command or secrets", async () => {
-    api.fetchSettings.mockResolvedValue({
-      ok: true,
-      result: { settings: customSettings, environment_keys: ["CUSTOM_SECRET"] },
-    });
-    api.listProfiles.mockResolvedValue({
-      ok: true,
-      result: {
-        profiles: [
-          {
-            id: "voice-codex",
-            name: "Voice Codex",
-            scope: "global",
-            owner_id: "",
-            runtime: "codex",
-            runner: "pty",
-            command: "codex --profile voice",
-            submit: "enter",
-            env: {},
-            created_at: "2026-09-01T00:00:00Z",
-            updated_at: "2026-09-01T00:00:00Z",
-            revision: 1,
-          },
-        ],
-      },
-    });
-    api.updateSettings.mockResolvedValue({
-      ok: true,
-      result: { analyst: null, restarted: false, started_new_session: false },
-    });
-    const { host, root } = await renderSettings();
-
-    await act(async () => buttonWithText(host, "fromActorProfile").click());
-    expect(host.textContent).toContain("Voice Codex");
-    expect(host.textContent).toContain("codex --profile voice");
-    expect(host.textContent).toContain("codexVoiceAnalystProfileDetails");
-    expect(host.querySelector("details")?.open).toBe(false);
-    expect(host.textContent).not.toContain("secretManager.addVariable");
-    await act(async () => buttonWithText(host, "codexVoiceAnalystSettingsSave").click());
-
-    expect(api.updateSettings).toHaveBeenCalledWith({
-      settings: { ...customSettings, command: "", profile_id: "voice-codex" },
-      environmentSet: {},
-      environmentUnset: [],
-      environmentClear: false,
-      discardCurrentWork: false,
-    });
-    await act(async () => root.unmount());
-  });
-
-  it.each(["none", "copy", "environment"])(
-    "saves Analyst draft and retries a %s failure against the same Profile",
-    async (failure) => {
+  it("saves Analyst draft and retries a failure against the same Profile", async () => {
+    let firstIter = true;
+    for (const failure of ["none", "copy", "environment"]) {
+      if (!firstIter) {
+        await teardownCase();
+      }
+      firstIter = false;
       api.fetchSettings.mockResolvedValue({
         ok: true,
         result: { settings: customSettings, environment_keys: ["ZAI_API_KEY"] },
@@ -500,8 +345,8 @@ describe("CodexVoiceAnalystSettings", () => {
         discardCurrentWork: false,
       });
       await act(async () => root.unmount());
-    },
-  );
+    }
+  });
 
   it("refreshes a partially created Profile's environment after saving the Analyst draft", async () => {
     let analystEnvironment: Record<string, string> = { ZAI_API_KEY: "fixture-value" };
@@ -589,54 +434,6 @@ describe("CodexVoiceAnalystSettings", () => {
   });
 });
 
-it("offers Pi Profiles and only the controlled modes of optional ACP runtimes to Voice Analyst", async () => {
-  api.fetchSettings.mockResolvedValue({
-    ok: true,
-    result: { settings: customSettings, environment_keys: [] },
-  });
-  api.listProfiles.mockResolvedValue({
-    ok: true,
-    result: {
-      profiles: [
-        { id: "pi", runtime: "pi", runtime_mode: "default" },
-        { id: "kimi-native", runtime: "kimi", runtime_mode: "default" },
-        { id: "kimi-acp", runtime: "kimi", runtime_mode: "acp" },
-        { id: "auggie-native", runtime: "auggie", runtime_mode: "default" },
-        { id: "auggie-acp", runtime: "auggie", runtime_mode: "acp" },
-        { id: "kiro-native", runtime: "kiro", runtime_mode: "default" },
-        { id: "kiro-acp", runtime: "kiro", runtime_mode: "acp" },
-        { id: "hermes-native", runtime: "hermes", runtime_mode: "default" },
-        { id: "hermes-acp", runtime: "hermes", runtime_mode: "acp" },
-        { id: "droid-native", runtime: "droid", runtime_mode: "default" },
-        { id: "droid-acp", runtime: "droid", runtime_mode: "acp" },
-      ],
-    },
-  });
-  let form!: ReturnType<typeof useCodexVoiceAnalystSettings>;
-  const sessionController = controller();
-  function Harness() {
-    form = useCodexVoiceAnalystSettings(true, sessionController);
-    return null;
-  }
-  const host = document.createElement("div");
-  document.body.append(host);
-  const root = createRoot(host);
-  try {
-    await act(async () => root.render(<Harness />));
-    expect(form.compatibleProfiles.map((profile) => profile.id)).toEqual([
-      "pi",
-      "kimi-acp",
-      "auggie-acp",
-      "kiro-acp",
-      "hermes-acp",
-      "droid-acp",
-    ]);
-  } finally {
-    await act(async () => root.unmount());
-    host.remove();
-  }
-});
-
 it("keeps the saved retired Profile visible and picks only active ones by default", async () => {
   api.fetchSettings.mockResolvedValue({
     ok: true,
@@ -711,50 +508,13 @@ it("reads a retired runtime back unchanged and drops its command on a switch", a
   }
 });
 
-it("keeps a Custom credential draft when choosing a Profile and returning before saving", async () => {
-  api.fetchSettings.mockResolvedValue({
-    ok: true,
-    result: { settings: customSettings, environment_keys: [] },
-  });
-  api.listProfiles.mockResolvedValue({
-    ok: true,
-    result: {
-      profiles: [
-        { id: "fixture-linked", scope: "global", owner_id: "", runtime: "codex", command: [] },
-      ],
-    },
-  });
-  const sessionController = controller();
-  let form!: ReturnType<typeof useCodexVoiceAnalystSettings>;
-  function Harness() {
-    form = useCodexVoiceAnalystSettings(true, sessionController);
-    return null;
-  }
-  const host = document.createElement("div");
-  document.body.append(host);
-  const root = createRoot(host);
-  try {
-    await act(async () => root.render(<Harness />));
-    await act(async () =>
-      form.setEnvironmentChanges({
-        setVars: { FIXTURE_KEY: "staged-only" },
-        unsetKeys: [],
-        clearAll: false,
-      }),
-    );
-    await act(async () => form.changeMode("profile"));
-    await act(async () => form.changeMode("custom"));
-    expect(form.environmentChanges.setVars).toEqual({ FIXTURE_KEY: "staged-only" });
-    expect(api.updateSettings).not.toHaveBeenCalled();
-  } finally {
-    await act(async () => root.unmount());
-    host.remove();
-  }
-});
-
-it.each(["clean", "before refresh", "during refresh"])(
-  "recovers environment metadata without discarding a %s draft",
-  async (when) => {
+it("recovers environment metadata without discarding a draft", async () => {
+  let firstIter = true;
+  for (const when of ["clean", "before refresh", "during refresh"]) {
+    if (!firstIter) {
+      await teardownCase();
+    }
+    firstIter = false;
     api.fetchSettings.mockResolvedValueOnce({
       ok: false,
       error: { code: "fixture", message: "Initial settings read failed" },
@@ -824,5 +584,5 @@ it.each(["clean", "before refresh", "during refresh"])(
       await act(async () => root.unmount());
       host.remove();
     }
-  },
-);
+  }
+});

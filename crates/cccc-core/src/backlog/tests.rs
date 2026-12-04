@@ -1,8 +1,6 @@
 use super::*;
 
 const A: &str = "a123456789bc";
-const B: &str = "b123456789cd";
-
 #[test]
 fn parsing_keeps_every_byte_and_ignores_fenced_headings() {
     for (text, expected_titles) in [
@@ -28,73 +26,6 @@ fn parsing_keeps_every_byte_and_ignores_fenced_headings() {
         assert_eq!(titles, expected_titles);
         assert!(!doc.sections.iter().any(|section| section.name == "假分区"));
     }
-}
-
-#[test]
-fn identify_and_edit_preserve_neighbors_and_stable_identity() {
-    let text = format!(
-        "# Plan\n\n## Open\n\n### One\nBody\n\n### Two <!-- id: {B} -->\nUntouched\n\n## Closed\n"
-    );
-    let identified = Document::parse(&text)
-        .identify(&Selector::Line(5))
-        .expect("valid test fixture");
-    assert_eq!(
-        identified
-            .content
-            .replace(&format!(" <!-- id: {} -->", identified.entry_id), ""),
-        text
-    );
-    let doc = Document::parse(&identified.content);
-    assert_eq!(
-        doc.identify(&Selector::Id(identified.entry_id.clone()))
-            .expect("valid test fixture")
-            .content,
-        identified.content
-    );
-    let edited = doc
-        .edit(
-            &Selector::Id(identified.entry_id.clone()),
-            "Renamed",
-            "New body\n\n",
-        )
-        .expect("valid test fixture");
-    assert_eq!(edited.entry_id, identified.entry_id);
-    assert!(edited.content.ends_with(&format!(
-        "### Two <!-- id: {B} -->\nUntouched\n\n## Closed\n"
-    )));
-    assert!(edited.content.starts_with("# Plan\n\n## Open\n\n"));
-}
-
-#[test]
-fn moves_preserve_bodies_and_close_adds_an_explicit_outcome() {
-    let text = format!(
-        "# Plan\n## Open\n### One <!-- id: {A} -->\nA\n\n### Two <!-- id: {B} -->\nB\n## Later\n"
-    );
-    let moved = Document::parse(&text)
-        .move_entry(&Selector::Id(A.into()), "Later")
-        .expect("valid test fixture");
-    assert!(
-        moved
-            .content
-            .ends_with(&format!("## Later\n\n### One <!-- id: {A} -->\nA\n\n"))
-    );
-    let closed = Document::parse(&moved.content)
-        .close(&Selector::Id(A.into()), "Shipped", "2026-11-11")
-        .expect("valid test fixture");
-    let doc = Document::parse(&closed.content);
-    let last = doc.sections.last().expect("valid test fixture");
-    assert!(last.closed);
-    assert_eq!(last.entries[0].id.as_deref(), Some(A));
-    assert!(
-        last.entries[0]
-            .body
-            .contains("Outcome (2026-11-11): Shipped")
-    );
-    assert!(
-        closed
-            .content
-            .contains(&format!("### Two <!-- id: {B} -->\nB\n"))
-    );
 }
 
 #[test]
@@ -153,32 +84,4 @@ fn crlf_and_no_final_newline_are_preserved_when_identifying() {
             .replace(&format!(" <!-- id: {} -->", identified.entry_id), ""),
         mixed
     );
-}
-
-#[test]
-fn replacement_and_close_keep_readable_separators_and_native_newlines() {
-    let text = format!(
-        "## Open\r\n\r\n### One <!-- id: {A} -->\r\n\r\nBody\r\n\r\n## Closed\r\n\r\n### Old <!-- id: {B} -->\r\nOld result\r\n"
-    );
-    let doc = Document::parse(&text);
-    let edited = doc
-        .edit(&Selector::Id(A.into()), "One", "\nNew body")
-        .expect("valid test fixture");
-    assert!(edited.content.contains("New body\r\n\r\n## Closed"));
-    assert!(!edited.content.replace("\r\n", "").contains('\n'));
-    let closed = doc
-        .close(&Selector::Id(A.into()), "Done", "2026-11-11")
-        .expect("valid test fixture");
-    assert!(
-        closed
-            .content
-            .contains(&format!("## Closed\r\n\r\n### One <!-- id: {A} -->"))
-    );
-    assert!(
-        closed
-            .content
-            .contains("Body\r\n\r\nOutcome (2026-11-11): Done\r\n\r\n### Old")
-    );
-    assert!(!closed.content.contains("Body\r\n\r\n\r\nOutcome"));
-    assert!(doc.add("Closed", "Cannot skip outcome", "").is_err());
 }

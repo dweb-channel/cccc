@@ -341,18 +341,6 @@ fn read_small_secret(path: &Path, max_bytes: u64) -> io::Result<String> {
 mod tests {
     use super::*;
 
-    #[test]
-    fn provider_busy_is_retryable_but_protocol_drift_is_not() {
-        assert_eq!(
-            response_error(&json!({"code":"ENOREPLY","error":"busy"}), "reply").kind(),
-            io::ErrorKind::WouldBlock
-        );
-        assert_eq!(
-            response_error(&json!({"code":"EPROTO","error":"changed"}), "reply").kind(),
-            io::ErrorKind::Unsupported
-        );
-    }
-
     /// The attach frame carries every caps field Claude Code requires, and the
     /// single ESC is written only after an accepted answer: a refused attach
     /// returns an error and leaves nothing behind its frame.

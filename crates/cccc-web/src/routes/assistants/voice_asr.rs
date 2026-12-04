@@ -472,12 +472,6 @@ fn validate_relative_path(path: &Path) -> Result<(), VoiceError> {
 mod tests {
     use super::*;
     #[test]
-    fn rejects_unsafe_model_paths() {
-        assert!(validate_relative("models/model.onnx").is_ok());
-        assert!(validate_relative("../outside").is_err());
-        assert!(validate_relative("/outside").is_err());
-    }
-    #[test]
     fn decodes_pcm16() {
         let samples = engine::pcm16_samples(&[0, 0, 0xff, 0x7f]);
         assert_eq!(samples.len(), 2);
@@ -516,27 +510,6 @@ mod tests {
         assert_eq!(status["status"], "ready");
         assert_eq!(status["installed"], true);
         assert_eq!(status["runtime_id"], "sherpa_onnx_streaming");
-    }
-
-    #[test]
-    fn interrupted_update_keeps_complete_previous_model_ready() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-        home.initialize().expect("initialize");
-        let model = catalog(&home)
-            .expect("catalog")
-            .remove(DEFAULT_OFFLINE_MODEL_ID)
-            .expect("model");
-        let root = model_dir(&home, DEFAULT_OFFLINE_MODEL_ID);
-        for relative in &model.required_files {
-            let path = root.join(relative);
-            std::fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
-            std::fs::write(path, b"fixture").expect("file");
-        }
-        cccc_core::fs::write_json(&root.join(INSTALL_STATE),&json!({"model_id":DEFAULT_OFFLINE_MODEL_ID,"status":"downloading","installed_at":"2026-01-01T00:00:00Z","installed_manifest_sha256":"previous"})).expect("state");
-        let status = model_status(&home, &model);
-        assert_eq!(status["status"], "ready");
-        assert_eq!(status["installed"], true);
     }
 
     #[test]

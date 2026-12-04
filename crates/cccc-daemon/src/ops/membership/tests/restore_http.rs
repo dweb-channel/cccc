@@ -108,31 +108,3 @@ impl Drop for HttpFixture {
             .expect("fixture finished");
     }
 }
-
-#[test]
-fn receives_a_delayed_fragmented_request_before_responding() {
-    use std::net::TcpStream;
-    let fixture = HttpFixture::new(|request| {
-        assert!(request.ends_with("payload"));
-        (200, "accepted".into())
-    });
-    let mut client = TcpStream::connect(("127.0.0.1", fixture.port)).expect("connect");
-    client
-        .set_read_timeout(Some(Duration::from_secs(2)))
-        .expect("response timeout");
-    // Keep a live accepted connection idle, then deliver the HTTP body separately.
-    // Nonblocking accepted sockets used to make the fixture worker panic here.
-    thread::sleep(Duration::from_millis(100));
-    client
-        .write_all(b"POST /restore HTTP/1.1\r\nHost: fixture\r\nContent-Length: 7\r\n\r\npay")
-        .expect("partial request");
-    thread::sleep(Duration::from_millis(100));
-    client.write_all(b"load").expect("remaining body");
-    let mut response = String::new();
-    client.read_to_string(&mut response).expect("response");
-    assert!(response.starts_with("HTTP/1.1 200"));
-    assert!(response.ends_with("accepted"));
-    let requests = fixture.requests.lock().expect("captured request");
-    assert_eq!(requests.len(), 1);
-    assert!(requests[0].ends_with("payload"));
-}

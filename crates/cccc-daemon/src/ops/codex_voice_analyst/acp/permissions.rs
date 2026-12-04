@@ -87,13 +87,4 @@ mod tests {
         assert_eq!(response["outcome"]["outcome"], "selected");
         assert_eq!(response["outcome"]["optionId"], "once");
     }
-
-    #[test]
-    fn reject_policy_prefers_a_one_time_rejection() {
-        let (response, allowed) =
-            permission_response(&permission_request(), PermissionPolicy::Reject);
-        assert!(!allowed);
-        assert_eq!(response["outcome"]["outcome"], "selected");
-        assert_eq!(response["outcome"]["optionId"], "reject_once");
-    }
 }

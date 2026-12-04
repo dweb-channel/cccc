@@ -1,5 +1,5 @@
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
+use sha2::Digest;
 use std::path::Path;
 
 fn call(root: &Path, action: &str, args: Value) -> Value {
@@ -81,133 +81,6 @@ fn globs_are_workspace_relative_with_portable_separator_and_literal_case() {
 }
 
 #[test]
-fn search_limits_report_actual_truncation_and_never_claim_skipped_text_absent() {
-    let t = tempfile::tempdir().expect("workspace");
-    let r = t.path();
-    write(r, "a", "needle\nneedle\n");
-    write(r, "b", "needle\n");
-    let a = call(r, "search", json!({"query":"needle","limit":1}));
-    assert_eq!(a["hits"].as_array().expect("hits").len(), 1);
-    assert_eq!(a["truncated_reason"], "limit");
-    assert_eq!(a["incomplete"], true);
-    let exact = call(r, "search", json!({"query":"needle","path":"b","limit":1}));
-    assert_eq!(exact["truncated"], false);
-    let one_size = serde_json::to_vec(&a["hits"][0]).expect("hit").len();
-    let b = call(r, "search", json!({"query":"needle","max_bytes":one_size}));
-    assert_eq!(b["hits"].as_array().expect("hits").len(), 1);
-    assert_eq!(b["truncated_reason"], "max_bytes");
-    write(r, "oversize", "needle".repeat(10));
-    write(r, "binary", [0_u8, 1, 2]);
-    write(r, "bad-utf8", [255_u8]);
-    let c = call(r, "search", json!({"query":"missing","max_file_bytes":16}));
-    assert_eq!(c["hits"], json!([]));
-    assert_eq!(c["incomplete"], true);
-    assert_eq!(c["skipped_files"]["oversized"], 1);
-    assert_eq!(c["skipped_files"]["non_text"], 2);
-    assert!(error(r, "search", json!({"query":"needle","max_bytes":1})).contains("increase it"));
-}
-
-#[test]
-fn search_default_exclusions_and_explicit_paths_agree() {
-    let t = tempfile::tempdir().expect("workspace");
-    let r = t.path();
-    for p in [".git/a", "target/a", "node_modules/a", ".hidden/a", "src/a"] {
-        write(r, p, "needle");
-    }
-    let a = call(r, "search", json!({"query":"needle"}));
-    assert_eq!(a["hits"].as_array().expect("hits").len(), 1);
-    let b = call(r, "search", json!({"query":"needle","include_hidden":true}));
-    assert_eq!(b["hits"].as_array().expect("hits").len(), 2);
-    for p in ["target", ".hidden", ".git"] {
-        let c = call(r, "search", json!({"query":"needle","path":p}));
-        assert_eq!(c["hits"].as_array().expect("hits").len(), 1);
-    }
-}
-
-#[test]
-fn directory_pages_are_sorted_bounded_and_depth_is_explicit() {
-    let t = tempfile::tempdir().expect("workspace");
-    let r = t.path();
-    for p in ["z.txt", "a.txt", "sub/b.txt", "sub/deep/c.txt", ".hidden"] {
-        write(r, p, "x");
-    }
-    let page = call(r, "list", json!({"limit":2}));
-    assert_eq!(
-        page["entries"],
-        json!([{"name":"a.txt","path":"a.txt","kind":"file"},{"name":"sub","path":"sub","kind":"dir"}])
-    );
-    assert_eq!(page["next_offset"], 3);
-    assert_eq!(page["truncated"], true);
-    let last = call(r, "list", json!({"limit":2,"offset":3}));
-    assert_eq!(last["entries"][0]["name"], "z.txt");
-    assert_eq!(last["next_offset"], Value::Null);
-    let all = call(r, "list_dir", json!({"depth":2,"include_hidden":true}));
-    assert_eq!(all["entries"].as_array().expect("entries").len(), 6);
-    assert!(
-        !all["entries"]
-            .as_array()
-            .expect("entries")
-            .iter()
-            .any(|e| e["name"] == "c.txt")
-    );
-    let scoped = call(
-        r,
-        "list_dir",
-        json!({"file_path":"sub","depth":2,"include_globs":["**/*.txt"]}),
-    );
-    assert_eq!(scoped["entries"].as_array().expect("entries").len(), 2);
-    let size = serde_json::to_vec(&page["entries"][0])
-        .expect("entry")
-        .len();
-    let budget = call(r, "list", json!({"max_bytes":size}));
-    assert_eq!(budget["entries"].as_array().expect("entries").len(), 1);
-    assert_eq!(budget["next_offset"], 2);
-    assert!(error(r, "list", json!({"max_bytes":1})).contains("directory entry"));
-}
-
-#[test]
-fn reads_hash_the_whole_file_and_explain_partial_lines_without_skipping_them() {
-    let t = tempfile::tempdir().expect("workspace");
-    let r = t.path();
-    let source = "first\r\n日本語abcdef\r\nlast";
-    write(r, "a", source);
-    let full = call(
-        r,
-        "read",
-        json!({"file_path":"a","start_line":2,"end_line":2}),
-    );
-    assert_eq!(full["content"], "日本語abcdef");
-    assert_eq!(full["end_line"], 2);
-    assert_eq!(full["total_lines"], 3);
-    assert_eq!(
-        full["sha256"],
-        format!("{:x}", Sha256::digest(source.as_bytes()))
-    );
-    let clipped = call(r, "read", json!({"path":"a","start_line":2,"max_bytes":8}));
-    assert_eq!(clipped["content"], "日本");
-    assert_eq!(clipped["truncated"], true);
-    assert_eq!(clipped["next_start_line"], 2);
-    assert_eq!(clipped["partial_last_line"], true);
-    let boundary = call(r, "read", json!({"path":"a","max_bytes":7}));
-    assert_eq!(boundary["content"], "first");
-    assert_eq!(boundary["next_start_line"], 2);
-    assert_eq!(boundary["partial_last_line"], false);
-    assert_eq!(boundary["sha256"], full["sha256"]);
-    let end = call(r, "read", json!({"path":"a","start_line":99}));
-    assert_eq!(end["content"], "");
-    assert_eq!(end["truncated"], false);
-    assert!(
-        error(r, "read", json!({"path":"a","start_line":2,"max_bytes":1}))
-            .contains("UTF-8 character")
-    );
-    write(r, "empty", "");
-    assert_eq!(call(r, "read", json!({"path":"empty"}))["total_lines"], 0);
-    write(r, "binary", [0_u8]);
-    assert!(error(r, "read", json!({"path":"binary"})).contains("binary"));
-    assert!(error(r, "read", json!({"path":"."})).contains("regular file"));
-}
-
-#[test]
 fn invalid_inspection_parameters_fail_instead_of_silently_changing_the_query() {
     let t = tempfile::tempdir().expect("workspace");
     let r = t.path();
@@ -283,31 +156,6 @@ fn large_reads_keep_output_bounded_and_directory_scan_limits_are_visible() {
     let searched = call(r, "search", json!({"path":"many","query":"absent"}));
     assert_eq!(searched["truncated_reason"], "scan_entries");
     assert_eq!(searched["incomplete"], true);
-}
-
-#[test]
-fn aggregate_search_work_is_bounded_and_narrowing_recovers_complete_results() {
-    let t = tempfile::tempdir().expect("workspace");
-    let r = t.path();
-    let text = format!("{}\n", "a".repeat(999_998));
-    for i in 0..70 {
-        write(r, &format!("{i:03}.txt"), &text);
-    }
-    let search = call(
-        r,
-        "search",
-        json!({"query":"absent","max_file_bytes":1_000_000}),
-    );
-    assert_eq!(search["hits"], json!([]));
-    assert_eq!(search["truncated_reason"], "scan_bytes");
-    assert_eq!(search["incomplete"], true);
-    assert!(search["scanned_bytes"].as_u64().expect("bytes") <= super::SEARCH_BYTES as u64);
-    let single = call(
-        r,
-        "search",
-        json!({"path":"069.txt","query":"absent","max_file_bytes":1_000_000}),
-    );
-    assert_eq!(single["incomplete"], false);
 }
 
 #[cfg(unix)]

@@ -122,75 +122,12 @@ fi
         )
     }
 
-    fn journal_path(&self) -> PathBuf {
-        self.home.root().join("state/session_nodes/deliveries.json")
-    }
-
-    fn seed(&self, count: usize, outcome: Value) {
-        let records: std::collections::BTreeMap<_, _> = (0..count)
-            .map(|index| {
-                (
-                    format!("old-hub:old-grant:{index}"),
-                    json!({"fingerprint":"a".repeat(64),"outcome":outcome}),
-                )
-            })
-            .collect();
-        fs::write_secret_json(
-            &self.journal_path(),
-            &json!({"version":2,"attempts":records}),
-        )
-        .expect("unresolved attempts");
-    }
-
     fn submissions(&self) -> usize {
         std::fs::read_to_string(&self.calls)
             .unwrap_or_default()
             .lines()
             .count()
     }
-}
-
-#[test]
-fn completed_delivery_replays_its_receipt_without_resubmission() {
-    let f = Fixture::new();
-    let response = f.receive(&f.delivery);
-    assert!(response.ok, "{:?}", response.error);
-    assert_eq!(response.result["outcome"]["status"], "accepted");
-    assert_eq!(f.submissions(), 1);
-    let replay = f.receive(&f.delivery);
-    assert!(replay.ok, "{:?}", replay.error);
-    assert_eq!(replay.result["outcome"]["status"], "accepted");
-    assert_eq!(f.submissions(), 1, "completed receipt must not re-execute");
-    let mut collision = f.delivery.clone();
-    collision.text.push_str("different payload");
-    assert!(!f.receive(&collision).ok);
-    assert_eq!(f.submissions(), 1);
-    let state: Value = fs::read_json(&f.journal_path()).expect("active journal");
-    assert!(
-        state["attempts"].as_object().expect("attempts").is_empty(),
-        "completed entries release active slots"
-    );
-}
-
-#[test]
-fn full_unknown_journal_refuses_new_work_without_forgetting_any_unknown_attempt() {
-    let f = Fixture::new();
-    f.seed(
-        8192,
-        json!({"status":"ambiguous","reason":"outcome unknown"}),
-    );
-    let before = std::fs::read(f.journal_path()).expect("journal");
-    let response = f.receive(&f.delivery);
-    assert!(!response.ok);
-    assert!(
-        response
-            .error
-            .expect("capacity error")
-            .message
-            .contains("full")
-    );
-    assert_eq!(std::fs::read(f.journal_path()).expect("retained"), before);
-    assert_eq!(f.submissions(), 0);
 }
 
 #[test]

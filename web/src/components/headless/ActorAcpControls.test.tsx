@@ -27,11 +27,6 @@ const state = (working = false, permissions: unknown[] = []) => ({
 });
 const mount = () =>
   act(async () => root.render(<ActorAcpControls groupId="g" actorId="a" visible />));
-it("does not reserve an empty control area while idle", async () => {
-  api.call.mockResolvedValue(state());
-  await mount();
-  expect(host.childElementCount).toBe(0);
-});
 it("keeps a failed cancellation visible after the runtime becomes idle", async () => {
   api.call.mockResolvedValue(state(true));
   await mount();

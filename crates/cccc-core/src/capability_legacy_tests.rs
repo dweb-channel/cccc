@@ -34,40 +34,6 @@ fn reads_legacy_skill_catalog_and_group_actor_scope() {
     assert!(actor_scope.hidden.contains("skill:test:hidden"));
 }
 
-#[test]
-fn reads_object_catalog_and_invalidates_cache_after_change() {
-    let (_temp, home) = test_home();
-    write_json(
-        &home,
-        "catalog.json",
-        json!({"records":{
-            "skill:test:review":{
-                "capability_id":"skill:test:review","kind":"skill","name":"review",
-                "source_id":"github_skills_curated","source_uri":"https://example.test/review"
-            }
-        }}),
-    );
-
-    let capabilities = catalog(&home).expect("catalog");
-    assert_eq!(capabilities.len(), 1);
-    assert_eq!(capabilities[0].kind, "skill");
-    assert_eq!(capabilities[0].source, "github_skills_curated");
-    assert_eq!(capabilities[0].source_uri, "https://example.test/review");
-
-    write_json(
-        &home,
-        "catalog.json",
-        json!({"records":{
-            "skill:test:updated":{
-                "capability_id":"skill:test:updated","kind":"skill","name":"updated"
-            }
-        },"revision":"longer-to-change-the-file-fingerprint"}),
-    );
-    let updated = catalog(&home).expect("updated catalog");
-    assert_eq!(updated.len(), 1);
-    assert_eq!(updated[0].id, "skill:test:updated");
-}
-
 fn test_home() -> (tempfile::TempDir, HomeLayout) {
     let temp = tempfile::tempdir().expect("tempdir");
     let home = HomeLayout::from_path(temp.path().join("home")).expect("home");

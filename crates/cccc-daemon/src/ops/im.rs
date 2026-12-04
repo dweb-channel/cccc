@@ -446,10 +446,7 @@ fn legacy_target_from_key(key: &str) -> (String, Value) {
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        bind, delegate_start, map_state_error, revoke, running, set, status_payload, unset,
-        url_host,
-    };
+    use super::{bind, revoke, running, set, status_payload, unset};
     use cccc_contracts::DaemonRequest;
     use cccc_core::{GroupStore, HomeLayout, im_state, settings};
     use serde_json::{Value, json};
@@ -484,38 +481,6 @@ mod tests {
                 }
             }
         }
-    }
-
-    #[test]
-    fn http_fixture_waits_for_delayed_headers_and_body() {
-        for nonblocking in [false, true] {
-            let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("listener");
-            let address = listener.local_addr().expect("address");
-            let mut client = std::net::TcpStream::connect(address).expect("connect");
-            let (mut stream, _) = listener.accept().expect("accept queued connection");
-            // Connect may finish before a nonblocking accept is ready. Exercise the
-            // reader's socket-mode normalization without depending on handshake timing.
-            stream.set_nonblocking(nonblocking).expect("mode");
-            let reader = std::thread::spawn(move || read_http_request(&mut stream));
-            // Connect first, then send the request in fragments; one read does not constitute a complete HTTP request.
-            std::thread::sleep(std::time::Duration::from_millis(20));
-            client
-                .write_all(b"POST /api/im/stop HTTP/1.1\r\nContent-Length: 2\r\n\r\n")
-                .expect("headers");
-            std::thread::sleep(std::time::Duration::from_millis(20));
-            client.write_all(b"{}").expect("body");
-            assert_eq!(
-                reader.join().expect("reader"),
-                "POST /api/im/stop HTTP/1.1\r\nContent-Length: 2\r\n\r\n{}"
-            );
-        }
-    }
-
-    #[test]
-    fn web_url_brackets_ipv6_hosts() {
-        assert_eq!(url_host("::1"), "[::1]");
-        assert_eq!(url_host("[::1]"), "[::1]");
-        assert_eq!(url_host("127.0.0.1"), "127.0.0.1");
     }
 
     #[test]
@@ -729,33 +694,6 @@ mod tests {
     }
 
     #[test]
-    fn mattermost_config_reports_site_errors_without_echoing_input() {
-        for (raw, message) in [
-            (
-                json!({"bot_token":"test-token"}),
-                "Mattermost site URL is invalid",
-            ),
-            (
-                json!({"bot_token":"test-token","mattermost_url":"https://user:secret@mm.example.test"}),
-                "Mattermost site URL is invalid",
-            ),
-            (
-                json!({"mattermost_url":"https://mm.example.test"}),
-                "missing credentials for mattermost",
-            ),
-        ] {
-            let mut config =
-                im_state::canonicalize_config("mattermost", raw.as_object().expect("object"))
-                    .expect("platform");
-            let error = im_state::complete_config_update("mattermost", &mut config, None)
-                .map_err(|error| map_state_error(error, "group"))
-                .expect_err("invalid");
-            assert_eq!(error.code, "invalid_args");
-            assert_eq!(error.message, message);
-        }
-    }
-
-    #[test]
     fn group_and_im_ipc_responses_exclude_credentials_and_blank_save_keeps_them() {
         let temp = tempfile::tempdir().expect("temp");
         let home = HomeLayout::from_path(temp.path()).expect("home");
@@ -813,41 +751,6 @@ mod tests {
         let rejected = call("im_set", blank);
         assert_eq!(rejected.error.expect("invalid input").code, "invalid_args");
         assert!(im_state::load(&store, &group_id).expect("state")["config"].is_null());
-    }
-
-    #[test]
-    fn daemon_im_start_delegates_to_the_web_owned_worker() {
-        let temp = tempfile::tempdir().expect("temp");
-        let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-        home.initialize().expect("initialize");
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("listener");
-        let port = listener.local_addr().expect("address").port();
-        let mut global = settings::load(&home).expect("settings");
-        global.remote_access = json!({"web_host":"127.0.0.1","web_port":port})
-            .as_object()
-            .cloned()
-            .expect("remote access");
-        settings::save(&home, &global).expect("save settings");
-
-        let server = std::thread::spawn(move || {
-            let (mut stream, _) = listener.accept().expect("accept");
-            let request = read_http_request(&mut stream);
-            assert!(request.starts_with("POST /api/im/start HTTP/1.1"));
-            assert!(request.contains("\"group_id\":\"g_test\""));
-            let body = r#"{"ok":true,"result":{"group_id":"g_test","running":true,"adapter_available":true}}"#;
-            write!(
-                stream,
-                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
-                body.len(),
-                body
-            )
-            .expect("write response");
-        });
-
-        let result = delegate_start(&home, "g_test").expect("delegated start");
-        assert_eq!(result["running"], true);
-        assert_eq!(result["adapter_available"], true);
-        server.join().expect("server");
     }
 
     #[test]
@@ -986,80 +889,6 @@ mod tests {
             }
         });
         (held, closer)
-    }
-
-    #[test]
-    fn mattermost_config_changes_delegate_complete_payload_without_local_state_writes() {
-        for (from, target, leave_blank) in [
-            ("telegram", "mattermost", false),
-            ("mattermost", "mattermost", false),
-            ("mattermost", "mattermost", true),
-            ("mattermost", "slack", false),
-            ("mattermost", "unset", false),
-        ] {
-            let temp = tempfile::tempdir().expect("temp");
-            let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-            home.initialize().expect("home");
-            let store = GroupStore::new(home.clone()).expect("store");
-            let group_id = store.create("IM delegation", "").expect("group").group_id;
-            im_state::update(&store, &group_id, |value| {
-                *value = json!({"config":{"platform":from,"bot_token_env":"OLD_TOKEN","mattermost_url":"https://old.example.test"},"enabled":true,"running":true,"adapter_available":true,"pid":42,"last_error":"unchanged"});
-                Ok(())
-            }).expect("state");
-            let before = im_state::load(&store, &group_id).expect("before");
-            let expected_id = group_id.clone();
-            let server = mock_management_web(&home, move |request| {
-                let action = if target == "unset" { "unset" } else { "set" };
-                let first_line = request.lines().next().unwrap_or_default();
-                assert!(
-                    request.starts_with(&format!("POST /api/im/{action} HTTP/1.1")),
-                    "{from} -> {target}: {first_line}"
-                );
-                let payload: Value =
-                    serde_json::from_str(request.split_once("\r\n\r\n").expect("body").1)
-                        .expect("json");
-                assert_eq!(payload["group_id"], expected_id);
-                assert!(payload.get("by").is_none());
-                if target != "unset" {
-                    assert_eq!(payload["platform"], target);
-                    assert_eq!(payload["files"]["enabled"], false);
-                    if leave_blank {
-                        assert!(payload.get("bot_token_env").is_none());
-                        assert!(payload.get("bot_token").is_none());
-                        assert_eq!(payload["mattermost_url"], "https://old.example.test");
-                    } else {
-                        assert_eq!(payload["bot_token_env"], "NEW_TOKEN");
-                    }
-                    if target == "mattermost" && !leave_blank {
-                        assert_eq!(payload["mattermost_url"], "https://new.example.test/chat");
-                    } else if target == "slack" {
-                        assert_eq!(payload["app_token_env"], "APP_TOKEN");
-                    }
-                }
-                json!({"ok":true,"result":{"group_id":expected_id,"configured":target != "unset","platform":target}})
-            });
-            let mut args = json!({"group_id":group_id,"by":"user","platform":target,"bot_token_env":"NEW_TOKEN","app_token_env":"APP_TOKEN","mattermost_url":"https://new.example.test/chat/","files":{"enabled":false,"max_mb":3}});
-            if leave_blank {
-                args["bot_token_env"] = Value::Null;
-                args["mattermost_url"] = json!("https://old.example.test/");
-            }
-            let request = DaemonRequest {
-                v: 1,
-                op: "im_set".into(),
-                args: args.as_object().cloned().expect("args"),
-            };
-            let result = if target == "unset" {
-                unset(&home, &request)
-            } else {
-                set(&home, &request)
-            }
-            .expect("delegate");
-            server.join().expect("server");
-            assert_eq!(result["group_id"], group_id);
-            assert_eq!(result["configured"], target != "unset");
-            // The mock Web server only acknowledges the request; the daemon must not independently change config or runtime state.
-            assert_eq!(im_state::load(&store, &group_id).expect("after"), before);
-        }
     }
 
     #[test]

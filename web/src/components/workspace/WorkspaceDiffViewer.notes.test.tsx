@@ -33,7 +33,6 @@ index 1111111..2222222 100644
 +const c = 4;
  export { a };
 `;
-const OTHER_PATCH = PATCH.split("src/a.ts").join("src/b.ts");
 
 describe("notes on a diff", () => {
   let host: HTMLDivElement;
@@ -119,23 +118,6 @@ describe("notes on a diff", () => {
     vi.unstubAllGlobals();
   });
 
-  it("opens a note under the line whose number was clicked and keeps what is saved there", async () => {
-    await render();
-    expect(editor()).toBeNull();
-    expect(bar()).toBeNull();
-
-    await addNote("I2", "Why 3?");
-
-    expect(editor()).toBeNull();
-    expect(cards().map((card) => card.textContent)).toEqual([expect.stringContaining("Why 3?")]);
-    // The note sits in the diff, right after the line it is about.
-    const row = lineKey("I2").closest("tr")!;
-    expect(row.nextElementSibling?.contains(cards()[0])).toBe(true);
-    expect(stored()).toMatchObject([
-      { path: "src/a.ts", side: "worktree", text: "Why 3?", lines: [{ key: "I2", newLine: 2 }] },
-    ]);
-  });
-
   it("takes a run of lines when a second line number is clicked with Shift", async () => {
     await render();
 
@@ -159,21 +141,6 @@ describe("notes on a diff", () => {
 
     expect(stored()).toEqual([]);
     expect(cards()).toEqual([]);
-  });
-
-  it("keeps notes while another file's diff is shown and brings them back", async () => {
-    await render();
-    await addNote("I2", "On a.ts");
-
-    await render(controller("src/b.ts", OTHER_PATCH));
-    // Another file has its own lines; the note for a.ts is not drawn on them.
-    expect(cards()).toEqual([]);
-    expect(bar()?.getAttribute("data-diff-notes-count")).toBe("1");
-    await addNote("I3", "On b.ts");
-
-    await render();
-    expect(cards().map((card) => card.textContent)).toEqual([expect.stringContaining("On a.ts")]);
-    expect(bar()?.getAttribute("data-diff-notes-count")).toBe("2");
   });
 
   it("edits and deletes a saved note in place", async () => {

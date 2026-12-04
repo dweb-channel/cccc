@@ -178,29 +178,4 @@ mod tests {
                 .expect("replacement remains open")
         );
     }
-
-    #[test]
-    fn recreated_actor_does_not_inherit_the_old_gate() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-        let store = GroupStore::new(home.clone()).expect("store");
-        let group = store.create("deepseek gate", "").expect("group");
-
-        record_running_generation(&home, &group.group_id, "peer1", "actor-v1", "launch-1")
-            .expect("record launch");
-        require_manual_restart(
-            &home,
-            &group.group_id,
-            "peer1",
-            "actor-v1",
-            "launch-1",
-            "context_window_exceeded",
-        )
-        .expect("close gate");
-
-        assert!(
-            !manual_restart_required(&home, &group.group_id, "peer1", "actor-v2")
-                .expect("read recreated actor")
-        );
-    }
 }

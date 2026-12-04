@@ -44,16 +44,16 @@ When several coding agents share work, you need to know who owns a task, whether
 - **CCCC Connect** links Groups across machines and teams; each instance keeps its own state.
 - **Local-first.** Runtime state stays in `CCCC_HOME` (default `~/.cccc/`), outside your repository.
 
-## What's new in 0.4.64
+## What's new in 0.4.65
 
-- **Notes on a diff.** Comment on lines in the workspace's **Changes** and send every note to an agent as one message.
-- **GitHub and Jira issues as tasks.** Connect a repository or a Jira project to a Group, import issues as tasks and refresh them later.
-- **Subscription usage.** Each member's 5-hour and weekly usage in the dock and the terminal header, for managed Claude and Codex members.
-- **From ChesterRa/cccc 0.4.63 and 0.4.64:** four agents per terminal page, an Attachments view, message search with date and task filters, Qoder CLI and Mistral Vibe runtimes, update notices, IM bridges ready for public channels, and terminal program status in member views.
+- **Group issue sources.** GitHub and Jira have separate summaries and editors. Saving or clearing one preserves changes to the other, including edits made in another window.
+- **Connect setup.** An instance with **No remote address** shows where to configure managed access or a custom HTTPS address on the target machine. You can recheck its address directly from the workbench.
+- **Keyboard navigation.** Type the start of a label in message-search filters. Use the arrow keys to navigate `@`, `#` and `/` suggestions, including later pages of commands, and press Enter or Tab to insert a choice into the draft.
+- **Tasks and settings.** Project Context has a more compact header and brief. The GitHub and Jira importer distinguishes missing configuration from an unavailable server route. Audio-device settings show the current choices while collapsed.
 
-**Upgrade notes.** Your Groups, members, settings, messages, tasks and IM bridges are kept. Update with `cccc update` or the installer, then restart the daemon and Web together. Cursor CLI is retired: switch such members to another runtime. Saved IM credentials keep working; Settings shows them as configured instead of filling them in.
+**Upgrade from 4c v0.4.64.** Use `cccc update` or the installer, keep your existing `CCCC_HOME`, and restart the daemon and Web together.
 
-Details: [0.4.64 release notes](https://dweb-channel.github.io/4c/release/v0.4.64_release_notes).
+[Read the 0.4.65 release notes](https://dweb-channel.github.io/4c/release/v0.4.65_release_notes).
 
 ## Quick start
 

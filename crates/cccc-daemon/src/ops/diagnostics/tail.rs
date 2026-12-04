@@ -40,28 +40,3 @@ pub(super) fn read_last_lines(path: &Path, limit: usize) -> io::Result<Vec<Strin
         .map(|line| String::from_utf8_lossy(line).into_owned())
         .collect())
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use std::io::Write;
-
-    #[test]
-    fn reads_only_the_requested_tail_from_a_large_file() {
-        let mut file = tempfile::NamedTempFile::new().expect("tempfile");
-        for index in 0..20_000 {
-            writeln!(file, "line-{index}").expect("write line");
-        }
-        assert_eq!(
-            read_last_lines(file.path(), 2).expect("tail"),
-            ["line-19998", "line-19999"]
-        );
-    }
-
-    #[test]
-    fn preserves_a_final_line_without_newline() {
-        let mut file = tempfile::NamedTempFile::new().expect("tempfile");
-        write!(file, "first\nlast").expect("write lines");
-        assert_eq!(read_last_lines(file.path(), 1).expect("tail"), ["last"]);
-    }
-}

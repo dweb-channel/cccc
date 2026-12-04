@@ -134,7 +134,11 @@ fn a_foreman_hears_of_a_review_once_per_ten_finished_top_level_tasks() {
 fn archiving_finished_tasks_does_not_postpone_the_next_review() {
     let fixture = Fixture::new();
     fixture.finish_tasks(10);
-    assert!(reminded(&fixture.write_task("lead", "ten", "planned")));
+    assert!(!reminded(&fixture.call(
+        "context_sync",
+        json!({"by":"lead","ops":[{"op":"coordination.brief.update","objective":"ship"}]}),
+    )));
+    assert!(reminded(&fixture.write_task("lead", "task", "planned")));
 
     let archived = (1..=10)
         .map(|index| json!({"op":"task.move","task_id":format!("T{index:03}"),"status":"archived"}))
@@ -152,32 +156,6 @@ fn archiving_finished_tasks_does_not_postpone_the_next_review() {
 
     fixture.finish_tasks(10);
     assert!(reminded(&fixture.write_task("lead", "ten more", "planned")));
-}
-
-#[test]
-fn a_task_finished_while_another_is_archived_still_counts() {
-    let fixture = Fixture::new();
-    fixture.finish_tasks(9);
-    fixture.write_task("user", "open", "active");
-    fixture.call(
-        "context_sync",
-        json!({"by":"user","ops":[
-            {"op":"task.move","task_id":"T001","status":"archived"},
-            {"op":"task.move","task_id":"T010","status":"done"},
-        ]}),
-    );
-    assert!(reminded(&fixture.write_task("lead", "ten", "planned")));
-}
-
-#[test]
-fn only_a_task_write_carries_the_review_reminder() {
-    let fixture = Fixture::new();
-    fixture.finish_tasks(10);
-    assert!(!reminded(&fixture.call(
-        "context_sync",
-        json!({"by":"lead","ops":[{"op":"coordination.brief.update","objective":"ship"}]}),
-    )));
-    assert!(reminded(&fixture.write_task("lead", "task", "planned")));
 }
 
 #[test]
@@ -213,25 +191,7 @@ fn a_skill_the_user_turned_off_gets_no_reminder() {
 }
 
 #[test]
-fn history_can_read_one_senders_messages() {
-    let fixture = Fixture::new();
-    fixture.append(&fixture.message("user", &["lead"], "from the user"));
-    fixture.append(&fixture.message("peer", &["lead"], "from a peer"));
-    let read = |args: Value| fixture.request("message_history", args);
-
-    let result = read(json!({"actor_id":"lead","by":"lead","sender":"user"}));
-    assert!(result.ok, "{:?}", result.error);
-    let messages = result.result["messages"].as_array().expect("messages");
-    assert_eq!(messages.len(), 1);
-    assert_eq!(messages[0]["data"]["text"], "from the user");
-
-    let exact = read(json!({"actor_id":"lead","by":"lead","sender":"user","event_id":"e"}));
-    assert!(!exact.ok);
-    assert_eq!(exact.error.expect("error").code, "invalid_args");
-}
-
-#[test]
-fn activity_counts_each_member_inside_the_window() {
+fn group_activity_counts_messages_tasks_and_only_scheduled_notices_inside_the_window() {
     let fixture = Fixture::new();
     fixture.append(&fixture.message("lead", &["user"], "report"));
     fixture.append(&fixture.message("lead", &["peer"], "ask"));
@@ -263,13 +223,13 @@ fn activity_counts_each_member_inside_the_window() {
     assert_eq!(member(&result, "lead")["messages_sent"], 2);
     assert_eq!(member(&result, "lead")["messages_to_user"], 1);
     assert_eq!(member(&result, "peer")["messages_sent"], 0);
-    assert_eq!(member(&result, "peer")["scheduled_notices"], 1);
+    let scheduled_before = member(&result, "peer")["scheduled_notices"]
+        .as_u64()
+        .expect("scheduled notices");
+    assert_eq!(scheduled_before, 1);
     assert_eq!(member(&result, "peer")["tasks_open"], 2);
-}
 
-#[test]
-fn activity_scheduled_notices_exclude_manual_runs_and_keep_legacy_notices() {
-    let fixture = Fixture::new();
+    // The old automation notice counts once. Two of the three new records count.
     for run_kind in [None, Some("scheduled"), Some("manual")] {
         let mut notice = Event::new("system.notify", &fixture.group_id);
         let mut data = json!({
@@ -284,13 +244,24 @@ fn activity_scheduled_notices_exclude_manual_runs_and_keep_legacy_notices() {
 
     for reader in ["user", "lead"] {
         let result = fixture.call("group_activity", json!({"by":reader}));
-        assert_eq!(member(&result, "peer")["scheduled_notices"], 2);
+        assert_eq!(
+            member(&result, "peer")["scheduled_notices"],
+            scheduled_before + 2,
+            "{reader}"
+        );
     }
 }
 
 #[test]
-fn activity_counts_only_messages_the_reader_may_see() {
+fn activity_checks_the_reader_and_counts_only_the_messages_they_can_see() {
     let fixture = Fixture::new();
+    assert!(fixture.request("group_activity", json!({"by":"user"})).ok);
+    assert!(!fixture.request("group_activity", json!({"by":"peer"})).ok);
+    for days in [json!(0), json!(366), json!("7")] {
+        let result = fixture.request("group_activity", json!({"by":"lead","days":days}));
+        assert_eq!(result.error.expect("error").code, "invalid_args");
+    }
+
     fixture.append(&fixture.message("peer", &["user"], "private to the user"));
     fixture.append(&fixture.message("user", &["peer"], "private to the peer"));
     fixture.append(&fixture.message("peer", &["lead"], "to the foreman"));
@@ -303,32 +274,4 @@ fn activity_counts_only_messages_the_reader_may_see() {
     let user = fixture.call("group_activity", json!({"by":"user"}));
     assert_eq!(member(&user, "peer")["messages_sent"], 2);
     assert_eq!(user["user"]["messages_sent"], 1);
-}
-
-#[test]
-fn activity_does_not_credit_a_former_member_to_a_new_one_with_the_same_id() {
-    let fixture = Fixture::new();
-    fixture.append(&fixture.message("peer", &["lead"], "former member"));
-    fixture.call("actor_remove", json!({"actor_id":"peer","by":"user"}));
-    fixture.call(
-        "actor_add",
-        json!({"actor_id":"peer","runtime":"custom","command":["sh"],"enabled":false,"by":"user"}),
-    );
-    fixture.append(&fixture.message("peer", &["lead"], "new member"));
-
-    for by in ["lead", "user"] {
-        let result = fixture.call("group_activity", json!({"by":by}));
-        assert_eq!(member(&result, "peer")["messages_sent"], 1, "{by}");
-    }
-}
-
-#[test]
-fn activity_is_for_the_foreman_and_the_user() {
-    let fixture = Fixture::new();
-    assert!(fixture.request("group_activity", json!({"by":"user"})).ok);
-    assert!(!fixture.request("group_activity", json!({"by":"peer"})).ok);
-    for days in [json!(0), json!(366), json!("7")] {
-        let result = fixture.request("group_activity", json!({"by":"lead","days":days}));
-        assert_eq!(result.error.expect("error").code, "invalid_args");
-    }
 }

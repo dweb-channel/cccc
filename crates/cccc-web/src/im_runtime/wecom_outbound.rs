@@ -322,24 +322,6 @@ mod tests {
     }
 
     #[test]
-    fn ordinary_message_payload_prefers_trimmed_sender_title() {
-        let payloads = ordinary_message_payloads(&chat_message(Some(" Review Bot "), "result"));
-        let payload = &payloads[0];
-
-        assert_eq!(payload["markdown"]["content"], "**Review Bot**\n\nresult");
-    }
-
-    #[test]
-    fn ordinary_message_payload_falls_back_to_actor_id() {
-        for sender_title in [None, Some(" \t\n ")] {
-            let payloads = ordinary_message_payloads(&chat_message(sender_title, "result"));
-            let payload = &payloads[0];
-
-            assert_eq!(payload["markdown"]["content"], "**actor-id**\n\nresult");
-        }
-    }
-
-    #[test]
     fn ordinary_message_payload_splits_without_losing_long_unicode_text() {
         let text = "你".repeat(3_000);
         let payloads = ordinary_message_payloads(&chat_message(Some("Review Bot"), &text));

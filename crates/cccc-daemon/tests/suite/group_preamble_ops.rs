@@ -301,3 +301,60 @@ fn context_sync_rejects_the_removed_actor_notes_dialect() {
     assert_eq!(error_code(&response), Some("invalid_args"));
     assert!(!read_help(&store, &group.group_id).expect("read help").found);
 }
+
+#[test]
+fn group_help_get_serves_role_overlays_without_duplicated_permissions_table() {
+    let temp = tempfile::tempdir().expect("tempdir");
+    let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
+    let store = GroupStore::new(home.clone()).expect("store");
+    let group = store.create("help-roles", "").expect("group");
+    store
+        .mutate(&group.group_id, |doc| {
+            doc.actors.push(Actor::new("lead"));
+            doc.actors.push(Actor::new("peer"));
+            Ok(())
+        })
+        .expect("actors");
+
+    // 1. 内置默认路径：user / foreman / peer 各自看到正确的叠加内容，且不含重复权限矩阵
+    let user_help = call(
+        &home,
+        "group_help_get",
+        json!({"group_id":group.group_id,"by":"user"}),
+    );
+    assert!(user_help.ok, "{:?}", user_help.error);
+    let user_md = user_help.result["markdown"].as_str().expect("user md");
+    assert!(user_md.contains("## Canonical Message Delivery"));
+    assert!(user_md.contains("## Group State"));
+    assert!(!user_md.contains("### Permissions"));
+
+    let foreman_help = call(
+        &home,
+        "group_help_get",
+        json!({"group_id":group.group_id,"by":"lead"}),
+    );
+    assert!(foreman_help.ok, "{:?}", foreman_help.error);
+    let foreman_md = foreman_help.result["markdown"]
+        .as_str()
+        .expect("foreman md");
+    assert!(foreman_md.contains("Own integration and acceptance"));
+    assert!(!foreman_md.contains("Act as a thinking colleague."));
+
+    let peer_help = call(
+        &home,
+        "group_help_get",
+        json!({"group_id":group.group_id,"by":"peer"}),
+    );
+    assert!(peer_help.ok, "{:?}", peer_help.error);
+    let peer_md = peer_help.result["markdown"].as_str().expect("peer md");
+    assert!(peer_md.contains("Act as a thinking colleague."));
+    assert!(!peer_md.contains("Own integration and acceptance"));
+
+    // 2. peer 不能读取其他 actor 的定向 help
+    let denied = call(
+        &home,
+        "group_help_get",
+        json!({"group_id":group.group_id,"actor_id":"lead","by":"peer"}),
+    );
+    assert_eq!(error_code(&denied), Some("permission_denied"));
+}

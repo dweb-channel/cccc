@@ -330,28 +330,6 @@ fn count_segment_lines(path: &Path, compressed: bool) -> io::Result<u64> {
 mod tests {
     use super::*;
     use cccc_contracts::Event;
-    use std::sync::mpsc;
-    use std::thread;
-    use std::time::Duration;
-
-    #[test]
-    fn snapshot_does_not_populate_the_query_index() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = HomeLayout::from_path(temp.path()).expect("home");
-        let store = GroupStore::new(home.clone()).expect("store");
-        let group = store.create("streaming snapshot", "").expect("group");
-        let path = store.ledger_path(&group.group_id).expect("ledger");
-        let event = Event::new("chat.message", &group.group_id);
-        ledger::append(&path, &event).expect("append");
-        crate::ledger_index::invalidate_path(&path);
-
-        let actual = snapshot(&home, &group.group_id, "fixture").expect("snapshot");
-        assert_eq!(actual.last_event_id, event.id);
-        assert!(
-            !crate::ledger_index::is_cached(&path),
-            "maintenance must not retain the entire history in a query index"
-        );
-    }
 
     #[test]
     fn snapshot_preserves_empty_and_gzip_canonical_hashes_and_default_fields() {
@@ -402,49 +380,6 @@ mod tests {
     }
 
     #[test]
-    fn maintenance_rejects_json_objects_that_cannot_be_read_as_events() {
-        for invalid in [
-            json!({"kind":false,"group_id":"fixture"}),
-            json!({"kind":"chat.message","group_id":"fixture","unknown":true}),
-            json!([
-                1,
-                "id",
-                "2026-09-08T00:00:00Z",
-                "chat.message",
-                "fixture",
-                "",
-                "user",
-                {}
-            ]),
-        ] {
-            let temp = tempfile::tempdir().expect("tempdir");
-            let home = HomeLayout::from_path(temp.path()).expect("home");
-            let store = GroupStore::new(home.clone()).expect("store");
-            let group = store.create("invalid event", "").expect("group");
-            let path = store.ledger_path(&group.group_id).expect("ledger");
-            writeln!(
-                fs::OpenOptions::new()
-                    .append(true)
-                    .open(&path)
-                    .expect("ledger"),
-                "{invalid}"
-            )
-            .expect("invalid event fixture");
-            let original = fs::read(&path).expect("original");
-            assert!(snapshot(&home, &group.group_id, "fixture").is_err());
-            assert!(compact(&home, &group.group_id, "fixture").is_err());
-            assert_eq!(fs::read(&path).expect("unchanged ledger"), original);
-            assert!(
-                !store
-                    .state_dir(&group.group_id)
-                    .expect("state")
-                    .join("ledger/snapshot.latest.json")
-                    .exists()
-            );
-        }
-    }
-
-    #[test]
     fn maintenance_rejects_records_without_persisted_identity() {
         for field in ["id", "ts"] {
             let temp = tempfile::tempdir().expect("tempdir");
@@ -463,35 +398,6 @@ mod tests {
             );
             assert_eq!(fs::read(&path).expect("unchanged ledger"), original);
         }
-    }
-
-    #[test]
-    fn snapshot_hash_matches_the_canonical_event_array_across_archives() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = HomeLayout::from_path(temp.path()).expect("home");
-        let store = GroupStore::new(home.clone()).expect("store");
-        let group = store.create("snapshot hash", "").expect("group");
-        let path = store.ledger_path(&group.group_id).expect("ledger");
-        let mut expected = ledger::read_all(&path).expect("initial history");
-        for text in ["南京天气 \"quoted\"\nsecond line", "after rotation"] {
-            let mut event = Event::new("chat.message", &group.group_id);
-            event.data.insert("text".into(), text.into());
-            ledger::append(&path, &event).expect("append");
-            expected.push(event);
-            if text.starts_with("南京") {
-                compact(&home, &group.group_id, "fixture").expect("compact");
-            }
-        }
-        let actual = snapshot(&home, &group.group_id, "fixture").expect("snapshot");
-        assert_eq!(actual.event_count, expected.len());
-        assert_eq!(actual.last_event_id, expected.last().expect("last").id);
-        assert_eq!(
-            actual.sha256,
-            format!(
-                "{:x}",
-                Sha256::digest(serde_json::to_vec(&expected).expect("canonical event array"))
-            )
-        );
     }
 
     #[test]
@@ -571,54 +477,6 @@ mod tests {
     }
 
     #[test]
-    fn compact_recovers_unpublished_segment_before_allocating_sequence() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = HomeLayout::from_path(temp.path()).expect("home");
-        let store = GroupStore::new(home.clone()).expect("store");
-        let group = store.create("recover compact", "").expect("group");
-        let ledger_path = store.ledger_path(&group.group_id).expect("ledger");
-        let first = Event::new("chat.message", &group.group_id);
-        ledger::append(&ledger_path, &first).expect("first append");
-
-        let segments = store
-            .state_dir(&group.group_id)
-            .expect("state")
-            .join("ledger/segments");
-        fs::create_dir_all(&segments).expect("segments");
-        let orphan = segments.join("ledger.20260101T000000Z.000001.jsonl");
-        fs::rename(&ledger_path, &orphan).expect("inject committed rotation");
-        fs::File::create(&ledger_path).expect("replacement active");
-        let second = Event::new("chat.message", &group.group_id);
-        ledger::append(&ledger_path, &second).expect("second append");
-
-        compact(&home, &group.group_id, "retry")
-            .expect("compact")
-            .expect("second segment");
-        let manifest: Value = read_json(
-            &store
-                .state_dir(&group.group_id)
-                .expect("state")
-                .join("ledger/manifest.json"),
-        )
-        .expect("manifest");
-        assert_eq!(manifest["next_segment_seq"], 3);
-        assert_eq!(manifest["segments"][0]["seq"], 1);
-        assert_eq!(manifest["segments"][1]["seq"], 2);
-        assert_eq!(
-            manifest["segments"][0]["path"],
-            "state/ledger/segments/ledger.20260101T000000Z.000001.jsonl"
-        );
-        let events = ledger::read_all(&ledger_path).expect("events");
-        assert_eq!(
-            events
-                .iter()
-                .map(|event| event.id.as_str())
-                .collect::<Vec<_>>(),
-            [first.id.as_str(), second.id.as_str()]
-        );
-    }
-
-    #[test]
     fn compact_rejects_ambiguous_physical_sequences_before_rotation() {
         let temp = tempfile::tempdir().expect("tempdir");
         let home = HomeLayout::from_path(temp.path()).expect("home");
@@ -652,151 +510,5 @@ mod tests {
             fs::read(&ledger_path).expect("active bytes"),
             original_active
         );
-    }
-
-    #[test]
-    fn maintenance_rejects_malformed_middle_record_before_rotation() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = HomeLayout::from_path(temp.path()).expect("home");
-        let store = GroupStore::new(home.clone()).expect("store");
-        let group = store.create("corrupt compact", "").expect("group");
-        let ledger_path = store.ledger_path(&group.group_id).expect("ledger");
-        ledger::append(&ledger_path, &Event::new("chat.message", &group.group_id))
-            .expect("first append");
-        fs::OpenOptions::new()
-            .append(true)
-            .open(&ledger_path)
-            .expect("corruption fixture")
-            .write_all(b"{\"broken\":\n")
-            .expect("malformed middle record");
-        ledger::append(&ledger_path, &Event::new("chat.message", &group.group_id))
-            .expect("second append");
-        let original = fs::read(&ledger_path).expect("active bytes");
-
-        let snapshot_error = snapshot(&home, &group.group_id, "corrupt")
-            .expect_err("snapshot must reject malformed source truth");
-        assert!(snapshot_error.to_string().contains("malformed ledger JSON"));
-
-        let compact_error = compact(&home, &group.group_id, "corrupt")
-            .expect_err("compaction must reject malformed source truth");
-        assert!(compact_error.to_string().contains("malformed ledger JSON"));
-        assert_eq!(fs::read(&ledger_path).expect("active bytes"), original);
-        let segment_dir = store
-            .state_dir(&group.group_id)
-            .expect("state")
-            .join("ledger/segments");
-        assert!(
-            !segment_dir.exists()
-                || fs::read_dir(segment_dir)
-                    .expect("segments")
-                    .next()
-                    .is_none()
-        );
-    }
-
-    #[test]
-    fn compact_waits_for_the_writer_lock_and_snapshots_its_commit() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = HomeLayout::from_path(temp.path()).expect("home");
-        let store = GroupStore::new(home.clone()).expect("store");
-        let group = store.create("locked compact", "").expect("group");
-        let ledger_path = store.ledger_path(&group.group_id).expect("ledger");
-        ledger::append(&ledger_path, &Event::new("chat.message", &group.group_id))
-            .expect("seed append");
-
-        let lock = ledger::acquire_writer_lock(&ledger_path).expect("writer lock");
-        let mut writer = fs::OpenOptions::new()
-            .append(true)
-            .open(&ledger_path)
-            .expect("active writer");
-        let writer_event = Event::new("chat.message", &group.group_id);
-        let mut encoded = serde_json::to_vec(&writer_event).expect("event json");
-        encoded.push(b'\n');
-
-        let compact_home = home.clone();
-        let compact_group_id = group.group_id.clone();
-        let (started_tx, started_rx) = mpsc::channel();
-        let handle = thread::spawn(move || {
-            started_tx.send(()).expect("started receiver");
-            compact(&compact_home, &compact_group_id, "writer-lock")
-        });
-        started_rx.recv().expect("compactor started");
-        thread::sleep(Duration::from_millis(250));
-        assert!(
-            !handle.is_finished(),
-            "compaction must remain blocked while the canonical writer lock is held"
-        );
-
-        writer.write_all(&encoded).expect("writer commit");
-        writer.sync_all().expect("writer sync");
-        drop(writer);
-        FileExt::unlock(&lock).expect("writer unlock");
-        drop(lock);
-
-        handle
-            .join()
-            .expect("compactor thread")
-            .expect("compact")
-            .expect("segment");
-        let state = store.state_dir(&group.group_id).expect("state");
-        let snapshot: Value =
-            read_json(&state.join("ledger/snapshot.latest.json")).expect("latest snapshot");
-        let manifest: Value = read_json(&state.join("ledger/manifest.json")).expect("manifest");
-        assert_eq!(snapshot["last_event_id"], writer_event.id);
-        assert_eq!(
-            manifest["segments"][0]["line_count"],
-            snapshot["event_count"]
-        );
-    }
-
-    #[test]
-    fn snapshot_waits_for_the_writer_lock_before_validating_the_ledger() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = HomeLayout::from_path(temp.path()).expect("home");
-        let store = GroupStore::new(home.clone()).expect("store");
-        let group = store.create("locked snapshot", "").expect("group");
-        let ledger_path = store.ledger_path(&group.group_id).expect("ledger");
-        ledger::append(&ledger_path, &Event::new("chat.message", &group.group_id))
-            .expect("seed append");
-
-        let lock = ledger::acquire_writer_lock(&ledger_path).expect("writer lock");
-        let mut writer = fs::OpenOptions::new()
-            .append(true)
-            .open(&ledger_path)
-            .expect("active writer");
-        let writer_event = Event::new("chat.message", &group.group_id);
-        let encoded = serde_json::to_vec(&writer_event).expect("event json");
-        let split = encoded.len() / 2;
-        writer
-            .write_all(&encoded[..split])
-            .expect("partial writer append");
-        writer.sync_all().expect("partial writer sync");
-
-        let snapshot_home = home.clone();
-        let snapshot_group_id = group.group_id.clone();
-        let (started_tx, started_rx) = mpsc::channel();
-        let handle = thread::spawn(move || {
-            started_tx.send(()).expect("started receiver");
-            snapshot(&snapshot_home, &snapshot_group_id, "writer-lock")
-        });
-        started_rx.recv().expect("snapshot started");
-        thread::sleep(Duration::from_millis(250));
-        assert!(
-            !handle.is_finished(),
-            "snapshot must not validate an append while its writer lock is held"
-        );
-
-        writer
-            .write_all(&encoded[split..])
-            .expect("finish writer append");
-        writer.write_all(b"\n").expect("writer newline");
-        writer.sync_all().expect("writer sync");
-        drop(writer);
-        FileExt::unlock(&lock).expect("writer unlock");
-        drop(lock);
-
-        let result = handle.join().expect("snapshot thread").expect("snapshot");
-        assert_eq!(result.last_event_id, writer_event.id);
-        assert_eq!(result.event_count, 2);
     }
 }

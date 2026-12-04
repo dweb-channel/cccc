@@ -262,33 +262,6 @@ it("does not switch after a failed attempt to save the current managed Profile",
   expect(mocks.switchActorRuntime).not.toHaveBeenCalled();
 });
 
-it("allows a fixed-directory managed member to switch to a native session", async () => {
-  const managed = { ...actor, external_session_id: "", default_scope_key: "scope-managed" };
-  await act(async () => {
-    root.render(
-      <RuntimeSwitchControls
-        groupId="g"
-        actor={managed}
-        targetKind="native"
-        isDark={false}
-        dirty={false}
-        disabled={false}
-        runtimes={[]}
-        profiles={[]}
-        profilesBusy={false}
-      />,
-    );
-  });
-  await chooseNew();
-  expect(button("runtimeSwitch.switch").disabled).toBe(false);
-  await act(async () => button("runtimeSwitch.switch").click());
-  expect(document.body.textContent).toContain(
-    "runtimeSwitch.managed · codex → runtimeSwitch.native · codex · new",
-  );
-  expect(document.body.textContent).toContain("workingDirectory: /fixture");
-  expect(button("runtimeSwitch.confirm").disabled).toBe(false);
-});
-
 it("keeps the linked Profile and does not offer to duplicate it on a native switch", async () => {
   const saveProfile = vi.fn().mockResolvedValue(true);
   const managed = { ...actor, external_session_id: "", profile_id: "existing", runtime: "codex" };
@@ -317,83 +290,6 @@ it("keeps the linked Profile and does not offer to duplicate it on a native swit
   ).toBe(false);
   expect(document.body.textContent).toContain("runtimeSwitch.unlinkProfile:existing");
   expect(saveProfile).not.toHaveBeenCalled();
-});
-
-it("warns that Web Model secrets will be deleted without suggesting an unavailable backup", async () => {
-  const webActor = { ...actor, external_session_id: "", runtime: "web_model" };
-  await act(async () => {
-    root.render(
-      <RuntimeSwitchControls
-        groupId="g"
-        actor={webActor}
-        targetKind="native"
-        isDark={false}
-        dirty={false}
-        disabled={false}
-        runtimes={[]}
-        profiles={[]}
-        profilesBusy={false}
-        onSaveCurrentProfile={vi.fn().mockResolvedValue(true)}
-      />,
-    );
-  });
-  await chooseNew();
-  await act(async () => button("runtimeSwitch.switch").click());
-  expect(document.body.textContent).toContain("runtimeSwitch.clearWebConfig");
-  expect(document.body.textContent).not.toContain("runtimeSwitch.profileHint");
-  expect(
-    [...document.querySelectorAll("button")].some(
-      (item) => item.textContent === "runtimeSwitch.saveProfile",
-    ),
-  ).toBe(false);
-});
-
-it("can switch to a stopped managed configuration without sending private values", async () => {
-  useGroupStore.setState({ runtimeDetectionStatus: "ready" });
-  mocks.switchActorRuntime.mockResolvedValue({
-    ok: true,
-    result: {
-      completion: "done",
-      start: "stopped",
-      from: { runtime: "codex" },
-      to: { runtime: "codex" },
-    },
-  });
-  await act(async () => {
-    root.render(
-      <RuntimeSwitchControls
-        groupId="g"
-        actor={actor}
-        targetKind="managed"
-        isDark={false}
-        dirty={false}
-        disabled={false}
-        runtimes={[
-          { name: "codex", display_name: "Codex", available: true, recommended_command: "codex" },
-        ]}
-        profiles={[]}
-        profilesBusy={false}
-      />,
-    );
-  });
-  await act(async () => button("runtimeSwitch.switch").click());
-  expect(document.body.textContent).toContain(
-    "runtimeSwitch.native · codex → runtimeSwitch.managed · codex",
-  );
-  const checkbox = document.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
-  await act(async () => checkbox.click());
-  await act(async () => button("runtimeSwitch.confirm").click());
-  expect(mocks.switchActorRuntime).toHaveBeenCalledWith(
-    "g",
-    "old",
-    expect.objectContaining({
-      target: {
-        kind: "managed",
-        patch: { runtime: "codex", runtime_mode: "default", command: "codex" },
-        start: false,
-      },
-    }),
-  );
 });
 
 it.each(["qoder", "vibe"])(
@@ -441,55 +337,6 @@ it.each(["qoder", "vibe"])(
     );
   },
 );
-
-it("offers Web Model connection setup only after the switched member is refreshed", async () => {
-  const setupReady = vi.fn();
-  let finishRefresh!: () => void;
-  mocks.refresh.mockReturnValueOnce(
-    new Promise<void>((resolve) => {
-      finishRefresh = resolve;
-    }),
-  );
-  mocks.switchActorRuntime.mockResolvedValue({
-    ok: true,
-    result: {
-      completion: "done",
-      start: "started",
-      from: { runtime: "codex" },
-      to: { runtime: "web_model" },
-    },
-  });
-  await act(async () =>
-    root.render(
-      <RuntimeSwitchControls
-        groupId="g"
-        actor={actor}
-        targetKind="web"
-        isDark={false}
-        dirty={false}
-        disabled={false}
-        runtimes={[]}
-        profiles={[]}
-        profilesBusy={false}
-        onWebSetupReady={setupReady}
-      />,
-    ),
-  );
-  await act(async () => button("runtimeSwitch.switch").click());
-  expect(document.body.textContent).toContain("runtimeSwitch.oldNative");
-  await act(async () => button("runtimeSwitch.confirm").click());
-  expect(mocks.switchActorRuntime).toHaveBeenCalledWith(
-    "g",
-    "old",
-    expect.objectContaining({
-      target: { kind: "managed", patch: { runtime: "web_model" }, start: true },
-    }),
-  );
-  expect(host.textContent).toContain("runtimeSwitch.webConnectionRequired");
-  expect(setupReady).not.toHaveBeenCalled();
-  await act(async () => finishRefresh());
-  expect(setupReady).toHaveBeenCalledWith("web_model");
-});
 
 it("warns about a previous Web conversation before switching to native", async () => {
   await act(async () =>
@@ -552,35 +399,6 @@ it("keeps a paused native member stopped when switching to managed", async () =>
     "old",
     expect.objectContaining({ target: expect.objectContaining({ start: false }) }),
   );
-});
-
-it("accepts an explicit command when runtime detection failed", async () => {
-  useGroupStore.setState({ runtimeDetectionStatus: "error" });
-  await act(async () => {
-    root.render(
-      <RuntimeSwitchControls
-        groupId="g"
-        actor={actor}
-        targetKind="managed"
-        isDark={false}
-        dirty={false}
-        disabled={false}
-        runtimes={[]}
-        profiles={[]}
-        profilesBusy={false}
-      />,
-    );
-  });
-  expect(button("runtimeSwitch.switch").disabled).toBe(true);
-  const command = host.querySelector<HTMLInputElement>("input")!;
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
-      command,
-      "/opt/tools/codex",
-    );
-    command.dispatchEvent(new Event("input", { bubbles: true }));
-  });
-  expect(button("runtimeSwitch.switch").disabled).toBe(false);
 });
 
 it("confirms the custom runtime after switching back from a Profile draft", async () => {

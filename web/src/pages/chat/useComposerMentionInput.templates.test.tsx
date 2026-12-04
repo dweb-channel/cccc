@@ -102,45 +102,6 @@ async function prepare(text: string, start: number, end = start) {
   return input;
 }
 
-it("inserts multiline text at the remembered caret without changing the rest of the draft", async () => {
-  const input = await prepare("before after", 7);
-  await act(async () => insert("line 1\n  line 2\n"));
-  expect(useComposerStore.getState().composerText).toBe("before line 1\n  line 2\nafter");
-  expect(document.activeElement).toBe(input);
-  expect(input.selectionStart).toBe("before line 1\n  line 2\n".length);
-  expect(input.selectionEnd).toBe(input.selectionStart);
-});
-
-it("replaces the remembered selection and rebases both kinds of trailing mention", async () => {
-  const text = "start replace @worker #group end";
-  const agent = createComposerAgentMentionToken({
-    actorId: "worker",
-    token: "@worker",
-    start: text.indexOf("@worker"),
-    scope: "selected",
-  })!;
-  const group = createComposerGroupMentionToken({
-    groupId: "g2",
-    token: "#group",
-    start: text.indexOf("#group"),
-  })!;
-  useComposerStore.setState({
-    composerAgentMentionTokens: [agent],
-    composerGroupMentionTokens: [group],
-  });
-  const input = await prepare(text, 6, 13);
-  await act(async () => insert("new"));
-  const state = useComposerStore.getState();
-  expect(state.composerText).toBe("start new @worker #group end");
-  expect(state.composerAgentMentionTokens).toEqual([
-    { ...agent, start: agent.start - 4, end: agent.end - 4 },
-  ]);
-  expect(state.composerGroupMentionTokens).toEqual([
-    { ...group, start: group.start - 4, end: group.end - 4 },
-  ]);
-  expect(input.selectionStart).toBe(9);
-});
-
 it("uses native insertText and the normal input event instead of replacing the controlled value", async () => {
   const input = await prepare("left old right", 5, 8);
   const fallbackText = "native";

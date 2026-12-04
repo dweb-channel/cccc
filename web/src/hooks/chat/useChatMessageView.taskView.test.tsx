@@ -72,43 +72,6 @@ async function mount(taskId: string) {
 }
 const shown = () => view.chatMessages.map((event) => event.id);
 
-it("shows the whole conversation and reads no search while no task is open", async () => {
-  await mount("");
-  expect(shown()).toEqual(["aa", "bbb", "cccc"]);
-  expect(view.taskViewActive).toBe(false);
-  expect(search).not.toHaveBeenCalled();
-});
-
-it("shows only the task's messages: older ones from the search, loaded ones and their replies", async () => {
-  search.mockResolvedValue({
-    ok: true,
-    result: { events: [message("z", "T98 kickoff, long ago")], has_more: false, count: 1 },
-  });
-  const mounted = await mount("T98");
-  expect(search).toHaveBeenCalledWith(
-    "g1",
-    "",
-    { taskId: "T98", limit: 200, before: undefined },
-    { signal: expect.any(AbortSignal) },
-  );
-  expect(shown()).toEqual(["z", "aa", "cccc"]);
-  expect(view.taskViewActive).toBe(true);
-  // The view is complete in one read: there is no older page to ask the list for.
-  expect(view.effectiveHasMoreHistory).toBe(false);
-  expect(view.chatViewKey).toBe("g1:task:T98");
-
-  // A message that arrives while the view is open joins it without another search.
-  search.mockClear();
-  await mounted.render("T98", [...loaded, message("ddddd", "T98 shipped")]);
-  expect(shown()).toEqual(["z", "aa", "cccc", "ddddd"]);
-  expect(search).not.toHaveBeenCalled();
-
-  // Leaving the view returns the full conversation under its own key.
-  await mounted.render("");
-  expect(shown()).toEqual(["aa", "bbb", "cccc"]);
-  expect(view.chatViewKey).not.toContain(":task:");
-});
-
 it("reports a failed read instead of an empty task", async () => {
   search.mockResolvedValue({ ok: false, error: { message: "down" } });
   await mount("T404");

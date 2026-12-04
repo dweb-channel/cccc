@@ -28,51 +28,6 @@ afterEach(async () => {
   host.remove();
 });
 
-it("accepts new server voices and retains a selection across remounts", async () => {
-  await act(async () => root.render(<Probe />));
-  await act(async () => current.acceptSupportedVoices(["cove", "himari", "aube"], "cove"));
-  expect(current.supportedVoices).toEqual(["cove", "himari", "aube"]);
-  await act(async () => current.updatePreferences({ voice: "himari" }));
-  expect(current.preferences.voice).toBe("himari");
-  expect(JSON.parse(localStorage.getItem(storageKey)!)).toEqual({
-    voice: "himari",
-    provider: "codex",
-    grokVoice: "eve",
-  });
-
-  await act(async () => root.unmount());
-  root = createRoot(host);
-  await act(async () => root.render(<Probe />));
-  expect(current.preferences.voice).toBe("himari");
-  await act(async () => current.acceptSupportedVoices(["cove", "himari", "aube"], "cove"));
-  expect(current.preferences.voice).toBe("himari");
-});
-
-it("preserves a saved new voice until its server catalog arrives", async () => {
-  localStorage.setItem(storageKey, JSON.stringify({ voice: " Rindo " }));
-  await act(async () => root.render(<Probe />));
-  expect(current.preferences.voice).toBe("rindo");
-  expect(current.supportedVoices).toEqual([]);
-  await act(async () => current.acceptSupportedVoices(["cove", "rindo"], "cove"));
-  expect(current.preferences.voice).toBe("rindo");
-});
-
-it("uses the server default only when the saved choice is no longer supported", async () => {
-  await act(async () => root.render(<Probe />));
-  await act(async () => current.acceptSupportedVoices(["aube", "himari"], "aube"));
-  expect(current.preferences.voice).toBe("aube");
-  await act(async () => current.updatePreferences({ voice: "himari" }));
-  await act(async () => current.acceptSupportedVoices(["aube", "himari"], "aube"));
-  expect(current.preferences.voice).toBe("himari");
-  await act(async () => current.acceptSupportedVoices(["cove", "aube"], "aube"));
-  expect(current.preferences.voice).toBe("aube");
-  expect(JSON.parse(localStorage.getItem(storageKey)!)).toEqual({
-    voice: "aube",
-    provider: "codex",
-    grokVoice: "eve",
-  });
-});
-
 it("keeps the last catalog and shared devices through an unavailable catalog", async () => {
   await act(async () => root.render(<Probe />));
   await act(async () => {

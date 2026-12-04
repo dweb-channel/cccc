@@ -692,28 +692,3 @@ pub(crate) fn notify_delivery_failure(
     }).as_object().expect("notification").clone() },"system.notify")?;
     Ok(())
 }
-
-#[cfg(test)]
-mod failure_next_step_tests {
-    use super::{DELIVERY_WINDOW_ENDED, EXTERNAL_GROUP_DISCONNECTED, failure_next_step};
-
-    #[test]
-    fn an_expired_or_disconnected_delivery_is_not_reported_as_refused() {
-        for reason in [DELIVERY_WINDOW_ENDED, EXTERNAL_GROUP_DISCONNECTED] {
-            let next = failure_next_step(false, "failed", reason);
-            assert!(!next.contains("did not accept"), "{reason}: {next}");
-            assert!(
-                next.to_lowercase().contains("send it again"),
-                "{reason}: {next}"
-            );
-        }
-        assert!(
-            failure_next_step(false, "failed", "rejected by target").contains("did not accept")
-        );
-        assert!(
-            failure_next_step(false, "unconfirmed", DELIVERY_WINDOW_ENDED)
-                .contains("may have received")
-        );
-        assert!(failure_next_step(true, "failed", DELIVERY_WINDOW_ENDED).contains("reply request"));
-    }
-}

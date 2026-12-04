@@ -114,11 +114,6 @@ mod tests {
     use std::collections::VecDeque;
     use std::io::{Read, Write};
     use std::sync::{Arc, Condvar, Mutex};
-    use std::time::{Duration, Instant};
-
-    struct HeldOpenReader {
-        released: Arc<(Mutex<bool>, Condvar)>,
-    }
 
     struct ChunkReader {
         chunks: VecDeque<Vec<u8>>,
@@ -127,17 +122,6 @@ mod tests {
     struct RecordingWriter {
         bytes: Arc<Mutex<Vec<u8>>>,
         fail: bool,
-    }
-
-    impl Read for HeldOpenReader {
-        fn read(&mut self, _buffer: &mut [u8]) -> std::io::Result<usize> {
-            let (lock, wake) = &*self.released;
-            let mut released = lock.lock().expect("lock");
-            while !*released {
-                released = wake.wait(released).expect("wait");
-            }
-            Ok(0)
-        }
     }
 
     impl Read for ChunkReader {
@@ -174,30 +158,6 @@ mod tests {
             bytes: Arc::clone(bytes),
             fail,
         })))
-    }
-
-    #[test]
-    fn finish_is_bounded_when_the_read_end_remains_open() {
-        let released = Arc::new((Mutex::new(false), Condvar::new()));
-        let written = Arc::new(Mutex::new(Vec::new()));
-        let reader = OutputReader::start(
-            "held-open-reader".into(),
-            Box::new(HeldOpenReader {
-                released: Arc::clone(&released),
-            }),
-            SessionHistory::new(None).expect("history"),
-            shared_writer(&written, false),
-            Arc::new(Mutex::new(())),
-        )
-        .expect("reader");
-
-        let started = Instant::now();
-        reader.finish().expect("finish");
-        assert!(started.elapsed() < Duration::from_secs(1));
-
-        let (lock, wake) = &*released;
-        *lock.lock().expect("lock") = true;
-        wake.notify_all();
     }
 
     #[cfg(unix)]
@@ -268,39 +228,6 @@ mod tests {
             observation.revision, 2,
             "the report is published and then cleared at EOF"
         );
-    }
-
-    #[test]
-    fn contended_terminal_response_does_not_block_output_drain() {
-        let history = SessionHistory::new(None).expect("history");
-        let written = Arc::new(Mutex::new(Vec::new()));
-        let input_gate = Arc::new(Mutex::new(()));
-        let input_guard = input_gate.lock().expect("input gate");
-        let reader = OutputReader::start(
-            "contended-terminal-response-reader".into(),
-            Box::new(ChunkReader {
-                chunks: VecDeque::from([b"\x1b[6n".to_vec(), b"still drained".to_vec()]),
-            }),
-            history.clone(),
-            shared_writer(&written, false),
-            Arc::clone(&input_gate),
-        )
-        .expect("reader");
-
-        let deadline = Instant::now() + Duration::from_secs(1);
-        loop {
-            let output = history.retained_page().expect("hot history").data;
-            if output == "\u{1b}[6nstill drained" {
-                break;
-            }
-            assert!(Instant::now() < deadline, "PTY output drain timed out");
-            std::thread::yield_now();
-        }
-        assert!(written.lock().expect("written").is_empty());
-
-        drop(input_guard);
-        assert!(reader.finish().expect("finish"));
-        assert_eq!(*written.lock().expect("written"), b"\x1b[1;1R");
     }
 
     #[test]

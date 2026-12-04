@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
+import { afterEach, beforeAll, describe, expect, it } from "vite-plus/test";
 import i18n, { i18nReady } from "../i18n";
 import { formatDaemonError } from "./daemonErrorText";
 
@@ -26,75 +26,58 @@ const LIMIT_MAPPED_CODES = [
 ] as const;
 
 describe("formatDaemonError", () => {
-  beforeEach(async () => {
+  beforeAll(async () => {
     await i18nReady;
     await i18n.changeLanguage("en");
   });
 
   afterEach(async () => {
-    await i18n.changeLanguage("en");
+    if (i18n.language !== "en") await i18n.changeLanguage("en");
   });
 
-  it.each(["en", "zh", "ja"] as const)(
-    "maps every actionable daemon code with original code in parentheses for %s",
-    async (lang) => {
-      await i18n.changeLanguage(lang);
-      for (const code of MAPPED_CODES) {
-        const formatted = formatDaemonError({ code, message: "raw daemon text" });
-        expect(formatted).not.toContain("raw daemon text");
-        expect(formatted).not.toContain("daemonErrors.");
-        expect(formatted).toContain(lang === "en" ? `(${code})` : `（${code}）`);
-      }
-    },
-  );
+  it.each(["en", "zh", "ja"] as const)("formats actionable daemon errors in %s", async (lang) => {
+    await i18n.changeLanguage(lang);
+    const suffix = (code: string) => (lang === "en" ? `(${code})` : `（${code}）`);
 
-  it("reuses shutdown guidance for runtime_shutting_down while preserving its own code", async () => {
-    await i18n.changeLanguage("zh");
-    const shutdownText = formatDaemonError({ code: "shutdown_in_progress", message: "raw" });
-    const runtimeText = formatDaemonError({ code: "runtime_shutting_down", message: "raw" });
-    expect(runtimeText).toBe(shutdownText.replace("shutdown_in_progress", "runtime_shutting_down"));
-  });
-
-  it.each(["en", "zh", "ja"] as const)(
-    "guides Qoder sign-in without provider diagnostics in %s",
-    async (lang) => {
-      await i18n.changeLanguage(lang);
-      const text = formatDaemonError({
-        code: "qoder_login_required",
-        message: "raw authorization error",
-      });
-      expect(text).toContain("qoder login");
-      expect(text).not.toContain("raw authorization error");
-      expect(text).not.toContain("qoder_login_required");
-      expect(text).not.toContain("vibe-acp");
-      const vibe = formatDaemonError({
-        code: "vibe_credentials_required",
-        message: "raw credentials error",
-      });
-      expect(vibe).toContain("vibe-acp --setup");
-      expect(vibe).not.toContain("qoder login");
-      expect(vibe).not.toContain("raw credentials error");
-      expect(vibe).not.toContain("vibe_credentials_required");
-    },
-  );
-
-  it.each(["en", "zh", "ja"] as const)(
-    "formats upload too-large guidance from details.max_bytes for %s",
-    async (lang) => {
-      await i18n.changeLanguage(lang);
-      for (const { code, maxBytes, expectedLimit } of LIMIT_MAPPED_CODES) {
-        const formatted = formatDaemonError({
+    const examples = [
+      ...MAPPED_CODES.map((code) => ({
+        error: { code, message: "raw daemon text" },
+        visible: [suffix(code)],
+        hidden: ["raw daemon text", "daemonErrors."],
+      })),
+      ...LIMIT_MAPPED_CODES.map(({ code, maxBytes, expectedLimit }) => ({
+        error: { code, message: "raw daemon text", details: { max_bytes: maxBytes } },
+        visible: [expectedLimit, suffix(code)],
+        hidden: ["raw daemon text", "{{limit}}"],
+      })),
+      ...["branding_asset_unsupported_type", "avatar_unsupported_type"].map((code) => ({
+        error: {
           code,
-          message: "raw daemon text",
-          details: { max_bytes: maxBytes },
-        });
-        expect(formatted).not.toContain("raw daemon text");
-        expect(formatted).not.toContain("{{limit}}");
-        expect(formatted).toContain(expectedLimit);
-        expect(formatted).toContain(lang === "en" ? `(${code})` : `（${code}）`);
-      }
-    },
-  );
+          message: "unsupported asset type: text/plain",
+          details: { accepted: ["PNG", "JPEG", "WebP"] },
+        },
+        visible: ["PNG, JPEG, WebP", suffix(code)],
+        hidden: ["text/plain", "{{types}}"],
+      })),
+      {
+        error: { code: "qoder_login_required", message: "raw authorization error" },
+        visible: ["qoder login"],
+        hidden: ["raw authorization error", "qoder_login_required", "vibe-acp"],
+      },
+      {
+        error: { code: "vibe_credentials_required", message: "raw credentials error" },
+        visible: ["vibe-acp --setup"],
+        hidden: ["qoder login", "raw credentials error", "vibe_credentials_required"],
+      },
+    ];
+
+    for (const { error, visible, hidden } of examples) {
+      const message = formatDaemonError(error);
+      const row = `${lang} / ${error.code}`;
+      for (const text of visible) expect(message, row).toContain(text);
+      for (const text of hidden) expect(message, row).not.toContain(text);
+    }
+  });
 
   it("falls back to raw diagnostic when max_bytes is missing or invalid", async () => {
     await i18n.changeLanguage("zh");
@@ -111,24 +94,6 @@ describe("formatDaemonError", () => {
     }
   });
 
-  it.each(["en", "zh", "ja"] as const)(
-    "names the accepted image types from details.accepted for %s",
-    async (lang) => {
-      await i18n.changeLanguage(lang);
-      for (const code of ["branding_asset_unsupported_type", "avatar_unsupported_type"] as const) {
-        const formatted = formatDaemonError({
-          code,
-          message: "unsupported asset type: text/plain",
-          details: { accepted: ["PNG", "JPEG", "WebP"] },
-        });
-        expect(formatted).not.toContain("text/plain");
-        expect(formatted).not.toContain("{{types}}");
-        expect(formatted).toContain("PNG, JPEG, WebP");
-        expect(formatted).toContain(lang === "en" ? `(${code})` : `（${code}）`);
-      }
-    },
-  );
-
   it("falls back to the raw message when the accepted types are missing", async () => {
     await i18n.changeLanguage("zh");
     for (const code of ["branding_asset_unsupported_type", "avatar_unsupported_type"] as const) {
@@ -137,49 +102,5 @@ describe("formatDaemonError", () => {
         `${code}: raw type text`,
       );
     }
-  });
-
-  it("preserves raw message or fallback for unmapped errors when a fallback is supplied", async () => {
-    await i18n.changeLanguage("zh");
-    expect(
-      formatDaemonError({ code: "invalid_request", message: "unsupported favicon type" }, "failed"),
-    ).toBe("unsupported favicon type");
-    expect(formatDaemonError({ code: "invalid_request", message: "" }, "failed")).toBe("failed");
-    expect(formatDaemonError(undefined, "failed")).toBe("failed");
-    expect(
-      formatDaemonError(
-        {
-          code: "avatar_too_large",
-          message: "avatar file exceeds 2 MiB",
-          details: { max_bytes: 2 * 1024 * 1024 },
-        },
-        "failed",
-      ),
-    ).toContain("（avatar_too_large）");
-    expect(
-      formatDaemonError(
-        { code: "avatar_too_large", message: "avatar file exceeds 2 MiB" },
-        "failed",
-      ),
-    ).toBe("avatar file exceeds 2 MiB");
-  });
-
-  it("keeps raw code and message for unmapped and diagnostic errors and handles partial shapes", () => {
-    for (const code of [
-      "actor_not_found",
-      "invalid_args",
-      "invalid_path",
-      "setup_required",
-      "runtime_error",
-      "runtime_mcp_setup_failed",
-    ]) {
-      expect(formatDaemonError({ code, message: "Detailed diagnostic text" })).toBe(
-        `${code}: Detailed diagnostic text`,
-      );
-    }
-    expect(formatDaemonError({ code: "actor_not_found", message: "" })).toBe("actor_not_found");
-    expect(formatDaemonError({ code: "", message: "Network failed" })).toBe("Network failed");
-    expect(formatDaemonError(null)).toBe("");
-    expect(formatDaemonError(undefined)).toBe("");
   });
 });

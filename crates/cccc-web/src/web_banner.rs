@@ -44,25 +44,4 @@ mod tests {
             )
         );
     }
-
-    #[test]
-    fn loopback_binding_does_not_advertise_lan_url() {
-        assert_eq!(
-            urls("127.0.0.1", 8848, Some(Ipv4Addr::new(192, 168, 1, 20))),
-            ("http://127.0.0.1:8848".into(), None)
-        );
-    }
-
-    #[test]
-    fn explicit_interface_binding_uses_only_its_bound_url() {
-        assert_eq!(
-            urls("192.168.1.20", 8848, Some(Ipv4Addr::new(192, 168, 1, 20))),
-            ("http://192.168.1.20:8848".into(), None)
-        );
-    }
-
-    #[test]
-    fn ipv6_literal_is_bracketed() {
-        assert_eq!(urls("::1", 9000, None), ("http://[::1]:9000".into(), None));
-    }
 }

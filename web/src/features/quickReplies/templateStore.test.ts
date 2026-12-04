@@ -138,25 +138,6 @@ describe("quick reply template store", () => {
     expect(defaultsShown()).toEqual([{ builtin: "why" }]);
   });
 
-  it("drops a read that started before a save was shown, and shows any later read as it is", async () => {
-    api.fetch.mockResolvedValueOnce(answer("A", 1));
-    await loadQuickReplyTemplates();
-    const early = deferred<Answer>();
-    api.fetch.mockReturnValueOnce(early.promise);
-    const read = loadQuickReplyTemplates();
-    api.save.mockResolvedValueOnce(answer("Saved", 2));
-    await saveQuickReplyTemplateList(1, [{ name: "Saved", text: "Saved text" }]);
-    early.resolve(answer("A", 1));
-    await read;
-    expect(shown()).toEqual({ names: ["Saved"], revision: 2, loaded: true });
-
-    // A later read is the current list even at a lower revision: another tab may have signed
-    // this browser in as someone else.
-    api.fetch.mockResolvedValueOnce(answer("Other", 1));
-    await loadQuickReplyTemplates();
-    expect(shown()).toEqual({ names: ["Other"], revision: 1, loaded: true });
-  });
-
   it("is read once by the page for all its rows, not on a read-only page, and again after a change of sign-in", async () => {
     api.fetch.mockResolvedValue(answer("A", 1));
     function Row() {

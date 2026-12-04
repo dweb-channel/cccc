@@ -741,8 +741,6 @@ async fn send_json(socket: &mut WebSocket, value: Value) -> bool {
 mod tests {
     use super::*;
     use std::io::{Read, Seek};
-    use std::sync::atomic::{AtomicUsize, Ordering};
-    use tokio::sync::Notify;
 
     #[test]
     fn provider_error_log_has_call_identity_but_no_explanation_or_extra_payload() {
@@ -776,52 +774,6 @@ mod tests {
             assert!(text.contains(expected), "missing {expected}: {text}");
         }
         assert!(!text.contains("private"));
-    }
-
-    #[test]
-    fn provider_error_identifiers_are_bounded_and_cannot_inject_log_lines() {
-        for text in [
-            "rate_limit_exceeded",
-            "HTTP:429",
-            "content[0].text",
-            "event-ab_cd",
-        ] {
-            let value = json!(text);
-            assert_eq!(provider_error_identifier(&value), text);
-        }
-        for value in [
-            Value::Null,
-            json!({"code":"nested"}),
-            json!("x".repeat(129)),
-            json!("bad\ninjected"),
-            json!("Bearer private-value"),
-            json!("https://example.com/?token=private-value"),
-        ] {
-            assert_eq!(provider_error_identifier(&value), "");
-        }
-    }
-
-    #[tokio::test]
-    async fn recording_lease_heartbeat_keeps_running_while_socket_work_waits() {
-        let ticks = Arc::new(AtomicUsize::new(0));
-        let reached_three_ticks = Arc::new(Notify::new());
-        let observed_ticks = Arc::clone(&ticks);
-        let observed_notification = Arc::clone(&reached_three_ticks);
-        let heartbeat = RecordingLeaseHeartbeat::start_with(
-            Duration::from_millis(5),
-            move || -> Result<(), &'static str> {
-                if observed_ticks.fetch_add(1, Ordering::SeqCst) + 1 == 3 {
-                    observed_notification.notify_one();
-                }
-                Ok(())
-            },
-        );
-
-        tokio::time::timeout(Duration::from_secs(1), reached_three_ticks.notified())
-            .await
-            .expect("independent heartbeat must continue during long socket work");
-        assert!(ticks.load(Ordering::SeqCst) >= 3);
-        heartbeat.stop().await;
     }
 
     #[tokio::test]

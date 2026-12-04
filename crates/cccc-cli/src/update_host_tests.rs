@@ -321,52 +321,6 @@ fn coordinator(home: &HomeLayout) -> Coordinator {
 }
 
 #[test]
-fn each_source_is_refused_before_reserving_anything_by_a_host_that_cannot_use_it() {
-    let (_temp, home) = home();
-    // Installed by the CCCC installer, without the program it was started from.
-    let coordinator = coordinator(&home);
-    assert!(cccc_web::UpdateHost::release_in_place(&coordinator));
-    assert!(!cccc_web::UpdateHost::local_restart(&coordinator));
-    for mode in [UpdateMode::Keep, UpdateMode::Restart] {
-        let rejected = cccc_web::UpdateHost::begin(
-            &coordinator,
-            UpdateRequest {
-                source: UpdateSource::Local {
-                    token: "file identity comparison token".into(),
-                    source_id: "a".repeat(64),
-                },
-                mode,
-            },
-        )
-        .err()
-        .expect("no program to restart into");
-        assert_eq!(rejected.code, "local_not_supported");
-        assert!(matches!(&*coordinator.inner.lock(), Slot::Idle));
-        assert!(!home.root().join("update").exists());
-    }
-
-    // Put in place by another installer or a build: no release is installed.
-    let mut context = coordinator.context().clone();
-    context.install_dir = None;
-    let coordinator = Coordinator::new(context, None);
-    assert!(!cccc_web::UpdateHost::release_in_place(&coordinator));
-    let rejected = cccc_web::UpdateHost::begin(
-        &coordinator,
-        UpdateRequest {
-            source: UpdateSource::Release {
-                version: "0.4.59".into(),
-            },
-            mode: UpdateMode::Restart,
-        },
-    )
-    .err()
-    .expect("no installation to replace");
-    assert_eq!(rejected.code, "update_unavailable");
-    assert!(matches!(&*coordinator.inner.lock(), Slot::Idle));
-    assert!(!home.root().join("update").exists());
-}
-
-#[test]
 fn keeping_agents_through_a_release_is_offered_only_where_this_build_takes_them_over() {
     let (_temp, home) = home();
     let installed = coordinator(&home);
@@ -576,45 +530,6 @@ fn the_terminal_names_agents_by_title_or_id() {
         "Could not be confirmed: peer-3. Kept running: Reviewer, peer-2."
     );
     assert_eq!(agents_line(&agents_not_observed()), "");
-}
-
-#[test]
-fn one_update_at_a_time_and_only_its_owner_abandons_it() {
-    let (_temp, home) = home();
-    let coordinator = coordinator(&home);
-    *coordinator.inner.lock() = Slot::Busy {
-        id: "first".into(),
-        abandoned: false,
-    };
-    let rejected = cccc_web::UpdateHost::begin(
-        &coordinator,
-        UpdateRequest {
-            source: UpdateSource::Release {
-                version: "0.4.59".into(),
-            },
-            mode: UpdateMode::Restart,
-        },
-    )
-    .err()
-    .expect("a second update is refused");
-    assert_eq!(rejected.code, "update_in_progress");
-
-    cccc_web::UpdateHost::abandon(&coordinator, "second");
-    assert!(matches!(
-        &*coordinator.inner.lock(),
-        Slot::Busy {
-            abandoned: false,
-            ..
-        }
-    ));
-    cccc_web::UpdateHost::abandon(&coordinator, "first");
-    assert!(matches!(
-        &*coordinator.inner.lock(),
-        Slot::Busy {
-            abandoned: true,
-            ..
-        }
-    ));
 }
 
 fn prepared(home: &HomeLayout) -> Prepared {

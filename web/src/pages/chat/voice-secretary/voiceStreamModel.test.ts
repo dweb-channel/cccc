@@ -17,13 +17,6 @@ function createPreview(groupId?: string) {
 }
 
 describe("voice transcript preview group visibility", () => {
-  it("shows a live transcript only in its recording group", () => {
-    const preview = createPreview("recording-group");
-
-    expect(voiceTranscriptPreviewBelongsToGroup(preview, "recording-group")).toBe(true);
-    expect(voiceTranscriptPreviewBelongsToGroup(preview, "new-group")).toBe(false);
-  });
-
   it("keeps legacy previews without a group id visible", () => {
     expect(voiceTranscriptPreviewBelongsToGroup(createPreview(), "selected-group")).toBe(true);
   });

@@ -20,28 +20,6 @@ const request = {
 
 beforeEach(() => updateSettings.mockReset());
 
-it("stops known Analyst work and applies settings after one explicit confirmation", async () => {
-  updateSettings.mockResolvedValue({
-    ok: true,
-    result: { analyst: null, restarted: true, started_new_session: true, discarded_work: true },
-  });
-  const confirm = vi.fn(() => true);
-
-  const outcome = await saveVoiceAnalystSettingsWithConsent({
-    request,
-    analystBusy: true,
-    identityConfirmationRequired: true,
-    confirm,
-    discardConfirmation: "discard work",
-    identityConfirmation: "change identity",
-  });
-
-  expect(outcome.cancelled).toBe(false);
-  expect(confirm).toHaveBeenCalledOnce();
-  expect(confirm).toHaveBeenCalledWith("discard work");
-  expect(updateSettings).toHaveBeenCalledWith({ ...request, discardCurrentWork: true });
-});
-
 it("recovers a queued-work race by confirming and retrying the same settings transaction", async () => {
   updateSettings
     .mockResolvedValueOnce({

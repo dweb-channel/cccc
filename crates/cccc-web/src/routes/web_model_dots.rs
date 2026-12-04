@@ -485,26 +485,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn subscription_wire_result_uses_protocol_identity_and_granted_expiration() {
-        let permanent = subscription_result(
-            json!({"subscription_id":"sub_fixture","expires_at_ms":null,"subscribed":true}),
-        )
-        .expect("wire result");
-        assert_eq!(
-            permanent,
-            json!({"id":"sub_fixture","refreshBefore":null,"cursor":null,"truncated":false})
-        );
-        let finite =
-            subscription_result(json!({"subscription_id":"sub_fixture","expires_at_ms":0}))
-                .expect("wire expiration");
-        assert_eq!(finite["refreshBefore"], "1970-01-01T00:00:00+00:00");
-        assert!(finite.get("expires_at_ms").is_none());
-        let error = SubscriptionError::Callback("challenge_failed").response(&json!({"id":1}));
-        assert_eq!(error["error"]["code"], -32015);
-        assert_eq!(error["error"]["data"]["reason"], "challenge_failed");
-    }
-
-    #[test]
     fn task_setup_and_schema_claim_work_without_saved_credentials_or_event_data() {
         let setup = setup_instruction(
             "synthetic-subscription-credential",

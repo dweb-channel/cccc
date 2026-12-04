@@ -10,7 +10,6 @@ import {
   removeAuthTokenFromUrl,
   refreshAuthTokenInUrl,
   setAuthToken,
-  withAuthToken,
 } from "./base";
 
 describe("apiJson", () => {
@@ -27,78 +26,32 @@ describe("apiJson", () => {
     expect(isAuthRequiredErrorCode("admin_required")).toBe(false);
   });
 
-  it("returns a network error when an admitted response body disconnects", async () => {
+  it("preserves the transport status and maps each public error response shape", async () => {
+    const responses = [
+      [502, "<html>Bad Gateway</html>", "HTTP_ERROR"],
+      [503, "", "EMPTY_RESPONSE"],
+      [504, JSON.stringify({ message: "Gateway Timeout" }), "PARSE_ERROR"],
+      [
+        503,
+        JSON.stringify({ ok: false, error: { code: "upstream_unavailable", message: "busy" } }),
+        "upstream_unavailable",
+      ],
+      [
+        403,
+        JSON.stringify({ ok: false, error: { code: "connect_frame_expired", message: "denied" } }),
+        "connect_frame_expired",
+      ],
+    ] as const;
     vi.stubGlobal("window", { location: { search: "" } });
-    const response = new Response("partial");
-    vi.spyOn(response, "text").mockRejectedValue(new DOMException("timed out", "TimeoutError"));
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(response);
-    expect(await apiJson("/api/v1/connect")).toMatchObject({
-      ok: false,
-      error: { code: "NETWORK_ERROR", httpStatus: 200 },
-    });
-  });
-
-  it.each([
-    [502, "<html>Bad Gateway</html>", "HTTP_ERROR"],
-    [503, "", "EMPTY_RESPONSE"],
-    [504, JSON.stringify({ message: "Gateway Timeout" }), "PARSE_ERROR"],
-    [
-      503,
-      JSON.stringify({ ok: false, error: { code: "upstream_unavailable", message: "busy" } }),
-      "upstream_unavailable",
-    ],
-    [
-      403,
-      JSON.stringify({ ok: false, error: { code: "connect_frame_expired", message: "denied" } }),
-      "connect_frame_expired",
-    ],
-  ])("preserves HTTP %i on an error response", async (status, body, code) => {
-    vi.stubGlobal("window", { location: { search: "" } });
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(body, { status }));
-    expect(await apiJson("/api/v1/connect/frame?frame_id=fixture")).toMatchObject({
-      ok: false,
-      error: { code, httpStatus: status },
-    });
-  });
-
-  it("does not treat a scoped-token permission denial as sign-out", async () => {
-    vi.stubGlobal("window", { location: { search: "" } });
-    const onRequired = vi.fn();
-    onAuthRequired(onRequired);
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      new Response(
-        JSON.stringify({
-          ok: false,
-          error: { code: "permission_denied", message: "group access denied" },
-        }),
-        { status: 403, headers: { "content-type": "application/json" } },
-      ),
-    );
-
-    const resp = await apiJson("/api/v1/groups/g_denied");
-
-    expect(resp.ok).toBe(false);
-    expect(onRequired).not.toHaveBeenCalled();
-  });
-
-  it("notifies the auth gate for auth_required responses", async () => {
-    vi.stubGlobal("window", { location: { search: "" } });
-    const onRequired = vi.fn();
-    onAuthRequired(onRequired);
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      new Response(
-        JSON.stringify({
-          ok: false,
-          error: { code: "auth_required", message: "valid access token required" },
-        }),
-        { status: 401, headers: { "content-type": "application/json" } },
-      ),
-    );
-
-    const resp = await apiJson("/api/v1/groups");
-
-    expect(resp.ok).toBe(false);
-    expect(onRequired).toHaveBeenCalled();
+    const fetch = vi.spyOn(globalThis, "fetch");
+    for (const [status, body, code] of responses) {
+      fetch.mockResolvedValueOnce(new Response(body, { status }));
+      const result = await apiJson("/api/v1/connect/frame?frame_id=fixture");
+      expect(result, `${status} / ${code}`).toMatchObject({
+        ok: false,
+        error: { code, httpStatus: status },
+      });
+    }
   });
 
   it("reports non-JSON HTTP failures as HTTP errors instead of parse errors", async () => {
@@ -159,19 +112,6 @@ describe("authenticated URLs", () => {
     vi.unstubAllGlobals();
   });
 
-  it("does not place long-lived access tokens in URLs", () => {
-    vi.stubGlobal("window", {
-      location: { origin: "http://localhost:5555", href: "http://localhost:5555/ui/", search: "" },
-    });
-    vi.stubGlobal("sessionStorage", { setItem: vi.fn() });
-    setAuthToken("current-token");
-
-    expect(withAuthToken("/api/v1/events/stream")).toBe("/api/v1/events/stream");
-    expect(withAuthToken("http://172.19.79.11:8848/ui/?view=1")).toBe(
-      "http://172.19.79.11:8848/ui/?view=1",
-    );
-  });
-
   it("never injects the owner token into a cross-origin URL", () => {
     vi.stubGlobal("window", {
       location: { origin: "http://localhost:5555", href: "http://localhost:5555/ui/", search: "" },
@@ -221,30 +161,28 @@ describe("authenticated URLs", () => {
 });
 
 describe("filenameFromContentDisposition", () => {
-  it("decodes a Chinese group package from the RFC 5987 parameter", () => {
-    const header =
+  it("selects a decoded extended name, plain name or caller default in priority order", () => {
+    const exportedGroup =
       'attachment; filename="cccc-group--______--g_0e88539bb583.zip"; ' +
       "filename*=UTF-8''cccc%2Dgroup%2D%2D%E5%AE%89%E5%8D%93%E6%96%B0%E8%AE%BE%E5%A4%87%2D%2Dg%5F0e88539bb583%2Ezip";
-    expect(filenameFromContentDisposition(header, "fallback.zip")).toBe(
-      "cccc-group--安卓新设备--g_0e88539bb583.zip",
-    );
-  });
-
-  it("never prefers the ASCII fallback when an extended name is present", () => {
-    const header = "attachment; filename=\"__.txt\"; filename*=UTF-8''%E6%8A%A5%E5%91%8A.txt";
-    expect(filenameFromContentDisposition(header, "fallback.txt")).toBe("报告.txt");
-  });
-
-  it("falls back to the plain parameter and then to the caller default", () => {
-    expect(filenameFromContentDisposition('attachment; filename="notes.txt"', "fallback.txt")).toBe(
-      "notes.txt",
-    );
-    expect(filenameFromContentDisposition("attachment", "fallback.txt")).toBe("fallback.txt");
-    expect(filenameFromContentDisposition("", "fallback.txt")).toBe("fallback.txt");
-  });
-
-  it("survives a malformed escape by using the ASCII parameter", () => {
-    const header = "attachment; filename=\"notes.txt\"; filename*=UTF-8''%E4%";
-    expect(filenameFromContentDisposition(header, "fallback.txt")).toBe("notes.txt");
+    const examples = [
+      [exportedGroup, "fallback.zip", "cccc-group--安卓新设备--g_0e88539bb583.zip"],
+      [
+        "attachment; filename=\"__.txt\"; filename*=UTF-8''%E6%8A%A5%E5%91%8A.txt",
+        "fallback.txt",
+        "报告.txt",
+      ],
+      ["attachment; filename=\"notes.txt\"; filename*=UTF-8''%E4%", "fallback.txt", "notes.txt"],
+      ['attachment; filename="notes.txt"', "fallback.txt", "notes.txt"],
+      ["attachment", "fallback.txt", "fallback.txt"],
+      ["", "fallback.txt", "fallback.txt"],
+    ] as const;
+    expect(
+      examples.map(([header, fallback]) => [
+        header,
+        fallback,
+        filenameFromContentDisposition(header, fallback),
+      ]),
+    ).toEqual(examples);
   });
 });

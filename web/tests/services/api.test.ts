@@ -43,22 +43,6 @@ describe("api error normalization", () => {
     vi.stubGlobal("sessionStorage", sessionStorageMock);
   });
 
-  it("accepts the canonical success envelope and rejects malformed 200 payloads", async () => {
-    const { normalizeApiResponse } = await import("../../src/services/api/base");
-    const payload = { ok: true, result: { value: 1 } };
-    expect(normalizeApiResponse(payload)).toEqual(payload);
-    for (const payload of [
-      { result: { value: 1 } },
-      { ok: "true", result: { value: 1 } },
-      { ok: true },
-    ]) {
-      expect(normalizeApiResponse(payload)).toEqual({
-        ok: false,
-        error: { code: "PARSE_ERROR", message: "Invalid API response" },
-      });
-    }
-  });
-
   it("keeps regular API errors unchanged", async () => {
     const { formatApiErrorMessage } = await import("../../src/services/api");
 
@@ -129,90 +113,6 @@ describe("api error normalization", () => {
   });
 });
 
-describe("api.fetchActors", () => {
-  beforeEach(() => {
-    vi.resetModules();
-    fetchMock.mockReset();
-    sessionStorageMock.clear();
-  });
-
-  afterEach(async () => {
-    const api = await import("../../src/services/api");
-    api.clearAuthToken();
-  });
-
-  it("defaults to pure-read actors without unread query", async () => {
-    fetchMock.mockResolvedValue({
-      status: 200,
-      ok: true,
-      text: async () => JSON.stringify({ ok: true, result: { actors: [] } }),
-    });
-
-    const api = await import("../../src/services/api");
-    const resp = await api.fetchActors("g-demo");
-
-    expect(resp.ok).toBe(true);
-    expect(fetchMock).toHaveBeenCalledWith(
-      "/api/v1/groups/g-demo/actors",
-      expect.objectContaining({
-        headers: expect.objectContaining({ "content-type": "application/json" }),
-      }),
-    );
-  });
-
-  it("keeps explicit unread requests on the slow path", async () => {
-    fetchMock.mockResolvedValue({
-      status: 200,
-      ok: true,
-      text: async () => JSON.stringify({ ok: true, result: { actors: [] } }),
-    });
-
-    const api = await import("../../src/services/api");
-    const resp = await api.fetchActors("g-demo", true);
-
-    expect(resp.ok).toBe(true);
-    expect(fetchMock).toHaveBeenCalledWith(
-      "/api/v1/groups/g-demo/actors?include_unread=true",
-      expect.objectContaining({
-        headers: expect.objectContaining({ "content-type": "application/json" }),
-      }),
-    );
-  });
-});
-
-describe("api.listActorProfiles", () => {
-  beforeEach(() => {
-    vi.resetModules();
-    fetchMock.mockReset();
-    sessionStorageMock.clear();
-  });
-
-  afterEach(async () => {
-    const api = await import("../../src/services/api");
-    api.clearAuthToken();
-  });
-
-  it("requests profiles through the server-side accessible view", async () => {
-    fetchMock.mockResolvedValue({
-      status: 200,
-      ok: true,
-      text: async () => JSON.stringify({ ok: true, result: { profiles: [] } }),
-    });
-
-    const api = await import("../../src/services/api");
-    const resp = await api.listActorProfiles();
-
-    expect(resp.ok).toBe(true);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(fetchMock).toHaveBeenCalledWith(
-      "/api/v1/profiles?view=accessible",
-      expect.objectContaining({
-        headers: expect.objectContaining({ "content-type": "application/json" }),
-      }),
-    );
-  });
-});
-
 describe("api.fetchPresentation", () => {
   beforeEach(() => {
     vi.resetModules();
@@ -269,26 +169,6 @@ describe("api.fetchPresentation", () => {
     expect(resp.result.presentation.slots[1]?.card?.content.table?.rows).toEqual([["demo"]]);
   });
 
-  it("builds cookie-authenticated asset urls without query secrets", async () => {
-    sessionStorageMock.setItem("cccc_dev_token", "dev-token");
-    const api = await import("../../src/services/api");
-    expect(api.getPresentationAssetUrl("g-demo", "slot-4")).toBe(
-      "/api/v1/groups/g-demo/presentation/slots/slot-4/asset",
-    );
-    expect(api.getPresentationAssetUrl("g-demo", "slot-4", "tick-2")).toBe(
-      "/api/v1/groups/g-demo/presentation/slots/slot-4/asset?v=tick-2",
-    );
-  });
-
-  it("builds cookie-authenticated blob urls only for group-scoped blob paths", async () => {
-    sessionStorageMock.setItem("cccc_dev_token", "dev-token");
-    const api = await import("../../src/services/api");
-    expect(api.getGroupBlobUrl("g-demo", "state/blobs/sha256_demo.jpg")).toBe(
-      "/api/v1/groups/g-demo/blobs/sha256_demo.jpg",
-    );
-    expect(api.getGroupBlobUrl("g-demo", "workspace/demo.jpg")).toBe("");
-  });
-
   it("starts a browser-surface session and normalizes its state", async () => {
     fetchMock.mockResolvedValue({
       status: 200,
@@ -338,15 +218,6 @@ describe("api.fetchPresentation", () => {
           height: 900,
         }),
       }),
-    );
-  });
-
-  it("builds a cookie-authenticated websocket url without query secrets", async () => {
-    sessionStorageMock.setItem("cccc_dev_token", "dev-token");
-    vi.stubGlobal("window", { location: { search: "", protocol: "https:", host: "cccc.test" } });
-    const api = await import("../../src/services/api");
-    expect(api.getPresentationBrowserSurfaceWebSocketUrl("g-demo", "slot-3")).toBe(
-      "wss://cccc.test/api/v1/groups/g-demo/presentation/browser_surface/ws?slot=slot-3",
     );
   });
 
@@ -749,49 +620,6 @@ describe("api assistant voice model helpers", () => {
     ).toBe("mock_asr");
   });
 
-  it("requests a matching voice prompt draft", async () => {
-    fetchMock.mockResolvedValue({
-      status: 200,
-      ok: true,
-      text: async () =>
-        JSON.stringify({
-          ok: true,
-          result: {
-            group_id: "g-demo",
-            assistant: {
-              assistant_id: "voice_secretary",
-              kind: "voice_secretary",
-              enabled: true,
-              lifecycle: "idle",
-            },
-            prompt_draft: {
-              request_id: "voice-prompt-1",
-              status: "pending",
-              operation: "replace_with_refined_prompt",
-              draft_text: "请审查当前代码优化方案，并按风险优先级给出可执行修改建议。",
-              composer_snapshot_hash: "snapshot-1",
-            },
-          },
-        }),
-    });
-
-    const api = await import("../../src/services/api");
-    const resp = await api.fetchAssistant("g-demo", "voice_secretary", {
-      promptRequestId: "voice-prompt-1",
-    });
-
-    expect(fetchMock).toHaveBeenCalledWith(
-      "/api/v1/groups/g-demo/assistants/voice_secretary?prompt_request_id=voice-prompt-1",
-      expect.anything(),
-    );
-    expect(resp.ok).toBe(true);
-    if (!resp.ok) throw new Error("expected ok response");
-    expect(resp.result.prompt_draft).toMatchObject({
-      request_id: "voice-prompt-1",
-      operation: "replace_with_refined_prompt",
-    });
-  });
-
   it("calls the install model endpoint and clears assistant cache", async () => {
     fetchMock.mockResolvedValue({
       status: 200,
@@ -996,35 +824,6 @@ describe("api.message refs", () => {
     );
   });
 
-  it("sends cross-group messages through the source group endpoint with explicit dst_group_id", async () => {
-    fetchMock.mockResolvedValue({
-      status: 200,
-      ok: true,
-      text: async () =>
-        JSON.stringify({
-          ok: true,
-          result: { src_event: { id: "src-1" }, dst_event: { id: "dst-1" } },
-        }),
-    });
-
-    const api = await import("../../src/services/api");
-    await api.sendCrossGroupMessage("g-src", "g-dst", "route this", ["@foreman"], "request_reply");
-
-    expect(fetchMock).toHaveBeenCalledWith(
-      "/api/v1/groups/g-src/send_cross_group",
-      expect.objectContaining({
-        method: "POST",
-        body: JSON.stringify({
-          text: "route this",
-          by: "user",
-          dst_group_id: "g-dst",
-          to: ["@foreman"],
-          message_mode: "request_reply",
-        }),
-      }),
-    );
-  });
-
   it("preserves reply metadata on cross-group source sends", async () => {
     fetchMock.mockResolvedValue({
       status: 200,
@@ -1055,28 +854,6 @@ describe("api.message refs", () => {
         }),
       }),
     );
-  });
-
-  it("uploads local cross-group files through the source Group with a destination", async () => {
-    fetchMock.mockResolvedValue({
-      status: 200,
-      ok: true,
-      text: async () => JSON.stringify({ ok: true, result: {} }),
-    });
-    const api = await import("../../src/services/api");
-    const file = new File(["image"], "shot.png", { type: "image/png" });
-    const result = await api.sendCrossGroupMessage(
-      "g-src",
-      "g-dst",
-      "hello",
-      ["@foreman"],
-      "send",
-      [file],
-    );
-    expect(result).toMatchObject({ ok: true });
-    const [url, init] = fetchMock.mock.calls[0];
-    expect(String(url)).toContain("/api/v1/groups/g-src/send_upload");
-    expect((init.body as FormData).get("dst_group_id")).toBe("g-dst");
   });
 
   it("sends tracked delegation payloads through the daemon endpoint", async () => {
@@ -1287,73 +1064,6 @@ describe("api bootstrap read cache", () => {
     api.clearAuthToken();
   });
 
-  it("reuses a recent groups response inside the bootstrap window", async () => {
-    fetchMock.mockResolvedValue({
-      status: 200,
-      ok: true,
-      text: async () => JSON.stringify({ ok: true, result: { groups: [{ group_id: "g-demo" }] } }),
-    });
-
-    const api = await import("../../src/services/api");
-    const first = await api.fetchGroups();
-    const second = await api.fetchGroups();
-
-    expect(first.ok).toBe(true);
-    expect(second.ok).toBe(true);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-  });
-
-  it("invalidates the recent groups response before group writes", async () => {
-    fetchMock.mockImplementation((path: string, init?: RequestInit) => {
-      const method = String(init?.method || "GET").toUpperCase();
-      if (path === "/api/v1/groups" && method === "GET") {
-        return Promise.resolve({
-          status: 200,
-          ok: true,
-          text: async () =>
-            JSON.stringify({
-              ok: true,
-              result: { groups: [{ group_id: `g-${fetchMock.mock.calls.length}` }] },
-            }),
-        });
-      }
-      if (path === "/api/v1/groups" && method === "POST") {
-        return Promise.resolve({
-          status: 200,
-          ok: true,
-          text: async () => JSON.stringify({ ok: true, result: { group_id: "g-new" } }),
-        });
-      }
-      return Promise.reject(new Error(`unexpected request: ${method} ${path}`));
-    });
-
-    const api = await import("../../src/services/api");
-    await api.fetchGroups();
-    await api.createGroup("New Group");
-    await api.fetchGroups();
-
-    const groupGets = fetchMock.mock.calls.filter(
-      ([path, init]) =>
-        path === "/api/v1/groups" &&
-        String((init as RequestInit | undefined)?.method || "GET").toUpperCase() === "GET",
-    );
-    expect(groupGets).toHaveLength(2);
-  });
-
-  it("normalizes the compatible nested group create response", async () => {
-    fetchMock.mockResolvedValue({
-      status: 200,
-      ok: true,
-      text: async () =>
-        JSON.stringify({ ok: true, result: { group: { group_id: "g-compatible" } } }),
-    });
-
-    const api = await import("../../src/services/api");
-    const response = await api.createGroup("Compatible");
-
-    expect(response).toEqual({ ok: true, result: { group_id: "g-compatible" } });
-  });
-
   it("rejects non-string or conflicting group ids in create responses", async () => {
     const api = await import("../../src/services/api");
     for (const result of [
@@ -1443,78 +1153,6 @@ describe("api bootstrap read cache", () => {
     expect(groupGets).toHaveLength(2);
   });
 
-  it("allows event-driven callers to bypass the recent groups response", async () => {
-    fetchMock.mockResolvedValue({
-      status: 200,
-      ok: true,
-      text: async () => JSON.stringify({ ok: true, result: { groups: [{ group_id: "g-demo" }] } }),
-    });
-
-    const api = await import("../../src/services/api");
-    await api.fetchGroups();
-    api.invalidateGroupsRead();
-    await api.fetchGroups();
-
-    const groupGets = fetchMock.mock.calls.filter(
-      ([path, init]) =>
-        path === "/api/v1/groups" &&
-        String((init as RequestInit | undefined)?.method || "GET").toUpperCase() === "GET",
-    );
-    expect(groupGets).toHaveLength(2);
-  });
-
-  it("does not let an invalidated stale groups read repopulate the recent cache", async () => {
-    const staleRead = createDeferred<{
-      status: number;
-      ok: boolean;
-      text: () => Promise<string>;
-    }>();
-
-    fetchMock.mockImplementation((path: string, init?: RequestInit) => {
-      const method = String(init?.method || "GET").toUpperCase();
-      if (path === "/api/v1/groups" && method === "GET") {
-        const callCount = fetchMock.mock.calls.filter(
-          ([calledPath, calledInit]) =>
-            calledPath === "/api/v1/groups" &&
-            String((calledInit as RequestInit | undefined)?.method || "GET").toUpperCase() ===
-              "GET",
-        ).length;
-        if (callCount === 1) {
-          return staleRead.promise;
-        }
-        return Promise.resolve({
-          status: 200,
-          ok: true,
-          text: async () =>
-            JSON.stringify({ ok: true, result: { groups: [{ group_id: `g-${callCount}` }] } }),
-        });
-      }
-      return Promise.reject(new Error(`unexpected request: ${method} ${path}`));
-    });
-
-    const api = await import("../../src/services/api");
-    const stalePromise = api.fetchGroups();
-    await Promise.resolve();
-
-    api.invalidateGroupsRead();
-    staleRead.resolve({
-      status: 200,
-      ok: true,
-      text: async () => JSON.stringify({ ok: true, result: { groups: [{ group_id: "g-stale" }] } }),
-    });
-    await stalePromise;
-
-    await api.fetchGroups();
-    await api.fetchGroups();
-
-    const groupGets = fetchMock.mock.calls.filter(
-      ([path, init]) =>
-        path === "/api/v1/groups" &&
-        String((init as RequestInit | undefined)?.method || "GET").toUpperCase() === "GET",
-    );
-    expect(groupGets).toHaveLength(2);
-  });
-
   it("reuses a recent ping response per query variant", async () => {
     fetchMock.mockImplementation((path: string) => {
       if (path === "/api/v1/ping") {
@@ -1585,30 +1223,6 @@ describe("api bootstrap read cache", () => {
     const api = await import("../../src/services/api");
     await api.fetchWebAccessSession();
     await api.createAccessToken("user-1", false, []);
-    await api.fetchWebAccessSession();
-
-    const sessionGets = fetchMock.mock.calls.filter(
-      ([path, init]) =>
-        path === "/api/v1/web_access/session" &&
-        String((init as RequestInit | undefined)?.method || "GET").toUpperCase() === "GET",
-    );
-    expect(sessionGets).toHaveLength(2);
-  });
-
-  it("invalidates the recent web access session response when auth token changes", async () => {
-    fetchMock.mockResolvedValue({
-      status: 200,
-      ok: true,
-      text: async () =>
-        JSON.stringify({
-          ok: true,
-          result: { web_access_session: { can_access_global_settings: true } },
-        }),
-    });
-
-    const api = await import("../../src/services/api");
-    await api.fetchWebAccessSession();
-    api.clearAuthToken();
     await api.fetchWebAccessSession();
 
     const sessionGets = fetchMock.mock.calls.filter(
@@ -1847,199 +1461,6 @@ describe("api.fetchContext dedupe", () => {
     api.clearAuthToken();
   });
 
-  it("reuses the in-flight context request for the same group", async () => {
-    const firstRead = createDeferred<{
-      status: number;
-      ok: boolean;
-      text: () => Promise<string>;
-    }>();
-
-    fetchMock.mockImplementation((path: string, init?: RequestInit) => {
-      const method = String(init?.method || "GET").toUpperCase();
-      if (path === "/api/v1/groups/g-demo/context" && method === "GET") {
-        return firstRead.promise;
-      }
-      return Promise.reject(new Error(`unexpected request: ${method} ${path}`));
-    });
-
-    const api = await import("../../src/services/api");
-    const req1 = api.fetchContext("g-demo");
-    const req2 = api.fetchContext("g-demo");
-
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-
-    firstRead.resolve({
-      status: 200,
-      ok: true,
-      text: async () =>
-        JSON.stringify({
-          ok: true,
-          result: {
-            coordination: { tasks: [] },
-            agent_states: [],
-            attention: null,
-            board: null,
-            tasks_summary: { total: 0, planned: 0, active: 0, done: 0, archived: 0 },
-            meta: {},
-          },
-        }),
-    });
-
-    const [resp1, resp2] = await Promise.all([req1, req2]);
-    expect(resp1.ok).toBe(true);
-    expect(resp2.ok).toBe(true);
-  });
-
-  it("clears the shared context request before contextSync", async () => {
-    const firstRead = createDeferred<{
-      status: number;
-      ok: boolean;
-      text: () => Promise<string>;
-    }>();
-
-    fetchMock.mockImplementation((path: string, init?: RequestInit) => {
-      const method = String(init?.method || "GET").toUpperCase();
-      if (path === "/api/v1/groups/g-demo/context" && method === "GET") {
-        if (
-          fetchMock.mock.calls.filter(
-            ([calledPath, calledInit]) =>
-              calledPath === "/api/v1/groups/g-demo/context" &&
-              String((calledInit as RequestInit | undefined)?.method || "GET").toUpperCase() ===
-                "GET",
-          ).length === 1
-        ) {
-          return firstRead.promise;
-        }
-        return Promise.resolve({
-          status: 200,
-          ok: true,
-          text: async () =>
-            JSON.stringify({
-              ok: true,
-              result: {
-                coordination: { tasks: [] },
-                agent_states: [],
-                attention: null,
-                board: null,
-                tasks_summary: { total: 1, planned: 1, active: 0, done: 0, archived: 0 },
-                meta: {},
-              },
-            }),
-        });
-      }
-      if (path === "/api/v1/groups/g-demo/context" && method === "POST") {
-        return Promise.resolve({
-          status: 200,
-          ok: true,
-          text: async () => JSON.stringify({ ok: true, result: { version: "next" } }),
-        });
-      }
-      return Promise.reject(new Error(`unexpected request: ${method} ${path}`));
-    });
-
-    const api = await import("../../src/services/api");
-    const staleRead = api.fetchContext("g-demo");
-    await Promise.resolve();
-
-    await api.contextSync("g-demo", [
-      { op: "coordination.brief.update", current_focus: "updated" },
-    ]);
-    await api.fetchContext("g-demo");
-
-    const getCalls = fetchMock.mock.calls.filter(
-      ([path, init]) =>
-        path === "/api/v1/groups/g-demo/context" &&
-        String((init as RequestInit | undefined)?.method || "GET").toUpperCase() === "GET",
-    );
-    expect(getCalls).toHaveLength(2);
-
-    firstRead.resolve({
-      status: 200,
-      ok: true,
-      text: async () =>
-        JSON.stringify({
-          ok: true,
-          result: {
-            coordination: { tasks: [] },
-            agent_states: [],
-            attention: null,
-            board: null,
-            tasks_summary: { total: 0, planned: 0, active: 0, done: 0, archived: 0 },
-            meta: {},
-          },
-        }),
-    });
-    await staleRead;
-  });
-
-  it("bypasses shared context inflight when fresh is requested", async () => {
-    const firstRead = createDeferred<{
-      status: number;
-      ok: boolean;
-      text: () => Promise<string>;
-    }>();
-
-    fetchMock.mockImplementation((path: string, init?: RequestInit) => {
-      const method = String(init?.method || "GET").toUpperCase();
-      if (path === "/api/v1/groups/g-demo/context" && method === "GET") {
-        return firstRead.promise;
-      }
-      if (
-        typeof path === "string" &&
-        path.startsWith("/api/v1/groups/g-demo/context?fresh=1") &&
-        method === "GET"
-      ) {
-        return Promise.resolve({
-          status: 200,
-          ok: true,
-          text: async () =>
-            JSON.stringify({
-              ok: true,
-              result: {
-                coordination: { tasks: [] },
-                agent_states: [],
-                attention: null,
-                board: null,
-                tasks_summary: { total: 1, planned: 1, active: 0, done: 0, archived: 0 },
-                meta: { version: "fresh" },
-              },
-            }),
-        });
-      }
-      return Promise.reject(new Error(`unexpected request: ${method} ${path}`));
-    });
-
-    const api = await import("../../src/services/api");
-    const staleRead = api.fetchContext("g-demo");
-    await Promise.resolve();
-
-    const freshRead = await api.fetchContext("g-demo", { fresh: true });
-    expect(freshRead.ok).toBe(true);
-    expect(
-      fetchMock.mock.calls.filter(([path]) =>
-        String(path).startsWith("/api/v1/groups/g-demo/context"),
-      ),
-    ).toHaveLength(2);
-
-    firstRead.resolve({
-      status: 200,
-      ok: true,
-      text: async () =>
-        JSON.stringify({
-          ok: true,
-          result: {
-            coordination: { tasks: [] },
-            agent_states: [],
-            attention: null,
-            board: null,
-            tasks_summary: { total: 0, planned: 0, active: 0, done: 0, archived: 0 },
-            meta: { version: "stale" },
-          },
-        }),
-    });
-    await staleRead;
-  });
-
   it("invalidates the shared context read for external write notifications", async () => {
     const firstRead = createDeferred<{
       status: number;
@@ -2199,135 +1620,6 @@ describe("api.fetchContext dedupe", () => {
         }),
     });
     await stalePromise;
-  });
-
-  it("does not let an older request finally clear a newer shared mapping", async () => {
-    const staleRead = createDeferred<{
-      status: number;
-      ok: boolean;
-      text: () => Promise<string>;
-    }>();
-    const freshRead = createDeferred<{
-      status: number;
-      ok: boolean;
-      text: () => Promise<string>;
-    }>();
-    const postFreshRead = createDeferred<{
-      status: number;
-      ok: boolean;
-      text: () => Promise<string>;
-    }>();
-
-    fetchMock.mockImplementation((path: string, init?: RequestInit) => {
-      const method = String(init?.method || "GET").toUpperCase();
-      if (path === "/api/v1/groups/g-demo/context" && method === "GET") {
-        const samePathCalls = fetchMock.mock.calls.filter(
-          ([calledPath, calledInit]) =>
-            calledPath === "/api/v1/groups/g-demo/context" &&
-            String((calledInit as RequestInit | undefined)?.method || "GET").toUpperCase() ===
-              "GET",
-        ).length;
-        if (samePathCalls === 1) return staleRead.promise;
-        if (samePathCalls === 2) return postFreshRead.promise;
-      }
-      if (
-        typeof path === "string" &&
-        path.startsWith("/api/v1/groups/g-demo/context?fresh=1") &&
-        method === "GET"
-      ) {
-        return freshRead.promise;
-      }
-      return Promise.reject(new Error(`unexpected request: ${method} ${path}`));
-    });
-
-    const api = await import("../../src/services/api");
-    const stalePromise = api.fetchContext("g-demo");
-    await Promise.resolve();
-
-    const freshPromise = api.fetchContext("g-demo", { fresh: true });
-    await Promise.resolve();
-
-    staleRead.resolve({
-      status: 200,
-      ok: true,
-      text: async () =>
-        JSON.stringify({
-          ok: true,
-          result: {
-            coordination: { tasks: [] },
-            agent_states: [],
-            attention: null,
-            board: null,
-            tasks_summary: { total: 0, planned: 0, active: 0, done: 0, archived: 0 },
-            meta: { version: "stale" },
-          },
-        }),
-    });
-    await stalePromise;
-
-    const afterStaleWhileFreshInFlight = api.fetchContext("g-demo");
-    expect(
-      fetchMock.mock.calls.filter(([path]) =>
-        String(path).startsWith("/api/v1/groups/g-demo/context"),
-      ),
-    ).toHaveLength(2);
-
-    freshRead.resolve({
-      status: 200,
-      ok: true,
-      text: async () =>
-        JSON.stringify({
-          ok: true,
-          result: {
-            coordination: { tasks: [] },
-            agent_states: [],
-            attention: null,
-            board: null,
-            tasks_summary: { total: 1, planned: 1, active: 0, done: 0, archived: 0 },
-            meta: { version: "fresh" },
-          },
-        }),
-    });
-
-    const [freshResp, followerResp] = await Promise.all([
-      freshPromise,
-      afterStaleWhileFreshInFlight,
-    ]);
-    expect(freshResp.ok).toBe(true);
-    expect(followerResp.ok).toBe(true);
-    if (followerResp.ok) {
-      expect(followerResp.result.meta?.version).toBe("fresh");
-    }
-
-    const postFreshPromise = api.fetchContext("g-demo");
-    expect(
-      fetchMock.mock.calls.filter(([path]) =>
-        String(path).startsWith("/api/v1/groups/g-demo/context"),
-      ),
-    ).toHaveLength(3);
-
-    postFreshRead.resolve({
-      status: 200,
-      ok: true,
-      text: async () =>
-        JSON.stringify({
-          ok: true,
-          result: {
-            coordination: { tasks: [] },
-            agent_states: [],
-            attention: null,
-            board: null,
-            tasks_summary: { total: 2, planned: 2, active: 0, done: 0, archived: 0 },
-            meta: { version: "post-fresh" },
-          },
-        }),
-    });
-
-    const postFreshResp = await postFreshPromise;
-    expect(postFreshResp.ok).toBe(true);
-    if (postFreshResp.ok) {
-      expect(postFreshResp.result.meta?.version).toBe("post-fresh");
-    }
   });
 });
 

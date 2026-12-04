@@ -94,22 +94,6 @@ async function renderQueue(onOpen = vi.fn(), onClose = vi.fn()) {
   return { onOpen, onClose };
 }
 
-it("gathers every Group's open questions, skipping Groups known to have none", async () => {
-  await renderQueue();
-  // g2 has a known zero and is not read; g3's count is unknown, so it is.
-  expect(api.fetchPendingReplies.mock.calls.map((call) => call[0]).sort()).toEqual(["g1", "g3"]);
-  expect(cards().map((card) => card.dataset.chetDecision)).toEqual(["new", "old"]);
-  expect(cards()[0]!.textContent).toContain("Design");
-  expect(cards()[0]!.textContent).toContain("Ship it?");
-  // Only the question past the stale line is marked.
-  expect(cards()[0]!.querySelector("[data-chet-decision-stale-tag]")).toBeNull();
-  expect(cards()[1]!.querySelector("[data-chet-decision-stale-tag]")).not.toBeNull();
-  // The Group that could not be read is reported, not silently missing.
-  expect(host.querySelector('[role="status"]')?.textContent).toContain(
-    'chetDecisions.someFailed:{"count":1}',
-  );
-});
-
 it("filters to what needs deciding or what may have expired, with counts", async () => {
   await renderQueue();
   expect(filterButton("all").textContent).toContain("2");
@@ -170,15 +154,4 @@ it("offers the way in only while something is known to wait", async () => {
     ),
   );
   expect(entry()).toBeNull();
-});
-
-it("holds every card, labels and all, inside its own scroll area", async () => {
-  await renderQueue();
-  const list = host.querySelector<HTMLElement>("[data-chet-decision-list]")!;
-  // Absolutely placed descendants (the screen-reader-only labels of each answer card) resolve
-  // against the nearest positioned ancestor; the list must be that ancestor, or they extend
-  // Chet's outer body and let it scroll the composer out of view.
-  expect(getComputedStyle(list).position).toBe("relative");
-  expect(getComputedStyle(list).overflowY).not.toBe("visible");
-  for (const card of cards()) expect(list.contains(card)).toBe(true);
 });

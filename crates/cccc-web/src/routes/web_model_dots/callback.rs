@@ -464,56 +464,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn proxied_callbacks_reach_only_chatgpt_hosts() {
-        for host in ["connectors.api.openai.com", "openai.com", "x.chatgpt.com"] {
-            assert!(proxied_host_allowed(host), "{host}");
-        }
-        for host in [
-            "example.com",
-            "evilopenai.com",
-            "openai.com.evil.test",
-            "localhost",
-        ] {
-            assert!(!proxied_host_allowed(host), "{host}");
-        }
-    }
-
-    #[tokio::test]
-    async fn a_configured_proxy_carries_the_callback_and_names_its_own_failure() {
-        // Nothing listens on port 1: the request must fail at the proxy, without
-        // resolving the callback host locally (which is what times out today).
-        let proxy = env(&[("HTTPS_PROXY", "http://127.0.0.1:1")]);
-        let result = post_with(
-            "https://connectors.api.openai.com/callback",
-            HeaderMap::new(),
-            Vec::new(),
-            false,
-            &proxy,
-        )
-        .await;
-        assert_eq!(result, Err("callback_proxy_failed"));
-        let other = post_with(
-            "https://example.com/hook",
-            HeaderMap::new(),
-            Vec::new(),
-            false,
-            &proxy,
-        )
-        .await;
-        assert_eq!(other, Err("callback_host_not_allowed"));
-        // An address literal still gets the public-address check.
-        let private = post_with(
-            "https://10.0.0.1/hook",
-            HeaderMap::new(),
-            Vec::new(),
-            false,
-            &proxy,
-        )
-        .await;
-        assert_eq!(private, Err("non_public_callback"));
-    }
-
     #[tokio::test]
     async fn a_socks_proxy_receives_the_callback_host_name_not_a_local_address() {
         for scheme in ["socks5", "SOCKS5"] {

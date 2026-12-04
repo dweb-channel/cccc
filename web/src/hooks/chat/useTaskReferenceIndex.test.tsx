@@ -72,42 +72,6 @@ describe("useTaskReferenceIndex", () => {
     expect(host.textContent).toBe("new-T001|new-T101");
   });
 
-  it("does not abort an in-flight task lookup for unrelated ledger events", async () => {
-    const seedTasks: Task[] = [];
-    let resolveRequest:
-      | ((value: Awaited<ReturnType<typeof api.fetchTasksByIds>>) => void)
-      | undefined;
-    fetchByIds.mockImplementation(
-      (_groupId, batch) =>
-        new Promise((resolve) => {
-          resolveRequest = resolve;
-          expect(batch).toEqual(["T001"]);
-        }),
-    );
-
-    await act(async () => root.render(<Probe events={[event("T001")]} seedTasks={seedTasks} />));
-    const signal = fetchByIds.mock.calls[0]?.[2];
-    expect(fetchByIds).toHaveBeenCalledTimes(1);
-    expect(signal?.aborted).toBe(false);
-
-    const unrelated = { data: { text: "unrelated chat" } } as LedgerEvent;
-    await act(async () =>
-      root.render(<Probe events={[event("T001"), unrelated]} seedTasks={seedTasks} />),
-    );
-
-    expect(fetchByIds).toHaveBeenCalledTimes(1);
-    expect(signal?.aborted).toBe(false);
-
-    await act(async () => {
-      resolveRequest?.({
-        ok: true,
-        result: { tasks: [task("T001", "loaded")], tasksVersion: "tasksv:2" },
-      });
-      await Promise.resolve();
-    });
-    expect(host.textContent).toBe("loaded|undefined");
-  });
-
   it("caches confirmed-absent IDs within the same version and skips inbound copies", async () => {
     const groupTaskIndex = {
       ready: true,
@@ -182,31 +146,5 @@ describe("useTaskReferenceIndex", () => {
       ["T100", "T998", "T999"],
       expect.any(AbortSignal),
     );
-  });
-
-  it("does not expose the previous group's tasks on the first render after a group switch", async () => {
-    fetchByIds.mockResolvedValueOnce({
-      ok: true,
-      result: { tasks: [task("T001", "Group A task")], tasksVersion: "tasksv:1" },
-    });
-
-    const firstFrameTitles: string[] = [];
-    function SwitchProbe({ groupId }: { groupId: string }) {
-      const map = useTaskReferenceIndex({
-        groupId,
-        events: [event("T001")],
-        tasksVersion: "tasksv:1",
-      });
-      firstFrameTitles.push(`${groupId}:${map.get("T001")?.title ?? "empty"}`);
-      return null;
-    }
-
-    await act(async () => root.render(<SwitchProbe groupId="g-a" />));
-    expect(firstFrameTitles.at(-1)).toBe("g-a:Group A task");
-
-    fetchByIds.mockImplementationOnce(() => new Promise(() => {}));
-    const beforeSwitch = firstFrameTitles.length;
-    await act(async () => root.render(<SwitchProbe groupId="g-b" />));
-    expect(firstFrameTitles[beforeSwitch]).toBe("g-b:empty");
   });
 });

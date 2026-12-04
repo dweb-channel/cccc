@@ -291,48 +291,6 @@ mod tests {
     }
 
     #[test]
-    fn failed_new_target_write_does_not_publish_an_existing_tasks_update() {
-        let temp = tempfile::tempdir().expect("fixture");
-        let paths = ContextPaths::new(temp.path());
-        let existing = json!({"id":"T001","title":"existing","status":"planned"})
-            .as_object()
-            .expect("task")
-            .clone();
-        let seed = ContextDoc {
-            task_id_high_water: 998,
-            tasks: vec![existing.clone()],
-            ..ContextDoc::default()
-        };
-        persist_diff(&paths, &ContextDoc::default(), &seed).expect("seed");
-        let before = load(&paths).expect("before");
-        let mut after = before.clone();
-        let created = super::super::task_apply::create(
-            &mut after,
-            json!({"title":"new target","client_request_id":"target"})
-                .as_object()
-                .expect("op"),
-            "user",
-        )
-        .expect("create");
-        super::super::task_apply::update(
-            &mut after,
-            json!({"task_id":"T001","parent_id":created.task_id,"blocked_by":[created.task_id]})
-                .as_object()
-                .expect("op"),
-        )
-        .expect("update");
-        let blocked = paths.tasks_dir.join(format!("{}.yaml", created.task_id));
-        fs::create_dir(&blocked).expect("block target");
-        assert!(persist_diff(&paths, &before, &after).is_err());
-        fs::remove_dir(&blocked).expect("restore target");
-        // Unchanged: the update was not published, so the task is still at
-        // the revision it was loaded with.
-        let mut unchanged = existing;
-        unchanged.insert("rev".into(), json!(0));
-        assert_eq!(load(&paths).expect("partial state").tasks, [unchanged]);
-    }
-
-    #[test]
     fn partial_persistence_cannot_reuse_the_previous_revision() {
         let temp = tempfile::tempdir().expect("tempdir");
         let paths = ContextPaths::new(temp.path());

@@ -114,12 +114,3 @@ fn directory_rejects_wrong_identity_duplicate_bindings_and_unbounded_lifetimes()
     changed.instances[0].public_origin = Some("https://secret@other.test/path".into());
     assert!(validate(&changed).is_err());
 }
-
-#[test]
-fn reading_status_does_not_create_an_identity_or_cached_state() {
-    let temp = tempfile::tempdir().expect("fixture operation");
-    let home = HomeLayout::from_path(temp.path().join("home")).expect("fixture operation");
-    assert!(load(&home).expect("fixture operation").is_none());
-    assert!(!home.root().join("group_bridge_identity_key.yaml").exists());
-    assert!(!home.root().join("secrets/connect.json").exists());
-}

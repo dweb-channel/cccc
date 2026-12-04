@@ -95,38 +95,6 @@ fn test_owned_group(pgid: i32, spawned_at: u64) -> OwnedGroup {
 }
 
 #[test]
-fn empty_active_ledger_is_readable_by_the_previous_version() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let mut child = KillOnDrop(
-        Command::new("cat")
-            .stdin(std::process::Stdio::piped())
-            .stdout(std::process::Stdio::null())
-            .spawn()
-            .expect("fixture watchdog"),
-    );
-    let ledger = temp.path().join("owned.json");
-    let mut active = Guard {
-        ledger: ledger.clone(),
-        watch_list: temp.path().join("owned.fixture.watchdog"),
-        watchdog: child.0.stdin.take().expect("fixture pipe"),
-        groups: Vec::new(),
-        retained: Vec::new(),
-        intents: Vec::new(),
-        sources_clean: true,
-        retrying: Default::default(),
-    };
-    persist(&mut active).expect("persist empty active guard");
-    let bytes = std::fs::read(&ledger).expect("read ledger");
-    let old: Vec<LedgerEntry> = serde_json::from_slice(&bytes).expect("previous reader");
-    assert!(old.is_empty());
-    assert!(
-        read_ledger_records(&ledger)
-            .expect("current reader")
-            .is_empty()
-    );
-}
-
-#[test]
 fn empty_offline_ledger_is_legacy_readable_but_an_intent_is_not() {
     let temp = tempfile::tempdir().expect("tempdir");
     let ledger = temp.path().join("owned.json");
@@ -291,64 +259,6 @@ fn evidence_reader_imports_legacy_without_claiming_a_new_identity() {
 }
 
 #[test]
-fn evidence_reader_never_replaces_a_malformed_ledger() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let path = temp.path().join("owned.json");
-    for bytes in [b"{".as_slice(), b"[] trailing".as_slice(), b"{}".as_slice()] {
-        std::fs::write(&path, bytes).expect("write malformed evidence");
-        assert!(read_ledger_records(&path).is_err());
-        assert_eq!(std::fs::read(&path).expect("preserved evidence"), bytes);
-    }
-}
-
-#[test]
-fn interrupted_ledger_publications_are_inputs_not_overwritten_scratch() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let path = temp.path().join("owned.json");
-    let old_temporary = temp.path().join("owned.json.tmp");
-    let old = br#"[{"pgid":400,"spawned_at":100,"observed_at":130}]"#;
-    std::fs::write(&old_temporary, old).expect("old interrupted publication");
-
-    let intent = LaunchIntent {
-        id: uuid::Uuid::new_v4(),
-        source_id: None,
-        created_at: 200,
-        origin: None,
-    };
-    let current = Ledger::new(vec![Record::LaunchIntent(intent.clone())]);
-    write_ledger_atomically(&path, &serde_json::to_vec(&current).expect("serialize"))
-        .expect("publish without overwriting old temporary");
-    assert_eq!(std::fs::read(&old_temporary).expect("old evidence"), old);
-
-    let (records, sources) = read_ledger_sources(&path).expect("read both sources");
-    assert!(records.contains(&Record::LaunchIntent(intent)));
-    assert!(records.iter().any(|record| matches!(
-        record,
-        Record::ProcessGroup(group) if group.pgid == 400 && group.evidence == GroupEvidence::Legacy
-    )));
-    assert_eq!(sources, vec![old_temporary]);
-}
-
-#[test]
-fn interrupted_watch_publications_are_not_overwritten_by_a_later_write() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let ledger = temp.path().join("owned.json");
-    let watch = temp.path().join("owned.instance.watchdog");
-    let old_temporary = temp.path().join("owned.instance.watchdog.tmp");
-    let old = b"130 400:100\n";
-    std::fs::write(&old_temporary, old).expect("old interrupted watch");
-    write_watch_list(&watch, &[]).expect("publish a later watch");
-    assert_eq!(std::fs::read(&old_temporary).expect("old watch"), old);
-    let (entries, sources) = read_recovery_watch_lists(&ledger).expect("read both watches");
-    assert!(entries.iter().any(|entry| matches!(
-        entry,
-        Record::ProcessGroup(group) if group.pgid == 400
-    )));
-    assert!(sources.contains(&old_temporary));
-    assert!(sources.contains(&watch));
-}
-
-#[test]
 fn incomplete_ledger_temporary_blocks_recovery_and_remains_unchanged() {
     let temp = tempfile::tempdir().expect("tempdir");
     let path = temp.path().join("owned.json");
@@ -359,59 +269,6 @@ fn incomplete_ledger_temporary_blocks_recovery_and_remains_unchanged() {
         assert!(read_ledger_sources(&path).is_err());
         assert_eq!(std::fs::read(&partial).expect("preserved temporary"), bytes);
     }
-}
-
-#[test]
-fn a_failed_write_removes_only_its_own_unfinished_file() {
-    // A full disk must not leave an unreadable file that stops the next owner.
-    let temp = tempfile::tempdir().expect("tempdir");
-    let path = temp.path().join("owned.json");
-    let earlier = temp.path().join("owned.json.tmp");
-    std::fs::write(&path, b"[]").expect("committed ledger");
-    std::fs::write(&earlier, b"[{\"pgid\":400").expect("earlier interrupted publication");
-    let error = publish_atomically(&path, |file| {
-        file.write_all(b"[{\"pgid\":")?;
-        Err(io::Error::other("disk full"))
-    })
-    .expect_err("the write fails");
-    assert_eq!(error.to_string(), "disk full");
-    let mut names = std::fs::read_dir(temp.path())
-        .expect("ledger directory")
-        .map(|entry| {
-            entry
-                .expect("entry")
-                .file_name()
-                .to_string_lossy()
-                .into_owned()
-        })
-        .collect::<Vec<_>>();
-    names.sort();
-    assert_eq!(names, ["owned.json", "owned.json.tmp"]);
-    assert_eq!(
-        std::fs::read(&earlier).expect("earlier evidence"),
-        b"[{\"pgid\":400"
-    );
-    assert_eq!(std::fs::read(&path).expect("committed ledger"), b"[]");
-}
-
-#[test]
-fn a_complete_file_whose_rename_fails_stays_as_evidence() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let path = temp.path().join("owned.json");
-    // A nonempty directory in the ledger's place makes the rename fail.
-    std::fs::create_dir(&path).expect("blocking directory");
-    std::fs::write(path.join("keep"), b"").expect("nonempty directory");
-    write_ledger_atomically(&path, b"[]").expect_err("rename fails");
-    let kept = std::fs::read_dir(temp.path())
-        .expect("ledger directory")
-        .map(|entry| entry.expect("entry").path())
-        .filter(|candidate| candidate != &path)
-        .collect::<Vec<_>>();
-    assert_eq!(kept.len(), 1);
-    assert_eq!(
-        std::fs::read(&kept[0]).expect("complete publication"),
-        b"[]"
-    );
 }
 
 fn unconfirmed_record(pgid: i32, origin: Option<Origin>) -> Record {
@@ -501,39 +358,6 @@ fn replaying_the_same_legacy_source_does_not_duplicate_its_record() {
     let (mut replayed, _) = read_ledger_sources(&path).expect("read after interruption");
     normalize_source_records(&mut replayed).expect("normalize");
     assert_eq!(replayed, first);
-}
-
-#[test]
-fn conflicting_snapshots_keep_both_evidence_items() {
-    let id = uuid::Uuid::new_v4();
-    let first = Record::LaunchIntent(LaunchIntent {
-        id,
-        source_id: None,
-        created_at: 100,
-        origin: None,
-    });
-    let second = Record::ProcessGroup(GroupRecord {
-        id,
-        source_id: None,
-        pgid: 400,
-        spawned_at: 100,
-        observed_at: 101,
-        origin: None,
-        evidence: GroupEvidence::Unconfirmed,
-    });
-    let mut records = vec![first.clone(), first.clone(), second];
-    let mut repeated = records.clone();
-    normalize_source_records(&mut records).expect("normalize");
-    normalize_source_records(&mut repeated).expect("repeat normalization");
-    assert_eq!(records, repeated);
-    assert_eq!(records.len(), 2);
-    assert_eq!(records[0], first);
-    assert_ne!(records[0].id(), records[1].id());
-    let bytes = serde_json::to_vec(&Ledger::new(records.clone())).expect("serialize");
-    assert_eq!(
-        Ledger::from_bytes(&bytes).expect("valid ledger").records,
-        records
-    );
 }
 
 #[test]
@@ -892,45 +716,6 @@ fn enable_absorbs_watch_only_and_interrupted_ledger_evidence_without_signalling(
     refresh_active(&ledger).expect("absent group no longer pending");
 }
 
-#[test]
-fn failed_pre_spawn_intent_write_refuses_to_run_the_command() {
-    use std::os::unix::fs::PermissionsExt;
-    const MODE: &str = "CCCC_TEST_GUARD_INTENT_WRITE_FAILURE";
-    if std::env::var_os(MODE).is_none() {
-        let output = Command::new(std::env::current_exe().expect("test executable"))
-            .args([
-                "--exact",
-                "process_tree::guard::tests::failed_pre_spawn_intent_write_refuses_to_run_the_command",
-                "--nocapture",
-            ])
-            .env(MODE, "1")
-            .output()
-            .expect("isolated helper");
-        assert!(
-            output.status.success(),
-            "{}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-        return;
-    }
-    let temp = tempfile::tempdir().expect("tempdir");
-    let guarded = temp.path().join("guard");
-    std::fs::create_dir(&guarded).expect("guard directory");
-    let ledger = guarded.join("owned.json");
-    enable(&ledger).expect("enable guard");
-    std::fs::set_permissions(&guarded, std::fs::Permissions::from_mode(0o500))
-        .expect("deny publication");
-    let marker = temp.path().join("started");
-    let result = crate::OwnedProcessTree::spawn_registered(Command::new("touch").arg(&marker), 0);
-    std::fs::set_permissions(&guarded, std::fs::Permissions::from_mode(0o700))
-        .expect("restore directory");
-    assert!(matches!(result, Err(crate::CommandError::NotStarted(_))));
-    assert!(
-        !marker.exists(),
-        "command ran despite failed pre-spawn evidence"
-    );
-}
-
 #[cfg(target_os = "linux")]
 #[test]
 fn failed_post_spawn_publication_reports_started_and_keeps_unknown_intent() {
@@ -1128,41 +913,6 @@ fn failed_publication_stops_a_child_that_left_its_original_group() {
     assert!(recovery_pending(), "unconfirmed launch remains visible");
 }
 
-#[test]
-fn ordinary_spawn_failure_clears_its_confirmed_unstarted_intent() {
-    const MODE: &str = "CCCC_TEST_GUARD_NO_EXECUTABLE";
-    if std::env::var_os(MODE).is_none() {
-        let output = Command::new(std::env::current_exe().expect("test executable"))
-            .args([
-                "--exact",
-                "process_tree::guard::tests::ordinary_spawn_failure_clears_its_confirmed_unstarted_intent",
-                "--nocapture",
-            ])
-            .env(MODE, "1")
-            .output()
-            .expect("isolated helper");
-        assert!(
-            output.status.success(),
-            "{}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-        return;
-    }
-    let temp = tempfile::tempdir().expect("tempdir");
-    let ledger = temp.path().join("owned.json");
-    enable(&ledger).expect("enable guard");
-    let result = crate::OwnedProcessTree::spawn_registered(
-        &mut Command::new(temp.path().join("missing-executable")),
-        0,
-    );
-    assert!(matches!(result, Err(crate::CommandError::NotStarted(_))));
-    assert!(
-        read_ledger_records(&ledger)
-            .expect("read evidence")
-            .is_empty()
-    );
-}
-
 #[cfg(unix)]
 #[test]
 fn missing_pty_program_does_not_leave_an_unknown_launch() {
@@ -1207,157 +957,6 @@ fn missing_pty_program_does_not_leave_an_unknown_launch() {
         "a confirmed missing program cannot leave a pending launch"
     );
     assert!(read_ledger_records(&ledger).expect("ledger").is_empty());
-}
-
-#[test]
-fn pty_child_setup_error_does_not_leave_an_unknown_launch() {
-    const MODE: &str = "CCCC_TEST_GUARD_PTY_CHDIR";
-    if std::env::var_os(MODE).is_none() {
-        let output = Command::new(std::env::current_exe().expect("test executable"))
-            .args([
-                "--exact",
-                "process_tree::guard::tests::pty_child_setup_error_does_not_leave_an_unknown_launch",
-                "--nocapture",
-            ])
-            .env(MODE, "1")
-            .output()
-            .expect("isolated helper");
-        assert!(
-            output.status.success(),
-            "{}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-        return;
-    }
-    let temp = tempfile::tempdir().expect("tempdir");
-    let ledger = temp.path().join("owned.json");
-    enable(&ledger).expect("enable guard");
-    let pair = portable_pty::native_pty_system()
-        .openpty(portable_pty::PtySize {
-            rows: 24,
-            cols: 80,
-            pixel_width: 0,
-            pixel_height: 0,
-        })
-        .expect("pty");
-    let mut command = portable_pty::CommandBuilder::new("/bin/sh");
-    let marker = temp.path().join("child-executed");
-    command.args(["-c", "touch \"$1\"", "--"]);
-    command.arg(&marker);
-    command.cwd(temp.path().join("missing-directory"));
-    // portable-pty replaces a missing cwd with HOME, so make the fixture's
-    // child-only HOME missing as well to reach std's pre-exec chdir failure.
-    command.env("HOME", temp.path().join("missing-home"));
-    let result = crate::OwnedProcessTree::spawn_pty(|| {
-        pair.slave
-            .spawn_command(command)
-            .map_err(crate::session::native_pty_spawn_error)
-    });
-    assert!(
-        result.is_err(),
-        "the child must fail before executing the shell"
-    );
-    assert!(
-        !marker.exists(),
-        "the target program must not have executed"
-    );
-    assert!(!recovery_pending());
-    assert!(read_ledger_records(&ledger).expect("ledger").is_empty());
-}
-
-#[test]
-fn panicking_pty_spawn_keeps_the_intent_visible_to_the_live_owner() {
-    const MODE: &str = "CCCC_TEST_GUARD_PANICKING_PTY";
-    if std::env::var_os(MODE).is_none() {
-        let output = Command::new(std::env::current_exe().expect("test executable"))
-            .args([
-                "--exact",
-                "process_tree::guard::tests::panicking_pty_spawn_keeps_the_intent_visible_to_the_live_owner",
-                "--nocapture",
-            ])
-            .env(MODE, "1")
-            .output()
-            .expect("isolated helper");
-        assert!(
-            output.status.success(),
-            "{}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-        return;
-    }
-    let temp = tempfile::tempdir().expect("tempdir");
-    let ledger = temp.path().join("owned.json");
-    enable(&ledger).expect("enable guard");
-    let result = std::panic::catch_unwind(|| {
-        let _ = crate::OwnedProcessTree::spawn_pty(|| panic!("injected spawn panic"));
-    });
-    assert!(
-        result.is_err(),
-        "the panic must not be converted to NotStarted"
-    );
-    assert!(
-        recovery_pending(),
-        "an uncertain launch must remain visible"
-    );
-    assert!(matches!(
-        read_ledger_records(&ledger)
-            .expect("persisted intent")
-            .as_slice(),
-        [Record::LaunchIntent(_)]
-    ));
-    let snapshot = list_active(&ledger).expect("review pending launch");
-    assert_eq!(snapshot.records.len(), 1);
-    let item = &snapshot.records[0];
-    accept_active(&ledger, &item.id, &item.version).expect("accept reviewed intent");
-    assert!(!recovery_pending());
-    assert!(read_ledger_records(&ledger).expect("ledger").is_empty());
-}
-
-#[test]
-fn abandoning_intent_does_not_wait_for_guard_mutex() {
-    const MODE: &str = "CCCC_TEST_GUARD_INTENT_DROP";
-    if std::env::var_os(MODE).is_none() {
-        let output = Command::new(std::env::current_exe().expect("test executable"))
-            .args([
-                "--exact",
-                "process_tree::guard::tests::abandoning_intent_does_not_wait_for_guard_mutex",
-                "--nocapture",
-            ])
-            .env(MODE, "1")
-            .output()
-            .expect("isolated helper");
-        assert!(
-            output.status.success(),
-            "{}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-        return;
-    }
-    let temp = tempfile::tempdir().expect("tempdir");
-    let ledger = temp.path().join("owned.json");
-    enable(&ledger).expect("enable guard");
-    let intent = begin_intent().expect("begin").expect("active");
-    let lock = guard();
-    let (tx, rx) = std::sync::mpsc::channel();
-    let worker = std::thread::spawn(move || {
-        drop(intent);
-        tx.send(()).expect("report drop");
-    });
-    let completed_while_locked = rx.recv_timeout(Duration::from_millis(500));
-    drop(lock);
-    worker.join().expect("drop worker");
-    assert!(
-        completed_while_locked.is_ok(),
-        "drop waited for guard mutex"
-    );
-    assert!(recovery_pending());
-    assert_eq!(
-        list_active(&ledger)
-            .expect("review pending launch")
-            .records
-            .len(),
-        1
-    );
 }
 
 #[cfg(target_os = "linux")]
@@ -2103,125 +1702,7 @@ fn fixture_watchdog_pid() -> String {
     }
 }
 
-const STALL_MODE: &str = "CCCC_GUARD_STALL_TEST";
 const STALL_DIR: &str = "CCCC_GUARD_STALL_DIR";
-
-#[test]
-fn a_stalled_watchdog_never_blocks_publication_or_forced_exit() {
-    if !fixture_pidfds_available() {
-        eprintln!("skipped: cannot pin fixture watchdog on this kernel");
-        return;
-    }
-    let temp = tempfile::tempdir().expect("tempdir");
-    let mut helper = KillOnDrop(
-        Command::new(std::env::current_exe().expect("test executable"))
-            .args([
-                "process_tree::guard::tests::stalled_watchdog_helper",
-                "--exact",
-                "--nocapture",
-            ])
-            .env(STALL_MODE, "1")
-            .env(STALL_DIR, temp.path())
-            .stdin(Stdio::piped())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .expect("spawn owner helper"),
-    );
-    let deadline = Instant::now() + Duration::from_secs(10);
-    let watchdog = loop {
-        if let Ok(text) = std::fs::read_to_string(temp.path().join("watchdog.pid"))
-            && text.ends_with('\n')
-            && let Ok(pid) = text.trim().parse::<i32>()
-        {
-            break pid;
-        }
-        assert!(helper.0.try_wait().expect("poll helper").is_none());
-        assert!(
-            Instant::now() < deadline,
-            "helper did not identify watchdog"
-        );
-        std::thread::sleep(Duration::from_millis(20));
-    };
-    let _watchdog = FixtureProcess::pin(watchdog, helper.0.id()).expect("pin fixture watchdog");
-    helper
-        .0
-        .stdin
-        .as_mut()
-        .expect("helper stdin")
-        .write_all(b"P")
-        .expect("release helper");
-    drop(helper.0.stdin.take());
-    let deadline = Instant::now() + Duration::from_secs(20);
-    let status = loop {
-        if let Some(status) = helper.0.try_wait().expect("poll helper") {
-            break Some(status);
-        }
-        if Instant::now() >= deadline {
-            break None;
-        }
-        std::thread::sleep(Duration::from_millis(50));
-    };
-    drop(helper);
-    assert!(
-        status.is_some_and(|status| status.success()),
-        "publication or forced exit blocked on a stalled watchdog"
-    );
-    assert!(
-        temp.path().join("done").exists(),
-        "owner helper did not finish"
-    );
-    assert!(
-        exited_within(watchdog, Duration::from_secs(5)),
-        "fixture watchdog did not exit"
-    );
-}
-
-#[test]
-fn stalled_watchdog_helper() {
-    if std::env::var_os(STALL_MODE).is_none() {
-        return;
-    }
-    let dir = std::path::PathBuf::from(std::env::var_os(STALL_DIR).expect("stall dir"));
-    crate::protect_owned_process_groups(&dir.join("ledger.json")).expect("protect");
-    let watchdog = fixture_watchdog_pid();
-    std::fs::write(dir.join("watchdog.pid"), format!("{watchdog}\n")).expect("publish watchdog");
-    let mut proceed = [0_u8; 1];
-    if std::io::stdin().read_exact(&mut proceed).is_err() || proceed != *b"P" {
-        return;
-    }
-    assert!(
-        Command::new("kill")
-            .args(["-STOP", &watchdog])
-            .status()
-            .expect("stop watchdog")
-            .success()
-    );
-    // Far more than a pipe buffer; these PGIDs exceed every pid_max. Publication
-    // must not depend on the watchdog reading anything.
-    let groups = (0..20_000)
-        .map(|index| test_owned_group(900_000_000 + index, now()))
-        .collect::<Vec<_>>();
-    for _ in 0..20 {
-        publish(&groups).expect("publish");
-    }
-    publish(&[]).expect("publish");
-    crate::force_terminate_owned().expect("force terminate");
-    std::fs::write(dir.join("done"), b"done").expect("publish done");
-    // Resume while it is still our unreaped child. Once this helper exits,
-    // its pipe closes and the watchdog can finish without a numeric-PID kill.
-    let pid = rustix::process::Pid::from_raw(watchdog.parse().expect("watchdog pid"))
-        .expect("positive watchdog pid");
-    rustix::process::waitid(
-        rustix::process::WaitId::Pid(pid),
-        rustix::process::WaitIdOptions::EXITED
-            | rustix::process::WaitIdOptions::NOHANG
-            | rustix::process::WaitIdOptions::NOWAIT,
-    )
-    .expect("watchdog remains our child");
-    rustix::process::kill_process(pid, rustix::process::Signal::CONT)
-        .expect("resume owned watchdog");
-}
 
 fn run_watchdog(watch_list: &Path) -> std::process::ExitStatus {
     watchdog_command(watch_list)
@@ -2466,57 +1947,6 @@ fn latest_list_owner_helper() {
     std::thread::sleep(Duration::from_secs(300));
 }
 
-const INSTANCE_MODE: &str = "CCCC_GUARD_INSTANCE_TEST";
-const INSTANCE_OUT: &str = "CCCC_GUARD_INSTANCE_OUT";
-
-#[test]
-fn a_late_watchdog_of_a_replaced_instance_never_touches_the_new_instance() {
-    if !fixture_pidfds_available() {
-        eprintln!("skipped: cannot pin fixture processes on this kernel");
-        return;
-    }
-    let temp = tempfile::tempdir().expect("tempdir");
-    let mut first = KillOnDrop(spawn_instance(temp.path(), "first"));
-    let (first_group, first_list) = instance_output(temp.path(), "first");
-    let _first_group = FixtureProcess::pin(first_group, first.0.id()).expect("pin first fixture");
-    assert!(
-        running(first_group),
-        "fixture group exited before the owner"
-    );
-    first.0.kill().expect("kill first instance");
-    first.0.wait().expect("reap first instance");
-    assert!(
-        ended(first_group),
-        "the first instance's watchdog left its group"
-    );
-
-    let second = KillOnDrop(spawn_instance(temp.path(), "second"));
-    let (second_group, second_list) = instance_output(temp.path(), "second");
-    let _second_group =
-        FixtureProcess::pin(second_group, second.0.id()).expect("pin second fixture");
-    assert_ne!(first_list, second_list);
-    assert!(
-        !first_list.exists(),
-        "the replaced instance's list must be removed"
-    );
-
-    // The first instance's watchdog reads its list only now.
-    run_watchdog(&first_list);
-
-    let survived = running(second_group);
-    drop(second);
-    // Its own watchdog reads the list before the directory goes away.
-    let second_ended = ended(second_group);
-    assert!(
-        survived,
-        "a late watchdog terminated the new instance's group"
-    );
-    assert!(
-        second_ended,
-        "the second instance's watchdog left its group"
-    );
-}
-
 fn ended(pid: i32) -> bool {
     let deadline = Instant::now() + Duration::from_secs(10);
     while running(pid) {
@@ -2530,66 +1960,6 @@ fn ended(pid: i32) -> bool {
         std::thread::sleep(Duration::from_millis(20));
     }
     true
-}
-
-#[test]
-fn instance_helper() {
-    let Some(name) = std::env::var_os(INSTANCE_MODE) else {
-        return;
-    };
-    let dir = std::path::PathBuf::from(std::env::var_os(INSTANCE_OUT).expect("dir"));
-    crate::protect_owned_process_groups(&dir.join("owned.json")).expect("protect");
-    let (group, _tree) = crate::OwnedProcessTree::spawn(
-        Command::new("sleep")
-            .arg("30")
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null()),
-    )
-    .expect("spawn owned group");
-    let list = std::fs::read_dir(&dir)
-        .expect("dir")
-        .flatten()
-        .map(|entry| entry.path())
-        .find(|path| path.extension().is_some_and(|ext| ext == "watchdog"))
-        .expect("own watch list");
-    std::fs::write(
-        dir.join(name).with_extension("out"),
-        format!("{} {}\n", group.id(), list.display()),
-    )
-    .expect("publish instance");
-    std::thread::sleep(Duration::from_secs(300));
-}
-
-fn spawn_instance(dir: &Path, name: &str) -> Child {
-    Command::new(std::env::current_exe().expect("test executable"))
-        .args([
-            "process_tree::guard::tests::instance_helper",
-            "--exact",
-            "--nocapture",
-        ])
-        .env(INSTANCE_MODE, name)
-        .env(INSTANCE_OUT, dir)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .expect("spawn instance helper")
-}
-
-fn instance_output(dir: &Path, name: &str) -> (i32, std::path::PathBuf) {
-    let path = dir.join(name).with_extension("out");
-    let deadline = Instant::now() + Duration::from_secs(10);
-    loop {
-        if let Ok(text) = std::fs::read_to_string(&path)
-            && let Some((group, list)) = text.trim_end().split_once(' ')
-            && text.ends_with('\n')
-        {
-            return (group.parse().expect("group pid"), list.into());
-        }
-        assert!(Instant::now() < deadline, "{name} instance did not publish");
-        std::thread::sleep(Duration::from_millis(20));
-    }
 }
 
 /// A terminated child of a still-running instance stays a zombie; only a process

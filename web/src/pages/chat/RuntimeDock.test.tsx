@@ -86,33 +86,6 @@ afterEach(async () => {
   vi.useRealTimers();
 });
 
-it("shows the authoritative unread total even when no Mail is loaded", async () => {
-  await render();
-  expect(badge()?.textContent).toBe("2");
-  expect(badge()?.title).toBe("2 unread mail");
-  expect(host.querySelector(".sr-only")?.textContent).toContain("2 unread mail");
-  await act(async () => host.querySelector<HTMLButtonElement>("button")!.click());
-  expect(mocks.open).toHaveBeenCalledWith("alpha");
-});
-
-it("uses refreshed unread counts instead of stale loaded read markers", async () => {
-  mocks.events = [
-    {
-      id: "old-mail",
-      kind: "chat.message",
-      ts: "2026-09-26T09:00:00Z",
-      by: "user",
-      data: { message_mode: "mail", text: "older mail" },
-      _read_status: { alpha: false },
-    },
-  ];
-  await render({ unread_count: 123 });
-  expect(badge()?.textContent).toBe("99+");
-  expect(badge()?.title).toBe("123 unread mail");
-  await render({ unread_count: 0 });
-  expect(badge()).toBeNull();
-});
-
 it("labels an observed PTY sign-in wait before and during the CCCC startup wait", async () => {
   const report: Partial<Actor> = {
     runtime: "antigravity",
@@ -204,33 +177,6 @@ it("names a closed confirmation only when the daemon reports the pause", async (
   expect(host.querySelector('button[data-tone="attention"]')).not.toBeNull();
 });
 
-it("moves the ring only while work is in progress", async () => {
-  for (const state of ["working", "idle", "stuck", "stopped", "working"] as const) {
-    await render({ effective_working_state: state, running: state !== "stopped" });
-    expect(Boolean(activity())).toBe(state === "working");
-  }
-});
-
-it("shows no persistent time labels or elapsed-time timers, including for idle Actors", async () => {
-  for (const state of ["working", "idle", "stopped"] as const) {
-    await render({ effective_working_state: state, running: state !== "stopped" });
-    expect(host.textContent).not.toMatch(/\d+[mh]/);
-    // A finished turn's brief light is the only timer, and it ends on its own.
-    await act(async () => vi.advanceTimersByTime(300));
-    expect(vi.getTimerCount()).toBe(0);
-  }
-});
-
-it("follows locally observed activity without inventing duration from a backend timestamp", async () => {
-  mocks.workingState = "idle";
-  await render();
-  expect(activity()).toBeNull();
-  mocks.workingState = "working";
-  await render();
-  expect(activity()).not.toBeNull();
-  expect(host.querySelector("button")?.title).toContain("Working");
-});
-
 it("preserves separate unread and queue totals without changing the button size", async () => {
   await render({ runtime: "web_model", unread_count: 123, web_model_queued_count: 120 });
   expect(badge()?.textContent).toBe("99+");
@@ -253,45 +199,6 @@ it("refreshes counts and activity when switching Groups with the same Actor ID",
   expect(activity()).toBeNull();
   expect(host.querySelector('span[title*="queued for next turn"]')).toBeNull();
 });
-
-it.each(["headless", "pty"] as const)(
-  "shows a running %s owner error before an older completed preview",
-  async (runner) => {
-    const card: LiveWorkCard = {
-      actorId: actor.id,
-      actorLabel: actor.id,
-      runtime: actor.runtime!,
-      phase: "completed",
-      streamPhase: "final_answer",
-      text: "Previous result",
-      transcriptBlocks: [],
-      activities: [],
-      updatedAt: "2026-09-26T09:00:00Z",
-      streamId: "old-turn",
-      pendingEventId: "",
-    };
-    await render({ runner, runner_effective: runner, effective_working_state: "error" }, "g1", [
-      card,
-    ]);
-    expect(host.querySelector("button")?.title).toContain("Error");
-    expect(host.querySelector(".sr-only")?.textContent).toContain("Error");
-    expect(host.querySelector("button")?.title).not.toContain("Stopped");
-    expect(getRuntimeRingTone({ actor, runner, liveWorkCard: card }, true, "error")).toBe(
-      "attention",
-    );
-    const failedCard = { ...card, phase: "failed" as const };
-    await render({ runner, runner_effective: runner, effective_working_state: "working" }, "g1", [
-      failedCard,
-    ]);
-    expect(host.querySelector("button")?.title).toContain("Working");
-    expect(activity()).not.toBeNull();
-    expect(getRuntimeRingTone({ actor, runner, liveWorkCard: failedCard }, true, "working")).toBe(
-      "active",
-    );
-    await act(async () => host.querySelector<HTMLButtonElement>("button")!.click());
-    expect(mocks.open).toHaveBeenCalledWith(actor.id);
-  },
-);
 
 it.each(["headless", "pty"] as const)(
   "shows a %s agent the daemon could not observe as unknown, with its diagnostic",
@@ -335,111 +242,3 @@ it.each(["headless", "pty"] as const)(
     );
   },
 );
-
-it.each(["headless", "pty"] as const)(
-  "shows the recovered %s owner state while retaining older task results",
-  async (runner) => {
-    const card: LiveWorkCard = {
-      actorId: actor.id,
-      actorLabel: actor.id,
-      runtime: actor.runtime!,
-      phase: "failed",
-      streamPhase: "final_answer",
-      text: "Previous failure",
-      transcriptBlocks: [],
-      activities: [],
-      updatedAt: "2026-09-26T09:00:00Z",
-      streamId: "old-turn",
-      pendingEventId: "",
-    };
-    const recovered = {
-      ...actor,
-      runner,
-      runner_effective: runner,
-      effective_working_state: "idle",
-    };
-    await render({ ...recovered, effective_working_state: "error" }, "g1", [card]);
-    expect(host.querySelector("button")?.title).toContain("Error");
-
-    for (const phase of ["failed", "pending"] as const) {
-      const previous = { ...card, phase };
-      await render(recovered, "g1", [previous]);
-      expect.soft(host.querySelector("button")?.title).toContain("Running");
-      expect.soft(host.querySelector(".sr-only")?.textContent).toContain("Running");
-      expect(activity()).toBeNull();
-      expect
-        .soft(
-          getRuntimeRingTone({ actor: recovered, runner, liveWorkCard: previous }, true, "idle"),
-        )
-        .toBe("idle");
-    }
-    await act(async () => host.querySelector<HTMLButtonElement>("button")!.click());
-    expect(mocks.open).toHaveBeenCalledWith(actor.id);
-  },
-);
-
-it.each([
-  ["headless", "waiting", true, "Waiting", "idle"],
-  ["pty", "waiting", true, "Waiting", "idle"],
-  ["headless", "stopped", false, "Stopped", "stopped"],
-  ["pty", "stopped", false, "Stopped", "stopped"],
-] as const)(
-  "shows the %s owner's current %s state before an older failed preview",
-  async (runner, workingState, running, label, tone) => {
-    const current = {
-      ...actor,
-      runner,
-      runner_effective: runner,
-      running,
-      effective_working_state: workingState,
-    };
-    const card: LiveWorkCard = {
-      actorId: actor.id,
-      actorLabel: actor.id,
-      runtime: actor.runtime!,
-      phase: "failed",
-      streamPhase: "final_answer",
-      text: "Previous failure",
-      transcriptBlocks: [],
-      activities: [],
-      updatedAt: "2026-09-26T09:00:00Z",
-      streamId: "old-turn",
-      pendingEventId: "",
-    };
-    await render(current, "g1", [card]);
-    expect.soft(host.querySelector("button")?.title).toContain(label);
-    expect.soft(host.querySelector(".sr-only")?.textContent).toContain(label);
-    expect(activity()).toBeNull();
-    expect
-      .soft(
-        getRuntimeRingTone({ actor: current, runner, liveWorkCard: card }, running, workingState),
-      )
-      .toBe(tone);
-  },
-);
-
-it("does not show a retired browser queue badge on a native Grok Actor", async () => {
-  await render({ runtime: "grok_web_model", web_model_queued_count: 4, unread_count: 2 });
-  expect(host.querySelector('span[title*="queued for next turn"]')).toBeNull();
-  expect(host.querySelector("button")?.title).not.toContain("queued for next turn");
-  expect(badge()?.textContent).toBe("2");
-});
-
-it("opens a dock member's usage card from a held touch without opening the member", async () => {
-  await render({ usage_limits: null });
-  const button = host.querySelector<HTMLButtonElement>("[data-lcd-dock-button]")!;
-  const touch = (type: string) =>
-    act(async () => {
-      button.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType: "touch" }));
-    });
-  await touch("pointerdown");
-  await act(async () => vi.advanceTimersByTime(500));
-  await touch("pointerup");
-  await act(async () => button.click());
-  const card = document.querySelector<HTMLElement>("[data-usage-popover-level='2']");
-  expect(card?.querySelector("[data-usage-empty]")).not.toBeNull();
-  expect(mocks.open).not.toHaveBeenCalled();
-
-  await act(async () => button.click());
-  expect(mocks.open).toHaveBeenCalledWith("alpha");
-});

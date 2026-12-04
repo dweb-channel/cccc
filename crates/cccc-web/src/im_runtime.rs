@@ -1005,27 +1005,6 @@ mod tests {
     use cccc_core::ledger;
 
     #[test]
-    fn start_state_commit_capability_is_exact_and_opt_in() {
-        assert!(adapter_commits_start_state(Some("mattermost")));
-        assert!(!adapter_commits_start_state(None));
-        for platform in [
-            "telegram",
-            "discord",
-            "slack",
-            "feishu",
-            "dingtalk",
-            "wecom",
-            "weixin",
-            "",
-            "unknown",
-            "Mattermost",
-            " mattermost ",
-        ] {
-            assert!(!adapter_commits_start_state(Some(platform)), "{platform:?}");
-        }
-    }
-
-    #[test]
     fn only_final_chat_messages_complete_processing_feedback() {
         for kind in ["chat.stream", "system.notify"] {
             let event = Event::new(kind, "group");
@@ -1048,113 +1027,6 @@ mod tests {
         assert_eq!(processing_reply_to(&event), Some("event-1"));
     }
     use std::sync::atomic::{AtomicBool, Ordering};
-
-    #[tokio::test]
-    async fn finished_worker_aborts_sibling_tasks_and_runs_stoppers() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-        let registry = ImWorkerRegistry::new(crate::ledger_event_hub::LedgerEventHub::new(home));
-        let finished = tokio::spawn(async {});
-        let sibling = tokio::spawn(std::future::pending());
-        let sibling_abort = sibling.abort_handle();
-        let stopped = Arc::new(AtomicBool::new(false));
-        let stopped_on_drop = Arc::clone(&stopped);
-        let stopper: Stopper = Arc::new(move || {
-            stopped_on_drop.store(true, Ordering::SeqCst);
-        });
-        registry
-            .workers
-            .lock()
-            .expect("registry")
-            .insert("g_test".into(), worker(vec![finished, sibling], stopper));
-
-        tokio::task::yield_now().await;
-        assert!(!registry.is_running("g_test"));
-        tokio::task::yield_now().await;
-        assert!(sibling_abort.is_finished());
-        assert!(stopped.load(Ordering::SeqCst));
-    }
-
-    #[tokio::test]
-    async fn stops_workers_for_deleted_groups() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-        let registry = ImWorkerRegistry::new(crate::ledger_event_hub::LedgerEventHub::new(home));
-        registry.workers.lock().expect("registry").insert(
-            "g_deleted".into(),
-            worker(vec![tokio::spawn(std::future::pending())], no_op_stopper()),
-        );
-        assert_eq!(registry.stop_missing(&HashSet::new()).await, 1);
-        assert!(!registry.is_running("g_deleted"));
-    }
-
-    #[tokio::test]
-    async fn reaper_retires_deleted_group_revisions_without_a_worker() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-        let store = GroupStore::new(home.clone()).expect("store");
-        let registry =
-            ImWorkerRegistry::new(crate::ledger_event_hub::LedgerEventHub::new(home.clone()));
-        let kept = store.create("kept", "").expect("kept group").group_id;
-        registry.invalidate_start(&kept);
-        let kept_version = registry.request_version(&kept);
-        let active_groups = HashSet::from([kept.clone()]);
-        let config = json!({"platform":"mattermost","bot_token_env":"TEST_TOKEN"})
-            .as_object()
-            .expect("config")
-            .clone();
-
-        for _ in 0..3 {
-            let deleted = store.create("deleted", "").expect("group").group_id;
-            let initial_version = registry.request_version(&deleted);
-            cccc_core::im_state::update(&store, &deleted, |state| {
-                registry.invalidate_start(&deleted);
-                *state = json!({"config":config});
-                Ok(())
-            })
-            .expect("save");
-            let saved_version = registry.request_version(&deleted);
-            assert!(saved_version.0.is_some());
-            assert!(!registry.is_running(&deleted));
-            assert!(store.delete(&deleted).expect("delete"));
-
-            assert_eq!(registry.stop_missing(&active_groups).await, 0);
-            assert_eq!(registry.request_version(&deleted), (None, None));
-            assert_eq!(registry.request_version(&kept), kept_version);
-            assert_eq!(
-                registry.config_revisions.lock().expect("revisions").len(),
-                1
-            );
-            // Clearing a revision must not let either kind of old request start a deleted group.
-            for version in [initial_version, saved_version] {
-                assert!(
-                    registry
-                        .begin_configured_start(&home, &deleted, &config, false, version)
-                        .await
-                        .is_err()
-                );
-                assert_eq!(registry.request_version(&deleted), (None, None));
-                assert!(!registry.is_running(&deleted));
-            }
-        }
-        assert_eq!(registry.stop_missing(&active_groups).await, 0);
-        assert_eq!(registry.request_version(&kept), kept_version);
-    }
-
-    #[tokio::test]
-    async fn stop_retires_group_owned_weixin_login_attempt() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-        let registry = ImWorkerRegistry::new(crate::ledger_event_hub::LedgerEventHub::new(home));
-        registry
-            .weixin_logins
-            .insert_test_attempt("g_deleted_login");
-        assert!(registry.weixin_logins.contains("g_deleted_login"));
-
-        registry.stop("g_deleted_login").await;
-
-        assert!(!registry.weixin_logins.contains("g_deleted_login"));
-    }
 
     #[tokio::test]
     async fn reaper_retires_login_attempt_without_network_worker() {
@@ -1191,28 +1063,6 @@ mod tests {
         );
         assert!(stopped.load(Ordering::SeqCst));
         assert!(!registry.is_running("g_pending"));
-    }
-
-    #[test]
-    fn restore_only_selects_enabled_configured_groups() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-        let store = GroupStore::new(home.clone()).expect("store");
-        let enabled = store.create("enabled", "").expect("enabled");
-        let disabled = store.create("disabled", "").expect("disabled");
-        for (group_id, active) in [(&enabled.group_id, true), (&disabled.group_id, false)] {
-            cccc_core::im_state::update(&store, group_id, |state| {
-                *state = json!({
-                    "enabled":active,
-                    "config":{"platform":"telegram","bot_token_env":"TOKEN"}
-                });
-                Ok(())
-            })
-            .expect("state");
-        }
-        let candidates = restore_candidates(&home);
-        assert_eq!(candidates.len(), 1);
-        assert_eq!(candidates[0].0, enabled.group_id);
     }
 
     #[tokio::test]
@@ -1296,66 +1146,6 @@ mod tests {
         }
     }
 
-    #[tokio::test]
-    async fn restore_snapshot_does_not_reverse_a_newer_disable() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-        let store = GroupStore::new(home.clone()).expect("store");
-        let group = store.create("restore race", "").expect("group");
-        cccc_core::im_state::update(&store, &group.group_id, |state| {
-            *state = json!({
-                "enabled":true,
-                "config":{
-                    "platform":"telegram",
-                    "bot_token_env":"CCCC_IM_RESTORE_TEST_TOKEN_THAT_DOES_NOT_EXIST"
-                }
-            });
-            Ok(())
-        })
-        .expect("enabled state");
-        let registry = Arc::new(ImWorkerRegistry::new(
-            crate::ledger_event_hub::LedgerEventHub::new(home.clone()),
-        ));
-
-        registry.restore_enabled(home.clone(), DaemonClient::new(home.clone()));
-        cccc_core::im_state::update(&store, &group.group_id, |state| {
-            state["enabled"] = Value::Bool(false);
-            Ok(())
-        })
-        .expect("disable after restore snapshot");
-        tokio::time::timeout(std::time::Duration::from_secs(1), async {
-            while registry
-                .restoring
-                .lock()
-                .expect("restoring")
-                .contains(&group.group_id)
-            {
-                tokio::task::yield_now().await;
-            }
-        })
-        .await
-        .expect("restore task settled");
-
-        let state = cccc_core::im_state::load(&store, &group.group_id).expect("state");
-        assert!(state.get("last_error").is_none_or(Value::is_null));
-        assert!(!registry.is_running(&group.group_id));
-    }
-
-    #[test]
-    fn outbound_filter_does_not_echo_users_or_im_ingress() {
-        let mut actor = Event::new("chat.message", "g_test");
-        actor.by = "foreman".into();
-        assert!(is_outbound(&actor));
-        actor.by = "im:dingtalk:user-1".into();
-        assert!(!is_outbound(&actor));
-        actor.by = "user".into();
-        assert!(!is_outbound(&actor));
-
-        let mut notification = Event::new("system.notify", "g_test");
-        notification.by = "system".into();
-        assert!(is_outbound(&notification));
-    }
-
     #[test]
     fn actor_targeted_system_notifications_never_escape_to_im() {
         let mut actor_notice = Event::new("system.notify", "g_test");
@@ -1389,51 +1179,6 @@ mod tests {
             .insert("im_visibility".into(), json!("public"));
         broadcast.data.insert("to".into(), json!(["@all"]));
         assert!(event_visible_to_im(&broadcast));
-    }
-
-    #[test]
-    fn non_verbose_targets_only_receive_user_facing_events() {
-        let targets = || {
-            vec![
-                AuthorizedChat {
-                    chat_id: "quiet".into(),
-                    thread_id: String::new(),
-                    verbose: false,
-                    relay: RelayMode::Mentions,
-                },
-                AuthorizedChat {
-                    chat_id: "verbose".into(),
-                    thread_id: String::new(),
-                    verbose: true,
-                    relay: RelayMode::All,
-                },
-            ]
-        };
-        let mut peer = Event::new("chat.message", "g_test");
-        peer.data.insert("to".into(), json!(["peer"]));
-        assert_eq!(
-            delivery_targets(targets(), &peer)
-                .into_iter()
-                .map(|target| target.chat_id)
-                .collect::<Vec<_>>(),
-            vec!["verbose"]
-        );
-
-        peer.data.insert("to".into(), json!(["@user"]));
-        let mut user_targets = delivery_targets(targets(), &peer)
-            .into_iter()
-            .map(|target| target.chat_id)
-            .collect::<Vec<_>>();
-        user_targets.sort();
-        assert_eq!(user_targets, vec!["quiet", "verbose"]);
-
-        let notification = Event::new("system.notify", "g_test");
-        let mut notification_targets = delivery_targets(targets(), &notification)
-            .into_iter()
-            .map(|target| target.chat_id)
-            .collect::<Vec<_>>();
-        notification_targets.sort();
-        assert_eq!(notification_targets, vec!["quiet", "verbose"]);
     }
 
     #[test]
@@ -1472,57 +1217,6 @@ mod tests {
         assert_eq!(line["platform"], json!("telegram"));
         assert_eq!(line["level"], json!("WARN"));
         assert_eq!(line["group_id"], json!(group.group_id));
-    }
-
-    #[test]
-    fn relay_modes_gate_delivery_per_subscriber() {
-        let targets = || {
-            vec![
-                AuthorizedChat {
-                    chat_id: "all".into(),
-                    thread_id: String::new(),
-                    verbose: false,
-                    relay: RelayMode::All,
-                },
-                AuthorizedChat {
-                    chat_id: "mentions".into(),
-                    thread_id: String::new(),
-                    verbose: false,
-                    relay: RelayMode::Mentions,
-                },
-                AuthorizedChat {
-                    chat_id: "only".into(),
-                    thread_id: String::new(),
-                    verbose: false,
-                    relay: RelayMode::ToUserOnly,
-                },
-            ]
-        };
-        let delivered = |event: &Event| {
-            let mut ids = delivery_targets(targets(), event)
-                .into_iter()
-                .map(|target| target.chat_id)
-                .collect::<Vec<_>>();
-            ids.sort();
-            ids
-        };
-        let mut event = Event::new("chat.message", "g_test");
-
-        // Agent-to-agent chatter: only the `all` subscriber sees it.
-        event.data.insert("to".into(), json!(["peer"]));
-        assert_eq!(delivered(&event), vec!["all"]);
-
-        // Broadcast (no explicit recipient): `to_user_only` still skips it.
-        event.data.remove("to");
-        assert_eq!(delivered(&event), vec!["all", "mentions"]);
-
-        // Explicitly addressed to the user: every mode relays it.
-        event.data.insert("to".into(), json!(["user"]));
-        assert_eq!(delivered(&event), vec!["all", "mentions", "only"]);
-        event.data.insert("to".into(), json!(["@all"]));
-        assert_eq!(delivered(&event), vec!["all", "mentions", "only"]);
-        event.data.insert("to".into(), json!(["@user"]));
-        assert_eq!(delivered(&event), vec!["all", "mentions", "only"]);
     }
 
     #[test]

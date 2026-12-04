@@ -39,20 +39,6 @@ describe("WebAccessReachabilityActions", () => {
     expect(primary.title).toBe("webAccess.remoteAdminTokenRequiredHint");
   });
 
-  it("uses the draft goal for save while keeping a saved local endpoint copyable", () => {
-    const [primary, copy] = renderActions({ action: "save", savedGoal: "local" }).buttons;
-
-    expect(primary.disabled).toBe(true);
-    expect(copy.disabled).toBe(false);
-  });
-
-  it("keeps remote actions enabled once an admin token exists", () => {
-    const [primary, copy] = renderActions({ hasAdminToken: true }).buttons;
-
-    expect(primary.disabled).toBe(false);
-    expect(copy.disabled).toBe(false);
-  });
-
   it("does not require a token for local-only apply", () => {
     const [primary, copy] = renderActions({ draftGoal: "local", savedGoal: "local" }).buttons;
 

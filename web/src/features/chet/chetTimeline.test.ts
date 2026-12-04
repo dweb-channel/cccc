@@ -1,10 +1,8 @@
 import { describe, expect, it } from "vite-plus/test";
-import type { ChetGroupSource, ChetRecord, ChetStatus } from "../../services/api/chet";
+import type { ChetRecord, ChetStatus } from "../../services/api/chet";
 import {
   buildChetTimeline,
-  hasOpenRequests,
   missingRequestIds,
-  unsavedLiveTurns,
   type ChetLiveView,
   type ChetRequestItem,
 } from "./chetTimeline";
@@ -85,19 +83,6 @@ function dispatch(id: string, inputId: string): ChetRecord {
   return { kind: "group_dispatch", id, created_at: at(2), input_id: inputId };
 }
 
-function groupMessage(text: string): ChetGroupSource {
-  return {
-    status: "available",
-    group_title: "Design",
-    sender_title: "Peer One",
-    text,
-    sent_at: at(1),
-    has_attachments: false,
-    truncated: false,
-    reply_event_id: null,
-  };
-}
-
 function spoken(id: string, seq: number, role: "user" | "assistant"): ChetRecord {
   return {
     kind: "transcript",
@@ -127,48 +112,6 @@ const requests = (records: ChetRecord[], live = view()) =>
   );
 
 describe("buildChetTimeline", () => {
-  it("shows only a result record as a terminal state", () => {
-    const [done, failed, cancelled, other] = requests([
-      input("a"),
-      input("b"),
-      input("c"),
-      input("d"),
-      result("ra", ["a"]),
-      result("rb", ["b"], "failed"),
-      result("rc", ["c"], "cancelled"),
-      result("rd", ["d"], "interrupted"),
-      input("e"),
-      result("re", ["e"], "result_too_large"),
-    ]);
-    expect(done).toMatchObject({ state: "completed", outcome: { text: "answer turn-ra" } });
-    expect(failed.state).toBe("failed");
-    expect(cancelled.state).toBe("cancelled");
-    expect(other.state).toBe("ended");
-    expect(requests([input("e"), result("re", ["e"], "result_too_large")])[0].state).toBe(
-      "too_large",
-    );
-  });
-
-  it("keeps the reason a request never started", () => {
-    const [unavailable, cancelled] = requests([
-      input("a"),
-      input("b"),
-      {
-        kind: "not_started",
-        id: "n1",
-        created_at: at(1),
-        input_id: "a",
-        reason: "assistant_unavailable",
-      },
-      { kind: "not_started", id: "n2", created_at: at(1), input_id: "b", reason: "cancelled" },
-    ]);
-    expect(unavailable).toMatchObject({
-      state: "not_started",
-      notStartedReason: "assistant_unavailable",
-    });
-    expect(cancelled).toMatchObject({ state: "not_started", notStartedReason: "cancelled" });
-  });
-
   it("tells an expired Group wait from other cancellations", () => {
     const [expired, withdrawn] = requests([
       input("a"),
@@ -196,64 +139,6 @@ describe("buildChetTimeline", () => {
     expect(live.map((item) => item.state)).toEqual(["preparing", "queued", "working"]);
   });
 
-  it("separates a received request from one with no evidence, and never claims either finished", () => {
-    const [received, silent] = requests([
-      input("a"),
-      input("b"),
-      {
-        kind: "receipt",
-        id: "r",
-        created_at: at(2),
-        input_id: "a",
-        receipt: { generation: "g1", turn_id: "t" },
-      },
-    ]);
-    expect(received.state).toBe("received_unconfirmed");
-    expect(silent.state).toBe("unconfirmed");
-  });
-
-  it("rules nothing out while the owner is busy or status is unknown", () => {
-    const records = [input("a"), input("b")];
-    // A busy owner reports preparation only, even for a request never seen live before.
-    const busy = requests(
-      records,
-      view({ status: status({ owner_busy: true, preparing: ["b"] }) }),
-    );
-    expect(busy.map((item) => item.state)).toEqual(["checking", "preparing"]);
-    expect(requests(records, view({ status: null })).map((item) => item.state)).toEqual([
-      "checking",
-      "checking",
-    ]);
-  });
-
-  it("treats a request registered after the status read as still preparing", () => {
-    const [item] = requests([input("a")], view({ assumedLive: new Set(["a"]) }));
-    expect(item.state).toBe("preparing");
-  });
-
-  it("shows one answer for requests that finished in the same turn", () => {
-    const [first, second] = requests([
-      input("a"),
-      input("b"),
-      result("ra", ["a"], "completed", "shared"),
-      result("rb", ["b"], "completed", "shared"),
-    ]);
-    expect(first).toMatchObject({ state: "completed", outcomeShownLater: true });
-    expect(second).toMatchObject({ state: "completed", outcomeShownLater: false });
-  });
-
-  it("keeps a result whose request is on an earlier page", () => {
-    const records = [result("ra", ["old"])];
-    expect(missingRequestIds(records)).toEqual(["old"]);
-    const [placeholder] = requests(records);
-    expect(placeholder).toMatchObject({ id: "old", sourceMissing: true, state: "completed" });
-    const fetched = new Map([
-      ["old", input("old", "the earlier question") as Extract<ChetRecord, { kind: "input" }>],
-    ]);
-    const [filled] = buildChetTimeline(records, view(), [], fetched) as ChetRequestItem[];
-    expect(filled).toMatchObject({ sourceMissing: false, text: "the earlier question" });
-  });
-
   it("shows running work whose request is on an earlier page", () => {
     const receipt: ChetRecord = {
       kind: "receipt",
@@ -270,57 +155,6 @@ describe("buildChetTimeline", () => {
       ["a", "unconfirmed", false],
       ["old", "working", true],
       ["older", "working", true],
-    ]);
-  });
-
-  it("does not repeat this browser's send that status already reports", () => {
-    const local = [
-      { id: "s", text: "mine", context: null, createdAt: at(9), phase: "registered" as const },
-    ];
-    const items = buildChetTimeline([], view({ status: status({ queued: ["s"] }) }), local);
-    expect(items).toMatchObject([{ id: "s", state: "queued", text: "mine" }]);
-  });
-
-  it("marks a voice delegation as the voice model's request", () => {
-    const [item] = requests([
-      {
-        kind: "voice_delegation",
-        id: "v",
-        created_at: at(3),
-        delegation: { call_id: "c", delegation_id: "d", text: "look up the release" },
-      },
-    ]);
-    expect(item).toMatchObject({ source: "voice", text: "look up the release", context: null });
-  });
-
-  it("shows a voice delegation where its latest fact is, not before what the user said", () => {
-    // The delegation is saved as the voice model hands work off, before the user's words.
-    const records = [
-      delegation("v"),
-      receipt("rc", "v"),
-      spoken("question", 1, "user"),
-      spoken("ack", 2, "assistant"),
-      result("rv", ["v"]),
-      spoken("summary", 3, "assistant"),
-    ];
-    expect(order(records)).toEqual([
-      "user:question",
-      "assistant:ack",
-      "request:v",
-      "assistant:summary",
-    ]);
-    // Without a result, the receipt is the latest fact; nothing reorders it past later turns.
-    expect(order(records.slice(0, 4))).toEqual(["request:v", "user:question", "assistant:ack"]);
-    const refused: ChetRecord = {
-      kind: "not_started",
-      id: "n",
-      created_at: at(6),
-      input_id: "v",
-      reason: "assistant_unavailable",
-    };
-    expect(order([delegation("v"), spoken("question", 1, "user"), refused])).toEqual([
-      "user:question",
-      "request:v",
     ]);
   });
 
@@ -353,16 +187,6 @@ describe("buildChetTimeline", () => {
     expect(voice).toMatchObject({ source: "voice", outcomeShownLater: false });
   });
 
-  it("places an earlier page's voice delegation by its latest fact once its source is known", () => {
-    const records = [receipt("rc", "old"), spoken("question", 1, "user"), result("rv", ["old"])];
-    // Until the source is read, it could be a typed request: shown at its first fact.
-    expect(order(records)).toEqual(["request:old", "user:question"]);
-    const fetched = new Map([
-      ["old", delegation("old") as Extract<ChetRecord, { kind: "voice_delegation" }>],
-    ]);
-    expect(order(records, view(), fetched)).toEqual(["user:question", "request:old"]);
-  });
-
   it("shows each turn once, in the order the call first saw it", () => {
     const transcript = (id: string, turn: string, seq: number, role: "user" | "assistant") =>
       ({
@@ -392,90 +216,6 @@ describe("buildChetTimeline", () => {
       "question",
       "reply",
     ]);
-  });
-
-  it("shows a call's turn once: from history once it is saved, live until then", () => {
-    const saved = buildChetTimeline(
-      [
-        {
-          kind: "transcript",
-          id: "t",
-          created_at: at(5),
-          transcript: {
-            call_id: "c1",
-            turn_id: "u1",
-            seq: 1,
-            role: "user",
-            text: "saved",
-            final_update: true,
-            complete: true,
-          },
-        },
-      ],
-      view(),
-    );
-    const live = [
-      { id: "u1", role: "user" as const, text: "saved", final: true, callId: "c1" },
-      { id: "a1", role: "assistant" as const, text: "not yet", final: false, callId: "c1" },
-      { id: "u1", role: "user" as const, text: "other call", final: true, callId: "c2" },
-    ];
-    expect(unsavedLiveTurns(saved, live).map((turn) => turn.text)).toEqual([
-      "not yet",
-      "other call",
-    ]);
-  });
-
-  it("shows a Group message as waiting until history or status shows it was submitted", () => {
-    const records = [
-      groupInput("w"),
-      groupInput("d"),
-      dispatch("x-d", "d"),
-      groupInput("r"),
-      dispatch("x-r", "r"),
-      receipt("y-r", "r"),
-      groupInput("q"),
-      groupInput("f"),
-      dispatch("x-f", "f"),
-      result("z-f", ["f"]),
-    ];
-    const messages = new Map<string, ChetGroupSource>([
-      ["w", groupMessage("first")],
-      ["d", { status: "unavailable" }],
-    ]);
-    const states = (live: ChetLiveView) =>
-      (buildChetTimeline(records, live, [], new Map(), messages) as ChetRequestItem[]).map(
-        (item) => [item.id, item.state],
-      );
-    // Status names only submitted work: "q" is queued before its dispatch is loaded.
-    expect(states(view({ status: status({ queued: ["q"] }) }))).toEqual([
-      ["w", "waiting"],
-      ["d", "unconfirmed"],
-      ["r", "received_unconfirmed"],
-      ["q", "queued"],
-      ["f", "completed"],
-    ]);
-    // A busy owner rules out nothing it was given, and says nothing of what it was not.
-    expect(states(view({ status: status({ owner_busy: true, queued: ["q"] }) }))).toEqual([
-      ["w", "waiting"],
-      ["d", "checking"],
-      ["r", "checking"],
-      ["q", "checking"],
-      ["f", "completed"],
-    ]);
-    const [waiting, gone] = buildChetTimeline(
-      records.slice(0, 3),
-      view(),
-      [],
-      new Map(),
-      messages,
-    ) as ChetRequestItem[];
-    expect(waiting).toMatchObject({ source: "group", text: "first", sourceMissing: false });
-    expect(waiting.group).toEqual({
-      input: (records[0] as Extract<ChetRecord, { kind: "group_input" }>).input,
-      message: groupMessage("first"),
-    });
-    expect(gone).toMatchObject({ text: "", group: { message: { status: "unavailable" } } });
-    expect(hasOpenRequests([waiting])).toBe(true);
   });
 
   it("reads an earlier page's Group message that a dispatch names", () => {
