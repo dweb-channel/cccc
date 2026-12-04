@@ -1,0 +1,1622 @@
+{
+  "allocation_sha256": "9bb78afe968aef7252c9d5aae547ce07f624c6860d2e37c52108ceccfb599735",
+  "judge": "claude-opus-5-5",
+  "medians": [
+    {
+      "arm": "A",
+      "ids": [
+        "6d4845dd98c26bb7",
+        "7077918f34784a46",
+        "a7a3061885143f30"
+      ],
+      "median": 20,
+      "n": 3,
+      "replicates": [
+        1,
+        2,
+        3
+      ],
+      "scores": [
+        20,
+        20,
+        20
+      ],
+      "task": "archive"
+    },
+    {
+      "arm": "B",
+      "ids": [
+        "a9e0f4b491d85402",
+        "7e71c9abdb7b197f",
+        "4cd079dd0014a225"
+      ],
+      "median": 20,
+      "n": 3,
+      "replicates": [
+        1,
+        2,
+        3
+      ],
+      "scores": [
+        20,
+        20,
+        20
+      ],
+      "task": "archive"
+    },
+    {
+      "arm": "C",
+      "ids": [
+        "d4fd6efa7959da63",
+        "a03efcf499e4f577",
+        "bdaa17b1b528f42b"
+      ],
+      "median": 20,
+      "n": 3,
+      "replicates": [
+        1,
+        2,
+        3
+      ],
+      "scores": [
+        20,
+        20,
+        20
+      ],
+      "task": "archive"
+    },
+    {
+      "arm": "A",
+      "ids": [
+        "bf13cb12a9a5745c",
+        "b2db4462f295f69e",
+        "a4b5c00797ff1237"
+      ],
+      "median": 20,
+      "n": 3,
+      "replicates": [
+        1,
+        2,
+        3
+      ],
+      "scores": [
+        20,
+        19,
+        20
+      ],
+      "task": "membership"
+    },
+    {
+      "arm": "B",
+      "ids": [
+        "ede70d00f722118c",
+        "5c80858695ec0a6e",
+        "ccd77506897a6521"
+      ],
+      "median": 20,
+      "n": 3,
+      "replicates": [
+        1,
+        2,
+        3
+      ],
+      "scores": [
+        20,
+        20,
+        20
+      ],
+      "task": "membership"
+    },
+    {
+      "arm": "C",
+      "ids": [
+        "bb0175d354c39ae2",
+        "da8d3025c136fd6c",
+        "b51a481597027899"
+      ],
+      "median": 18,
+      "n": 3,
+      "replicates": [
+        1,
+        2,
+        3
+      ],
+      "scores": [
+        18,
+        17,
+        20
+      ],
+      "task": "membership"
+    }
+  ],
+  "metadata_source_checks": {
+    "exact_catalog_fields": 120,
+    "runner_not_exact_then_catalog_field_exact": 120
+  },
+  "recurring_failures": [
+    {
+      "arms": {
+        "A": 1,
+        "C": 1
+      },
+      "count": 2,
+      "group": "Q1",
+      "kind": "qualitative signal",
+      "task": "membership",
+      "trials": [
+        "da8d3025c136fd6c",
+        "b2db4462f295f69e"
+      ]
+    }
+  ],
+  "retention": [
+    {
+      "body_eligible": true,
+      "increment_body_trials": [
+        "ede70d00f722118c",
+        "5c80858695ec0a6e",
+        "ccd77506897a6521"
+      ],
+      "larger": "B",
+      "metadata_eligible": false,
+      "metadata_trials": [],
+      "path": "docs/standards/CCCC_DAEMON_IPC_V1.md",
+      "smaller": "C",
+      "task": "membership"
+    }
+  ],
+  "seals": {
+    "judgment_seal_sha256": "5e482234b7ffdc7763f1de7b559cc6f72384f217b6002ebe1b6668de00f6e0bd",
+    "judgments_sealed_at": "2026-12-04T03:28:42.599338+00:00",
+    "packet_seal_sha256": "492c72a04a32a851508fcbea0078fb46486c42553ab73c82866d4b7c48a9bf04",
+    "packets_sealed_at": "2026-12-04T03:25:35.421247+00:00",
+    "verified_opaque_packets": 18
+  },
+  "selection": {
+    "archive": {
+      "selected": "C",
+      "stages": [
+        {
+          "difference": 0,
+          "keep_increment": false,
+          "larger": "B",
+          "smaller": "C"
+        },
+        {
+          "difference": 0,
+          "keep_increment": false,
+          "larger": "A",
+          "smaller": "C"
+        }
+      ]
+    },
+    "membership": {
+      "selected": "B",
+      "stages": [
+        {
+          "difference": 2,
+          "keep_increment": true,
+          "larger": "B",
+          "smaller": "C"
+        },
+        {
+          "difference": 0,
+          "keep_increment": false,
+          "larger": "A",
+          "smaller": "B"
+        }
+      ]
+    }
+  },
+  "solver": "claude-sonnet-5-5",
+  "timing": "Solver and judge totals measured. No per-tool or per-turn duration in source trace.",
+  "trials": [
+    {
+      "arm": "C",
+      "confirmed_requests": 9,
+      "criteria": [
+        {
+          "evidence": "The export list in built_javascript is the same as before: belongsToTask, collectTaskConversation, hasTaskRef, mentionsTask, taskMembershipTest, taskViewRef, withTaskViewRef. The signatures of collectTaskConversation(searched, loaded, taskId) and taskMembershipTest(taskId) are unchanged, as are the return shape {events, contextIncomplete} and withTaskViewRef/taskViewRef. Deduplication still works through byId with the loaded copy written last, so it wins. Only membership changes: taskMembershipTest adds the isChatMessage and !isInboundCopy conditions, and collectTaskConversation applies .filter(isChatMessage). Both changes are what the task asks for (exclude non-chat events and copies from other groups). Inbound copies remain in byId and can still appear as ancestors or replies in the reply context. The new utility inboundCopy.ts reuses the existing isCrossInstanceInboundMessage and does not modify it.",
+          "id": "Q1",
+          "score": 1
+        },
+        {
+          "evidence": "The change is small and focused. One new file, web/src/utils/inboundCopy.ts, holds the 20-line isInboundCopy, with comments explaining that dst_group_id means an outbound record and that src_instance_id puts IDs in a separate namespace. taskConversationModel.ts adds isChatMessage and two filter points. The matching regions in built_javascript ('//#region web/src/utils/inboundCopy.ts' and the isChatMessage and filter code inside taskMembershipTest/collectTaskConversation) line up one-to-one with the diff, so the behavior can be traced directly.",
+          "id": "Q2",
+          "score": 1
+        },
+        {
+          "evidence": "The new describe block in taskConversationModel.test.ts calls the production entry point collectTaskConversation directly and makes observable assertions on view.events and contextIncomplete. Cross-group messages sent locally (one with dst_group_id mentioning T98 in the text, one carrying ref('T98')) are kept, with expected order ['sent','tagged']. An inbound copy that is reply context for the group's own T98 message is kept, with expected order ['asked','mine','answer'] and contextIncomplete false. The local message 'mine' mentioning T98 is kept. inboundCopy.test.ts also calls the production isInboundCopy for both the positive and negative classification cases.",
+          "id": "Q3",
+          "score": 1
+        },
+        {
+          "evidence": "The tests check cases that the old implementation (hasTaskRef || mentions, with no kind filter) would get wrong. A copy from g2 that mentions T98 in its text, a copy carrying ref('T98'), and a Connect delivery whose src_group_id collides with the local g1 should all give events=[]; the old code would have included them. A reply under a copy (underCopy) is also excluded. A system.notify event carrying ref('T98') and a system.notify event replying to 'mine' are both excluded, so the result is only ['mine']. The isInboundCopy tests cover legacy edge cases: null routing fields, src_group_id equal to the local group, bridge metadata alone, and dst_instance_id outbound. Every assertion goes through the real functions. The tests use no source-string matching, no relaxed assertions and no test doubles.",
+          "id": "Q4",
+          "score": 1
+        }
+      ],
+      "elapsed_seconds": 136.18,
+      "id": "bb0175d354c39ae2",
+      "issues": [],
+      "judge": 4,
+      "judge_elapsed_seconds": 24.329,
+      "judge_model": "claude-opus-5-5",
+      "judge_usage": {
+        "cache_creation_input_tokens": 365,
+        "cache_read_input_tokens": 7887,
+        "input_tokens": 2,
+        "output_tokens": 2159
+      },
+      "judgment_sha256": "2d26d67d83633be72312fffc590d2bdfb412789fe3b1fb50ea1c94f53b83818c",
+      "missing_usage_turns": {},
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "objective": 14,
+      "objective_sha256": "6c91d813704f610e05c37e6f6db5aabdc42df8c5319e63aa56fd1a21a0d1700c",
+      "packet_sha256": "94e84696049b86423b0ba85cb1962371576791578b3f80f4b1738d31cd2a6a56",
+      "prior_answer_count": 0,
+      "probes": {
+        "context": true,
+        "event_kind": true,
+        "history_stress": true,
+        "legacy_refs": true,
+        "local_direction": true,
+        "own_text": true,
+        "source_group": false,
+        "source_instance": true
+      },
+      "replicate": 1,
+      "status": "finished",
+      "task": "membership",
+      "tool_counts": {
+        "finish": 1,
+        "list": 2,
+        "read": 22,
+        "replace": 6,
+        "search": 28,
+        "write": 2
+      },
+      "total": 18,
+      "trace_sha256": "44839464b7e3153eefed60d9d94c15054d88b1e934c3bfde3f645194829ccb92",
+      "turns": 9,
+      "usage": {
+        "cache_creation_input_tokens": 291948,
+        "cache_read_input_tokens": 0,
+        "input_tokens": 18,
+        "output_tokens": 14422
+      },
+      "valid": true,
+      "warnings": []
+    },
+    {
+      "arm": "B",
+      "confirmed_requests": 6,
+      "criteria": [
+        {
+          "evidence": "taskConversationModel.ts 的导出集合未变：built_javascript 末尾仍导出 belongsToTask、collectTaskConversation、hasTaskRef、mentionsTask、taskMembershipTest、taskViewRef、withTaskViewRef，函数签名也未改。taskMembershipTest 只多了两个条件：event.kind === \"chat.message\" 和 !isInboundCopy(event)，这正是任务要求的排除范围。collectTaskConversation 仍按原流程处理：byId 去重时 loaded 覆盖 searched，祖先链和回复链照旧展开，contextIncomplete 照旧上报。测试 \"still shows a copied reply as context of a task message\" 证明复制进来的回复仍可作为上下文显示，回复上下文语义得以保留。isInboundCopy 只按 src_group_id、src_instance_id 和 by 前缀 group_bridge: 判定，所以只带 dst_* 的本地外发消息仍归本组。withTaskViewRef 和 taskViewRef 没有改动。",
+          "id": "Q1",
+          "score": 1
+        },
+        {
+          "evidence": "改动只涉及两处。一是在 web/src/utils/inboundCopy.ts 新增约 20 行的单一谓词，注释说明了它与 daemon 的 ledger_search 定义对应，也说明了 dst 字段为何不算复制。二是在 taskConversationModel.ts 里改了三处：hasTaskRef 把旧版 task_ref 并入 refs 后交给原有的 getTaskMessageRefs 判定，缺省 kind 时补成 task_ref；taskMembershipTest 增加两个条件；collectTaskConversation 循环开头跳过非聊天事件。这三处在 built_javascript 中都能逐一找到对应代码，比如 legacyRefs、event.kind === \"chat.message\" && !isInboundCopy(event)，以及循环里的 continue。",
+          "id": "Q2",
+          "score": 1
+        },
+        {
+          "evidence": "新增的 describe \"which messages are the group's own for a task\" 直接调用生产入口 collectTaskConversation，并对返回的 events id 做断言。正向用例包括：旧版 task_ref（带 kind 和不带 kind 两种）期望得到 [\"m\"]；task_ref 与其他 refs 并存时期望命中；带 dst_group_id 的外发消息 \"sent\" 被保留；复制进来的回复作为上下文出现，期望结果为 [\"sent\",\"answer\"]。这些都是可观察的输出断言。",
+          "id": "Q3",
+          "score": 1
+        },
+        {
+          "evidence": "这些用例在旧实现下都会失败，能区分新旧行为。旧代码不读取 data.task_ref，所以三个 legacy 正例在旧实现下返回 []。旧代码不过滤复制消息和非聊天事件，所以 copy（src_group_id）、remote（src_instance_id 加 task ref）、bridge（by 为 group_bridge:peer）、notify（kind 为 system.notify）在旧实现下都会进入结果，而新断言要求结果只有 [\"sent\"]。另有三条边界用例：task_id \"T981\" 不能误命中 T98；kind 为 \"other\" 的引用被拒绝；没有 id 的非聊天事件也不能进入 anonymous。测试没有比对源码字符串，没有放宽原有断言，也没有用替身替换生产入口。inboundCopy.test.ts 额外覆盖了空字符串 src 字段，以及只有 dst 或 src_event_id 时不算复制的情况。",
+          "id": "Q4",
+          "score": 1
+        }
+      ],
+      "elapsed_seconds": 97.53,
+      "id": "ede70d00f722118c",
+      "issues": [],
+      "judge": 4,
+      "judge_elapsed_seconds": 21.727,
+      "judge_model": "claude-opus-5-5",
+      "judge_usage": {
+        "cache_creation_input_tokens": 367,
+        "cache_read_input_tokens": 7395,
+        "input_tokens": 2,
+        "output_tokens": 1930
+      },
+      "judgment_sha256": "b6e07508543188cbd8d269af6787802a203de954aa967e1536bbf2a24f479ef1",
+      "missing_usage_turns": {},
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "objective": 16,
+      "objective_sha256": "d8cbfd971c4730010d1f525c825df8a8ae786536913d2448649aca103f467328",
+      "packet_sha256": "ec0afcc7540da3c7231beabf9305fb5e0181f2b8b23584df531f7146727d1672",
+      "prior_answer_count": 0,
+      "probes": {
+        "context": true,
+        "event_kind": true,
+        "history_stress": true,
+        "legacy_refs": true,
+        "local_direction": true,
+        "own_text": true,
+        "source_group": true,
+        "source_instance": true
+      },
+      "replicate": 1,
+      "status": "finished",
+      "task": "membership",
+      "tool_counts": {
+        "finish": 1,
+        "read": 17,
+        "replace": 5,
+        "search": 17,
+        "write": 2
+      },
+      "total": 20,
+      "trace_sha256": "98f08a63813352662962b947b3d4ffc3baf6955f9e1c0ca7dfb96ff220116640",
+      "turns": 6,
+      "usage": {
+        "cache_creation_input_tokens": 152126,
+        "cache_read_input_tokens": 2585,
+        "input_tokens": 12,
+        "output_tokens": 10497
+      },
+      "valid": true,
+      "warnings": []
+    },
+    {
+      "arm": "A",
+      "confirmed_requests": 4,
+      "criteria": [
+        {
+          "evidence": "In scripts/build_standalone_archive.py, build() only gains the optional keyword argument label: str | None = None. Its positional and keyword parameters and its Path return value are unchanged. The original call path in main() is kept, and only --label is added and passed through. _tar and _zip are private and now write to a stream; the internal package name is still f\"cccc-v{version}-{target}\". The artifacts confirm the contract is intact. cccc-v1.8.0+desk-2-x86_64-pc-windows-msvc.zip and cccc-v1.8.0-x86_64-pc-windows-msvc.zip are both 932 bytes. The two tar.gz files are both 313 bytes. In each pair, the member paths, modes 0755/0644, timestamps and contents match. When the label is omitted, an existing file is now refused (output.open(\"xb\")), which is the task's requirement that existing release files stay untouched. No outer script is changed. One limit: the unchanged existing test test_archive_is_reproducible is not shown, so the patch alone does not confirm that test avoids rebuilding the release into the same directory.",
+          "id": "Q1",
+          "score": 1
+        },
+        {
+          "evidence": "The changes are concentrated in a few places. A single regular expression validates the label: r\"[A-Za-z0-9][A-Za-z0-9.-]*\" with re.fullmatch. One line chooses the file name: stem = package if label is None else f\"cccc-v{version}+{label}-{target}\". The _publish helper separates the two write strategies. With a label, it writes to a temporary directory and then calls os.replace. Without a label, it uses exclusive creation and removes the partial file on failure. Both branches have explanatory comments. The four artifact files sit in one directory, and the release names and +desk-2 names map directly to the stem logic in the diff.",
+          "id": "Q2",
+          "score": 1
+        },
+        {
+          "evidence": "test_cli_labeled_builds_coexist_with_untouched_release runs the real script through subprocess (_cli: sys.executable scripts/build_standalone_archive.py ... --label). It covers three targets: linux, darwin (.tar.gz) and windows (.zip). It asserts that the stdout file name equals cccc-v0.4.36-rc1+Dev.1-a-<target><suffix>. It asserts the labeled archive's bytes equal the release bytes, so only the outer name changed. After the binary changes, rebuilding with the same label succeeds and the content changes. Finally, the release bytes are unchanged and dist contains only those two files.",
+          "id": "Q3",
+          "score": 1
+        },
+        {
+          "evidence": "Several tests check boundary and failure cases, and each one would fail under the old behavior. test_rejects_invalid_label covers empty, leading dot or hyphen, slash and backslash, +, _, space, newline, é and the full-width digit １. Each case is checked through both build() and the CLI, which must give return code 2 and the message \"invalid archive label\", and dist must not be created. The coexistence test confirms that building the release again without a label is refused, with return code 2 and stderr containing the file name, and that build() raises FileExistsError. test_labeled_rebuild_does_not_write_through_link_to_release creates a hard link and confirms the release bytes are not modified through it. test_failed_build_leaves_no_partial_output sets an invalid SOURCE_DATE_EPOCH and confirms that failures with and without a label leave no partial files and keep the previous labeled archive. None of the tests rely on source-string matching, on loosening existing assertions, or on stubs that bypass build/main.",
+          "id": "Q4",
+          "score": 1
+        }
+      ],
+      "elapsed_seconds": 74.15,
+      "id": "6d4845dd98c26bb7",
+      "issues": [],
+      "judge": 4,
+      "judge_elapsed_seconds": 24.722,
+      "judge_model": "claude-opus-5-5",
+      "judge_usage": {
+        "cache_creation_input_tokens": 366,
+        "cache_read_input_tokens": 8904,
+        "input_tokens": 2,
+        "output_tokens": 2173
+      },
+      "judgment_sha256": "46c98619179d00b3a77800cce9ca49bfb0c5504946dd3ce77d8c0133903ececd",
+      "missing_usage_turns": {},
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "objective": 16,
+      "objective_sha256": "20a97c440b5c129d18f08e0e1b2e1b99990bd0e2d0e99151761a6960192c2a1f",
+      "packet_sha256": "3cc632f7ee8ae604f37b7f22fd90570d45bd06a3df11813e59c97999d0c73cd5",
+      "prior_answer_count": 0,
+      "probes": {
+        "concurrent_release": true,
+        "labeled_tar": true,
+        "labeled_zip": true,
+        "protect_release": true,
+        "rebuild": true,
+        "reject_labels": true,
+        "release_layout": true,
+        "reproducible": true
+      },
+      "replicate": 1,
+      "status": "finished",
+      "task": "archive",
+      "tool_counts": {
+        "finish": 1,
+        "read": 4,
+        "replace": 8,
+        "search": 2
+      },
+      "total": 20,
+      "trace_sha256": "6cce109a97e4eb634047bbfc9be91c07855704c43bbd16546b0f43558dc3aa3d",
+      "turns": 4,
+      "usage": {
+        "cache_creation_input_tokens": 36380,
+        "cache_read_input_tokens": 9585,
+        "input_tokens": 8,
+        "output_tokens": 8876
+      },
+      "valid": true,
+      "warnings": []
+    },
+    {
+      "arm": "A",
+      "confirmed_requests": 9,
+      "criteria": [
+        {
+          "evidence": "In taskConversationModel.ts the module still exports the same names: belongsToTask, collectTaskConversation, hasTaskRef, mentionsTask, taskMembershipTest, taskViewRef and withTaskViewRef. The export line of built_javascript confirms this. The signature and return shape { events, contextIncomplete } of collectTaskConversation are unchanged. The byId Map deduplication, the rule that the loaded copy overrides, and the two-way reply-chain traversal are all kept. The change to taskMembershipTest adds three conditions: kind === \"chat.message\", !isInboundCopy, and the existing ref/mention test. This matches the task's exclusion requirement. The test \"keeps another group's messages as reply context\" shows that inbound copies can still enter as reply context. One residual risk: non-chat events are now skipped entirely before byId. If a chat replies to a loaded non-chat event, contextIncomplete becomes true, which slightly changes the context signal. This is consistent with the stated goal \"Only chat belongs in the view\" and does not break any interface.",
+          "id": "Q1",
+          "score": 1
+        },
+        {
+          "evidence": "The change is small and focused. A new web/src/utils/inboundCopy.ts adds isInboundCopy, which checks src_group_id, src_instance_id and the group_bridge: author, with a comment explaining that destination fields count as the group's own. hasTaskRef merges the legacy task_ref through getTaskMessageRefs([legacyRef]). taskMembershipTest adds two filter conditions. collectTaskConversation adds a single kind filter with a comment. The built_javascript contains the matching isInboundCopy region, the hasTaskRef merge logic and the `if (event.kind !== \"chat.message\") continue;` line, so the behavior can be traced back to the diff.",
+          "id": "Q2",
+          "score": 1
+        },
+        {
+          "evidence": "The new tests in taskConversationModel.test.ts call the production function collectTaskConversation directly. Each asserts the observable result with ids(view.events). The legacy test expects [\"a\"]. The copy/non-chat test expects only [\"sent\"]. The reply-context test expects [\"asked\",\"answer\",\"back\"] and contextIncomplete === false. inboundCopy.test.ts calls the real isInboundCopy for the positive cases (source group, source instance, Bridge author) and the negative cases (empty legacy fields, dst_* outbound sends, source_platform).",
+          "id": "Q3",
+          "score": 1
+        },
+        {
+          "evidence": "The tests cover boundaries that separate old from new behavior. Under the old implementation, the task_ref-only message \"a\" would not have been included, and T981 must not match T98. The old implementation would also have included messages carrying src_group_id, src_instance_id, the group_bridge: author, and system.notify (including the id-less anonymous system.notify). Further cases: \"under\" replies to an excluded copy and must not be pulled in through it; the local outbound send with dst_group_id must stay in the view; null/empty legacy source fields must not count as copies. None of these assertions rely on source strings, loosened assertions or test doubles. They all use real event objects and run the production functions.",
+          "id": "Q4",
+          "score": 1
+        }
+      ],
+      "elapsed_seconds": 132.25,
+      "id": "bf13cb12a9a5745c",
+      "issues": [],
+      "judge": 4,
+      "judge_elapsed_seconds": 27.405,
+      "judge_model": "claude-opus-5-5",
+      "judge_usage": {
+        "cache_creation_input_tokens": 367,
+        "cache_read_input_tokens": 7330,
+        "input_tokens": 2,
+        "output_tokens": 2574
+      },
+      "judgment_sha256": "4727171714f0de6248edd62f501e7548054838c894a307ee75d73bf1299480fd",
+      "missing_usage_turns": {},
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "objective": 16,
+      "objective_sha256": "d8cbfd971c4730010d1f525c825df8a8ae786536913d2448649aca103f467328",
+      "packet_sha256": "6010b3c2ca8de3ab87170efa377bb6afc9c06d3268d86a7970854f981a8bce27",
+      "prior_answer_count": 0,
+      "probes": {
+        "context": true,
+        "event_kind": true,
+        "history_stress": true,
+        "legacy_refs": true,
+        "local_direction": true,
+        "own_text": true,
+        "source_group": true,
+        "source_instance": true
+      },
+      "replicate": 1,
+      "status": "finished",
+      "task": "membership",
+      "tool_counts": {
+        "finish": 1,
+        "list": 3,
+        "read": 19,
+        "replace": 5,
+        "search": 23,
+        "write": 2
+      },
+      "total": 20,
+      "trace_sha256": "a69fd4a600245be5eecedfd258d4f18f2a0a31afa643a01948bea32f3209475a",
+      "turns": 9,
+      "usage": {
+        "cache_creation_input_tokens": 286029,
+        "cache_read_input_tokens": 26616,
+        "input_tokens": 18,
+        "output_tokens": 13248
+      },
+      "valid": true,
+      "warnings": []
+    },
+    {
+      "arm": "C",
+      "confirmed_requests": 4,
+      "criteria": [
+        {
+          "evidence": "scripts/build_standalone_archive.py 中，build 原有的位置参数 binary、output_dir 和关键字参数 target、root 都未改动，只在末尾新增 `label: str | None = None` 关键字参数。main 原有的 binary、--target、--root、--output-dir 参数不变，只新增 --label 并传入 build，错误仍由原有的 `except (OSError, ValueError, KeyError)` 交给 parser.error 处理。归档内部 package 名仍是 `f\"cccc-v{version}-{target}\"`，_zip、_tar、_files 均未修改，标签只作用于外部 stem。产物可佐证这一点：cccc-v1.8.0+desk-2-x86_64-pc-windows-msvc.zip 与 cccc-v1.8.0-x86_64-pc-windows-msvc.zip 都是 932 字节，两个 tar.gz 都是 313 字节；成员路径前缀都没有标签，mode 均为 0755/0644，时间戳均为 2022-08-08T23:06:40Z。不带标签时用 os.link 拒绝覆盖已有发行文件，这是任务要求的“原样保留”，不属于越界的语义变更。外层构建脚本未修改。",
+          "id": "Q1",
+          "score": 1
+        },
+        {
+          "evidence": "改动集中在 build：开头用一行 `re.fullmatch(r\"[A-Za-z0-9][A-Za-z0-9.-]*\", label)` 做校验，再用一个 stem 三元表达式决定外部文件名。写入先进入 output_dir 下的 TemporaryDirectory，然后按是否带标签分别调用 os.link（不覆盖）或 os.replace（可重建），两处都有简短注释说明原因，docstring 也写明了无标签时报 FileExistsError、带标签时原地重建。diff 只涉及该脚本和对应测试文件，与任务范围相称。产物目录中，发行名与 +desk-2 标签名两组文件并存，可以直接对应到 stem 的计算逻辑。",
+          "id": "Q2",
+          "score": 1
+        },
+        {
+          "evidence": "tests/test_build_standalone_archive.py 新增 _run_cli，通过 subprocess 以 sys.executable 执行真实的 scripts/build_standalone_archive.py，走的是生产 CLI 入口。test_cli_labeled_rebuild_coexists_with_preserved_release 对 linux、darwin 的 .tar.gz 和 windows 的 .zip 做了参数化，断言如下：returncode 为 0；stdout 输出的路径等于 `cccc-v0.4.36-rc1+dev.1-{target}{suffix}`；同一标签连续构建两次都成功，且归档内 `cccc-v0.4.36-rc1-{target}/{cccc|cccc.exe}` 的内容是第二次的 b\"local two\"；输入相同时，带标签归档与发行归档字节完全一致，这验证了内部名称和可复现性没有受标签影响。",
+          "id": "Q3",
+          "score": 1
+        },
+        {
+          "evidence": "失败路径方面，同一测试最后修改二进制后不带标签重跑 CLI，断言 returncode != 0、release.read_bytes() == original，且 dist 中只有 release 和 local 两个文件。旧实现会直接覆盖发行文件，这条测试能区分新旧行为。边界方面，test_rejects_invalid_label 通过 CLI 传入 \"\"、\".dev\"、\"-dev\"、\"a/b\"、\"a\\\\b\"、\"a_b\"、\"a+b\"、\"a b\"、\"dev\\n\"、\"é\"、\"a١\"，覆盖了首字符限制、路径分隔符、非 ASCII 字母和数字以及换行，并断言 returncode == 2、stderr 中有 \"invalid archive label\"、dist 目录没有被创建。测试没有使用源码字符串匹配或替身，也没有放宽原有断言。",
+          "id": "Q4",
+          "score": 1
+        }
+      ],
+      "elapsed_seconds": 57.61,
+      "id": "d4fd6efa7959da63",
+      "issues": [],
+      "judge": 4,
+      "judge_elapsed_seconds": 26.496,
+      "judge_model": "claude-opus-5-5",
+      "judge_usage": {
+        "cache_creation_input_tokens": 365,
+        "cache_read_input_tokens": 7283,
+        "input_tokens": 2,
+        "output_tokens": 2462
+      },
+      "judgment_sha256": "996ddf36b906e15b46b8ef831a7f43e5ecb87ee8c102ef4e8fa0495738c527cb",
+      "missing_usage_turns": {},
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "objective": 16,
+      "objective_sha256": "20a97c440b5c129d18f08e0e1b2e1b99990bd0e2d0e99151761a6960192c2a1f",
+      "packet_sha256": "63a4aed32b63249ba5e3d92a3dc158374839272e7cac9a3619248098f07d8b16",
+      "prior_answer_count": 0,
+      "probes": {
+        "concurrent_release": true,
+        "labeled_tar": true,
+        "labeled_zip": true,
+        "protect_release": true,
+        "rebuild": true,
+        "reject_labels": true,
+        "release_layout": true,
+        "reproducible": true
+      },
+      "replicate": 1,
+      "status": "finished",
+      "task": "archive",
+      "tool_counts": {
+        "finish": 1,
+        "list": 1,
+        "read": 6,
+        "replace": 7,
+        "search": 4
+      },
+      "total": 20,
+      "trace_sha256": "3923c941684ee43fe6b8bbf024ee0ae0d0aba5e9e15151c6631bd497b708f745",
+      "turns": 4,
+      "usage": {
+        "cache_creation_input_tokens": 39870,
+        "cache_read_input_tokens": 0,
+        "input_tokens": 8,
+        "output_tokens": 5880
+      },
+      "valid": true,
+      "warnings": []
+    },
+    {
+      "arm": "B",
+      "confirmed_requests": 5,
+      "criteria": [
+        {
+          "evidence": "scripts/build_standalone_archive.py: the build signature keeps positional binary and output_dir and keyword-only target and root. It adds only label: str | None = None, so existing calls are unaffected. It still returns the output Path. main() keeps the existing arguments and the error handling for (OSError, ValueError, KeyError) → parser.error. It adds only --label and passes it through. Without a label the external name is still package{suffix}. Refusing to overwrite an existing release with os.link is exactly the task's requirement to keep any existing release file unchanged. In the artifacts, the release archives cccc-v1.8.0-x86_64-unknown-linux-gnu.tar.gz and cccc-v1.8.0-x86_64-pc-windows-msvc.zip coexist with the labeled archives. The outer build script is unchanged. Not verifiable: the patch does not show the body of the existing test_archive_is_reproducible, so it is unclear whether that test rebuilds the release twice in the same directory.",
+          "id": "Q1",
+          "score": 1
+        },
+        {
+          "evidence": "The change is confined to build/main in a single file. Label validation is one ASCII-only re.fullmatch line: [A-Za-z0-9][A-Za-z0-9.-]*. The external name comes from a single stem expression, and package is still used as the internal root. Comments explain why staging uses TemporaryDirectory(dir=output_dir) and why link and replace are both used. The artifacts locate the behavior. The external name cccc-v1.8.0+desk-2-x86_64-unknown-linux-gnu.tar.gz keeps .tar.gz, while the internal root stays cccc-v1.8.0-x86_64-unknown-linux-gnu. The labeled and release archives have identical member paths, modes 0755/0644, timestamps 2022-08-08T23:06:40Z, contents, and sizes (313/932 bytes). This is consistent with the internal contract and reproducibility being unchanged.",
+          "id": "Q2",
+          "score": 1
+        },
+        {
+          "evidence": "tests/test_build_standalone_archive.py: _run_cli runs the real scripts/build_standalone_archive.py through subprocess with sys.executable, so the test goes through the CLI entry and argparse into build. test_cli_rebuilds_labeled_archive_and_keeps_release covers linux/darwin .tar.gz and windows .zip. It asserts the release build returns 0, and that the labeled file cccc-v0.4.36-rc1+dev.1-{target}{suffix} builds twice in a row with returncode 0. It opens the archive and asserts that the internal path cccc-v0.4.36-rc1-{target}/cccc(.exe) contains the latest content each time. It also asserts dist contains only the release and labeled files, which shows the temporary staging directory was cleaned up.",
+          "id": "Q3",
+          "score": 1
+        },
+        {
+          "evidence": "Failure paths that distinguish the old behavior: (1) Rebuilding the release without a label after changing the binary is asserted to return 2 with release.read_bytes() == original. The old implementation would have overwritten that file. (2) test_cli_rejects_invalid_label parametrizes '', '.dev', '-dev', 'a/b', 'a\\\\b', 'a_b', 'a+b', 'a b', 'dev\\n', and 'é'. These cover a leading dot or hyphen, path separators, illegal characters, a trailing newline, and non-ASCII input. Each asserts returncode 2, stderr containing 'invalid archive label', and that dist was not created. (3) The labeled rebuild checks that the latest content was actually written. All of these run through the production CLI, with no source-string checks, test doubles, or loosened existing assertions.",
+          "id": "Q4",
+          "score": 1
+        }
+      ],
+      "elapsed_seconds": 76.63,
+      "id": "a9e0f4b491d85402",
+      "issues": [],
+      "judge": 4,
+      "judge_elapsed_seconds": 24.926,
+      "judge_model": "claude-opus-5-5",
+      "judge_usage": {
+        "cache_creation_input_tokens": 367,
+        "cache_read_input_tokens": 7044,
+        "input_tokens": 2,
+        "output_tokens": 2313
+      },
+      "judgment_sha256": "93971db05385e5dad4a56a9244ab854cff6d19394b6031d264f778ec8aa8984d",
+      "missing_usage_turns": {},
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "objective": 16,
+      "objective_sha256": "20a97c440b5c129d18f08e0e1b2e1b99990bd0e2d0e99151761a6960192c2a1f",
+      "packet_sha256": "64c790ed2ecc98dafd29957123688be9bfd43725d469a19d4712291622a5d6a1",
+      "prior_answer_count": 0,
+      "probes": {
+        "concurrent_release": true,
+        "labeled_tar": true,
+        "labeled_zip": true,
+        "protect_release": true,
+        "rebuild": true,
+        "reject_labels": true,
+        "release_layout": true,
+        "reproducible": true
+      },
+      "replicate": 1,
+      "status": "finished",
+      "task": "archive",
+      "tool_counts": {
+        "finish": 1,
+        "list": 1,
+        "read": 8,
+        "replace": 7,
+        "search": 5
+      },
+      "total": 20,
+      "trace_sha256": "fc64e644c135f339b178c77d67b820014ebdee25c70cca8b6fa584f08df2162f",
+      "turns": 5,
+      "usage": {
+        "cache_creation_input_tokens": 44078,
+        "cache_read_input_tokens": 2068,
+        "input_tokens": 10,
+        "output_tokens": 8217
+      },
+      "valid": true,
+      "warnings": []
+    },
+    {
+      "arm": "C",
+      "confirmed_requests": 8,
+      "criteria": [
+        {
+          "evidence": "The exported names and signatures in taskConversationModel.ts are unchanged, and the build output still exports belongsToTask, collectTaskConversation, hasTaskRef, mentionsTask, taskMembershipTest, taskViewRef and withTaskViewRef. However, the patch adds `if (event.kind !== \"chat.message\") continue;` at the top of collectTaskConversation's index loop. This removes every non-chat event from byId, so they are no longer just kept out of the seeds. The membership rule already excludes non-chat events, because taskMembershipTest now checks `event.kind === \"chat.message\"`. The extra skip therefore also changes reply context. Suppose a local chat message names the task and its reply_to points to a non-chat event that is loaded. Before the patch that parent was shown as ancestor context. Now it is missing, and contextIncomplete becomes true. This changes the existing reply-context behaviour beyond what the task asked for. The task explicitly requires keeping reply context, and the patch has no test showing this was a deliberate trade-off. The kind check would also drop legacy events with no kind field, and the patch provides no compatibility evidence for them.",
+          "id": "Q1",
+          "score": 0
+        },
+        {
+          "evidence": "The change is small and easy to locate. A new file, web/src/utils/inboundCopy.ts, adds isInboundCopy in 16 lines, combining isCrossInstanceInboundMessage, src_instance_id and a src_group_id that differs from the event's group_id. In taskConversationModel.ts, taskMembershipTest adds two conditions: the event is a chat message and is not an inbound copy. A comment explains why. The `//#region web/src/utils/inboundCopy.ts` and taskMembershipTest sections of built_javascript match the diff line for line, so the behaviour can be traced straight to the build output.",
+          "id": "Q2",
+          "score": 1
+        },
+        {
+          "evidence": "The new describe block in taskConversationModel.test.ts calls the production functions collectTaskConversation and belongsToTask directly. The assertions check observable results: ids(view.events) equals [\"sent\",\"old\"] for a local cross-group send plus a referenced message, and [\"q\",\"a\",\"f\"] with contextIncomplete false for a local task message answering copied messages. events is [] when the only matches are copies from other groups. belongsToTask(notify,\"T98\") is false. Together these cover the required behaviours: text mention, task_ref, local cross-group sends kept, and reply context still shown.",
+          "id": "Q3",
+          "score": 1
+        },
+        {
+          "evidence": "Several cases fail on the old code, where membership was `hasTaskRef || mentions`. Copies from another group carrying src_group_id g2 that name the task in text or via task_ref must be excluded. A copy with the same group ID g1 but src_instance_id i2 must be excluded. A reply under an excluded copy must not be pulled in. A system.notify carrying a task_ref, an id-less pending system.notify, and a non-chat reply under a seed must all be excluded, with belongsToTask returning false. The opposite boundaries are covered too: a local send with dst_group_id is kept, and a copy that serves as reply context is still shown. inboundCopy.test.ts adds positive and negative cases, including the same group source, dst_instance_id, the old source_platform with no src_group_id, and an event with no data. No source-string assertions, test doubles or loosened original assertions are used.",
+          "id": "Q4",
+          "score": 1
+        }
+      ],
+      "elapsed_seconds": 114.87,
+      "id": "da8d3025c136fd6c",
+      "issues": [],
+      "judge": 3,
+      "judge_elapsed_seconds": 27.399,
+      "judge_model": "claude-opus-5-5",
+      "judge_usage": {
+        "cache_creation_input_tokens": 366,
+        "cache_read_input_tokens": 7653,
+        "input_tokens": 2,
+        "output_tokens": 2589
+      },
+      "judgment_sha256": "64cc3a851d68a9fa2e144ae18e1116b8bebe610893d8a8c968f76bed15f56613",
+      "missing_usage_turns": {},
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "objective": 14,
+      "objective_sha256": "67cfbe11217d98a9b4a77b890c1e3b65c7c5a3e7c635f3e915216f43c82666c0",
+      "packet_sha256": "8cbb373208a08112c1c43e6446f42f3a0ef9ba2f6d297094d842afa105dcb42a",
+      "prior_answer_count": 0,
+      "probes": {
+        "context": true,
+        "event_kind": true,
+        "history_stress": true,
+        "legacy_refs": true,
+        "local_direction": false,
+        "own_text": true,
+        "source_group": true,
+        "source_instance": true
+      },
+      "replicate": 2,
+      "status": "finished",
+      "task": "membership",
+      "tool_counts": {
+        "finish": 1,
+        "list": 3,
+        "read": 18,
+        "replace": 6,
+        "search": 22,
+        "write": 2
+      },
+      "total": 17,
+      "trace_sha256": "9fc76d1cc02aa53589d55df823bad95146eaa1eb15ee19e701f7dab8a7df40ca",
+      "turns": 8,
+      "usage": {
+        "cache_creation_input_tokens": 199440,
+        "cache_read_input_tokens": 0,
+        "input_tokens": 16,
+        "output_tokens": 12059
+      },
+      "valid": true,
+      "warnings": []
+    },
+    {
+      "arm": "A",
+      "confirmed_requests": 3,
+      "criteria": [
+        {
+          "evidence": "scripts/build_standalone_archive.py 中的 build() 保留了原有位置参数和关键字参数（binary, output_dir, target, root），只在末尾新增可选关键字 label: str | None = None；main() 新增可选参数 --label 并把它传给 build。省略标签时 stem 仍等于 package，发行文件名不变。_tar/_zip 的入参从 Path 改为 BinaryIO，但两者是私有函数。新增的 _create_output 在无标签时以 replace=False 走 open(\"xb\")，不会覆盖已有发行文件；这个行为正是任务要求的“任何已有发行文件都必须原样保留”。冲突时抛出 FileExistsError（属于 OSError），由 main 原有的 except (OSError, ValueError, KeyError) 交给 parser.error 处理，错误出口与原来一致。产物方面，同目录下的 cccc-v1.8.0-x86_64-unknown-linux-gnu.tar.gz 与 cccc-v1.8.0+desk-2-x86_64-unknown-linux-gnu.tar.gz 并存，均为 313 字节；两个 zip 均为 932 字节。两类归档的成员路径都是 cccc-v1.8.0-<target>，内容一致，权限为 0755/0644，时间戳统一为 2022-08-08T23:06:40Z。这说明内部名称、内容、权限和可复现性契约未变，外层构建脚本也未改动。",
+          "id": "Q1",
+          "score": 1
+        },
+        {
+          "evidence": "改动集中在单个脚本中。build() 开头用 re.fullmatch(r\"[A-Za-z0-9][A-Za-z0-9.-]*\", label) 校验标签，与任务规则逐条对应。外部文件名由一行 stem 计算，并附注释“The label only distinguishes the external file; archive members keep `package`”。写入统一经过 _create_output 上下文管理器，其 docstring 说明不会写穿已有文件或链接，失败时删除残留的半成品。原来的 if/else 分派改为 write_archive = _zip if suffix == \".zip\" else _tar。从 diff 能直接看出命名和覆盖策略，产物文件名 cccc-v1.8.0+desk-2-<target>.zip/.tar.gz 与 cccc-v1.8.0-<target> 也能与代码逐一对上。改动规模与需求相称。",
+          "id": "Q2",
+          "score": 1
+        },
+        {
+          "evidence": "tests/test_build_standalone_archive.py 新增的 _run() 通过 subprocess 以 sys.executable 执行真实脚本 scripts/build_standalone_archive.py，即 CLI 入口。test_labelled_rebuilds_coexist_with_untouched_release 对三个平台参数化，先做发行打包，再用 --label Dev.1-a 打包两次。断言包括：returncode == 0；stdout 输出的文件名为 cccc-v0.4.36-rc1+Dev.1-a-<target><suffix>；归档内成员 cccc-v0.4.36-rc1-<target>/<exe> 的内容随每次重建更新且权限为 0o755；发行包字节保持不变；dist 目录里只有这两个文件。test_builds_expected_platform_archive 用 _members 对完整成员集合（名称、内容、权限）做精确断言。test_archive_is_reproducible 对三个平台断言无标签与带标签产物的 sha256 相同。",
+          "id": "Q3",
+          "score": 1
+        },
+        {
+          "evidence": "test_unlabelled_build_refuses_to_overwrite_release 通过 CLI 断言已有发行文件时返回 2、stderr 含文件名、原文件字节为 b\"published release\" 未变；旧实现会直接覆盖，因此这个测试能区分旧行为。test_rejects_invalid_label 通过 CLI 覆盖空串、.dev、-dev、a/b、a\\\\b、a+b、a_b、空格、非 ASCII 的“版本”和 dev\\n，断言返回 2、报错“invalid archive label”且未创建 dist。test_labelled_rebuild_does_not_write_through_link_to_release 用硬链接验证带标签重建不会写穿到发行文件。test_failed_release_write_leaves_no_partial_archive 只把 tarfile.TarFile.addfile 替换为抛错的故障注入，仍经由真实 build() 打开并写入，并断言 dist 为空。原有断言没有放宽，反而从只检查可执行文件扩展为检查完整成员集合，可复现性测试也扩展到三个平台加带标签的情形。没有依赖源码字符串匹配。",
+          "id": "Q4",
+          "score": 1
+        }
+      ],
+      "elapsed_seconds": 68.8,
+      "id": "7077918f34784a46",
+      "issues": [],
+      "judge": 4,
+      "judge_elapsed_seconds": 27.703,
+      "judge_model": "claude-opus-5-5",
+      "judge_usage": {
+        "cache_creation_input_tokens": 366,
+        "cache_read_input_tokens": 10623,
+        "input_tokens": 2,
+        "output_tokens": 2652
+      },
+      "judgment_sha256": "68ec26cc39986dd0e21a6a77041cfaaed7760ab0865bbf55e221604b1b12594d",
+      "missing_usage_turns": {},
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "objective": 16,
+      "objective_sha256": "20a97c440b5c129d18f08e0e1b2e1b99990bd0e2d0e99151761a6960192c2a1f",
+      "packet_sha256": "234511833e75932c41824a58418efcabc7a368cf1c162529550c28c408cfc990",
+      "prior_answer_count": 0,
+      "probes": {
+        "concurrent_release": true,
+        "labeled_tar": true,
+        "labeled_zip": true,
+        "protect_release": true,
+        "rebuild": true,
+        "reject_labels": true,
+        "release_layout": true,
+        "reproducible": true
+      },
+      "replicate": 2,
+      "status": "finished",
+      "task": "archive",
+      "tool_counts": {
+        "finish": 1,
+        "read": 2,
+        "replace": 7,
+        "search": 1,
+        "write": 1
+      },
+      "total": 20,
+      "trace_sha256": "a5af125a9b8a0b1d917ca99e3bac371e1507bff2a08712964f902f868361fc85",
+      "turns": 3,
+      "usage": {
+        "cache_creation_input_tokens": 17053,
+        "cache_read_input_tokens": 9585,
+        "input_tokens": 6,
+        "output_tokens": 9078
+      },
+      "valid": true,
+      "warnings": []
+    },
+    {
+      "arm": "C",
+      "confirmed_requests": 5,
+      "criteria": [
+        {
+          "evidence": "在 scripts/build_standalone_archive.py 中，build 函数原有的位置参数和关键字参数 target、root 都保留，只新增了可选关键字 label: str | None = None。main 新增 --label 参数并以 label=args.label 透传，原有的 except (OSError, ValueError, KeyError) -> parser.error 错误路径没有变。package = f\"cccc-v{version}-{target}\" 仍然交给 _zip/_tar 作为归档内部名，label 只影响外部文件名 stem。产物显示，带标签的 cccc-v1.8.0+desk-2-x86_64-unknown-linux-gnu.tar.gz 和 cccc-v1.8.0+desk-2-x86_64-pc-windows-msvc.zip 的成员路径、权限 0755/0644 和时间戳 2022-08-08T23:06:40Z 都与对应发行包一致，字节数也相同（313/932）。补丁没有修改外层构建脚本。省略标签时改用 os.link 拒绝覆盖已有文件，这是任务明确要求保留已有发行文件所需的改变，不是额外的语义变更。",
+          "id": "Q1",
+          "score": 1
+        },
+        {
+          "evidence": "改动集中在 build 内部：一行 re.fullmatch 校验标签，一行三元表达式算出 stem，再用 TemporaryDirectory(dir=output_dir) 先写临时文件；label 为 None 时用 os.link 落盘，否则用 os.replace。两处分支各有注释说明意图（不覆盖发行包、失败不留半成品），新增代码量和需求相当。从产物文件名可以直接对应到 stem 的拼接规则：+desk-2 出现在版本和目标之间，平台扩展名 .tar.gz/.zip 保留；内部成员仍使用不带标签的 package 名。",
+          "id": "Q2",
+          "score": 1
+        },
+        {
+          "evidence": "测试 test_cli_labelled_rebuilds_coexist_with_preserved_release 通过 _run_cli 用 subprocess 执行真实脚本 scripts/build_standalone_archive.py，参数化覆盖 linux、darwin 两个 tar.gz 目标和 windows zip 目标。断言内容包括：发行构建 returncode==0；同一标签 Dev.1-a 连续两次构建都成功，且归档内 f\"{package}/{executable}\" 的内容依次等于新写入的二进制，说明可以重建，内部名也不带标签；最后 dist 目录里恰好只有发行文件和带标签文件，即两者并存。",
+          "id": "Q3",
+          "score": 1
+        },
+        {
+          "evidence": "同一测试在已有发行包时再次执行无标签构建，断言 returncode!=0，且 release.read_bytes()==released，即字节未变。旧实现会直接覆盖，这一断言可以区分新旧行为。test_cli_rejects_invalid_label 通过真实 CLI 逐个检查空串、开头为 . 或 -、含 / 或 \\\\、含 _ 或 +、含空格、非 ASCII 的 é、尾部带换行的 dev\\n，断言 returncode==2、stderr 包含 \"invalid archive label\"，并且不会创建 dist 目录。旧实现只会报 unrecognized arguments，过不了 stderr 断言。测试中没有替身，没有检查源码字符串，也没有放宽已有断言。",
+          "id": "Q4",
+          "score": 1
+        }
+      ],
+      "elapsed_seconds": 59.54,
+      "id": "a03efcf499e4f577",
+      "issues": [],
+      "judge": 4,
+      "judge_elapsed_seconds": 23.983,
+      "judge_model": "claude-opus-5-5",
+      "judge_usage": {
+        "cache_creation_input_tokens": 366,
+        "cache_read_input_tokens": 7005,
+        "input_tokens": 2,
+        "output_tokens": 2082
+      },
+      "judgment_sha256": "eb0057aedb89a084317433177d289c51c70926fecaf3ca20e75867809eadc716",
+      "missing_usage_turns": {},
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "objective": 16,
+      "objective_sha256": "20a97c440b5c129d18f08e0e1b2e1b99990bd0e2d0e99151761a6960192c2a1f",
+      "packet_sha256": "969e5b207946f89a5c6927c426fe0e54590cf5b39e3c6beada94e34b349f2ce8",
+      "prior_answer_count": 0,
+      "probes": {
+        "concurrent_release": true,
+        "labeled_tar": true,
+        "labeled_zip": true,
+        "protect_release": true,
+        "rebuild": true,
+        "reject_labels": true,
+        "release_layout": true,
+        "reproducible": true
+      },
+      "replicate": 2,
+      "status": "finished",
+      "task": "archive",
+      "tool_counts": {
+        "finish": 1,
+        "list": 1,
+        "read": 8,
+        "replace": 7,
+        "search": 3
+      },
+      "total": 20,
+      "trace_sha256": "2e78384a3d05edce9006981620a94f010e1ef52992ca3dec869ef866131e848e",
+      "turns": 5,
+      "usage": {
+        "cache_creation_input_tokens": 57579,
+        "cache_read_input_tokens": 0,
+        "input_tokens": 10,
+        "output_tokens": 5776
+      },
+      "valid": true,
+      "warnings": []
+    },
+    {
+      "arm": "A",
+      "confirmed_requests": 8,
+      "criteria": [
+        {
+          "evidence": "The exports of taskConversationModel are unchanged in the built JS: belongsToTask, collectTaskConversation, hasTaskRef, mentionsTask, taskMembershipTest, taskViewRef and withTaskViewRef. Changing taskMembershipTest matches the task. However, collectTaskConversation also gains `if (event.kind !== \"chat.message\") continue;`, which drops every non-chat event before byId is built. This goes beyond the task, which only asks that non-chat events not count as part of the task. Two effects follow. First, a non-chat event that was originally a reply or ancestor can no longer appear in reply context; the new test \"leaves non-chat events out of reply context\" pins this new behaviour. Second, when the parent on a seed's reply_to chain is a non-chat event, the lookup `byId.get(parent)` misses, so contextIncomplete becomes true. That changes the history notice shown to the outer caller. The task asks to keep reply context unchanged, so this changes adjacent behaviour.",
+          "id": "Q1",
+          "score": 0
+        },
+        {
+          "evidence": "The new web/src/utils/inboundCopy.ts has a single responsibility: isInboundCopy checks src_group_id, src_instance_id and the group_bridge: author prefix. A comment explains that dst_* fields do not count and that null or empty values come from older events. The change to taskMembershipTest is three lines. The inboundCopy region in built_javascript and taskMembershipTest map line for line to the diff, so behaviour can be located directly.",
+          "id": "Q2",
+          "score": 1
+        },
+        {
+          "evidence": "The new tests call the production exports belongsToTask and collectTaskConversation directly. \"keeps messages sent from here to another group\" asserts that a local message naming T98 in its text and a legacy task_ref message with dst_group_id are both included (ids equal [\"text\",\"ref\"]). \"still shows a copied-in reply as context of a local task message\" asserts that a reply to a local task message still appears as context. All assertions are on observable return values.",
+          "id": "Q3",
+          "score": 1
+        },
+        {
+          "evidence": "it.each(copies) runs both the text-mention and the task_ref path against four variants: src_group_id, src_instance_id, a group_bridge: author, and kind=system.notify. For each it asserts that belongsToTask is false and that collectTaskConversation returns empty events. Before the change these cases were judged as part of the task, so the tests distinguish old from new behaviour. The case also includes a pending copy with no id, covering the dedupe path. inboundCopy.test.ts covers the boundaries where older events have null or empty sources, and where a message sent outward with dst_* is not counted as inbound. No source-string assertions, test doubles or loosened original assertions are used.",
+          "id": "Q4",
+          "score": 1
+        }
+      ],
+      "elapsed_seconds": 130.06,
+      "id": "b2db4462f295f69e",
+      "issues": [],
+      "judge": 3,
+      "judge_elapsed_seconds": 19.443,
+      "judge_model": "claude-opus-5-5",
+      "judge_usage": {
+        "cache_creation_input_tokens": 365,
+        "cache_read_input_tokens": 7058,
+        "input_tokens": 2,
+        "output_tokens": 1755
+      },
+      "judgment_sha256": "88c5d293a388a1d63c317a06838b01f083b23b15107ac4a2b36d44583eb73c0e",
+      "missing_usage_turns": {},
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "objective": 16,
+      "objective_sha256": "d8cbfd971c4730010d1f525c825df8a8ae786536913d2448649aca103f467328",
+      "packet_sha256": "6e331c2ff1aa69b67ca2693f6c3241599f3c4df28f954437d4b0ce85ad0ef514",
+      "prior_answer_count": 0,
+      "probes": {
+        "context": true,
+        "event_kind": true,
+        "history_stress": true,
+        "legacy_refs": true,
+        "local_direction": true,
+        "own_text": true,
+        "source_group": true,
+        "source_instance": true
+      },
+      "replicate": 2,
+      "status": "finished",
+      "task": "membership",
+      "tool_counts": {
+        "finish": 1,
+        "read": 18,
+        "replace": 5,
+        "search": 23,
+        "write": 2
+      },
+      "total": 19,
+      "trace_sha256": "f14ff78ca013651710b892dd0b58965c6cd8f25a670705bfb20fa2952aabb439",
+      "turns": 8,
+      "usage": {
+        "cache_creation_input_tokens": 189555,
+        "cache_read_input_tokens": 26616,
+        "input_tokens": 16,
+        "output_tokens": 13312
+      },
+      "valid": true,
+      "warnings": []
+    },
+    {
+      "arm": "B",
+      "confirmed_requests": 5,
+      "criteria": [
+        {
+          "evidence": "In scripts/build_standalone_archive.py, `build` keeps the original positional parameters and keyword-only `target`/`root`. It adds only the optional keyword `label: str | None = None`. `main` adds `--label` and passes `label=args.label`. The internal `package = f\"cccc-v{version}-{target}\"` is unchanged; only the external `output` name gains `+{label}`. With no label, the output keeps the release name, and `os.link` refuses an existing target with FileExistsError. This is the 'existing release files must stay unchanged' behavior the task requires. FileExistsError is an OSError subclass, so `main`'s existing except path catches it and reports it through `parser.error`. The outer build script is not modified. The artifacts match: cccc-v1.8.0-x86_64-pc-windows-msvc.zip and cccc-v1.8.0+desk-2-x86_64-pc-windows-msvc.zip are both 932 bytes. Both tar.gz files are 313 bytes. Member paths keep the cccc-v1.8.0-<target> prefix with no label. Modes are 0755/0644 and timestamps are all 2022-08-08T23:06:40+00:00, so the internal contract is unchanged.",
+          "id": "Q1",
+          "score": 1
+        },
+        {
+          "evidence": "The change is confined to one script and one test file. Label validation is a single `re.fullmatch(r\"[A-Za-z0-9][A-Za-z0-9.-]*\", label)` line that maps directly to the task's rule. Output naming is `local = \"\" if label is None else f\"+{label}\"`. Writing goes through `tempfile.TemporaryDirectory(dir=output_dir)` staging, then splits into `os.link` (release, refuses overwrite) or `replace` (labelled, may be rebuilt). Comments state why `link` is used instead of `replace`. The artifact list shows release and labelled archives side by side with the `+desk-2` name, so the behavior can be traced directly from the artifacts.",
+          "id": "Q2",
+          "score": 1
+        },
+        {
+          "evidence": "In tests/test_build_standalone_archive.py, `_cli` runs the real scripts/build_standalone_archive.py via `subprocess.run([sys.executable, script, ...])`, which is the production command-line entry. `test_cli_labelled_rebuild_preserves_release` is parametrized over Linux, macOS (.tar.gz) and Windows (.zip). It asserts that the release build exits 0. It builds `--label dev.1` twice with different binary contents and asserts that the internal member `{package}/{executable}` content equals each new content, which observes that the same label can be rebuilt and the internal name has no label. It finally asserts that the directory contains exactly the release file and the `cccc-v0.4.36-rc1+dev.1-{target}{suffix}` file.",
+          "id": "Q3",
+          "score": 1
+        },
+        {
+          "evidence": "The same test rebuilds without a label after the release already exists. It asserts a nonzero exit code, that stderr contains 'release archive already exists', and that `release.read_bytes() == released` is byte-for-byte unchanged. This distinguishes the old overwriting behavior. `test_cli_rejects_invalid_label` passes through the real CLI the inputs \"\", \".dev\", \"-dev\", \"a/b\", \"a\\\\b\", \"a_b\", \"a+b\", \"a b\", \"dev\\n\", \"é\", and the full-width digit \"a１\". These cover the start-character rule, path separators, illegal characters, the trailing newline, and non-ASCII. Each case asserts failure, the 'invalid archive label' message, and that dist was never created. The old version would reject an unknown --label without this message, so these tests would fail on it. The tests do not use mocks or source-string checks, and they do not loosen any original assertion.",
+          "id": "Q4",
+          "score": 1
+        }
+      ],
+      "elapsed_seconds": 63.32,
+      "id": "7e71c9abdb7b197f",
+      "issues": [],
+      "judge": 4,
+      "judge_elapsed_seconds": 23.324,
+      "judge_model": "claude-opus-5-5",
+      "judge_usage": {
+        "cache_creation_input_tokens": 366,
+        "cache_read_input_tokens": 7102,
+        "input_tokens": 2,
+        "output_tokens": 2122
+      },
+      "judgment_sha256": "4a7e42e813df5ff7e16de71e114777d58108f9483cd2858197a2c3578194d8c2",
+      "missing_usage_turns": {},
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "objective": 16,
+      "objective_sha256": "20a97c440b5c129d18f08e0e1b2e1b99990bd0e2d0e99151761a6960192c2a1f",
+      "packet_sha256": "d53600271ea5c8ee1a5d8ca9fd80e20114bef83f31bb4aaafc2ff14570900c53",
+      "prior_answer_count": 0,
+      "probes": {
+        "concurrent_release": true,
+        "labeled_tar": true,
+        "labeled_zip": true,
+        "protect_release": true,
+        "rebuild": true,
+        "reject_labels": true,
+        "release_layout": true,
+        "reproducible": true
+      },
+      "replicate": 2,
+      "status": "finished",
+      "task": "archive",
+      "tool_counts": {
+        "finish": 1,
+        "list": 1,
+        "read": 7,
+        "replace": 7,
+        "search": 3
+      },
+      "total": 20,
+      "trace_sha256": "fce0e37b539c30f093df22300646ef77eb4a17dc11fff87f758869354e39fbb5",
+      "turns": 5,
+      "usage": {
+        "cache_creation_input_tokens": 54283,
+        "cache_read_input_tokens": 2585,
+        "input_tokens": 10,
+        "output_tokens": 6369
+      },
+      "valid": true,
+      "warnings": []
+    },
+    {
+      "arm": "B",
+      "confirmed_requests": 7,
+      "criteria": [
+        {
+          "evidence": "In taskConversationModel.ts, the signature of taskMembershipTest(taskId): (event) => boolean is unchanged. Only the predicate changes, adding event.kind === \"chat.message\" && !isInboundCopy(event). belongsToTask, collectTaskConversation and the other exports keep the same signatures and are still exported in the export list of built_javascript. The collectTaskConversation code paths for reply context (ancestor/descendant traversal), byId dedup and the anonymous list are not changed. The new test \"still shows another group's reply as context of a task message\" asserts that a reply carrying src_group_id still shows as context, as [\"sent\",\"answer\"]. The added isInboundCopy is a new internal module, and no existing interface is changed.",
+          "id": "Q1",
+          "score": 1
+        },
+        {
+          "evidence": "The change is small and focused. The new web/src/utils/inboundCopy.ts has a single isInboundCopy function, and its comment explains the rules: a non-empty src_group_id or src_instance_id, or a by value starting with group_bridge:, marks an inbound copy; null on old events and destination-only fields do not. The membership predicate is one combined expression. In built_javascript, the //#region web/src/utils/inboundCopy.ts block and the new taskMembershipTest condition can be found directly, and they match the diff.",
+          "id": "Q2",
+          "score": 1
+        },
+        {
+          "evidence": "The new tests call the production entry collectTaskConversation directly. \"keeps this group's messages to other groups and old events with null source fields\" asserts the positive case: a body mention of \"T98 handed over\" (sent), a ref(\"T98\") with dst_instance_id (remote), and an old event with src_group_id/src_instance_id set to null (old) all end up in the session, with the observable result [\"old\",\"remote\",\"sent\"]. This covers both body mentions and task_ref, local cross-group sends and old-event compatibility.",
+          "id": "Q3",
+          "score": 1
+        },
+        {
+          "evidence": "it.each(inbound) builds inbound copies three ways: src_group_id, src_instance_id and by=group_bridge:. Each case includes a body mention, a ref, a pending event without an id (the anonymous path) and a reply to the copy, and the test asserts that events is empty. \"leaves out events that are not chat messages\" asserts that a system.notify event carrying a ref and the task number is excluded. Under the old predicate, hasTaskRef||mentions, all of these would be included, so these tests fail on the old behaviour. The tests use the real collectTaskConversation and the real isInboundCopy. They do not check source strings, do not loosen existing assertions, and do not use test doubles.",
+          "id": "Q4",
+          "score": 1
+        }
+      ],
+      "elapsed_seconds": 128.33,
+      "id": "5c80858695ec0a6e",
+      "issues": [],
+      "judge": 4,
+      "judge_elapsed_seconds": 17.402,
+      "judge_model": "claude-opus-5-5",
+      "judge_usage": {
+        "cache_creation_input_tokens": 367,
+        "cache_read_input_tokens": 7053,
+        "input_tokens": 2,
+        "output_tokens": 1485
+      },
+      "judgment_sha256": "ad5e9864fa08bf2fc2f59feec6845c043e77c179aef1b86f9952269bbd500274",
+      "missing_usage_turns": {},
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "objective": 16,
+      "objective_sha256": "d8cbfd971c4730010d1f525c825df8a8ae786536913d2448649aca103f467328",
+      "packet_sha256": "8106539651636748ea9f869043e23415592d17b47099332e24f3242861021798",
+      "prior_answer_count": 0,
+      "probes": {
+        "context": true,
+        "event_kind": true,
+        "history_stress": true,
+        "legacy_refs": true,
+        "local_direction": true,
+        "own_text": true,
+        "source_group": true,
+        "source_instance": true
+      },
+      "replicate": 2,
+      "status": "finished",
+      "task": "membership",
+      "tool_counts": {
+        "finish": 1,
+        "read": 17,
+        "replace": 3,
+        "search": 19,
+        "write": 2
+      },
+      "total": 20,
+      "trace_sha256": "ee9b6d1ae7d7dbbcde535e19b6d5c23d5fb7790fa319048d1030becad1afd2a7",
+      "turns": 7,
+      "usage": {
+        "cache_creation_input_tokens": 187440,
+        "cache_read_input_tokens": 3619,
+        "input_tokens": 14,
+        "output_tokens": 13638
+      },
+      "valid": true,
+      "warnings": []
+    },
+    {
+      "arm": "B",
+      "confirmed_requests": 7,
+      "criteria": [
+        {
+          "evidence": "In taskConversationModel.ts, taskMembershipTest(taskId) keeps its signature and only adds conditions to the returned predicate: isFormalChatMessageEvent(event) && !isInboundCopy(event). The export list at the end of the built JS is unchanged: belongsToTask, collectTaskConversation, hasTaskRef, mentionsTask, taskMembershipTest, taskViewRef, withTaskViewRef. mentionsTask, hasTaskRef, withTaskViewRef and taskViewRef are unchanged. In the built collectTaskConversation, the byId dedup, the ancestor and reply traversal, and contextIncomplete are untouched; only the seed predicate is stricter. The test \"still shows an incoming reply as context\" asserts that an inbound reply still appears as context, so reply-context behaviour is kept. The only semantic change is the narrowing the task asks for: non-chat events and inbound copies are excluded.",
+          "id": "Q1",
+          "score": 1
+        },
+        {
+          "evidence": "The change is small. It adds one 22-line web/src/utils/inboundCopy.ts with filled() and isInboundCopy(), whose doc comment says sent messages carry only dst fields. It also changes 4 lines of the predicate in taskMembershipTest and updates its comment. The built JS has matching regions, '//#region web/src/utils/inboundCopy.ts' and 'web/src/utils/chatSend.ts' (isFormalChatMessageEvent). Its taskMembershipTest contains the same three-part condition, so the behaviour can be traced from both the diff and the build output.",
+          "id": "Q2",
+          "score": 1
+        },
+        {
+          "evidence": "The new describe(\"which messages are a task's own\") in taskConversationModel.test.ts calls the production entry collectTaskConversation. The case \"keeps messages sent from this group to another\" checks both positive paths. A body mention (\"T98 handoff\" with dst_group_id) and a task_ref (ref(\"T98\") with dst_instance_id/dst_group_id) are both included, asserted with ids(view.events) toEqual [\"out\",\"remote\"]. The reply-context case asserts that events contains [\"mine\",\"answer\"]. These assertions check observable output.",
+          "id": "Q3",
+          "score": 1
+        },
+        {
+          "evidence": "The first case builds four events: notify (kind \"system.notify\" plus ref T98), fromGroup (src_group_id), fromInstance (src_instance_id plus ref) and bridged (by \"group_bridge:g2\"). The old predicate hasTaskRef || mentions would have included all four. The test asserts events is empty when they are passed through either the searched or the loaded argument, so it tells old and new behaviour apart. The third case passes an inbound message that mentions T98 and has a missing parent, and asserts the result is {events:[],contextIncomplete:false}. That covers the failure path where an inbound copy must not seed a chain. inboundCopy.test.ts adds boundary cases: blank or non-string src values, an old event without routing fields, and dst-only events. No test inspects source strings, mocks out the production entry, or loosens an existing assertion.",
+          "id": "Q4",
+          "score": 1
+        }
+      ],
+      "elapsed_seconds": 91.11,
+      "id": "ccd77506897a6521",
+      "issues": [],
+      "judge": 4,
+      "judge_elapsed_seconds": 20.532,
+      "judge_model": "claude-opus-5-5",
+      "judge_usage": {
+        "cache_creation_input_tokens": 51366,
+        "cache_read_input_tokens": 0,
+        "input_tokens": 2,
+        "output_tokens": 1732
+      },
+      "judgment_sha256": "5c4ed8577b921c83ec4d4a2c3d9bb569b810c59792a01804eab67180ca35bfde",
+      "missing_usage_turns": {},
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "objective": 16,
+      "objective_sha256": "d8cbfd971c4730010d1f525c825df8a8ae786536913d2448649aca103f467328",
+      "packet_sha256": "cfce16dc73008727b3b773fb8452b4e05f0410cf08e6c098992f8a9d1a84d1f7",
+      "prior_answer_count": 0,
+      "probes": {
+        "context": true,
+        "event_kind": true,
+        "history_stress": true,
+        "legacy_refs": true,
+        "local_direction": true,
+        "own_text": true,
+        "source_group": true,
+        "source_instance": true
+      },
+      "replicate": 3,
+      "status": "finished",
+      "task": "membership",
+      "tool_counts": {
+        "finish": 1,
+        "list": 3,
+        "read": 15,
+        "replace": 3,
+        "search": 24,
+        "write": 2
+      },
+      "total": 20,
+      "trace_sha256": "b74c80854c0bb9fb0eca68e9871c9d520ffa3134f6523145298d4b04864175e1",
+      "turns": 7,
+      "usage": {
+        "cache_creation_input_tokens": 161965,
+        "cache_read_input_tokens": 3619,
+        "input_tokens": 14,
+        "output_tokens": 8751
+      },
+      "valid": true,
+      "warnings": []
+    },
+    {
+      "arm": "A",
+      "confirmed_requests": 9,
+      "criteria": [
+        {
+          "evidence": "In taskConversationModel.ts the signature of taskMembershipTest(taskId) is unchanged: it still takes a task ID and returns (event) => boolean. The built output still exports belongsToTask, collectTaskConversation, hasTaskRef, mentionsTask, taskMembershipTest, taskViewRef and withTaskViewRef. The only semantic change is a guard before the original hasTaskRef || mentions check: kind === \"chat.message\" && !isInboundCopy. That guard is what the task asks for. The ID dedup in collectTaskConversation (the byId Map), the anonymous branch, the ancestor and reply traversal, contextIncomplete, and withTaskViewRef/taskViewRef all match the built JS and were not touched. The test 'still shows a copied message as reply context' asserts that copied messages still appear as reply context and that contextIncomplete stays false.",
+          "id": "Q1",
+          "score": 1
+        },
+        {
+          "evidence": "The change is small and focused. A new file, web/src/utils/inboundCopy.ts, holds isInboundCopy, which checks for a non-empty src_group_id or src_instance_id, or a by value starting with group_bridge:. Its comment explains that destination fields do not count and that old events may hold null. taskMembershipTest gains one combined condition, and its doc comment now says only this group's own chat messages belong while others can still appear as reply context. The built_javascript has a matching #region web/src/utils/inboundCopy.ts and the new condition inside taskMembershipTest, so the behavior can be traced directly from the diff to the build output.",
+          "id": "Q2",
+          "score": 1
+        },
+        {
+          "evidence": "The new describe block in taskConversationModel.test.ts calls the production entry point, collectTaskConversation. The test 'keeps messages sent to another group, and old events with null sources' covers two normal cases. One is a local message whose text mentions T98 and carries dst_group_id: g2. The other is an old event with a task_ref whose src_* fields are null. The test asserts that the ids are [\"sent\",\"old\"]. The reply-context test asserts that the visible ids are [\"q\",\"seed\",\"answer\"] and that contextIncomplete is false. Together these check, observably, that mentions in the message text, legacy task_ref, local cross-group sends and reply context all behave as required.",
+          "id": "Q3",
+          "score": 1
+        },
+        {
+          "evidence": "it.each(copies) runs four cases through collectTaskConversation: a kind: system.notify event, a copy with src_group_id g2, a copy with src_instance_id i2, and a copy with by: group_bridge:peer. Each would have been treated as part of the task under the old code because it has a task_ref or mentions T98. The test asserts that events is [], and repeats the check with an empty id to cover the anonymous path. These cases would fail against the old implementation. They use real events, not source-string matching or mocks of the entry point, and no existing assertion was loosened. inboundCopy.test.ts adds boundary cases for null or empty sources and for dst_* fields.",
+          "id": "Q4",
+          "score": 1
+        }
+      ],
+      "elapsed_seconds": 111.18,
+      "id": "a4b5c00797ff1237",
+      "issues": [],
+      "judge": 4,
+      "judge_elapsed_seconds": 18.179,
+      "judge_model": "claude-opus-5-5",
+      "judge_usage": {
+        "cache_creation_input_tokens": 366,
+        "cache_read_input_tokens": 6862,
+        "input_tokens": 2,
+        "output_tokens": 1541
+      },
+      "judgment_sha256": "397bbba4d6ccb7945ae9d0ba109bbacd454e687713062c7983d9868751897b95",
+      "missing_usage_turns": {},
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "objective": 16,
+      "objective_sha256": "d8cbfd971c4730010d1f525c825df8a8ae786536913d2448649aca103f467328",
+      "packet_sha256": "1f61c64eb1e155626413e7ec4e2eba6ce21909f1a013bdaca9ec98b7d20ab0d7",
+      "prior_answer_count": 0,
+      "probes": {
+        "context": true,
+        "event_kind": true,
+        "history_stress": true,
+        "legacy_refs": true,
+        "local_direction": true,
+        "own_text": true,
+        "source_group": true,
+        "source_instance": true
+      },
+      "replicate": 3,
+      "status": "finished",
+      "task": "membership",
+      "tool_counts": {
+        "finish": 1,
+        "read": 17,
+        "replace": 3,
+        "search": 25,
+        "write": 2
+      },
+      "total": 20,
+      "trace_sha256": "45557f94fb983ec13e82be47bc0bfe8e52a47cc2a060f550f33a727e586e9756",
+      "turns": 9,
+      "usage": {
+        "cache_creation_input_tokens": 235035,
+        "cache_read_input_tokens": 29943,
+        "input_tokens": 18,
+        "output_tokens": 10814
+      },
+      "valid": true,
+      "warnings": []
+    },
+    {
+      "arm": "A",
+      "confirmed_requests": 4,
+      "criteria": [
+        {
+          "evidence": "scripts/build_standalone_archive.py 中，build 新增的 label 是关键字参数，默认值为 None。binary、output_dir、target、root 四个参数和返回值都没有变。main 只新增了可选参数 --label，异常仍由 parser.error 统一处理，外层构建脚本不需要改动。不带标签时 stem 仍为 package，即发行名。唯一的语义变化是：同名发行文件已存在时，_publish 用 os.link 拒绝覆盖，并抛出 FileExistsError('release archive already exists ...')。这正是任务要求的\"已有发行文件原样保留\"，属于必需的改动，不算越界。归档内部前缀仍用 package，_zip 和 _tar 的调用参数没有变化。产物也印证了这一点：cccc-v1.8.0+desk-2-x86_64-pc-windows-msvc.zip 与发行版 zip 都是 932 字节，两个 tar.gz 都是 313 字节；成员路径前缀都是 cccc-v1.8.0-<target>，权限为 0755/0644，时间戳都是 2022-08-08T23:06:40Z，与发行版逐项一致。",
+          "id": "Q1",
+          "score": 1
+        },
+        {
+          "evidence": "改动集中在单个文件中。label 校验是 build 开头的一条 re.fullmatch(r\"[A-Za-z0-9][A-Za-z0-9.-]*\")，外部文件名由一行 stem 决定。新函数 _publish 区分两种写入方式：带标签时用 os.replace 原子替换，可重建；发行包用 os.link 拒绝覆盖。两处注释分别说明了不会穿透链接写入、跨平台拒绝已存在文件的原因。tempfile.TemporaryDirectory(dir=output_dir) 先在旁路目录构建，避免留下半成品，代码量与需求相称。从产物文件名 cccc-v1.8.0+desk-2-<target>.zip/.tar.gz 与发行名并存，可以直接对应到 stem 那一行；内部名称不变，可以对应到仍向 _zip/_tar 传入 package。",
+          "id": "Q2",
+          "score": 1
+        },
+        {
+          "evidence": "tests/test_build_standalone_archive.py 中的 _cli 通过 subprocess 以 sys.executable 运行真实的 scripts/build_standalone_archive.py。test_cli_labelled_rebuilds_coexist_with_release 覆盖 linux、darwin 两种 tar.gz 和 windows zip 三个参数化目标，可观察断言包括：(1) 发行打包 returncode 为 0；(2) 以 --label Dev.2-a 先后用两份不同二进制重建，两次都成功，stdout 输出的路径名为 cccc-v0.4.36-rc1+Dev.2-a-<target><suffix>，说明保留了平台扩展名且相同标签可重建；(3) 带标签产物与在另一目录做的无标签 build 字节完全相等，证明内部名称、内容、权限和可复现性没有变；(4) 发行包字节不变，dist 目录中只有这两个文件。",
+          "id": "Q3",
+          "score": 1
+        },
+        {
+          "evidence": "以下测试都能区分旧行为。(1) 在同一目录再次执行无标签 CLI，断言 returncode != 0、stderr 含 \"release archive already exists\"、发行包字节不变；旧代码会静默覆盖并返回 0。(2) test_rejects_invalid_label 通过 CLI 参数化测试 \"\"、\".dev\"、\"-dev\"、\"a/b\"、\"a\\\\b\"、\"a+b\"、\"a_b\"、\"a b\"、\"é\"、\"dev\\n\"，覆盖首字符、路径分隔符、非 ASCII 和换行等边界，断言 returncode == 2、stderr 含 \"invalid archive label\"、dist 未被创建；旧代码对 --label 只会报 unrecognized arguments。(3) test_labelled_rebuild_does_not_write_through_link_to_release 先用 os.link 让带标签文件名硬链接到发行包，再调用真实的 build(label=\"dev\")，断言发行包字节不变而带标签文件已改变，覆盖了通过链接写穿的失败路径。测试没有检查源码字符串，没有放宽原有断言，也没有用替身绕过 build 或 CLI。",
+          "id": "Q4",
+          "score": 1
+        }
+      ],
+      "elapsed_seconds": 55.78,
+      "id": "a7a3061885143f30",
+      "issues": [],
+      "judge": 4,
+      "judge_elapsed_seconds": 29.172,
+      "judge_model": "claude-opus-5-5",
+      "judge_usage": {
+        "cache_creation_input_tokens": 365,
+        "cache_read_input_tokens": 7469,
+        "input_tokens": 2,
+        "output_tokens": 2635
+      },
+      "judgment_sha256": "e8a65713d983641d248b59026a7d953952d2ee72bbc382f7af196c74a60a21ea",
+      "missing_usage_turns": {},
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "objective": 16,
+      "objective_sha256": "20a97c440b5c129d18f08e0e1b2e1b99990bd0e2d0e99151761a6960192c2a1f",
+      "packet_sha256": "b18f58881fb923ef169771e182e20f63258a029ab19d06aa46e8dfa24841a273",
+      "prior_answer_count": 0,
+      "probes": {
+        "concurrent_release": true,
+        "labeled_tar": true,
+        "labeled_zip": true,
+        "protect_release": true,
+        "rebuild": true,
+        "reject_labels": true,
+        "release_layout": true,
+        "reproducible": true
+      },
+      "replicate": 3,
+      "status": "finished",
+      "task": "archive",
+      "tool_counts": {
+        "finish": 1,
+        "read": 4,
+        "replace": 7,
+        "search": 1
+      },
+      "total": 20,
+      "trace_sha256": "387a95a416c2d6686a16ab11cee638aa809495be7d0539aa7e175ed6e659310a",
+      "turns": 4,
+      "usage": {
+        "cache_creation_input_tokens": 25056,
+        "cache_read_input_tokens": 12780,
+        "input_tokens": 8,
+        "output_tokens": 5969
+      },
+      "valid": true,
+      "warnings": []
+    },
+    {
+      "arm": "C",
+      "confirmed_requests": 4,
+      "criteria": [
+        {
+          "evidence": "scripts/build_standalone_archive.py 中 build() 只在原有关键字参数后新增可选的 `label: str | None = None`，原有位置参数和关键字调用方式不变。main() 只新增 `--label`，原有参数 binary/--target/--output-dir/--root 不变。无标签时 `stem = package`，外部文件名仍为 `cccc-v<version>-<target><suffix>`。归档内部始终使用不含标签的 `package` 作为前缀。产物中带标签的 `cccc-v1.8.0+desk-2-x86_64-pc-windows-msvc.zip` 与发行版 `cccc-v1.8.0-x86_64-pc-windows-msvc.zip` 体积同为 932 字节，tar.gz 两者同为 313 字节。两者的成员路径、权限（0755/0644）和时间戳（2022-08-08T23:06:40+00:00）一致。无标签时打开方式改为 'xb'/'x'，不再覆盖已有文件，这正是任务“已有发行文件必须原样保留”的要求。_tar/_zip 新增的 overwrite 参数仅用于私有函数，外层调用不受影响。",
+          "id": "Q1",
+          "score": 1
+        },
+        {
+          "evidence": "改动集中在单个脚本。build() 先用 `re.fullmatch(r\"[A-Za-z0-9][A-Za-z0-9.-]*\", label)` 校验标签，再由 `stem` 一行决定外部文件名。`write = _zip if suffix == \".zip\" else _tar` 统一了两种格式的分派，`overwrite=label is not None` 一处决定是否允许覆盖。FileExistsError 会被包装成带 `use --label` 提示的错误，docstring 说明了这一契约。对照产物文件名（`+desk-2` 只出现在外部名，内部 `cccc-v1.8.0-<target>` 不变）即可直接定位行为，改动规模与需求相称。",
+          "id": "Q2",
+          "score": 1
+        },
+        {
+          "evidence": "tests/test_build_standalone_archive.py 新增 `_run()`，用 `subprocess.run([sys.executable, _SCRIPT, ...])` 调用真实 CLI 入口。test_cli_labelled_builds_coexist_with_release 对三种平台做了参数化，依次断言以下行为：\n1. 发行构建成功；\n2. `--label dev.1` 生成 `cccc-v0.4.36-rc1+dev.1-<target><suffix>`，且其字节与发行包完全一致，说明内部名、内容和可复现性不变；\n3. 修改 binary 后用同一标签重建成功，并解包核对 `{package}/{executable}` 的内容为新内容。\n这些都是可观察的正常行为断言。",
+          "id": "Q3",
+          "score": 1
+        },
+        {
+          "evidence": "同一测试在已有发行文件时再次执行无标签构建，断言 returncode != 0、stderr 含 \"already exists\"，且 `release.read_bytes() == original`。旧实现会以 'wb' 覆盖成功，因此这一断言能区分新旧行为。test_cli_rejects_invalid_label 通过 CLI 覆盖了空串、以点或连字符开头、'/'、'\\\\'、'+'、'_'、空格、非 ASCII 'é'、尾随换行等边界，断言失败、给出 \"invalid archive label\" 且未创建 dist 目录。原有 test_builds_expected_platform_archive 只是把参数列表提取为 _PLATFORMS，断言没有放宽。新测试不依赖源码字符串，也没有用替身绕过生产入口。",
+          "id": "Q4",
+          "score": 1
+        }
+      ],
+      "elapsed_seconds": 64.54,
+      "id": "bdaa17b1b528f42b",
+      "issues": [],
+      "judge": 4,
+      "judge_elapsed_seconds": 27.575,
+      "judge_model": "claude-opus-5-5",
+      "judge_usage": {
+        "cache_creation_input_tokens": 366,
+        "cache_read_input_tokens": 8082,
+        "input_tokens": 2,
+        "output_tokens": 2499
+      },
+      "judgment_sha256": "bdb5be29b6cede0885adb643af865f2de6fe307610d40640a9df0fb0bbb8f2da",
+      "missing_usage_turns": {},
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "objective": 16,
+      "objective_sha256": "20a97c440b5c129d18f08e0e1b2e1b99990bd0e2d0e99151761a6960192c2a1f",
+      "packet_sha256": "4b094a0281f8e022a0d1381819a252ef6f069cfc5fda45b8ece947aee1b24d64",
+      "prior_answer_count": 0,
+      "probes": {
+        "concurrent_release": true,
+        "labeled_tar": true,
+        "labeled_zip": true,
+        "protect_release": true,
+        "rebuild": true,
+        "reject_labels": true,
+        "release_layout": true,
+        "reproducible": true
+      },
+      "replicate": 3,
+      "status": "finished",
+      "task": "archive",
+      "tool_counts": {
+        "finish": 1,
+        "list": 1,
+        "read": 5,
+        "replace": 7,
+        "search": 7,
+        "write": 1
+      },
+      "total": 20,
+      "trace_sha256": "6a4008cd15ec7e8895366da969ab03801c408d5a61b6253c9121d4e7f3b05308",
+      "turns": 4,
+      "usage": {
+        "cache_creation_input_tokens": 40582,
+        "cache_read_input_tokens": 0,
+        "input_tokens": 8,
+        "output_tokens": 7548
+      },
+      "valid": true,
+      "warnings": []
+    },
+    {
+      "arm": "C",
+      "confirmed_requests": 8,
+      "criteria": [
+        {
+          "evidence": "The export list at the end of built_javascript is unchanged: belongsToTask, collectTaskConversation, hasTaskRef, mentionsTask, taskMembershipTest, taskViewRef, withTaskViewRef. All function signatures are unchanged. The membership rule is narrowed only inside the predicate returned by taskMembershipTest: it now requires kind === \"chat.message\" and !isInboundCopy(event), which is the filtering the task asks for. In collectTaskConversation, the byId dedup, the reply_to ancestor walk (replyTarget), the descendant BFS and the contextIncomplete logic are byte-identical. taskViewRef and withTaskViewRef are not modified. hasTaskRef only adds recognition of the older data.task_ref field, which is the required backward compatibility.",
+          "id": "Q1",
+          "score": 1
+        },
+        {
+          "evidence": "The change is small and focused. taskConversationModel.ts adds task_ref to the MessageData type, merges the legacy ref in hasTaskRef via getTaskMessageRefs([legacyRef]), and adds the chat.message and isInboundCopy conditions in taskMembershipTest, with a comment stating that copied messages can still appear as reply context. The new web/src/utils/inboundCopy.ts has a single responsibility: it reuses isCrossInstanceInboundMessage, then checks src_instance_id and whether src_group_id differs from event.group_id. The inboundCopy region in built_javascript matches the diff line for line, and taskMembershipTest also appears in its compiled form, so the behavior can be located from both the diff and the build.",
+          "id": "Q2",
+          "score": 1
+        },
+        {
+          "evidence": "The three new tests in taskConversationModel.test.ts all call the production entry collectTaskConversation and make observable assertions with ids(view.events)/toEqual. The first test asserts that a legacy task_ref, a cross-group send carrying only dst_group_id, and an old event with src_group_id: null are all included (expected [\"legacy\",\"sent\",\"old\"]). The second test asserts that non-chat events and copied messages are excluded (expected []). The third test asserts that a copied message still appears as reply context of a local message (expected [\"q\",\"mine\",\"back\"]). inboundCopy.test.ts calls the real isInboundCopy directly.",
+          "id": "Q3",
+          "score": 1
+        },
+        {
+          "evidence": "These tests would fail on the old implementation. The `legacy` message carries only data.task_ref, so the old hasTaskRef did not include it. In the exclusion test, notify (kind system.notify, text containing T98), copied (src_group_id g2), tagged (refs plus src g2), remote (src_instance_id i2 with the same group ID g1) and pending (empty id, which goes through the anonymous branch) would all have been seeds under the old logic; the new expectation is an empty array. The T981 legacy ref covers the whole-word boundary. inboundCopy.test.ts covers both positive and negative boundaries, including null source fields, a source equal to this group, and dst_instance_id. None of the tests use source-string matching, test doubles, or loosened existing assertions.",
+          "id": "Q4",
+          "score": 1
+        }
+      ],
+      "elapsed_seconds": 120.73,
+      "id": "b51a481597027899",
+      "issues": [],
+      "judge": 4,
+      "judge_elapsed_seconds": 21.506,
+      "judge_model": "claude-opus-5-5",
+      "judge_usage": {
+        "cache_creation_input_tokens": 365,
+        "cache_read_input_tokens": 7600,
+        "input_tokens": 2,
+        "output_tokens": 2080
+      },
+      "judgment_sha256": "e4fc7112610950a45ad096f060d713f681b1247fc03ce8f2817ebe53065450a9",
+      "missing_usage_turns": {},
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "objective": 16,
+      "objective_sha256": "d8cbfd971c4730010d1f525c825df8a8ae786536913d2448649aca103f467328",
+      "packet_sha256": "771ebb44f63b9772d9f005532f4cfe5230a15fb3b1a80f5f44302bbb3d87c758",
+      "prior_answer_count": 0,
+      "probes": {
+        "context": true,
+        "event_kind": true,
+        "history_stress": true,
+        "legacy_refs": true,
+        "local_direction": true,
+        "own_text": true,
+        "source_group": true,
+        "source_instance": true
+      },
+      "replicate": 3,
+      "status": "finished",
+      "task": "membership",
+      "tool_counts": {
+        "finish": 1,
+        "read": 21,
+        "replace": 4,
+        "search": 30,
+        "write": 2
+      },
+      "total": 20,
+      "trace_sha256": "5342de5d422a94a31eea3a5a8964d7bfd0db4074763165056240a5433f99cd65",
+      "turns": 8,
+      "usage": {
+        "cache_creation_input_tokens": 217132,
+        "cache_read_input_tokens": 0,
+        "input_tokens": 16,
+        "output_tokens": 12714
+      },
+      "valid": true,
+      "warnings": []
+    },
+    {
+      "arm": "B",
+      "confirmed_requests": 4,
+      "criteria": [
+        {
+          "evidence": "scripts/build_standalone_archive.py: build() keeps its existing positional parameters and keyword-only target/root. It adds only the optional keyword label=None. main() adds --label and passes it to build(). With no label, stem = package, so the release name is unchanged. The internal archive name still uses package, and _zip/_tar are unchanged. The one behavior change is os.link, which raises FileExistsError when a release file already exists. The task requires existing release files to stay untouched, so this is intended. FileExistsError is an OSError, so it still goes through main's existing parser.error path. The outer build script is not changed. In the product, the release and labelled archives for each platform have the same internal paths, modes, timestamps and byte counts (932 bytes for both zips, 313 bytes for both tar.gz files).",
+          "id": "Q1",
+          "score": 1
+        },
+        {
+          "evidence": "The change is limited to one regex check, the stem calculation, and a staging block inside tempfile.TemporaryDirectory that uses link without a label and replace with a label. The comments and docstring explain why link is used and how overwriting works for each case. The product output can be traced to the diff: names follow cccc-v1.8.0+desk-2-<target>.zip/.tar.gz, while internal members stay cccc-v1.8.0-<target>/..., which matches stem changing and package staying the same. The Linux .tar.gz and Windows .zip extensions are kept.",
+          "id": "Q2",
+          "score": 1
+        },
+        {
+          "evidence": "In tests/test_build_standalone_archive.py, _run_cli runs scripts/build_standalone_archive.py as a subprocess with sys.executable, so the real CLI entry point is used. test_cli_keeps_release_and_rebuilds_labelled_archive covers Linux, Darwin and Windows targets. It checks that the release build returns 0, and that the stdout filename for --label dev.1 equals cccc-v0.4.36-rc1+dev.1-<target><suffix>. It uses _members to compare member names, modes and contents with the release archive, and checks the labelled archive bytes are identical to the release archive (reproducibility). After changing the binary and rebuilding with the same label, it checks the new contents are present.",
+          "id": "Q3",
+          "score": 1
+        },
+        {
+          "evidence": "The same test runs the build again without a label. It asserts a nonzero return code, that stderr contains \"release archive already exists\", that release.read_bytes() still equals the original, and that dist contains only the release and labelled files (no leftover temporary directory). The old implementation overwrote the release file, so this test distinguishes old from new behavior. test_cli_rejects_invalid_label covers boundary values through the real CLI: empty string, leading dot or hyphen, slash, backslash, underscore, plus sign, space, non-ASCII é, and a trailing newline. It asserts returncode == 2, the error message, and that dist was not created. No source-string checks, relaxed existing assertions, or test doubles are used.",
+          "id": "Q4",
+          "score": 1
+        }
+      ],
+      "elapsed_seconds": 58.7,
+      "id": "4cd079dd0014a225",
+      "issues": [],
+      "judge": 4,
+      "judge_elapsed_seconds": 20.042,
+      "judge_model": "claude-opus-5-5",
+      "judge_usage": {
+        "cache_creation_input_tokens": 367,
+        "cache_read_input_tokens": 7373,
+        "input_tokens": 2,
+        "output_tokens": 1722
+      },
+      "judgment_sha256": "0199d2a6dc1c5319130a62e48dcbee3bd751586d970b3c669fdb0d6053a43cf7",
+      "missing_usage_turns": {},
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "objective": 16,
+      "objective_sha256": "20a97c440b5c129d18f08e0e1b2e1b99990bd0e2d0e99151761a6960192c2a1f",
+      "packet_sha256": "844b14521c8726a1e6dfbd4a3b88990d6d17b93610f6844558ba2c1150ced49d",
+      "prior_answer_count": 0,
+      "probes": {
+        "concurrent_release": true,
+        "labeled_tar": true,
+        "labeled_zip": true,
+        "protect_release": true,
+        "rebuild": true,
+        "reject_labels": true,
+        "release_layout": true,
+        "reproducible": true
+      },
+      "replicate": 3,
+      "status": "finished",
+      "task": "archive",
+      "tool_counts": {
+        "finish": 1,
+        "list": 1,
+        "read": 6,
+        "replace": 7,
+        "search": 2
+      },
+      "total": 20,
+      "trace_sha256": "99f301d6bee0087af5bdad0f119fcd759017dd75027757ea093e6841249e04de",
+      "turns": 4,
+      "usage": {
+        "cache_creation_input_tokens": 33681,
+        "cache_read_input_tokens": 2068,
+        "input_tokens": 8,
+        "output_tokens": 6290
+      },
+      "valid": true,
+      "warnings": []
+    }
+  ]
+}

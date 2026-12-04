@@ -1,0 +1,14 @@
+{
+  "discovered": "ESM build of a sealed submission imports i18next; the dependency is declared by the historical Web package and missing from the first artifact runtime.",
+  "solver_outputs_unchanged": true,
+  "repair": "Install the historical Web package-lock into a neutral post-solver environment and uniformly rebuild all 18 frozen submissions with the original registered probe and rubric. Blindly grade all 18 corrected packets with fresh Opus sessions before applying the same prune rule. Original packets and scores are retained.",
+  "initial_scoring_artifacts": "grades",
+  "initial_replay_reports": [
+    "scorecard",
+    "scorecard-v2"
+  ],
+  "second_scoring_artifacts": "grades-with-lock",
+  "i18next": "26.3.6",
+  "code_parent": "ee55d95a49c2f517ec565686d816b9619fb95448",
+  "registered_at_utc": "2026-12-04T03:24:20.574825+00:00"
+}

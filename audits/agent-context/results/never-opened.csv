@@ -1,0 +1,206 @@
+path,kind,full_baseline_bytes,eligible_trials,available_trials,absent_trials,attempted_reads_trials,successful_read_requests_trials,opened_empty_trials,reads_trials,search_hits_trials,injected_body_trials,injected_metadata_trials,listed_trials,catalog_listed_trials,denied_requests_trials,never_delivered_trials,any_tool_text_trials,any_body_trials,never_opened,never_requested_read,never_successful_read_request,never_received_body
+.agents/skills/cccc-self-evolution/SKILL.md,skill,13415,18,6,12,0,0,0,0,0,0,6,0,6,0,0,0,0,True,True,True,True
+.agents/skills/cccc-self-evolution/agents/openai.yaml,skill reference,401,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+.agents/skills/ui-sdk/SKILL.md,skill,7001,18,6,12,0,0,0,0,0,0,6,0,6,0,0,0,0,True,True,True,True
+.agents/skills/ui-sdk/references/agent-ready.md,skill reference,12324,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+.agents/skills/ui-sdk/references/build-interface.md,skill reference,14945,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+.agents/skills/ui-sdk/references/create-component.md,skill reference,11950,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+.agents/skills/ui-sdk/references/patterns.md,skill reference,9488,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+.agents/skills/ui-sdk/references/report-a-bug.md,skill reference,4549,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+.agents/skills/ui-sdk/references/styles.md,skill reference,7348,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+.agents/skills/ui-sdk/references/testing.md,skill reference,9928,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+.agents/skills/ui-sdk/references/web-components.md,skill reference,4658,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+.claude/skills/claude-statusline/SKILL.md,skill,7851,18,6,12,0,0,0,0,0,0,6,0,6,0,0,0,0,True,True,True,True
+.claude/skills/ui-ux-pro-max/SKILL.md,skill,13493,18,6,12,0,0,0,0,0,0,6,0,6,0,0,0,0,True,True,True,True
+.claude/skills/ui-ux-pro-max/data/charts.csv,skill reference,7680,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+.claude/skills/ui-ux-pro-max/data/colors.csv,skill reference,13023,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+.claude/skills/ui-ux-pro-max/data/icons.csv,skill reference,13385,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+.claude/skills/ui-ux-pro-max/data/landing.csv,skill reference,14372,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+.claude/skills/ui-ux-pro-max/data/products.csv,skill reference,29790,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+.claude/skills/ui-ux-pro-max/data/prompts.csv,skill reference,17421,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+.claude/skills/ui-ux-pro-max/data/react-performance.csv,skill reference,14822,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+.claude/skills/ui-ux-pro-max/data/stacks/flutter.csv,skill reference,10469,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+.claude/skills/ui-ux-pro-max/data/stacks/html-tailwind.csv,skill reference,11361,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+.claude/skills/ui-ux-pro-max/data/stacks/nextjs.csv,skill reference,12546,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+.claude/skills/ui-ux-pro-max/data/stacks/nuxt-ui.csv,skill reference,14010,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+.claude/skills/ui-ux-pro-max/data/stacks/nuxtjs.csv,skill reference,16539,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+.claude/skills/ui-ux-pro-max/data/stacks/react-native.csv,skill reference,10035,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+.claude/skills/ui-ux-pro-max/data/stacks/react.csv,skill reference,13016,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+.claude/skills/ui-ux-pro-max/data/stacks/shadcn.csv,skill reference,15921,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+.claude/skills/ui-ux-pro-max/data/stacks/svelte.csv,skill reference,11063,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+.claude/skills/ui-ux-pro-max/data/stacks/swiftui.csv,skill reference,10872,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+.claude/skills/ui-ux-pro-max/data/stacks/vue.csv,skill reference,11056,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+.claude/skills/ui-ux-pro-max/data/styles.csv,skill reference,40970,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+.claude/skills/ui-ux-pro-max/data/typography.csv,skill reference,31878,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+.claude/skills/ui-ux-pro-max/data/ui-reasoning.csv,skill reference,31071,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+.claude/skills/ui-ux-pro-max/data/ux-guidelines.csv,skill reference,18766,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+.claude/skills/ui-ux-pro-max/data/web-interface.csv,skill reference,7472,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+.codex/skills/claude-statusline/SKILL.md,skill,7850,18,6,12,0,0,0,0,0,0,6,0,6,0,0,0,0,True,True,True,True
+.ts-agent/skills/claude-statusline/CHANGELOG.md,skill reference,12390,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+.ts-agent/skills/claude-statusline/README.md,skill reference,5492,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+.ts-agent/skills/claude-statusline/SKILL.md,skill,8260,18,6,12,0,0,0,0,0,0,6,0,6,0,0,0,0,True,True,True,True
+.ts-agent/skills/claude-statusline/references/statusline.md,skill reference,17663,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+.ts-agent/skills/claude-statusline/references/troubleshooting.md,skill reference,7169,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+.ts-agent/skills/claude-statusline/references/usage-data.md,skill reference,7138,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+.ts-agent/skills/claude-statusline/references/usage-report.md,skill reference,7364,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+AGENTS.md,instruction/rule,2412,18,18,0,0,0,0,0,0,18,0,2,0,0,0,0,18,True,True,True,False
+CHANGELOG.md,document,384651,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+CONTRIBUTING.md,document,8388,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+README.ja.md,document,43716,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+README.md,document,30991,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+README.zh-CN.md,document,32332,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+SECURITY.md,document,767,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+SUPPORT.md,document,4023,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+crates/cccc-cli/README.md,document,2458,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+crates/cccc-core/tests/fixtures/mail_notice_history.README.md,document,1816,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+crates/cccc-core/tests/fixtures/mail_notice_read_history.README.md,document,1224,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+crates/cccc-core/tests/fixtures/task-revision/README.md,document,287,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+crates/cccc-daemon/src/session_owner/fixtures/contract1/README.md,document,1133,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+crates/cccc-daemon/tests/fixtures/ledger-search/README.md,document,217,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+crates/cccc-daemon/tests/fixtures/python-0.4.35/f2-product-state/workspace/docs/voice-secretary/fixture-voice-notes.md,document,45,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+crates/third-party/sherpa-onnx-sys/README.md,document,49557,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+crates/third-party/sherpa-onnx/README.md,document,49557,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/adr/0001-native-mattermost-im.md,document,1000,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/guide/agents-template.md,document,2738,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/guide/best-practices.md,document,14893,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/guide/capability-allowlist.md,document,4449,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/guide/connect.md,document,21527,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/guide/faq.md,document,17414,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/guide/frontend-memory.md,document,2397,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/guide/getting-started/cli-ja.md,document,12474,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/guide/getting-started/cli-zh.md,document,9323,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/guide/getting-started/cli.md,document,9124,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/guide/getting-started/docker.md,document,12759,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/guide/getting-started/index.md,document,5954,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/guide/getting-started/web.md,document,4283,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/guide/grok-web-model-runtime.md,document,9531,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/guide/group-bridge.md,document,1266,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/guide/im-bridge/dingtalk.md,document,7995,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/guide/im-bridge/discord.md,document,9184,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/guide/im-bridge/feishu.md,document,8742,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/guide/im-bridge/index.md,document,9806,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/guide/im-bridge/mattermost.md,document,12064,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/guide/im-bridge/slack.md,document,7437,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/guide/im-bridge/telegram.md,document,7682,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/guide/im-bridge/wecom.md,document,6713,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/guide/index.md,document,2331,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/guide/local-sessions.md,document,75202,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/guide/operations.md,document,17218,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/guide/runtimes.md,document,88727,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/guide/terminal-history.md,document,10049,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/guide/use-cases.md,document,7174,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/guide/voice-secretary.md,document,51405,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/guide/web-model-runtime.md,document,52124,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/guide/web-ui.md,document,147692,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/guide/workflows.md,document,3340,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/index.md,document,1583,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/reference/architecture.md,document,21319,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/reference/cli.md,document,31292,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/reference/features.md,document,36817,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/reference/positioning.md,document,1872,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/release/index.md,document,1793,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/release/v0.4.0_release_notes.md,document,3618,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/release/v0.4.10_release_notes.md,document,4311,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/release/v0.4.11_release_notes.md,document,6930,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/release/v0.4.12_release_notes.md,document,9832,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/release/v0.4.13_release_notes.md,document,7602,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/release/v0.4.14_release_notes.md,document,6520,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/release/v0.4.15_release_notes.md,document,8841,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/release/v0.4.16_release_notes.md,document,6550,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/release/v0.4.17_release_notes.md,document,4190,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/release/v0.4.18_release_notes.md,document,5940,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/release/v0.4.19_release_notes.md,document,3104,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/release/v0.4.1_release_notes.md,document,2169,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/release/v0.4.20_release_notes.md,document,4119,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/release/v0.4.21_release_notes.md,document,3442,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/release/v0.4.22_release_notes.md,document,4589,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/release/v0.4.23_release_notes.md,document,5318,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/release/v0.4.24_release_notes.md,document,3960,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/release/v0.4.25_release_notes.md,document,709,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/release/v0.4.26_release_notes.md,document,4877,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/release/v0.4.27_release_notes.md,document,5367,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/release/v0.4.28_release_notes.md,document,1624,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/release/v0.4.29_release_notes.md,document,6089,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/release/v0.4.2_release_notes.md,document,3390,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/release/v0.4.30_release_notes.md,document,5976,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/release/v0.4.31_release_notes.md,document,7230,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/release/v0.4.32_release_notes.md,document,10567,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/release/v0.4.33_release_notes.md,document,5807,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/release/v0.4.34_release_notes.md,document,13048,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/release/v0.4.35-rc1_release_notes.md,document,4733,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/release/v0.4.35_release_notes.md,document,9905,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/release/v0.4.36_release_notes.md,document,7734,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/release/v0.4.37_release_notes.md,document,9851,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/release/v0.4.38_release_notes.md,document,9286,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/release/v0.4.39_release_notes.md,document,12042,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/release/v0.4.3_release_notes.md,document,4810,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/release/v0.4.40_release_notes.md,document,16133,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/release/v0.4.41_release_notes.md,document,13562,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/release/v0.4.42_release_notes.md,document,13725,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/release/v0.4.43_release_notes.md,document,16141,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/release/v0.4.44_release_notes.md,document,11301,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/release/v0.4.45_release_notes.md,document,12163,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/release/v0.4.46_release_notes.md,document,14762,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/release/v0.4.47_release_notes.md,document,12277,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/release/v0.4.48_release_notes.md,document,25009,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/release/v0.4.49_release_notes.md,document,10209,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/release/v0.4.4_release_notes.md,document,1197,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/release/v0.4.50_release_notes.md,document,18942,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/release/v0.4.51_release_notes.md,document,24942,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/release/v0.4.52_release_notes.md,document,13967,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/release/v0.4.53_release_notes.md,document,12069,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/release/v0.4.54_release_notes.md,document,10172,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/release/v0.4.55_release_notes.md,document,16468,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/release/v0.4.56_release_notes.md,document,23619,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/release/v0.4.57_release_notes.md,document,21627,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/release/v0.4.58_release_notes.md,document,6575,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/release/v0.4.59_release_notes.md,document,15083,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/release/v0.4.5_release_notes.md,document,2727,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/release/v0.4.60_release_notes.md,document,12094,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/release/v0.4.61_release_notes.md,document,12226,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/release/v0.4.62_release_notes.md,document,14063,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/release/v0.4.63_release_notes.md,document,3177,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/release/v0.4.64_release_notes.md,document,12494,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/release/v0.4.6_release_notes.md,document,4446,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/release/v0.4.7_release_notes.md,document,2706,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/release/v0.4.8_release_notes.md,document,2711,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/release/v0.4.9_release_notes.md,document,4982,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/sdk/CLIENT_SDK.md,document,2025,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/sdk/index.md,document,811,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/specs/mattermost-im-acceptance.md,document,14254,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/specs/mattermost-im-features.md,document,12712,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/specs/mattermost-im.md,document,16044,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/standards/CCCC_CONNECT_V1.md,document,58363,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/standards/CCCC_CONTEXT_OPS_V1.md,document,20723,18,6,12,0,0,0,0,1,0,0,0,0,0,0,1,1,True,True,True,False
+docs/standards/CCCC_SESSION_OWNER_V1.md,document,25746,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/standards/index.md,document,1036,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/superpowers/plans/2026-03-13-desktop-pet-implementation.md,document,7741,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/superpowers/plans/2026-05-18-chat-delivery-ordering.md,document,13392,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/superpowers/plans/2026-06-21-im-bridge-lifecycle-boundaries.md,document,22404,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/superpowers/plans/2026-07-10-chat-special-mentions-bottom.md,document,3883,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/superpowers/plans/2026-07-11-actor-advanced-tabs.md,document,1792,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/superpowers/plans/2026-07-11-actor-secret-manager-bulk-add.md,document,2693,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/superpowers/plans/2026-07-11-actor-secret-manager.md,document,6959,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/superpowers/plans/2026-07-11-environment-variable-section-label.md,document,1440,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/superpowers/plans/2026-07-12-phase-one-quality-gates.md,document,5457,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/superpowers/plans/2026-07-12-vite-plus-migration.md,document,6514,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/superpowers/plans/2026-07-12-web-dependency-upgrade.md,document,8422,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/superpowers/plans/2026-07-13-vite-plus-best-practice-closeout.md,document,5085,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/superpowers/prd_slash_commands.md,document,9691,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/superpowers/specs/2026-03-13-desktop-pet-design.md,document,11601,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/superpowers/specs/2026-05-14-actor-fresh-relaunch-design.md,document,10686,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/superpowers/specs/2026-07-10-chat-special-mentions-bottom-design.md,document,1394,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/superpowers/specs/2026-07-11-actor-advanced-tabs-design.md,document,1701,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/superpowers/specs/2026-07-11-actor-secret-manager-design.md,document,10159,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/superpowers/specs/2026-07-12-vite-plus-migration-design.md,document,3564,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/superpowers/specs/2026-07-12-web-dependency-upgrade-design.md,document,3132,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+docs/superpowers/specs/2026-07-13-vite-plus-best-practice-closeout-design.md,document,4914,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+resources/capability_skills/knowledge-synthesis/SKILL.md,skill,8526,18,6,12,0,0,0,0,0,0,6,0,6,0,0,0,0,True,True,True,True
+resources/capability_skills/review-contract/SKILL.md,skill,16708,18,6,12,0,0,0,0,0,0,6,0,6,0,0,0,0,True,True,True,True
+resources/capability_skills/source-driven-development/SKILL.md,skill,10104,18,6,12,0,0,0,0,0,0,6,0,6,0,0,0,0,True,True,True,True
+resources/capability_skills/validate-data/SKILL.md,skill,14916,18,6,12,0,0,0,0,0,0,6,0,6,0,0,0,0,True,True,True,True
+resources/cccc-help.md,document,11827,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+resources/cccc-self-evolution.md,document,4138,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+resources/voice-secretary-guidance.md,document,647,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+tests/fixtures/help_markdown_legacy_tag_roundtrip.md,document,209,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
+web/src/styles/README.md,document,1434,18,6,12,0,0,0,0,0,0,0,0,0,0,0,0,0,True,True,True,True
