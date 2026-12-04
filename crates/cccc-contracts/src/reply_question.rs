@@ -463,6 +463,64 @@ mod tests {
     }
 
     #[test]
+    fn every_limit_counts_unicode_scalar_values_and_rejects_without_truncating() {
+        // context (4000): the message text becomes the context.
+        let fits = "é".repeat(MAX_CONTEXT_CHARS);
+        assert!(fits.len() > MAX_CONTEXT_CHARS);
+        Question::from_request(&json!({"v": 1, "prompt": "p"}), &fits).expect("context fits");
+        let error = Question::from_request(
+            &json!({"v": 1, "prompt": "p"}),
+            &"é".repeat(MAX_CONTEXT_CHARS + 1),
+        )
+        .expect_err("context over the limit");
+        assert_eq!(
+            error_fields(&error),
+            (
+                "question.context",
+                Some(MAX_CONTEXT_CHARS),
+                Some(MAX_CONTEXT_CHARS + 1)
+            )
+        );
+        // label (80), consequence (240) and recommendation reason (240).
+        for (input, field, limit) in [
+            (
+                json!({"v": 1, "prompt": "p", "options": [{"label": "é".repeat(MAX_LABEL_CHARS + 1)}, {"label": "b"}]}),
+                "question.options[0].label",
+                MAX_LABEL_CHARS,
+            ),
+            (
+                json!({"v": 1, "prompt": "p", "options": [{"label": "a", "consequence": "é".repeat(MAX_NOTE_CHARS + 1)}, {"label": "b"}]}),
+                "question.options[0].consequence",
+                MAX_NOTE_CHARS,
+            ),
+            (
+                json!({"v": 1, "prompt": "p", "options": [{"label": "a"}, {"label": "b"}], "recommended": {"option_id": "A", "reason": "é".repeat(MAX_NOTE_CHARS + 1)}}),
+                "question.recommended.reason",
+                MAX_NOTE_CHARS,
+            ),
+        ] {
+            let error = Question::from_request(&input, "").expect_err("over the limit");
+            assert_eq!(
+                error_fields(&error),
+                (field, Some(limit), Some(limit + 1)),
+                "{input}"
+            );
+        }
+        // Each limit accepts exactly its maximum in multi-byte text: the
+        // count is scalar values, not bytes, and nothing is truncated to fit.
+        Question::from_request(
+            &json!({"v": 1, "prompt": "p", "options": [{"label": "é".repeat(MAX_LABEL_CHARS), "consequence": "é".repeat(MAX_NOTE_CHARS)}, {"label": "b"}], "recommended": {"option_id": "A", "reason": "é".repeat(MAX_NOTE_CHARS)}}),
+            "",
+        )
+        .expect("every limit accepts its maximum");
+        // A free-text answer keeps its 4000-character limit in scalar values too.
+        let fits = "é".repeat(MAX_ANSWER_CHARS);
+        let answer = Answer::parse(&json!({"v": 1, "text": fits})).expect("answer fits");
+        assert_eq!(answer.text.as_deref(), Some(fits.as_str()));
+        assert!(Answer::parse(&json!({"v": 1, "text": "é".repeat(MAX_ANSWER_CHARS + 1)})).is_err());
+    }
+
+    #[test]
     fn invalid_requests_name_the_field_and_the_limit() {
         let cases = [
             (json!({"v": 2, "prompt": "p"}), "question.v"),
