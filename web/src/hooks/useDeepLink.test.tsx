@@ -195,9 +195,10 @@ it("opens a worker notification without discarding unsaved work", async () => {
   setWorkspaceDirty(owner, true);
   useUIStore.getState().setSidebarOpen(true);
   const data = { type: "cccc:push:open", v: 1, group_id: "a", event_id: "message-1" };
+  const firstDeadline = Date.now() + 5_000;
   let ack!: ReturnType<typeof vi.fn>;
   await act(async () => {
-    ack = pushMessage(container, data);
+    ack = pushMessage(container, data, undefined, firstDeadline);
   });
   expect(ack).toHaveBeenCalledExactlyOnceWith({ handled: true });
   expect(message).not.toHaveBeenCalled();
@@ -209,7 +210,7 @@ it("opens a worker notification without discarding unsaved work", async () => {
   expect(message).not.toHaveBeenCalled();
   expect(useUIStore.getState().sidebarOpen).toBe(true);
 
-  await act(async () => pushMessage(container, data));
+  await act(async () => pushMessage(container, data, undefined, firstDeadline + 1));
   await act(async () => finishWorkspaceNavigation(true));
   expect(message).toHaveBeenCalledExactlyOnceWith("a", "message-1");
   expect(useUIStore.getState().sidebarOpen).toBe(false);
