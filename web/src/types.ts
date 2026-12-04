@@ -825,6 +825,7 @@ export type Task = {
   source?: TaskSource | null;
 };
 
+// #region task-source
 /** A task's link to an entry in the project's backlog file. */
 export type BacklogSource = { kind?: "backlog"; scope_key: string; path: string; entry_id: string };
 export type TrackerProvider = "github" | "jira";
@@ -838,6 +839,7 @@ export type TrackerSource = {
   synced_at: string;
 };
 export type TaskSource = BacklogSource | TrackerSource;
+// #endregion task-source
 
 export type BacklogProblem = { code: string; line: number; message: string };
 

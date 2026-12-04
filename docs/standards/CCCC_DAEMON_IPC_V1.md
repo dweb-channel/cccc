@@ -52,31 +52,13 @@ If the descriptor file is missing or invalid, a client MAY fall back to:
 
 ### 3.1 `ccccd.addr.json` Schema
 
-The daemon writes a JSON object with the following fields:
+<<< ../../crates/cccc-contracts/tests/fixtures/ipc-address.json
 
-```json
-{
-  "v": 1,
-  "transport": "unix",
-  "path": "/home/alice/.cccc/daemon/ccccd.sock",
-  "host": "",
-  "port": 0,
-  "pid": 12345,
-  "version": "0.4.x",
-  "source_id": "<selected-source-fingerprint>",
-  "ts": "2026-01-13T12:34:56Z"
-}
-```
-
-Rules:
-- `v` MUST be `1`.
-- `transport` MUST be `"unix"` or `"tcp"`.
-- If `transport == "unix"`, `path` MUST be a non-empty filesystem path.
-- If `transport == "tcp"`, `host` MUST be a connectable host (typically `127.0.0.1`) and `port` MUST be a positive integer.
-- `source_id` is optional diagnostic metadata: the daemon build's fingerprint
-  of selected CCCC source inputs. It does not identify the executable bytes,
-  cached tool declarations, or the process that handled a particular request.
-- Clients MUST treat unknown fields as ignorable metadata (but SHOULD preserve them if re-writing).
+A `unix` descriptor supplies the socket `path`. A `tcp` descriptor supplies a
+connectable `host` and positive `port`. Optional `source_id` fingerprints the
+daemon build's selected source inputs. Check executable bytes, cached tool
+declarations and the process serving a request separately. Readers ignore
+unknown metadata and should preserve it when rewriting the descriptor.
 
 ### 3.2 Daemon Runtime Files (Non-normative)
 
@@ -261,56 +243,33 @@ Rules:
 
 ## 5. Request/Response Envelope (Normative)
 
-Daemon IPC v1 uses the envelope defined in `crates/cccc-contracts/src/ipc.rs`.
+The native wire types are declared in `crates/cccc-contracts/src/ipc.rs`.
 
 ### 5.1 Request
 
-```ts
-interface DaemonRequestV1 {
-  v: 1
-  op: string
-  args?: Record<string, unknown> // default {}
-}
-```
+<<< ../../crates/cccc-contracts/tests/fixtures/ipc-request.json
 
-Rules:
-- `v` MUST be `1`.
-- `op` MUST be a non-empty string (snake_case in CCCC v0.4.x).
-- Clients MUST NOT send unknown top-level fields (the daemon is strict at the envelope level).
-- `args` keys are defined per operation. The message-write operations in §8.6 reject keys they do not accept with `unknown_arguments`; other operations may ignore them.
+Omitting `v` or `args` supplies version 1 or an empty object. The decoder rejects
+other versions and unknown envelope fields. Select an operation by its nonempty
+name. See each operation for its arguments and §8.6 for the message-write checks.
 
 ### 5.2 Response
 
-```ts
-interface DaemonResponseV1 {
-  v: 1
-  ok: boolean
-  result: Record<string, unknown> // default {}
-  error?: DaemonErrorV1 | null
-}
+Each object below is a separate response.
 
-interface DaemonErrorV1 {
-  code: string
-  message: string
-  details: Record<string, unknown> // default {}
-}
-```
+<<< ../../crates/cccc-contracts/tests/fixtures/ipc-responses.json
 
-Rules:
-- `v` MUST be `1`.
-- If `ok == true`, `error` MUST be omitted or `null`.
-- If `ok == false`, `error` MUST be present.
-- Clients MUST NOT expect a stable schema for `result` beyond what each `op` specifies.
+A successful response omits `error` or sets it to null. A failed response
+includes the error object. Each operation defines its own `result`.
 
 ## 6. Error Model (Normative)
 
-The error envelope shape in §5.2 is **normative**: daemons MUST return errors using this shape for all application-level failures.
+Application-level failures use the response envelope in §5.2.
 
 ### 6.1 Error Code Conventions
 
 - `error.code` MUST be a stable, machine-readable token.
 - `error.message` MUST be human-readable.
-- `error.details` MUST be a JSON object (may be empty).
 - The set of `error.code` values is an open set; clients MUST handle unknown codes gracefully.
 
 Common codes used by CCCC v0.4.x include (non-exhaustive):
@@ -6120,28 +6079,11 @@ environment. It never copies Analyst, Actor or ASR credentials.
 
 #### Message write arguments
 
-These message-write operations check the top-level keys of each request before
-they act: `send` and `message_send`, `reply`, `send_files`,
-`send_cross_group`, `tracked_send`, `system_notify`, `slash_skill_dispatch`,
-`local_session_send`, `connect_send`, `connect_send_files` and
-`message_upload_preflight`. Each accepts the Args its
-section lists, the fields it refuses with an error of its own, and the
-metadata CCCC's ports attach; the lists are defined in
-`crates/cccc-contracts/src/message_args.rs`:
-
-- `actor_id`, the calling Actor as MCP tools name it;
-- captured session authority: `_cccc_native_binding`, `_cccc_web_binding` and,
-  on `local_session_send`, `_cccc_native_source_binding`;
-- `_voice_origin`, the Chet voice origin, and `_cccc_chet_web_admin`, Chet
-  admission from the Web;
-- `require_peer_insight`, the Agent Insight profile marker;
-- on the chat operations, `idempotency_key` is accepted, but only `client_id`
-  selects a replay. MCP normalizes the public `idempotency_key` to `client_id`
-  for message send, reply and file send, including same-instance cross-Group
-  messages and qualified Connect routes;
-- on `send` and `reply`, inbound IM provenance: `transport`, `im_platform`,
-  `im_chat_id`, `im_thread_id`, `source_platform`, `source_user_id` and
-  `source_message_id`, which a reply drops.
+`MessageWrite` in `crates/cccc-contracts/src/message_args.rs` defines the
+accepted top-level keys for chat, Connect, tracked, local-session, notification
+and upload operations, including port-supplied metadata. The MCP message tools
+map `idempotency_key` to the IPC replay key `client_id`. A reply drops incoming
+IM provenance.
 
 Connect writes accept their qualified destination (`instance_id` and
 `target_group_id`), canonical `client_id`, and message content. The operations

@@ -1,0 +1,10 @@
+{
+  "v": 1,
+  "context": "The review is ready.",
+  "prompt": "Where should the report go?",
+  "options": [
+    {"id": "A", "label": "Project", "consequence": "Everyone on this project can read it."},
+    {"id": "B", "label": "My drafts"}
+  ],
+  "recommended": {"option_id": "A", "reason": "The team requested the report."}
+}

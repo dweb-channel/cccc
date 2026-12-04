@@ -116,56 +116,22 @@ context file already holds stay in that file unchanged and are never returned.
 
 ### 3.2 Tasks
 
-Task statuses:
+Writes use the following values for `TaskStatus`, `TaskType` and `TaskWaitingOn`.
 
-```ts
-type TaskStatus = "planned" | "active" | "done" | "archived"
-```
+<<< ../../crates/cccc-core/src/context/task_apply.rs#task-values
 
-Checklist statuses:
+The MCP checklist editor offers `pending`, `in_progress` and `done`. Readers
+preserve other checklist status strings found in stored tasks.
 
-```ts
-type ChecklistStatus = "pending" | "in_progress" | "done"
-```
+The client type below describes optional task source metadata.
 
-Waiting values:
+<<< ../../web/src/types.ts#task-source
 
-```ts
-type TaskWaitingOn = "none" | "user" | "actor" | "external"
-```
+An untagged backlog source keeps its identity on replay. Show a missing entry
+if it disappears. A reference grants no file access, and editing it does not
+read or change its source. These records pass the [wire validator](https://github.com/dweb-channel/4c/blob/main/crates/cccc-contracts/src/task_source.rs).
 
-Task type values:
-
-```ts
-type TaskType =
-  | "free"
-  | "standard"
-  | "optimization"
-```
-
-Task source references are optional metadata:
-
-```ts
-type BacklogSource = { kind?: "backlog"; scope_key: string; path: string; entry_id: string }
-type TrackerSource = {
-  kind: "tracker"; provider: "github" | "jira"; instance: string; key: string
-  url: string; title_at_import: string; synced_at: string
-}
-type TaskSource = BacklogSource | TrackerSource
-```
-
-`path` MUST be a normalized workspace-relative path without traversal. `entry_id`
-MUST contain exactly 12 lowercase hexadecimal characters. `scope_key` MUST be
-nonempty. Other source fields are rejected. A source reference does not grant
-file access, read the file, or write backlog content. The referenced file or
-entry may later disappear; clients MUST show a missing source rather than
-silently matching another entry by title. Backlog sources written before the kind
-field was introduced continue to denote the same entry, including during promote
-replay. Tracker references require their explicit discriminator, canonical issue URL,
-original title and RFC 3339 sync time. GitHub identifies an issue by lowercase
-owner/repository and a positive decimal number. Jira uses the canonical site URL
-(including a deployment's context path) and the project issue key. Editing source
-metadata does not fetch an issue.
+<<< ../../crates/cccc-contracts/tests/fixtures/task-sources.json
 
 Use `tracker_import` and `tracker_refresh` for provider reads. Refresh replaces
 the mapped title, notes, priority and lifecycle status, and links a Jira parent

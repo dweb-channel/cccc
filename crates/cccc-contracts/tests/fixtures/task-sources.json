@@ -1,0 +1,13 @@
+[
+  {"kind":"backlog","scope_key":"project","path":"docs/BACKLOG.md","entry_id":"aabbccddeeff"},
+  {
+    "kind":"tracker", "provider":"github", "instance":"owner/repo", "key":"31",
+    "url":"https://github.com/owner/repo/issues/31",
+    "title_at_import":"Report", "synced_at":"2026-01-01T01:15:00Z"
+  },
+  {
+    "kind":"tracker", "provider":"jira", "instance":"https://example.org/jira", "key":"ENG-31",
+    "url":"https://example.org/jira/browse/ENG-31",
+    "title_at_import":"Report", "synced_at":"2026-01-01T01:15:00Z"
+  }
+]

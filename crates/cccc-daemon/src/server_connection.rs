@@ -237,22 +237,47 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn malformed_connection_does_not_panic() {
-        let temp = tempfile::tempdir().expect("tempdir");
+    async fn v1_envelope_validation_precedes_dispatch_and_stream_upgrade() {
+        let temp = tempfile::tempdir().expect("temporary home");
         let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-        let (mut client, server) = tokio::io::duplex(1024);
+        let (client, server) = tokio::io::duplex(1024);
         let (shutdown, _) = watch::channel(false);
         let lock = DispatchLocks::default();
         let task = tokio::spawn(async move { handle(server, home, &shutdown, &lock).await });
-        client.write_all(b"not-json\n").await.expect("write");
-        let mut response = String::new();
-        BufReader::new(&mut client)
-            .read_line(&mut response)
-            .await
-            .expect("read");
-        assert!(response.contains("invalid_request"));
-        client.shutdown().await.expect("shutdown");
-        assert!(task.await.expect("join").is_ok());
+        let mut client = BufReader::new(client);
+        for (frame, expected_error) in [
+            ("not-json", Some("invalid_request")),
+            (r#"{"v":2,"op":"ping"}"#, Some("invalid_request")),
+            (r#"{"v":2,"op":"events_stream"}"#, Some("invalid_request")),
+            (r#"{"op":" "}"#, Some("unknown_op")),
+            (r#"{"op":"ping"}"#, None),
+            (r#"{"op":"events_stream"}"#, Some("missing_group_id")),
+        ] {
+            client
+                .get_mut()
+                .write_all(frame.as_bytes())
+                .await
+                .expect("write");
+            client
+                .get_mut()
+                .write_all(b"\n")
+                .await
+                .expect("finish request frame");
+            let mut line = String::new();
+            client.read_line(&mut line).await.expect("read response");
+            let response: cccc_contracts::DaemonResponse =
+                serde_json::from_str(&line).expect("reply");
+            assert_eq!(response.ok, expected_error.is_none(), "{frame}");
+            assert_eq!(
+                response.error.as_ref().map(|e| e.code.as_str()),
+                expected_error,
+                "{frame}"
+            );
+        }
+        drop(client);
+        task.await
+            .expect("server task")
+            .expect("connection handled");
     }
 
     #[tokio::test]

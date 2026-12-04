@@ -41,7 +41,7 @@ const SUPPORTED_LEGACY_PROTOCOL_VERSIONS: &[&str] = &["2025-11-25", "2025-06-18"
 const DEFAULT_LEGACY_PROTOCOL_VERSION: &str = SUPPORTED_LEGACY_PROTOCOL_VERSIONS[0];
 
 /// General capability discovery guidance shared by MCP handshake transports.
-pub const CAPABILITY_INSTRUCTIONS: &str = "CCCC also offers optional skills and MCP servers for research with cited sources, current web facts, papers, reading office files, spreadsheets, data checks, contract redlines, public repository questions and code that must match a library's version. When a task would clearly gain from one, or your approach has a concrete gap, browse recommended ones or search by a word with cccc_capability_search; read an entry's limits before enabling it with cccc_capability_use. Keep your own tools when they are enough.";
+pub const CAPABILITY_INSTRUCTIONS: &str = "CCCC provides on-demand skills and MCP capabilities when existing tools have a gap. Browse or search with `cccc_capability_search`, check limits, and invoke with `cccc_capability_use`.";
 
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct ToolCallError {

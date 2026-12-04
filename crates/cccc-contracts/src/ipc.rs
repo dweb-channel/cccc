@@ -1,10 +1,13 @@
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, de};
 use serde_json::{Map, Value};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct DaemonRequest {
-    #[serde(default = "protocol_version")]
+    #[serde(
+        default = "protocol_version",
+        deserialize_with = "read_protocol_version"
+    )]
     pub v: u8,
     pub op: String,
     #[serde(default)]
@@ -23,7 +26,10 @@ pub struct DaemonError {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct DaemonResponse {
-    #[serde(default = "protocol_version")]
+    #[serde(
+        default = "protocol_version",
+        deserialize_with = "read_protocol_version"
+    )]
     pub v: u8,
     pub ok: bool,
     #[serde(default)]
@@ -67,6 +73,7 @@ pub enum Transport {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct DaemonAddress {
+    #[serde(deserialize_with = "read_protocol_version")]
     pub v: u8,
     pub transport: Transport,
     #[serde(default)]
@@ -85,6 +92,17 @@ pub struct DaemonAddress {
 
 const fn protocol_version() -> u8 {
     1
+}
+
+fn read_protocol_version<'de, D: Deserializer<'de>>(input: D) -> Result<u8, D::Error> {
+    let version = u8::deserialize(input)?;
+    if version == protocol_version() {
+        Ok(version)
+    } else {
+        Err(de::Error::custom(format!(
+            "unsupported daemon IPC version {version}"
+        )))
+    }
 }
 
 #[cfg(test)]

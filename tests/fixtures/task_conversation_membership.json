@@ -84,6 +84,12 @@
       "matches": false
     },
     {
+      "id": "inbound-with-destination",
+      "data": { "text": "T7 relayed", "src_group_id": "g-origin", "dst_group_id": "g-target" },
+      "inbound": true,
+      "matches": false
+    },
+    {
       "id": "inbound-instance",
       "data": {
         "text": "connected reply",
