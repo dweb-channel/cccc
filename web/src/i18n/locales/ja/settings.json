@@ -2350,6 +2350,25 @@
     "save": "接続を保存",
     "saving": "保存中…",
     "saved": "接続を保存しました。",
-    "invalid": "リポジトリ、Jira サイト、プロジェクトキー、認証情報を確認してください。"
+    "invalid": "リポジトリ、Jira サイト、プロジェクトキー、認証情報を確認してください。",
+    "configured": "設定済み",
+    "unconfigured": "未設定",
+    "configure": "設定",
+    "edit": "変更",
+    "collapse": "折りたたむ",
+    "cancel": "キャンセル",
+    "clear": "設定をクリア",
+    "githubSummaryEmpty": "リポジトリ未設定（ローカルの gh ログインを使用）。",
+    "githubSummaryUsingGh": "ローカルの gh ログインを使用",
+    "githubHelp": "owner/repository を入力してください。空欄で保存またはクリアで解除できます。",
+    "saveGithub": "GitHub を保存",
+    "jiraSummaryEmpty": "Jira Cloud および Jira Server / Data Center に対応。",
+    "tokenStoredBadge": "トークン保存済み",
+    "tokenKeepPlaceholder": "空欄で現在のトークンを保持",
+    "tokenReenter": "サイト、種類、またはアカウントが変更されたため、トークンの再入力が必要です。",
+    "showToken": "表示",
+    "hideToken": "非表示",
+    "saveJira": "Jira を保存",
+    "importHint": "設定はこのグループにのみ有効です。「プロジェクトコンテキスト → GitHub または Jira からインポート」で利用できます。"
   }
 }

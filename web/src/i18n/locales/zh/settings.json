@@ -2339,6 +2339,25 @@
     "save": "保存连接",
     "saving": "正在保存…",
     "saved": "连接已保存。",
-    "invalid": "请检查仓库、Jira 站点、项目键和凭据。"
+    "invalid": "请检查仓库、Jira 站点、项目键和凭据。",
+    "configured": "已配置",
+    "unconfigured": "未配置",
+    "configure": "配置",
+    "edit": "修改",
+    "collapse": "收起",
+    "cancel": "取消",
+    "clear": "清除配置",
+    "githubSummaryEmpty": "尚未指定仓库，将使用本机 gh 登录。",
+    "githubSummaryUsingGh": "使用本机 gh 登录",
+    "githubHelp": "输入 owner/repository，留空保存或点击「清除配置」可移除。",
+    "saveGithub": "保存 GitHub",
+    "jiraSummaryEmpty": "支持 Jira Cloud 与 Jira Server / Data Center。",
+    "tokenStoredBadge": "已保存令牌",
+    "tokenKeepPlaceholder": "留空以保留现有令牌",
+    "tokenReenter": "站点地址、部署类型或账号已变更，需重新输入令牌后保存。",
+    "showToken": "显示",
+    "hideToken": "隐藏",
+    "saveJira": "保存 Jira",
+    "importHint": "配置仅对当前群组生效，可在「项目上下文 → 从 GitHub 或 Jira 导入」中使用。"
   }
 }

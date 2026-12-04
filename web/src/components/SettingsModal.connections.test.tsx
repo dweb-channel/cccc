@@ -139,6 +139,14 @@ it("opens the Group's issue settings and saves a replacement token without redis
     tab!.click();
     await import("./modals/settings/TrackerSettingsTab");
   });
+  expect(host.textContent).toContain("org/repo");
+  expect(host.textContent).toContain("https://example.atlassian.net");
+  const jiraSection = host.querySelector('[data-tracker-provider="jira"]');
+  const editJiraBtn = jiraSection?.querySelector<HTMLButtonElement>("button");
+  expect(editJiraBtn).toBeDefined();
+  await act(async () => {
+    editJiraBtn!.click();
+  });
   const token = host.querySelector<HTMLInputElement>('input[type="password"]');
   expect(token?.value).toBe("");
   expect(host.textContent).toContain("tracker.tokenSaved");
@@ -157,6 +165,11 @@ it("opens the Group's issue settings and saves a replacement token without redis
     ([path, init]) => path === url && init?.method === "PUT",
   );
   expect(JSON.parse(write?.[1].body ?? "{}").jira.token).toBe("fixture-replacement");
-  expect(token!.value).toBe("");
-  expect(form.textContent).not.toContain("fixture-replacement");
+  expect(host.querySelector('input[type="password"]')).toBeNull();
+  await act(async () => {
+    jiraSection?.querySelector<HTMLButtonElement>("button")?.click();
+  });
+  const reopenedToken = host.querySelector<HTMLInputElement>('input[type="password"]');
+  expect(reopenedToken?.value).toBe("");
+  expect(host.textContent).not.toContain("fixture-replacement");
 });
