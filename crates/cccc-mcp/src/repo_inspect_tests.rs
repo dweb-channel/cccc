@@ -1,5 +1,4 @@
 use serde_json::{Value, json};
-use sha2::Digest;
 use std::path::Path;
 
 fn call(root: &Path, action: &str, args: Value) -> Value {

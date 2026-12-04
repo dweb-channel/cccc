@@ -965,7 +965,6 @@ fn bounded_reference_history(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use cccc_contracts::DaemonResponse;
 
     #[test]
     fn a_group_wait_counts_from_its_message_and_never_exceeds_the_period() {

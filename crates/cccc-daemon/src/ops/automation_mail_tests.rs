@@ -6,7 +6,7 @@ use cccc_core::ledger;
 use serde_json::Value;
 
 struct Fixture {
-    temp: tempfile::TempDir,
+    _temp: tempfile::TempDir,
     home: HomeLayout,
     store: GroupStore,
     group: GroupDoc,
@@ -35,7 +35,7 @@ impl Fixture {
         );
         store.save(&group).expect("save");
         Self {
-            temp,
+            _temp: temp,
             home,
             store,
             group,

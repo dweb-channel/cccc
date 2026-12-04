@@ -1,6 +1,5 @@
-use cccc_contracts::{Actor, ActorRuntime, DaemonRequest, GroupState, RunnerKind};
+use cccc_contracts::{Actor, ActorRuntime, GroupState, RunnerKind};
 use cccc_core::{GroupStore, HomeLayout, Scope, actors};
-use serde_json::{Map, json};
 
 use crate::dispatch_concurrency::DispatchLocks;
 

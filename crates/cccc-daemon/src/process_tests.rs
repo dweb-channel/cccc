@@ -134,6 +134,7 @@ async fn an_expired_startup_budget_is_rejected_before_attempting_process_creatio
 }
 
 #[cfg(unix)]
+#[allow(dead_code)]
 fn failing_daemon() -> DetachedDaemon {
     DetachedDaemon::new("/bin/sh", ["-c", "exit 23"])
 }

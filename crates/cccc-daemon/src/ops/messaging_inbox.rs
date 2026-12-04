@@ -354,6 +354,7 @@ mod tests {
     use cccc_core::{GroupStore, HomeLayout, actors, inbox, ledger, local_sessions};
     use serde_json::{Map, Value, json};
 
+    #[allow(dead_code)]
     fn request(value: Value) -> DaemonRequest {
         DaemonRequest {
             v: 1,

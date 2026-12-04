@@ -315,8 +315,8 @@ pub fn resolve_file(home: &HomeLayout, id: &str, relative: &str) -> io::Result<P
         .and_then(|value| value.to_str())
         .unwrap_or("")
         .to_ascii_lowercase();
-    if !declared_style
-        && !(asset.starts_with("assets")
+    if !(declared_style
+        || asset.starts_with("assets")
             && matches!(
                 extension.as_str(),
                 "css"

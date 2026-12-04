@@ -20,6 +20,7 @@ impl DingTalkCardToken for FakeToken {
 struct CapturedRequest {
     method: &'static str,
     path: String,
+    #[allow(dead_code)]
     headers: HeaderMap,
     body: Value,
 }
@@ -33,8 +34,11 @@ struct ServerState {
 #[derive(Clone, Copy)]
 enum ServerMode {
     Success,
+    #[allow(dead_code)]
     FailCreates,
+    #[allow(dead_code)]
     FailDirectCreate,
+    #[allow(dead_code)]
     FailFinalize,
 }
 

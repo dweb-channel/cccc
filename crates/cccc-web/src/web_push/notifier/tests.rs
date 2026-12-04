@@ -156,7 +156,9 @@ struct Device {
     bodies: Arc<std::sync::Mutex<Vec<Vec<u8>>>>,
     status: Arc<AtomicU16>,
     /// Told when a request arrives.
+    #[allow(dead_code)]
     arrived: Arc<tokio::sync::Notify>,
+    #[allow(dead_code)]
     release: Arc<tokio::sync::Notify>,
 }
 

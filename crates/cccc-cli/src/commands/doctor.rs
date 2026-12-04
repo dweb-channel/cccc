@@ -237,6 +237,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::type_complexity)]
     fn doctor_summary_explains_installation_and_service_evidence() {
         let cases: &[(&str, Value, &[(&str, &str)])] = &[
             (

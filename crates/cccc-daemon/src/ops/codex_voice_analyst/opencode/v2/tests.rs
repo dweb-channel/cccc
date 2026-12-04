@@ -48,6 +48,7 @@ fn deliver(state: &mut events::State, inner: &Inner, id: &str) {
     );
 }
 
+#[allow(dead_code)]
 fn answer(state: &mut events::State, inner: &Inner, id: &str) {
     observe(
         state,

@@ -113,7 +113,7 @@ mod tests {
     use crate::transcript_archive::HistoryConfig;
     use std::collections::VecDeque;
     use std::io::{Read, Write};
-    use std::sync::{Arc, Condvar, Mutex};
+    use std::sync::{Arc, Mutex};
 
     struct ChunkReader {
         chunks: VecDeque<Vec<u8>>,

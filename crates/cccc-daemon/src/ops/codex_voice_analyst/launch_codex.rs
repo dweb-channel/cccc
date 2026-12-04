@@ -354,7 +354,9 @@ fn confirms_secretary_root(roots: &Value, root: &std::path::Path) -> bool {
 
 #[cfg(test)]
 mod secretary_root_tests {
+    #[cfg(windows)]
     use super::confirms_secretary_root;
+    #[cfg(windows)]
     use serde_json::{Value, json};
 
     /// Codex on Windows reports the workspace without the verbatim prefix that

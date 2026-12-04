@@ -22,6 +22,7 @@ use tracing::Instrument;
 pub(in crate::ops::local_headless) mod control_fixture;
 #[cfg(all(test, unix))]
 #[path = "notice_gate_tests.rs"]
+#[allow(dead_code)]
 mod notice_gate_tests;
 #[cfg(all(test, unix))]
 #[path = "shutdown_tests.rs"]

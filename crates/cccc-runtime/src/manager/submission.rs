@@ -295,6 +295,7 @@ mod tests {
 
     enum Step {
         Write(usize),
+        #[allow(dead_code)]
         CancelAfter(usize),
         Error,
     }

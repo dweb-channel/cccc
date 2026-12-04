@@ -21,6 +21,7 @@ struct Fixture {
     _temp: tempfile::TempDir,
     home: HomeLayout,
     router: Router,
+    #[allow(dead_code)]
     state: crate::AppState,
     admin: String,
     member: String,

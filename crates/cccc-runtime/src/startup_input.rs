@@ -328,6 +328,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::type_complexity)]
     fn native_startup_screens_classify_ready_input_and_blocking_prompts() {
         use ActorRuntime::*;
         let scenarios: &[(&str, &[(ActorRuntime, bool, &str)])] = &[

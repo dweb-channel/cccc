@@ -89,6 +89,7 @@ impl Fixture {
         }
     }
 
+    #[allow(dead_code)]
     fn request(&self, op: &str, args: Value) -> cccc_contracts::DaemonResponse {
         let mut args = args.as_object().expect("arguments").clone();
         args.insert("group_id".into(), json!(self.group.group_id));

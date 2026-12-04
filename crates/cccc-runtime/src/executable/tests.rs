@@ -49,6 +49,7 @@ fn windows_resolution_does_not_restore_extensions_excluded_by_pathext() {
 }
 
 #[test]
+#[allow(clippy::type_complexity)]
 fn windows_batch_wrapping_escapes_the_program_and_arguments_after_call() {
     let cases: &[(&str, &[&str], &str, Option<&str>, &[&str])] = &[
         (

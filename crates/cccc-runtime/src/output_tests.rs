@@ -1,6 +1,7 @@
 use super::OutputBuffer;
 
 #[test]
+#[allow(clippy::type_complexity)]
 fn tail_pages_preserve_absolute_offsets_for_ascii_and_partial_utf8() {
     let cases: &[(&str, &[&[u8]], usize, &str, u64, u64)] = &[
         (
@@ -30,6 +31,7 @@ fn tail_pages_preserve_absolute_offsets_for_ascii_and_partial_utf8() {
 }
 
 #[test]
+#[allow(clippy::type_complexity)]
 fn retained_history_tracks_absolute_cursors_across_session_origins_and_trimming() {
     let cases: &[(&str, u64, &[&[u8]], Option<usize>, &str, u64)] = &[
         ("resumed session", 42, &[b"next"], None, "next", 42),

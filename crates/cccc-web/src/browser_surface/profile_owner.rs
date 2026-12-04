@@ -142,6 +142,7 @@ async fn locate_opened_browser(profile: &Path) -> Result<Option<(u32, String)>> 
 /// identity confirms it ended. Without a recorded process, the profile's
 /// SingletonLock names it.
 #[cfg(any(target_os = "macos", all(test, unix)))]
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub(super) async fn stop_opened_browser(
     profile: &Path,
     process: Option<&(u32, String)>,
