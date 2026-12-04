@@ -53,16 +53,47 @@ fn actor(f: &Fixture, id: &str) -> cccc_contracts::Actor {
 }
 
 #[test]
-fn a_member_sets_its_own_badge_and_the_missing_parts_come_from_it() {
+fn badge_updates_check_inputs_and_callers_then_persist_defaults_and_overrides() {
     let f = fixture();
     let ping = ok(&f.home, "ping", json!({}));
     assert_eq!(ping.result["capabilities"]["actor_avatar_update"], true);
-
-    let set = ok(
-        &f.home,
-        "actor_avatar_update",
-        json!({"group_id":f.group,"actor_id":"cobalt","by":"cobalt","mode":"badge"}),
-    );
+    let update = |by: &str, mut fields: Value| {
+        fields["group_id"] = json!(f.group);
+        fields["actor_id"] = json!("cobalt");
+        fields["by"] = json!(by);
+        call(&f.home, "actor_avatar_update", fields)
+    };
+    for (by, fields, expected) in [
+        (
+            "cobalt",
+            json!({"mode":"badge","initials":"Fee","color":"teal"}),
+            "invalid_args",
+        ),
+        (
+            "cobalt",
+            json!({"mode":"badge","initials":"F e","color":"teal"}),
+            "invalid_args",
+        ),
+        (
+            "cobalt",
+            json!({"mode":"badge","initials":"Fe","color":"#ff0000"}),
+            "invalid_args",
+        ),
+        (
+            "cobalt",
+            json!({"mode":"badge","initials":42}),
+            "invalid_args",
+        ),
+        ("cobalt", json!({"mode":"emoji"}), "invalid_args"),
+        ("lead", json!({"mode":"default"}), "permission_denied"),
+        ("ghost", json!({"mode":"default"}), "permission_denied"),
+    ] {
+        let denied = update(by, fields.clone());
+        assert_eq!(code(&denied), Some(expected), "{by}: {fields}");
+        assert!(actor(&f, "cobalt").avatar_badge.is_none(), "{by}: {fields}");
+    }
+    let set = update("cobalt", json!({"mode":"badge"}));
+    assert!(set.ok, "{:?}", set.error);
     assert_eq!(set.result["actor"]["avatar_badge"]["text"], "Co");
     assert_eq!(
         set.result["actor"]["avatar_badge"]["color"],
@@ -70,66 +101,18 @@ fn a_member_sets_its_own_badge_and_the_missing_parts_come_from_it() {
     );
     assert_eq!(set.result["event"]["kind"], "actor.update");
     assert_eq!(set.result["event"]["by"], "cobalt");
-
-    let chosen = ok(
-        &f.home,
-        "actor_avatar_update",
-        json!({"group_id":f.group,"actor_id":"cobalt","by":"cobalt","mode":"badge","initials":"Co","color":"teal"}),
+    let chosen = update(
+        "cobalt",
+        json!({"mode":"badge","initials":"Co","color":"teal"}),
     );
+    assert!(chosen.ok, "{:?}", chosen.error);
     assert_eq!(
         chosen.result["actor"]["avatar_badge"],
         json!({"text":"Co","color":"teal"})
     );
-}
-
-#[test]
-fn members_cannot_change_another_members_avatar_and_the_user_can() {
-    let f = fixture();
-    // The foreman is no exception.
-    let denied = call(
-        &f.home,
-        "actor_avatar_update",
-        json!({"group_id":f.group,"actor_id":"cobalt","by":"lead","mode":"default"}),
-    );
-    assert_eq!(code(&denied), Some("permission_denied"));
-    let unknown = call(
-        &f.home,
-        "actor_avatar_update",
-        json!({"group_id":f.group,"actor_id":"cobalt","by":"ghost","mode":"default"}),
-    );
-    assert_eq!(code(&unknown), Some("permission_denied"));
-    ok(
-        &f.home,
-        "actor_avatar_update",
-        json!({"group_id":f.group,"actor_id":"cobalt","by":"user","mode":"badge","initials":"铁"}),
-    );
+    let by_user = update("user", json!({"mode":"badge","initials":"铁"}));
+    assert!(by_user.ok, "{:?}", by_user.error);
     assert_eq!(actor(&f, "cobalt").avatar_badge.expect("badge").text, "铁");
-}
-
-#[test]
-fn bad_badges_are_refused() {
-    let f = fixture();
-    for (initials, color) in [("Fee", "teal"), ("F e", "teal"), ("Fe", "#ff0000")] {
-        let refused = call(
-            &f.home,
-            "actor_avatar_update",
-            json!({"group_id":f.group,"actor_id":"cobalt","by":"cobalt","mode":"badge","initials":initials,"color":color}),
-        );
-        assert_eq!(code(&refused), Some("invalid_args"), "{initials} {color}");
-    }
-    let typed = call(
-        &f.home,
-        "actor_avatar_update",
-        json!({"group_id":f.group,"actor_id":"cobalt","by":"cobalt","mode":"badge","initials":42}),
-    );
-    assert_eq!(code(&typed), Some("invalid_args"));
-    let mode = call(
-        &f.home,
-        "actor_avatar_update",
-        json!({"group_id":f.group,"actor_id":"cobalt","by":"cobalt","mode":"emoji"}),
-    );
-    assert_eq!(code(&mode), Some("invalid_args"));
-    assert!(actor(&f, "cobalt").avatar_badge.is_none());
 }
 
 #[test]

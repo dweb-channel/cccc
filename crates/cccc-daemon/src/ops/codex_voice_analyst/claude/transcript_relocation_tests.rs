@@ -318,7 +318,7 @@ async fn refuses_symlinks_instead_of_hiding_them_with_relocation() {
 }
 
 #[tokio::test]
-async fn reports_missing_path_without_switching_a_fresh_session() {
+async fn missing_history_reports_the_published_path_for_fresh_and_resumed_sessions() {
     let fixture = Fixture::new();
     let mut fresh = TranscriptFollower::new(
         fixture.state.clone(),
@@ -336,11 +336,7 @@ async fn reports_missing_path_without_switching_a_fresh_session() {
             .to_string()
             .contains(&fixture.old.display().to_string())
     );
-}
 
-#[tokio::test]
-async fn missing_history_reports_the_session_and_does_not_adopt_another_session() {
-    let fixture = Fixture::new();
     std::fs::rename(
         &fixture.actual,
         fixture.actual.with_file_name("another-session.jsonl"),

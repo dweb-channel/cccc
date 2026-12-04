@@ -4,114 +4,99 @@ use cccc_core::HomeLayout;
 use serde_json::{Map, Value, json};
 
 #[test]
-fn chat_pagination_filters_noise_before_applying_limit() {
+fn ledger_pages_and_centered_windows_filter_the_same_growing_history() {
     let temp = tempfile::tempdir().expect("tempdir");
     let home = HomeLayout::from_path(temp.path().join("rust-home")).expect("home");
     let created = call(&home, "group_create", json!({"title":"pagination"}));
-    let group_id = created.result["group"]["group_id"]
+    let group = created.result["group"]["group_id"]
         .as_str()
         .expect("group id");
-
-    for index in 0..5 {
-        append(&home, group_id, "chat.message", &format!("chat-{index}"));
+    let append_noisy_chat = |index| {
+        append(&home, group, "chat.message", &format!("chat-{index}"));
         for noise in 0..30 {
             append(
                 &home,
-                group_id,
+                group,
                 "actor.activity",
                 &format!("noise-{index}-{noise}"),
             );
         }
-    }
-
-    let tail = call(
-        &home,
-        "ledger_tail",
-        json!({"group_id":group_id,"kind":"chat","limit":2}),
-    );
-    assert_eq!(ids(&tail), ["chat-3", "chat-4"]);
-    assert_eq!(tail.result["count"], 2);
-    assert_eq!(tail.result["has_more"], true);
-
-    let older = call(
-        &home,
-        "ledger_search",
-        json!({"group_id":group_id,"kind":"chat","before":"chat-3","limit":2}),
-    );
-    assert_eq!(ids(&older), ["chat-1", "chat-2"]);
-    assert_eq!(older.result["has_more"], true);
-
-    let oldest = call(
-        &home,
-        "ledger_search",
-        json!({"group_id":group_id,"kind":"chat","before":"chat-1","limit":2}),
-    );
-    assert_eq!(ids(&oldest), ["chat-0"]);
-    assert_eq!(oldest.result["has_more"], false);
-}
-
-#[test]
-fn messages_kind_pages_chat_and_notifications_without_internal_events() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let home = HomeLayout::from_path(temp.path().join("rust-home")).expect("home");
-    let created = call(&home, "group_create", json!({"title":"messages"}));
-    let group_id = created.result["group"]["group_id"]
-        .as_str()
-        .expect("group id");
+    };
     for index in 0..3 {
-        append(&home, group_id, "chat.message", &format!("chat-{index}"));
-        append(
-            &home,
-            group_id,
-            "runtime.delivery",
-            &format!("noise-{index}"),
-        );
-        append(&home, group_id, "system.notify", &format!("notify-{index}"));
-        append(&home, group_id, "mail.read", &format!("read-{index}"));
+        append_noisy_chat(index);
+        append(&home, group, "runtime.delivery", &format!("noise-{index}"));
+        append(&home, group, "system.notify", &format!("notify-{index}"));
+        append(&home, group, "mail.read", &format!("read-{index}"));
     }
 
-    let latest = call(
-        &home,
-        "ledger_search",
-        json!({"group_id":group_id,"kind":"messages","limit":4}),
-    );
+    let read = |op, mut args: Value| {
+        args["group_id"] = json!(group);
+        call(&home, op, args)
+    };
+    let latest = read("ledger_search", json!({"kind":"messages","limit":4}));
     assert_eq!(ids(&latest), ["chat-1", "notify-1", "chat-2", "notify-2"]);
     assert_eq!(latest.result["count"], 4);
     assert_eq!(latest.result["has_more"], true);
-    let older = call(
-        &home,
+    let older = read(
         "ledger_search",
-        json!({"group_id":group_id,"kind":"messages","before":"chat-1","limit":4}),
+        json!({"kind":"messages","before":"chat-1","limit":4}),
     );
     assert_eq!(ids(&older), ["chat-0", "notify-0"]);
     assert_eq!(older.result["has_more"], false);
-
-    let all = call(
-        &home,
-        "ledger_search",
-        json!({"group_id":group_id,"kind":"all","limit":2}),
+    assert_eq!(
+        ids(&read("ledger_search", json!({"kind":"all","limit":2}))),
+        ["notify-2", "read-2"]
     );
-    assert_eq!(ids(&all), ["notify-2", "read-2"]);
-
-    let window = call(
-        &home,
+    let window = read(
         "ledger_window",
-        json!({"group_id":group_id,"kind":"messages","center":"notify-1","before":1,"after":1}),
+        json!({"kind":"messages","center":"notify-1","before":1,"after":1}),
     );
     assert_eq!(ids(&window), ["chat-1", "notify-1", "chat-2"]);
-
     for limit in [0, 5] {
         let tail = call_raw(
             &home,
             "ledger_tail",
-            json!({"group_id":group_id,"kind":"messages","limit":limit}),
+            json!({"group_id":group,"kind":"messages","limit":limit}),
         );
         assert_eq!(
-            tail.error.map(|error| error.code).as_deref(),
+            tail.error.map(|e| e.code).as_deref(),
             Some("invalid_args"),
-            "ledger_tail must reject kind=messages (limit {limit})"
+            "ledger_tail kind=messages (limit {limit})"
         );
     }
+
+    for index in 3..5 {
+        append_noisy_chat(index);
+    }
+    let tail = read("ledger_tail", json!({"kind":"chat","limit":2}));
+    assert_eq!(ids(&tail), ["chat-3", "chat-4"]);
+    assert_eq!(tail.result["count"], 2);
+    assert_eq!(tail.result["has_more"], true);
+    for (before, expected, more) in [
+        ("chat-3", &["chat-1", "chat-2"][..], true),
+        ("chat-1", &["chat-0"][..], false),
+    ] {
+        let page = read(
+            "ledger_search",
+            json!({"kind":"chat","before":before,"limit":2}),
+        );
+        assert_eq!(ids(&page), expected, "before {before}");
+        assert_eq!(page.result["has_more"], more, "before {before}");
+    }
+    for index in 5..7 {
+        append(&home, group, "chat.message", &format!("chat-{index}"));
+    }
+    let window = read(
+        "ledger_window",
+        json!({"kind":"chat","center":"chat-3","before":2,"after":2}),
+    );
+    assert_eq!(
+        ids(&window),
+        ["chat-1", "chat-2", "chat-3", "chat-4", "chat-5"]
+    );
+    assert_eq!(window.result["center_index"], 2);
+    assert_eq!(window.result["has_more_before"], true);
+    assert_eq!(window.result["has_more_after"], true);
 }
 
 #[test]
@@ -219,58 +204,6 @@ fn attachment_filter_keeps_chat_messages_with_attachments_across_pages() {
             "invalid_args"
         );
     }
-}
-
-#[test]
-fn invalid_sender_collections_do_not_silently_remove_the_filter() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let home = HomeLayout::from_path(temp.path().join("rust-home")).expect("home");
-    let created = call(&home, "group_create", json!({"title":"invalid senders"}));
-    let group_id = created.result["group"]["group_id"].as_str().expect("group");
-    for value in [json!("lead"), json!(["lead", 1]), json!([""])] {
-        let response = call_raw(
-            &home,
-            "ledger_search",
-            json!({"group_id":group_id,"by_any":value}),
-        );
-        assert!(!response.ok);
-        assert_eq!(
-            response.error.expect("invalid senders").code,
-            "invalid_args"
-        );
-    }
-    let empty = call(
-        &home,
-        "ledger_search",
-        json!({"group_id":group_id,"kind":"chat","by_any":[]}),
-    );
-    assert!(ids(&empty).is_empty());
-}
-
-#[test]
-fn message_window_is_centered_and_reports_both_directions() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let home = HomeLayout::from_path(temp.path().join("rust-home")).expect("home");
-    let created = call(&home, "group_create", json!({"title":"window"}));
-    let group_id = created.result["group"]["group_id"]
-        .as_str()
-        .expect("group id");
-    for index in 0..7 {
-        append(&home, group_id, "chat.message", &format!("chat-{index}"));
-    }
-
-    let window = call(
-        &home,
-        "ledger_window",
-        json!({"group_id":group_id,"kind":"chat","center":"chat-3","before":2,"after":2}),
-    );
-    assert_eq!(
-        ids(&window),
-        ["chat-1", "chat-2", "chat-3", "chat-4", "chat-5"]
-    );
-    assert_eq!(window.result["center_index"], 2);
-    assert_eq!(window.result["has_more_before"], true);
-    assert_eq!(window.result["has_more_after"], true);
 }
 
 #[test]
@@ -785,12 +718,21 @@ fn ledger_search_filters_exact_task_membership_before_paging() {
 }
 
 #[test]
-fn ledger_search_rejects_invalid_recipient_and_time_filters() {
+fn ledger_search_validates_sender_recipient_task_and_time_filters() {
     let temp = tempfile::tempdir().expect("tempdir");
     let home = HomeLayout::from_path(temp.path()).expect("home");
     let created = call(&home, "group_create", json!({"title":"filter validation"}));
     let group_id = created.result["group"]["group_id"].as_str().expect("group");
+    let empty = call(
+        &home,
+        "ledger_search",
+        json!({"group_id":group_id,"kind":"chat","by_any":[]}),
+    );
+    assert!(ids(&empty).is_empty());
     for patch in [
+        json!({"by_any":"lead"}),
+        json!({"by_any":["lead",1]}),
+        json!({"by_any":[""]}),
         json!({"to":17}),
         json!({"to":" "}),
         json!({"task_id":7}),

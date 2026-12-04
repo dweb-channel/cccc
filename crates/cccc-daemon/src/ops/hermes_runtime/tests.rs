@@ -130,9 +130,9 @@ fn start(home: &HomeLayout, root: &Path, command: &[&str]) -> Result<Vec<String>
 }
 
 #[test]
-fn member_start_removes_only_the_entry_cccc_wrote() {
+fn member_start_confirms_owned_entry_removal_and_rejects_an_ineffective_unset() {
     isolated(
-        "member_start_removes_only_the_entry_cccc_wrote",
+        "member_start_confirms_owned_entry_removal_and_rejects_an_ineffective_unset",
         |home, root| {
             let path = seed(root, None, cccc_entry(root));
             let launched =
@@ -164,6 +164,12 @@ fn member_start_removes_only_the_entry_cccc_wrote() {
             assert_eq!(again, launched);
             // With nothing to remove: the profile, then one question about the entry.
             assert_eq!(calls(root).len(), 8);
+
+            // When Hermes acknowledges an unset but still reports the entry, refuse the launch.
+            std::fs::write(root.join("remove-ignored"), b"").expect("ignore removal");
+            seed(root, None, cccc_entry(root));
+            let error = start(home, root, &["hermes"]).expect_err("the entry is still there");
+            assert_eq!(error.code, "hermes_mcp_cleanup_failed");
         },
     );
 }
@@ -372,19 +378,6 @@ fn an_entry_hermes_reads_from_another_layer_is_reported_not_removed() {
             );
             assert_eq!(stored(&path), own);
             assert_eq!(removals(root), 0);
-        },
-    );
-}
-
-#[test]
-fn removal_that_does_not_take_effect_fails_the_start() {
-    isolated(
-        "removal_that_does_not_take_effect_fails_the_start",
-        |home, root| {
-            std::fs::write(root.join("remove-ignored"), b"").expect("ignore removal");
-            seed(root, None, cccc_entry(root));
-            let error = start(home, root, &["hermes"]).expect_err("the entry is still there");
-            assert_eq!(error.code, "hermes_mcp_cleanup_failed");
         },
     );
 }

@@ -58,7 +58,8 @@ fn ordinary_delivery_restores_a_targeted_reply_instruction() {
 }
 
 #[test]
-fn sent_time_stays_in_the_first_header_line_and_is_omitted_when_unreadable() {
+fn message_and_system_headers_show_only_readable_event_timestamps() {
+    let group = test_group();
     let mut event = Event::new("chat.message", "g_test");
     event.id = "event-late".into();
     event.by = "user".into();
@@ -67,7 +68,7 @@ fn sent_time_stays_in_the_first_header_line_and_is_omitted_when_unreadable() {
         .cloned()
         .expect("object");
     event.ts = "2026-10-27T23:53:59.779834Z".into();
-    let rendered = render_batch(&test_group(), &[event.clone()]).expect("rendered");
+    let rendered = render_batch(&group, &[event.clone()]).expect("rendered");
     let header = rendered.lines().next().expect("header line");
     assert_eq!(
         header,
@@ -75,19 +76,16 @@ fn sent_time_stays_in_the_first_header_line_and_is_omitted_when_unreadable() {
     );
 
     event.ts = "not a timestamp".into();
-    let rendered = render_batch(&test_group(), &[event]).expect("rendered");
+    let rendered = render_batch(&group, &[event]).expect("rendered");
     assert!(rendered.starts_with("[cccc] user → codex-1 [event_id=event-late]:\nline one"));
-}
 
-#[test]
-fn system_notice_carries_its_sent_time() {
     let mut event = Event::new("system.notify", "g_test");
     event.ts = "2026-10-28T01:33:18.120000Z".into();
     event.data = json!({"kind":"info","title":"notice"})
         .as_object()
         .cloned()
         .expect("object");
-    let rendered = render_batch(&test_group(), &[event]).expect("rendered");
+    let rendered = render_batch(&group, &[event]).expect("rendered");
     assert!(rendered.starts_with("[cccc] SYSTEM (info) [sent=2026-10-28T01:33:18Z]: "));
 }
 

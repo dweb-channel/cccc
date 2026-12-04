@@ -527,47 +527,33 @@ mod tests {
     }
 
     #[test]
-    fn renders_voice_secretary_action_request_envelope() {
-        let mut event = Event::new("system.notify", "g_test");
-        event.data = json!({
-            "context": {
-                "kind": "voice_secretary_action_request",
-                "request": {
-                    "request_id": "request-9",
-                    "document_path": "voice/meeting.md",
-                    "request_text": "生成行动项并发给项目组",
-                    "priority": "high"
-                }
-            }
-        })
-        .as_object()
-        .cloned()
-        .expect("object");
-
-        let rendered = render_batch(&test_group(), &[event]).expect("rendered");
-        assert!(rendered.contains("kind=voice_secretary_action_request"));
-        assert!(rendered.contains("request_id=request-9"));
-        assert!(rendered.contains("document_path=voice/meeting.md"));
-        assert!(rendered.contains("生成行动项并发给项目组"));
-        assert!(rendered.contains("\"priority\": \"high\""));
-    }
-
-    #[test]
-    fn voice_secretary_action_request_skips_empty_request_text_alias() {
-        let mut event = Event::new("system.notify", "g_test");
-        event.data = json!({
-            "text": "event fallback",
-            "context": {
-                "kind": "voice_secretary_action_request",
-                "request": {"request_text": "", "text": "legacy request text"}
-            }
-        })
-        .as_object()
-        .cloned()
-        .expect("object");
-
-        let rendered = render_batch(&test_group(), &[event]).expect("rendered");
-        assert!(rendered.contains("legacy request text"));
-        assert!(!rendered.contains("Request:\nevent fallback"));
+    fn voice_action_requests_render_current_and_legacy_text_fields() {
+        let group = test_group();
+        let render = |data: Value| {
+            let mut event = Event::new("system.notify", "g_test");
+            event.data = data.as_object().expect("event data").clone();
+            render_batch(&group, &[event]).expect("rendered")
+        };
+        let current = render(
+            json!({"context":{"kind":"voice_secretary_action_request","request":{
+                "request_id":"request-9","document_path":"voice/meeting.md",
+                "request_text":"生成行动项并发给项目组","priority":"high"
+            }}}),
+        );
+        for expected in [
+            "kind=voice_secretary_action_request",
+            "request_id=request-9",
+            "document_path=voice/meeting.md",
+            "生成行动项并发给项目组",
+            "\"priority\": \"high\"",
+        ] {
+            assert!(current.contains(expected), "{expected}: {current}");
+        }
+        let legacy = render(
+            json!({"text":"event fallback","context":{"kind":"voice_secretary_action_request",
+            "request":{"request_text":"","text":"legacy request text"}}}),
+        );
+        assert!(legacy.contains("legacy request text"), "{legacy}");
+        assert!(!legacy.contains("Request:\nevent fallback"), "{legacy}");
     }
 }

@@ -183,25 +183,6 @@ fn work_a_browser_never_marked_for_submission_goes_back_to_the_queue() {
 }
 
 #[test]
-fn work_a_browser_may_have_submitted_is_left_for_review() {
-    let fixture = Fixture::new();
-    fixture.browser_member();
-    let message = fixture.message("past the fence");
-    let turn = fixture.claim();
-    fixture.fence(&turn);
-
-    fixture.switch(to_codex());
-
-    assert_eq!(fixture.active_turn(), "");
-    assert_eq!(
-        fixture.delivery_state(&message).as_deref(),
-        Some("ambiguous")
-    );
-    assert_eq!(fixture.transport(&message), BROWSER);
-    assert!(fixture.pending().is_empty());
-}
-
-#[test]
 fn a_turn_handed_over_at_its_claim_is_left_for_review() {
     let fixture = Fixture::new();
     fixture.browser_member();
@@ -220,13 +201,21 @@ fn a_turn_handed_over_at_its_claim_is_left_for_review() {
 }
 
 #[test]
-fn a_report_arriving_after_the_switch_changes_nothing_it_should_not() {
+fn a_fenced_browser_turn_stays_ambiguous_through_switch_and_late_reports() {
     let fixture = Fixture::new();
     fixture.browser_member();
     let message = fixture.message("past the fence");
     let turn = fixture.claim();
     fixture.fence(&turn);
     fixture.switch(to_codex());
+
+    assert_eq!(fixture.active_turn(), "");
+    assert_eq!(fixture.transport(&message), BROWSER);
+    assert_eq!(
+        fixture.delivery_state(&message).as_deref(),
+        Some("ambiguous")
+    );
+    assert!(fixture.pending().is_empty());
 
     assert_eq!(
         code(fixture.record(&turn, "submitted")),

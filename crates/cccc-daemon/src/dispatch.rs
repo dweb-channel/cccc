@@ -543,57 +543,32 @@ mod tests {
     }
 
     #[test]
-    fn shutdown_rejects_a_different_daemon_pid() {
+    fn shutdown_accepts_only_its_own_expected_pid() {
         let temp = tempfile::tempdir().expect("tempdir");
         let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-        let request = DaemonRequest {
-            v: 1,
-            op: "shutdown".into(),
-            args: json!({"expected_pid":u64::from(std::process::id()) + 1})
-                .as_object()
-                .cloned()
-                .expect("args"),
-        };
-
-        let response = dispatch(&home, &request);
-        assert!(!response.ok);
-        assert_eq!(
-            response.error.expect("owner mismatch").code,
-            "daemon_owner_mismatch"
-        );
-    }
-
-    #[test]
-    fn shutdown_accepts_its_own_daemon_pid() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-        let request = DaemonRequest {
-            v: 1,
-            op: "shutdown".into(),
-            args: json!({"expected_pid":std::process::id()})
-                .as_object()
-                .cloned()
-                .expect("args"),
-        };
-
-        assert!(dispatch(&home, &request).ok);
-    }
-
-    #[test]
-    fn shutdown_rejects_an_invalid_expected_pid() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-        let request = DaemonRequest {
-            v: 1,
-            op: "shutdown".into(),
-            args: json!({"expected_pid":0})
-                .as_object()
-                .cloned()
-                .expect("args"),
-        };
-
-        let response = dispatch(&home, &request);
-        assert!(!response.ok);
-        assert_eq!(response.error.expect("invalid pid").code, "invalid_args");
+        let own = u64::from(std::process::id());
+        for (pid, error) in [
+            (own + 1, Some("daemon_owner_mismatch")),
+            (0, Some("invalid_args")),
+            (own, None),
+        ] {
+            let response = dispatch(
+                &home,
+                &DaemonRequest {
+                    v: 1,
+                    op: "shutdown".into(),
+                    args: json!({"expected_pid":pid})
+                        .as_object()
+                        .expect("args")
+                        .clone(),
+                },
+            );
+            assert_eq!(response.ok, error.is_none(), "expected_pid={pid}");
+            assert_eq!(
+                response.error.as_ref().map(|e| e.code.as_str()),
+                error,
+                "expected_pid={pid}"
+            );
+        }
     }
 }

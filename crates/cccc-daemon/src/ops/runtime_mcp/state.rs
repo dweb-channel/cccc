@@ -653,21 +653,26 @@ mod tests {
     }
 
     #[test]
-    fn devin_accepts_json_key_value_and_list_outputs() {
+    fn devin_registration_formats_require_the_named_server() {
         let expected = ["/path with spaces/cccc".into(), "mcp".into()];
-        let outputs = [
+        for output in [
             r#"McpServer { transport: stdio, command: "/path with spaces/cccc", args: ["mcp"] }"#,
             r#"{"mcpServers":{"cccc":{"transport":"stdio","command":"/path with spaces/cccc","args":["mcp"]}}}"#,
             "Server: cccc\nTransport: stdio\nCommand: /path with spaces/cccc\nArgs: mcp\n",
             "Configured MCP servers:\n\n  • cccc\n    Command: \"/path with spaces/cccc\" mcp\n",
-        ];
-        for output in outputs {
+        ] {
             assert_eq!(
                 devin_cli_state(output, &expected).state,
                 State::Ready,
                 "{output}"
             );
         }
+
+        let output = "Configured MCP servers:\n\n  • other\n    Command: /opt/cccc mcp\n";
+        assert_eq!(
+            devin_cli_state(output, &["/opt/cccc".into(), "mcp".into()],).state,
+            State::Missing
+        );
     }
 
     #[test]
@@ -695,15 +700,6 @@ mod tests {
             )
             .state,
             State::Ready
-        );
-    }
-
-    #[test]
-    fn devin_list_does_not_accept_an_unrelated_server_command() {
-        let output = "Configured MCP servers:\n\n  • other\n    Command: /opt/cccc mcp\n";
-        assert_eq!(
-            devin_cli_state(output, &["/opt/cccc".into(), "mcp".into()],).state,
-            State::Missing
         );
     }
 }

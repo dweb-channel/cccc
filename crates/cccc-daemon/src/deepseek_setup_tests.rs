@@ -161,122 +161,87 @@ fn an_unsupported_node_stops_setup_before_any_download() {
 }
 
 #[test]
-fn a_missing_launcher_is_repaired_by_installing_again() {
+fn setup_repairs_a_missing_launcher_profile_patch_or_changed_manifest() {
     let temp = tempfile::tempdir().expect("tempdir");
     let home = test_home(temp.path());
-    let dsh_home = home
+    let runtime = home
         .root()
         .join("runtimes/deepseek")
         .join(DEEPSEEK_RELEASE_VERSION);
-    write_installation(&dsh_home).expect("installation");
-    remove_launcher(&dsh_home);
-    let mut env = test_env(temp.path());
-
-    // An installer that cannot restore the launcher leaves a clear error.
-    let error = ensure_with(
-        &home,
-        &mut env,
-        |_home, _env| Ok(()),
-        node_supported,
-        cccc_runtime::deepseek_installation_ready,
-    )
-    .expect_err("launcher still missing");
-    assert!(
-        error.contains("still incomplete after installation")
-            && error.contains("deepseek executable not found: dsh"),
-        "{error}"
-    );
-
-    let installs = std::cell::Cell::new(0_u32);
-    let outcome = ensure_with(
-        &home,
-        &mut env,
-        |root, env| {
-            installs.set(installs.get() + 1);
-            install_fixture(root, env)
-        },
-        node_supported,
-        cccc_runtime::deepseek_installation_ready,
-    )
-    .expect("repaired setup");
-    assert_eq!(installs.get(), 1);
-    assert!(outcome.packages_installed);
-    cccc_runtime::deepseek_installation_ready(&dsh_home).expect("ready after repair");
-}
-
-#[test]
-fn a_profile_bundle_without_its_patch_is_unpacked_again_alone() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let home = test_home(temp.path());
-    let dsh_home = home
-        .root()
-        .join("runtimes/deepseek")
-        .join(DEEPSEEK_RELEASE_VERSION);
-    write_installation(&dsh_home).expect("installation");
-    let profile = dsh_home.join("node_modules").join(ACP_PROFILE_PACKAGE);
-    fs::remove_file(profile.join("cordis.patch.yml")).expect("remove bundle patch");
-    let launcher_marker = dsh_home
+    write_installation(&runtime).expect("installation");
+    let profile = runtime.join("node_modules").join(ACP_PROFILE_PACKAGE);
+    let patch = profile.join("cordis.patch.yml");
+    let marker = runtime
         .join("node_modules")
         .join(DEEPSEEK_PACKAGE)
         .join("marker");
-    fs::write(&launcher_marker, "kept").expect("marker");
-    let installs = std::cell::Cell::new(0_u32);
-    let mut env = test_env(temp.path());
-    let outcome = ensure_with(
-        &home,
-        &mut env,
-        |root, env| {
-            installs.set(installs.get() + 1);
-            // npm would keep a package directory at the right version as it
-            // is; setup must have removed the incomplete one.
-            assert!(!profile.exists(), "incomplete bundle still present");
-            install_fixture(root, env)
-        },
-        node_supported,
-        cccc_runtime::deepseek_installation_ready,
-    )
-    .expect("repaired setup");
-    assert_eq!(installs.get(), 1);
-    assert!(outcome.packages_installed);
-    assert!(profile.join("cordis.patch.yml").is_file());
-    assert_eq!(fs::read(&launcher_marker).expect("marker"), b"kept");
-}
 
-#[test]
-fn a_changed_runtime_manifest_is_installed_again() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let home = test_home(temp.path());
-    let dsh_home = home
-        .root()
-        .join("runtimes/deepseek")
-        .join(DEEPSEEK_RELEASE_VERSION);
-    write_installation(&dsh_home).expect("installation");
-    fs::write(
-        dsh_home.join("package.json"),
-        serde_json::to_vec(&json!({
-            "name": "cccc-deepseek-runtime",
-            "private": true,
-            "ccccManaged": true,
-            "dependencies": {"@deepseek-ai/dsh-acp-demo": "0.1.0-rc.6"}
-        }))
-        .expect("json"),
-    )
-    .expect("changed manifest");
-    let installs = std::cell::Cell::new(0_u32);
-    let mut env = test_env(temp.path());
-    let outcome = ensure_with(
-        &home,
-        &mut env,
-        |root, env| {
-            installs.set(installs.get() + 1);
-            install_fixture(root, env)
-        },
-        node_supported,
-        cccc_runtime::deepseek_installation_ready,
-    )
-    .expect("reinstalled setup");
-    assert_eq!(installs.get(), 1);
-    assert!(outcome.packages_installed);
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum Damage {
+        Launcher,
+        ProfilePatch,
+        Manifest,
+    }
+    for damage in [Damage::Launcher, Damage::ProfilePatch, Damage::Manifest] {
+        let mut env = test_env(temp.path());
+        match damage {
+            Damage::Launcher => {
+                remove_launcher(&runtime);
+                let error = ensure_with(
+                    &home,
+                    &mut env,
+                    |_, _| Ok(()),
+                    node_supported,
+                    cccc_runtime::deepseek_installation_ready,
+                )
+                .expect_err("launcher still missing");
+                assert!(
+                    error.contains("still incomplete after installation")
+                        && error.contains("deepseek executable not found: dsh"),
+                    "{error}"
+                );
+            }
+            Damage::ProfilePatch => {
+                fs::remove_file(&patch).expect("remove bundle patch");
+                fs::write(&marker, "kept").expect("mark unrelated package");
+            }
+            Damage::Manifest => fs::write(
+                runtime.join("package.json"),
+                serde_json::to_vec(
+                    &json!({"name":"cccc-deepseek-runtime","private":true,"ccccManaged":true,
+                "dependencies":{"@deepseek-ai/dsh-acp-demo":"0.1.0-rc.6"}}),
+                )
+                .expect("JSON"),
+            )
+            .expect("changed manifest"),
+        }
+        let installs = std::cell::Cell::new(0_u32);
+        let outcome = ensure_with(
+            &home,
+            &mut env,
+            |root, env| {
+                installs.set(installs.get() + 1);
+                if damage == Damage::ProfilePatch {
+                    assert!(!profile.exists(), "incomplete bundle still present");
+                }
+                install_fixture(root, env)
+            },
+            node_supported,
+            cccc_runtime::deepseek_installation_ready,
+        )
+        .unwrap_or_else(|e| panic!("{damage:?}: {e}"));
+        assert_eq!(installs.get(), 1, "{damage:?}");
+        assert!(outcome.packages_installed, "{damage:?}");
+        cccc_runtime::deepseek_installation_ready(&runtime)
+            .unwrap_or_else(|e| panic!("{damage:?}: {e}"));
+        if damage == Damage::ProfilePatch {
+            assert!(patch.is_file());
+            assert_eq!(
+                fs::read(&marker).expect("unrelated package marker"),
+                b"kept"
+            );
+        }
+    }
 }
 
 #[test]
