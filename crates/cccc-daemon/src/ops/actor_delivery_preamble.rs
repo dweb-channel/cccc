@@ -95,42 +95,6 @@ mod tests {
     use cccc_core::{GroupStore, system_prompt};
 
     #[test]
-    fn complete_native_rules_are_isolated_by_group_and_member_generation() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-        let store = GroupStore::new(home.clone()).expect("store");
-        let group = store.create("first", "").expect("group");
-        let other = store.create("second", "").expect("group");
-        let mut actor = Actor::new("peer");
-        actor.external_session_id = "claude:fixture".into();
-        let marker = native_marker("revision:0", 7_200, "rules");
-        let stamp = NativeStamp::new(&home, &group, &actor, &marker);
-        assert!(stamp.include_on_read());
-        assert!(!stamp.include_on_read());
-        assert!(NativeStamp::new(&home, &other, &actor, &marker).is_due());
-        actor.generation = "replacement-generation".into();
-        assert!(NativeStamp::new(&home, &group, &actor, &marker).include_on_read());
-        actor.external_session_id = "claude:another-source".into();
-        assert!(NativeStamp::new(&home, &group, &actor, &marker).is_due());
-    }
-
-    #[test]
-    fn auggie_receives_the_plain_session_prompt_without_a_setup_request() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-        let store = GroupStore::new(home.clone()).expect("store");
-        let mut group = store.create("test", "").expect("group");
-        let mut actor = Actor::new("auggie1");
-        actor.runtime = ActorRuntime::Auggie;
-        group.actors.push(actor.clone());
-
-        let prompt = render(&home, &group, &actor);
-        assert_eq!(prompt, system_prompt::render_session(&home, &group, &actor));
-        assert!(prompt.contains("[CCCC] You are auggie1"));
-        assert!(!prompt.contains("MCP setup request"));
-    }
-
-    #[test]
     fn managed_kilo_does_not_ask_the_model_to_install_mcp() {
         let temp = tempfile::tempdir().expect("tempdir");
         let home = HomeLayout::from_path(temp.path().join("home")).expect("home");

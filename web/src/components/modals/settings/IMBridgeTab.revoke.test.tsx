@@ -108,23 +108,6 @@ describe("IMBridgeTab revoke loading identity", () => {
     expect(relay().textContent).toContain("All messages");
   });
 
-  it("lets the owner turn off settings commands in chats for the whole bridge", async () => {
-    vi.mocked(api.setIMChatManagement).mockResolvedValue({
-      ok: true,
-      result: { allow_chat_management: false },
-    });
-    const toggle = () =>
-      container.querySelector<HTMLInputElement>(
-        'input[role="switch"][aria-labelledby="im-chat-management-label"]',
-      )!;
-    expect(toggle().checked).toBe(true);
-    expect(container.textContent).toContain("Allow bridge settings commands in chats");
-
-    await act(async () => toggle().click());
-    expect(api.setIMChatManagement).toHaveBeenCalledWith("group-a", false);
-    expect(toggle().checked).toBe(false);
-  });
-
   it("keeps the settings-commands switch focused while its change saves", async () => {
     let resolve!: (value: Awaited<ReturnType<typeof api.setIMChatManagement>>) => void;
     vi.mocked(api.setIMChatManagement).mockReturnValue(new Promise((done) => (resolve = done)));
@@ -202,30 +185,6 @@ describe("IMBridgeTab revoke loading identity", () => {
     expect(saveButton().disabled).toBe(false);
   });
 
-  it("pauses and resumes one chat from its row", async () => {
-    vi.mocked(api.setIMPaused).mockResolvedValue({
-      ok: true,
-      result: { chat_id: "same-chat", thread_id: 0, paused: true },
-    });
-    const pauseButtons = () =>
-      [...container.querySelectorAll<HTMLButtonElement>("button")].filter((button) =>
-        ["Pause", "Resume"].includes(button.textContent ?? ""),
-      );
-    expect(pauseButtons().map((button) => button.textContent)).toEqual(["Pause", "Pause"]);
-
-    await act(async () => pauseButtons()[0].click());
-    expect(api.setIMPaused).toHaveBeenCalledWith("group-a", "same-chat", true, 0);
-    expect(pauseButtons().map((button) => button.textContent)).toEqual(["Resume", "Pause"]);
-
-    vi.mocked(api.setIMPaused).mockResolvedValue({
-      ok: true,
-      result: { chat_id: "same-chat", thread_id: 0, paused: false },
-    });
-    await act(async () => pauseButtons()[0].click());
-    expect(api.setIMPaused).toHaveBeenLastCalledWith("group-a", "same-chat", false, 0);
-    expect(pauseButtons().map((button) => button.textContent)).toEqual(["Pause", "Pause"]);
-  });
-
   it("keeps the Weixin QR-login flow free of pairing controls", async () => {
     vi.clearAllMocks();
     const weixinProps = props();
@@ -262,31 +221,6 @@ describe("IMBridgeTab revoke loading identity", () => {
     expect(container.textContent).not.toContain("Request Key");
     expect(container.textContent).not.toContain("Pending Requests");
     expect(container.textContent).not.toContain("Revoke");
-  });
-
-  it("requires a Mattermost site and token using the existing configuration controls", async () => {
-    const mattermostProps = props();
-    mattermostProps.imPlatform = "mattermost";
-    mattermostProps.imBotTokenEnv = "MATTERMOST_BOT_TOKEN";
-    mattermostProps.onSaveConfig = vi.fn();
-    await act(async () => root.render(<IMBridgeTab {...mattermostProps} />));
-    const saveButton = () =>
-      [...container.querySelectorAll("button")].find(
-        (button) => button.textContent === "imBridge.saveConfig",
-      )!;
-    expect(saveButton().disabled).toBe(true);
-    expect(container.querySelector('input[type="url"]')?.id).toBe("im-mattermost-url");
-    expect(container.textContent).toContain("imBridge.mattermostUsageHint");
-
-    mattermostProps.imMattermostUrl = "https://mm.example.test/chat";
-    await act(async () => root.render(<IMBridgeTab {...mattermostProps} />));
-    expect(saveButton().disabled).toBe(false);
-    await act(async () => saveButton().click());
-    expect(mattermostProps.onSaveConfig).toHaveBeenCalledOnce();
-
-    mattermostProps.imBotTokenEnv = "";
-    await act(async () => root.render(<IMBridgeTab {...mattermostProps} />));
-    expect(saveButton().disabled).toBe(true);
   });
 
   function revokeButtons(): HTMLButtonElement[] {

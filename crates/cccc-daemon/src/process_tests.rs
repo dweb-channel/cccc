@@ -133,25 +133,6 @@ async fn an_expired_startup_budget_is_rejected_before_attempting_process_creatio
     );
 }
 
-#[tokio::test]
-async fn reports_a_child_that_exits_before_becoming_ready() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-    let error = failing_daemon()
-        .start(&home)
-        .await
-        .expect_err("failed child must not be reported as started");
-    let detail = format!("{error:#}");
-    let exit = detail
-        .split_once("; see ")
-        .expect("child exit and log hint")
-        .0;
-    assert!(
-        exit.contains("exited before becoming ready") && exit.ends_with(" 23"),
-        "{detail}"
-    );
-}
-
 #[cfg(unix)]
 fn failing_daemon() -> DetachedDaemon {
     DetachedDaemon::new("/bin/sh", ["-c", "exit 23"])

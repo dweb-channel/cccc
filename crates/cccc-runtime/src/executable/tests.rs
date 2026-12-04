@@ -49,24 +49,65 @@ fn windows_resolution_does_not_restore_extensions_excluded_by_pathext() {
 }
 
 #[test]
-fn windows_batch_shims_are_routed_through_command_processor() {
-    assert_eq!(
-        wrap_resolved_command(
-            &["claude".into(), "--version".into()],
-            Path::new(r"C:\Program Files\npm\claude.cmd"),
-            true,
-            Some(r"C:\Windows\System32\cmd.exe")
-        ),
-        [
-            r"C:\Windows\System32\cmd.exe",
-            "/D",
-            "/S",
-            "/C",
-            "call",
+fn windows_batch_wrapping_escapes_the_program_and_arguments_after_call() {
+    let cases: &[(&str, &[&str], &str, Option<&str>, &[&str])] = &[
+        (
+            "configured command processor",
+            &["claude", "--version"],
             r"C:\Program Files\npm\claude.cmd",
-            "--version",
-        ]
-    );
+            Some(r"C:\Windows\System32\cmd.exe"),
+            &[
+                r"C:\Windows\System32\cmd.exe",
+                "/D",
+                "/S",
+                "/C",
+                "call",
+                r"C:\Program Files\npm\claude.cmd",
+                "--version",
+            ],
+        ),
+        (
+            "argument escaping",
+            &["tool", "two words", "left&right", "%PATH%", ""],
+            r"C:\Program Files\tools\tool.bat",
+            None,
+            &[
+                "cmd.exe",
+                "/D",
+                "/S",
+                "/C",
+                "call",
+                r"C:\Program Files\tools\tool.bat",
+                "two words",
+                "left^&right",
+                "%%PATH%%",
+                "",
+            ],
+        ),
+        (
+            "program escaping",
+            &["tool", "--version"],
+            r"C:\tools&more\actor.cmd",
+            None,
+            &[
+                "cmd.exe",
+                "/D",
+                "/S",
+                "/C",
+                "call",
+                r"C:\tools^&more\actor.cmd",
+                "--version",
+            ],
+        ),
+    ];
+    for &(case, args, path, comspec, expected) in cases {
+        let args = args.iter().map(|arg| (*arg).to_owned()).collect::<Vec<_>>();
+        assert_eq!(
+            wrap_resolved_command(&args, Path::new(path), true, comspec),
+            expected,
+            "{case}"
+        );
+    }
 }
 
 #[test]
@@ -109,57 +150,6 @@ fn windows_refuses_cmd_only_in_a_directory_that_keeps_a_prefix() {
             true
         ));
     }
-}
-
-#[test]
-fn windows_batch_arguments_are_escaped_after_call_prefix() {
-    assert_eq!(
-        wrap_resolved_command(
-            &[
-                "tool".into(),
-                "two words".into(),
-                "left&right".into(),
-                "%PATH%".into(),
-                String::new(),
-            ],
-            Path::new(r"C:\Program Files\tools\tool.bat"),
-            true,
-            None,
-        ),
-        [
-            "cmd.exe",
-            "/D",
-            "/S",
-            "/C",
-            "call",
-            r"C:\Program Files\tools\tool.bat",
-            "two words",
-            "left^&right",
-            "%%PATH%%",
-            "",
-        ]
-    );
-}
-
-#[test]
-fn windows_batch_program_path_is_escaped_before_cmd_parses_it() {
-    assert_eq!(
-        wrap_resolved_command(
-            &["tool".into(), "--version".into()],
-            Path::new(r"C:\tools&more\actor.cmd"),
-            true,
-            None,
-        ),
-        [
-            "cmd.exe",
-            "/D",
-            "/S",
-            "/C",
-            "call",
-            r"C:\tools^&more\actor.cmd",
-            "--version",
-        ]
-    );
 }
 
 #[test]

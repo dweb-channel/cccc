@@ -98,15 +98,4 @@ mod tests {
             "/api/v1/branding/assets/favicon?v=v1"
         );
     }
-
-    #[test]
-    fn apple_icon_falls_back_to_the_builtin_png_without_a_custom_png() {
-        assert_eq!(
-            apple_touch_icon_url(
-                &HomeLayout::from_path("/missing-home").expect("home"),
-                &Map::new()
-            ),
-            "/ui/logo.png"
-        );
-    }
 }

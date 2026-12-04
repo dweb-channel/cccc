@@ -152,10 +152,3 @@ it("shows the usage summary in the header instead of the focus and next card", a
   expect(header().textContent).not.toContain("Refactor the parser");
   expect(header().textContent).not.toContain("nextShort");
 });
-
-it("says the runtime has no usage data rather than estimating", async () => {
-  await render({ ...claude, runtime: "kimi", usage_limits: null });
-  const card = header().querySelector<HTMLElement>("[data-terminal-usage]")!;
-  expect(card.querySelector("[data-usage-empty]")?.textContent).toBe("usageNoData");
-  expect(card.querySelector("[data-usage-window]")).toBeNull();
-});

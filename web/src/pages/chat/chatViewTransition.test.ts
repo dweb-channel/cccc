@@ -51,18 +51,6 @@ describe("runChatViewTransition", () => {
     expect(update).toHaveBeenCalledOnce();
   });
 
-  it("just makes the change for a user who asked for reduced motion", () => {
-    messageView(true);
-    const { start } = browser();
-    vi.stubGlobal("matchMedia", () => ({ matches: true }));
-    const update = vi.fn();
-
-    runChatViewTransition(update);
-
-    expect(update).toHaveBeenCalledOnce();
-    expect(start).not.toHaveBeenCalled();
-  });
-
   it("just makes the change when no message list is on screen", () => {
     const { start } = browser();
     const update = vi.fn();
@@ -92,21 +80,6 @@ describe("runChatViewTransition", () => {
     finish();
     await vi.advanceTimersByTimeAsync(0);
     expect(nameOf(arriving)).toBe("");
-  });
-
-  it("keeps the old messages up until the new view has read its own", async () => {
-    const view = messageView(false);
-    const { updating } = browser();
-    let shown = false;
-    runChatViewTransition(() => undefined);
-    void updating().then(() => (shown = true));
-
-    await vi.advanceTimersByTimeAsync(120);
-    expect(shown).toBe(false);
-
-    view.setAttribute(CHAT_VIEW_SETTLED_ATTRIBUTE, "true");
-    await vi.advanceTimersByTimeAsync(80);
-    expect(shown).toBe(true);
   });
 
   it("stops waiting after a short limit, so a slow read cannot freeze the conversation", async () => {

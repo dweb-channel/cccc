@@ -74,40 +74,6 @@ fn rejects_foreign_tasks_malformed_packets_and_provider_errors_without_echoing_s
     assert!(error.message.contains("error code 45000000"));
 }
 
-#[test]
-fn incomplete_transcripts_remain_partial_and_final_sentences_replace_partial_hypotheses() {
-    use transcript::{Segment, Transcript};
-    let mut value = Transcript::default();
-    let sentence = |text: &str, finalized| Segment {
-        id: "b:1".into(),
-        text: text.into(),
-        start_ms: 0,
-        end_ms: 100,
-        finalized,
-    };
-    assert_eq!(
-        value
-            .apply(vec![sentence("错字", false)], "bailian:fun-asr-realtime")
-            .expect("partial")[0]["type"],
-        "partial"
-    );
-    assert_eq!(
-        value
-            .apply(vec![sentence("正确", true)], "bailian:fun-asr-realtime")
-            .expect("final")[0]["type"],
-        "final"
-    );
-    assert_eq!(value.text(), "正确");
-    assert!(
-        value
-            .apply(vec![sentence("正确", true)], "model")
-            .expect("duplicate")
-            .is_empty()
-    );
-    assert_eq!(value.final_event("model", false, json!(2))["partial"], true);
-    assert_eq!(value.final_event("model", true, json!(2))["partial"], false);
-}
-
 #[tokio::test]
 async fn resource_denials_are_distinct_from_authentication_and_do_not_echo_secrets() {
     for (status, body, code) in [

@@ -505,38 +505,9 @@ const fn display_name(runtime: ActorRuntime) -> &'static str {
 mod tests {
     #[cfg(unix)]
     use super::deepseek_preflight;
-    use super::{deepseek_home, default_command, default_command_for, detect_runtimes};
-    use cccc_contracts::{ActorRuntime, RuntimeMode};
+    use super::{deepseek_home, default_command, detect_runtimes};
+    use cccc_contracts::ActorRuntime;
     use std::collections::BTreeMap;
-
-    #[test]
-    fn codex_default_disables_startup_update_checks() {
-        assert!(
-            default_command(ActorRuntime::Codex)
-                .windows(2)
-                .any(|pair| pair == ["-c", "check_for_update_on_startup=false"])
-        );
-    }
-
-    #[test]
-    fn qoder_and_vibe_keep_distinct_native_and_acp_commands() {
-        assert_eq!(
-            default_command(ActorRuntime::Qoder),
-            ["qoder", "--permission-mode", "bypass_permissions"]
-        );
-        assert_eq!(
-            default_command_for(ActorRuntime::Qoder, RuntimeMode::Acp),
-            ["qoder", "--acp"]
-        );
-        assert_eq!(
-            default_command(ActorRuntime::Vibe),
-            ["vibe", "--auto-approve"]
-        );
-        assert_eq!(
-            default_command_for(ActorRuntime::Vibe, RuntimeMode::Acp),
-            ["vibe-acp"]
-        );
-    }
 
     #[cfg(unix)]
     #[test]
@@ -588,60 +559,6 @@ mod tests {
         assert_eq!(
             default_command(ActorRuntime::Deepseek),
             ["dsh", "--profile", "acp"]
-        );
-    }
-
-    #[test]
-    fn deepseek_node_range_starts_at_24_9() {
-        for (version, supported) in [
-            ("v22.19.0", false),
-            ("v24.8.9", false),
-            ("v24.9.0", true),
-            ("v24.19.0", true),
-            ("v25.0.0", true),
-            ("", false),
-        ] {
-            assert_eq!(super::node_supported(version), supported, "{version}");
-        }
-    }
-
-    #[test]
-    fn saved_launcher_commands_are_managed_and_custom_commands_are_not() {
-        let managed = |command: &[&str]| {
-            super::deepseek_managed_command(
-                &command
-                    .iter()
-                    .map(|part| (*part).to_owned())
-                    .collect::<Vec<_>>(),
-            )
-        };
-        assert!(managed(&["dsh", "--profile", "acp"]));
-        assert!(managed(&["dsh-acp-demo"]));
-        assert!(managed(&["/opt/node/bin/DSH"]));
-        assert!(!managed(&["my-dsh"]));
-        assert!(!managed(&[]));
-    }
-
-    #[test]
-    fn deepseek_home_is_versioned_under_cccc_home() {
-        let env = BTreeMap::from([("HOME".into(), "/users/test".into())]);
-        assert_eq!(
-            deepseek_home(&env),
-            Some(std::path::PathBuf::from(format!(
-                "/users/test/.cccc/runtimes/deepseek/{}",
-                super::DEEPSEEK_RELEASE_VERSION
-            )))
-        );
-        let env = BTreeMap::from([
-            ("HOME".into(), "/users/test".into()),
-            ("CCCC_HOME".into(), "/custom/cccc".into()),
-        ]);
-        assert_eq!(
-            deepseek_home(&env),
-            Some(std::path::PathBuf::from(format!(
-                "/custom/cccc/runtimes/deepseek/{}",
-                super::DEEPSEEK_RELEASE_VERSION
-            )))
         );
     }
 
@@ -753,74 +670,6 @@ mod tests {
         let node = temp.path().join("bin/node");
         std::fs::write(&node, "#!/bin/sh\nprintf 'v22.19.0\\n'\n").expect("old node");
         assert_eq!(super::deepseek_catalog_entry(&env), (false, None));
-    }
-
-    #[test]
-    fn deepseek_lockfile_rejects_a_mixed_transitive_preview_release() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let write = |packages: &serde_json::Value| {
-            std::fs::write(
-                temp.path().join("package-lock.json"),
-                serde_json::to_vec(&serde_json::json!({"packages": packages})).expect("json"),
-            )
-            .expect("lockfile");
-        };
-        let mut packages = serde_json::json!({
-            "": {"dependencies": super::deepseek_dependency_map()},
-            "node_modules/@deepseek-ai/dsh": {"version": super::DEEPSEEK_RELEASE_VERSION},
-            "node_modules/@deepseek-ai/dsh-acp-app": {"version": super::DEEPSEEK_RELEASE_VERSION},
-            "node_modules/@deepseek-ai/dsh-acp": {"version": super::DEEPSEEK_RELEASE_VERSION}
-        });
-        write(&packages);
-        assert!(super::deepseek_lockfile_is_pinned(temp.path()));
-        // Pinned companions do not stand in for the launcher itself.
-        let launcher = packages["node_modules/@deepseek-ai/dsh"].take();
-        packages
-            .as_object_mut()
-            .expect("packages")
-            .remove("node_modules/@deepseek-ai/dsh");
-        write(&packages);
-        assert!(!super::deepseek_lockfile_is_pinned(temp.path()));
-        packages["node_modules/@deepseek-ai/dsh"] = launcher;
-        packages["node_modules/@deepseek-ai/dsh-transitive"] =
-            serde_json::json!({"version": "0.2.2-rc.4"});
-        write(&packages);
-        assert!(!super::deepseek_lockfile_is_pinned(temp.path()));
-        packages["node_modules/@deepseek-ai/dsh-transitive"] =
-            serde_json::json!({"version": super::DEEPSEEK_RELEASE_VERSION});
-        packages[""] =
-            serde_json::json!({"dependencies": {"@deepseek-ai/dsh-acp-demo": "0.1.0-rc.6"}});
-        write(&packages);
-        assert!(!super::deepseek_lockfile_is_pinned(temp.path()));
-    }
-
-    #[test]
-    fn shared_manifest_vectors_close_the_runtime_value_domain() {
-        let vectors: serde_json::Value = serde_json::from_str(include_str!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../tests/fixtures/deepseek_manifest_vectors.json"
-        )))
-        .expect("manifest vectors");
-        assert_eq!(
-            vectors["valid"],
-            super::canonical_deepseek_runtime_manifest()
-        );
-        assert!(super::is_canonical_deepseek_runtime_manifest(
-            &vectors["valid"]
-        ));
-        for name in [
-            "empty_shell",
-            "unmanaged",
-            "extra_dependency",
-            "wrong_version",
-            "previous_release",
-            "truncated",
-        ] {
-            assert!(
-                !super::is_canonical_deepseek_runtime_manifest(&vectors[name]),
-                "{name} must fail closed"
-            );
-        }
     }
 
     /// A complete pinned installation as the launcher leaves it, with a

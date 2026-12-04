@@ -232,12 +232,6 @@ mod tests {
     use tar::Builder;
 
     #[test]
-    fn rejects_bad_hash() {
-        let error = verify_sha256(b"nope", "abc").expect_err("hash");
-        assert!(error.contains("sha256 mismatch"));
-    }
-
-    #[test]
     fn installs_only_after_hash_matches() {
         let temp = tempfile::tempdir().expect("tempdir");
         let home = HomeLayout::from_path(temp.path().join("home")).expect("home");

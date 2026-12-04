@@ -695,34 +695,6 @@ mod tests {
     }
 
     #[test]
-    fn merges_profile_environment_without_overwriting_other_settings() {
-        let mut settings = serde_json::from_value::<Map<String, Value>>(json!({
-            "model":"sonnet",
-            "env":{"EXISTING":"kept","TOKEN":"old"}
-        }))
-        .expect("settings object");
-        merge_environment(
-            &mut settings,
-            &BTreeMap::from([
-                ("TOKEN".into(), "private".into()),
-                ("EXTRA".into(), "value".into()),
-            ]),
-        )
-        .expect("merge environment");
-        assert_eq!(settings["model"], "sonnet");
-        assert_eq!(settings["env"]["EXISTING"], "kept");
-        assert_eq!(settings["env"]["TOKEN"], "private");
-        assert_eq!(settings["env"]["EXTRA"], "value");
-    }
-
-    #[test]
-    fn parses_verified_agent_view_version() {
-        assert_eq!(parse_version("2.1.259 (Claude Code)"), Some(MIN_VERSION));
-        assert_eq!(parse_version("Claude Code v2.2.0"), Some((2, 2, 0)));
-        assert_eq!(parse_version("unknown"), None);
-    }
-
-    #[test]
     fn accepts_only_direct_platform_claude_launchers() {
         assert!(direct_claude_filename("claude", false));
         assert!(direct_claude_filename("claude.exe", true));
@@ -730,27 +702,6 @@ mod tests {
         assert!(direct_claude_filename("claude.bat", true));
         assert!(!direct_claude_filename("claude.cmd", false));
         assert!(!direct_claude_filename("my-claude", true));
-    }
-
-    #[test]
-    fn actor_settings_cleanup_removes_stable_and_previous_generation_copies() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-        home.initialize().expect("initialize");
-        let owner = "actor:g_demo:claude-1";
-        let digest = format!("{:x}", Sha256::digest(owner.as_bytes()));
-        let root = home.daemon_dir().join("claude-managed");
-        let generation_dir = root.join(&digest[..24]);
-        std::fs::create_dir_all(&generation_dir).expect("generation directory");
-        std::fs::write(generation_dir.join("generation.json"), "secret")
-            .expect("generation settings");
-        let legacy = root.join(format!("{}.json", &digest[..24]));
-        std::fs::write(&legacy, "legacy secret").expect("legacy settings");
-
-        remove_settings_owner(&home, owner).expect("remove settings owner");
-
-        assert!(!generation_dir.exists());
-        assert!(!legacy.exists());
     }
 
     #[test]

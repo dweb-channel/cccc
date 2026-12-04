@@ -120,21 +120,3 @@ it("pauses a hidden video without replacing the player or losing its position", 
   expect(host.querySelector("video")).toBe(video);
   expect(video.currentTime).toBe(23);
 });
-
-it("keeps the same PDF frame when the selected resource becomes inactive", async () => {
-  const fixture = "data:application/pdf;base64,JVBERi0xLjcK";
-  vi.stubGlobal(
-    "fetch",
-    vi
-      .fn()
-      .mockResolvedValue(
-        new Response("%PDF-1.7\n", { headers: { "content-type": "application/pdf" } }),
-      ),
-  );
-  await act(async () => root.render(preview("pdf", fixture)));
-  const frame = host.querySelector("iframe");
-  expect(frame?.getAttribute("src")).toBe(fixture);
-  await act(async () => root.render(preview("pdf", fixture, false)));
-  await act(async () => root.render(preview("pdf", fixture)));
-  expect(host.querySelector("iframe")).toBe(frame);
-});

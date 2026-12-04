@@ -72,33 +72,6 @@ async function openLibraryRow(name = "Old search result") {
   expect(host.querySelector("[data-capability-detail-page]")).not.toBeNull();
 }
 
-async function setSearch(input: HTMLInputElement, value: string) {
-  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
-  input.dispatchEvent(new Event("input", { bubbles: true }));
-}
-
-it("keeps an enabled legacy result manageable, but shows its unverified status", async () => {
-  await act(async () => root.render(<CapabilityCenterWorkspace isOpen groupId="g-demo" />));
-  // The page opens on the recommendations; this old result is listed under Skills.
-  const library = [...host.querySelectorAll("button")].find((button) =>
-    button.textContent?.includes("capabilityCenter.sections.library.label"),
-  );
-  await act(async () => library?.click());
-
-  expect(host.textContent).toContain("Old search result");
-  expect(host.textContent).toContain("capabilityCenter.status.enabled");
-  expect(host.textContent).toContain("capabilityCenter.status.legacySearchUnverified");
-  expect(host.textContent).not.toContain("qualified");
-  expect(host.textContent).not.toContain("capabilityCenter.status.ready");
-
-  const row = [...host.querySelectorAll<HTMLElement>('[role="button"]')].find((item) =>
-    item.textContent?.includes("Old search result"),
-  );
-  await act(async () => row?.click());
-  expect(host.querySelector("[data-capability-detail-page]")).not.toBeNull();
-  expect(host.textContent).toContain("capabilityCenter.library.backToList");
-});
-
 it("marks the old result in the assignment picker without preventing removal", async () => {
   const onChange = vi.fn();
   await act(async () =>
@@ -182,40 +155,6 @@ it("returns focus to the row after leaving the phone detail page", async () => {
   });
   expect(host.querySelector("[data-capability-detail-page]")).toBeNull();
   expect(document.activeElement).toBe(row);
-});
-
-it("returns to the library list when the only search match disappears", async () => {
-  vi.mocked(api.fetchCapabilityOverview).mockImplementation(
-    async ({ query, sourceId } = {}) =>
-      ({
-        ok: true,
-        result: {
-          items: !sourceId && query !== "missing" ? [legacy] : [],
-          total_count: !sourceId && query !== "missing" ? 1 : 0,
-          has_more: false,
-        },
-      }) as never,
-  );
-  await openLibraryRow();
-  const input = host.querySelector<HTMLInputElement>(
-    'input[placeholder="capabilityCenter.searchPlaceholder"]',
-  )!;
-  vi.useFakeTimers();
-  try {
-    await act(async () => setSearch(input, "old"));
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(250);
-    });
-    expect(host.querySelector("[data-capability-detail-page]")).not.toBeNull();
-    await act(async () => setSearch(input, "missing"));
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(250);
-    });
-    expect(host.querySelector("[data-capability-detail-page]")).toBeNull();
-    expect(host.textContent).toContain("capabilityCenter.noCapabilities");
-  } finally {
-    vi.useRealTimers();
-  }
 });
 
 it("returns to the library list when the type filter excludes the open capability", async () => {

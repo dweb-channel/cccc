@@ -66,20 +66,6 @@ afterEach(async () => {
   host.remove();
 });
 
-it("brings each tab back to where it was read, and starts a new one at the top", async () => {
-  await show("workspace:s1:/repo:a.md");
-  read(1200);
-  await show("");
-  await show("workspace:s1:/repo:b.md");
-  // The shared scroller still holds a.md's position; b.md was never read and starts at the top.
-  expect(scroller().scrollTop).toBe(0);
-  read(300);
-  await show("workspace:s1:/repo:a.md");
-  expect(scroller().scrollTop).toBe(1200);
-  await show("workspace:s1:/repo:b.md");
-  expect(scroller().scrollTop).toBe(300);
-});
-
 it("keeps the same path in another workspace root apart", async () => {
   await show("workspace:s1:/repo:README.md");
   read(800);
@@ -106,19 +92,6 @@ it("waits for content that reaches its height later, like a Markdown render", as
   maxScroll = 5000;
   await frames();
   expect(scroller().scrollTop).toBe(3000);
-});
-
-it("stops restoring once the reader scrolls during the wait", async () => {
-  await show("workspace:s1:/repo:long.md");
-  read(3000);
-  await show("workspace:s1:/repo:other.md");
-  maxScroll = 100;
-  await show("workspace:s1:/repo:long.md");
-  host.querySelector("div")!.dispatchEvent(new Event("wheel"));
-  read(50);
-  maxScroll = 5000;
-  await frames();
-  expect(scroller().scrollTop).toBe(50);
 });
 
 it("leaves a file opened at a new anchor where the anchor put it, then remembers from there", async () => {

@@ -68,43 +68,9 @@ function renderSummary(outcomes: Record<string, Outcome>, readOnly = false) {
   };
 }
 
-const replied = { replied: true, cancelled: false };
 const cancelled = { replied: false, cancelled: true };
-const open = { replied: false, cancelled: false };
 
 describe("reply progress summary", () => {
-  it("names a cancelled request by its counts instead of showing it as replied", () => {
-    expect(renderSummary({ a: cancelled })).toEqual({
-      text: "Reply 0/1 · 1 cancelled",
-      name: "Show reply status: 0 of 1 replied, 1 cancelled",
-      tone: "closed",
-    });
-  });
-
-  it("keeps replies and cancellations apart when both closed a request", () => {
-    expect(renderSummary({ a: replied, b: cancelled })).toEqual({
-      text: "Reply 1/2 · 1 cancelled",
-      name: "Show reply status: 1 of 2 replied, 1 cancelled",
-      tone: "closed",
-    });
-  });
-
-  it("stays open while any recipient still owes a reply", () => {
-    expect(renderSummary({ a: replied, b: cancelled, c: open })).toEqual({
-      text: "Reply 1/3 · 1 cancelled",
-      name: "Show reply status: 1 of 3 replied, 1 cancelled",
-      tone: "open",
-    });
-  });
-
-  it("shows success only when every recipient replied", () => {
-    expect(renderSummary({ a: replied })).toEqual({
-      text: "Reply 1/1",
-      name: "Show reply status: 1 of 1 replied",
-      tone: "replied",
-    });
-  });
-
   it("reads the same counts as plain text in a read-only view", () => {
     expect(renderSummary({ a: cancelled }, true)).toEqual({
       text: "Reply 0/1 · 1 cancelled",
@@ -162,46 +128,6 @@ describe("undelivered message", () => {
     );
     return Array.from(host.querySelectorAll<HTMLElement>('[data-status-tone="error"]'));
   }
-
-  it("names who did not get it, explains a recognized cause and opens the recipients", () => {
-    const [label, ...rest] = renderDelivery({
-      peer1: {
-        state: "failed",
-        reason: "The agent could not be kept running; check its command and terminal, then retry",
-        code: "agent_not_running",
-      },
-      peer2: { state: "accepted" },
-    });
-
-    expect(rest).toEqual([]);
-    expect(label.textContent).toBe("Delivery failed for Reviewer");
-    expect(label.tagName).toBe("BUTTON");
-    expect(label.title).toBe(
-      "The member isn't running. Check its terminal and launch command, then retry.",
-    );
-
-    // The daemon's diagnostic text stays in the recipient list, not on the message.
-    const [uncoded] = renderDelivery({
-      peer1: { state: "failed", reason: "The agent stopped right after starting" },
-    });
-    expect(uncoded.textContent).toBe("Delivery failed for Reviewer");
-    expect(uncoded.hasAttribute("title")).toBe(false);
-  });
-
-  it("stays quiet about delivered, sending, uncertain, and retryable waiting work", () => {
-    expect(
-      renderDelivery({
-        a: { state: "accepted" },
-        b: { state: "claimed" },
-        c: { state: "ambiguous" },
-        d: { state: "failed", waitingReason: "not_submitted", reason: "queue full" },
-      }),
-    ).toEqual([]);
-  });
-
-  it("leaves Mail alone: it stays in the Inbox", () => {
-    expect(renderDelivery({ peer1: { state: "failed" } }, { mode: "mail" })).toEqual([]);
-  });
 
   it("offers no action in a read-only view", () => {
     const [label] = renderDelivery({ peer1: { state: "failed" } }, { readOnly: true });

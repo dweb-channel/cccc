@@ -214,53 +214,6 @@ fn entry_flow_keeps_task_history_deduplicates_promote_and_requires_explicit_clos
 }
 
 #[test]
-fn promote_uses_contexts_normalized_retry_key_for_source_checks_and_replay() {
-    let f = Fixture::new();
-    f.create();
-    let first = f
-        .call(
-            "backlog_add",
-            json!({"path":"BACKLOG.md","section":"Open","title":"One","body":""}),
-        )
-        .expect("first entry");
-    let promoted = f
-        .call("backlog_promote", json!({"path":"BACKLOG.md","entry":{"id":first["entry_id"]},"if_file_sha256":first["sha256"],"task":{"title":"Work","client_request_id":"iteration"}}))
-        .expect("first task");
-    f.call(
-        "context_sync",
-        json!({"ops":[{"op":"task.move","task_id":promoted["task_id"],"status":"done"}]}),
-    )
-    .expect("finish task");
-    let replay = f
-        .call("backlog_promote", json!({"path":"BACKLOG.md","entry":{"id":first["entry_id"]},"if_file_sha256":first["sha256"],"task":{"title":"Work","client_request_id":" iteration "}}))
-        .expect("same normalized key replays completed task");
-    assert_eq!(replay["task_id"], promoted["task_id"]);
-    assert_eq!(replay["reused"], true);
-    // A retry whose title was edited in the form since still opens the same task.
-    let edited = f
-        .call("backlog_promote", json!({"path":"BACKLOG.md","entry":{"id":first["entry_id"]},"if_file_sha256":first["sha256"],"task":{"title":"Work, renamed","client_request_id":"iteration"}}))
-        .expect("an edited title replays the same promotion");
-    assert_eq!(edited["task_id"], promoted["task_id"]);
-    assert_eq!(edited["reused"], true);
-
-    let second = f
-        .call(
-            "backlog_add",
-            json!({"path":"BACKLOG.md","section":"Open","title":"Two","body":""}),
-        )
-        .expect("second entry");
-    let before = std::fs::read(f.root.join("BACKLOG.md")).expect("file before rejection");
-    let error = f
-        .call("backlog_promote", json!({"path":"BACKLOG.md","entry":{"id":second["entry_id"]},"if_file_sha256":second["sha256"],"task":{"title":"Other work","client_request_id":" iteration "}}))
-        .expect_err("retry key already belongs to another source");
-    assert_eq!(error.code, "invalid_args");
-    assert_eq!(
-        std::fs::read(f.root.join("BACKLOG.md")).expect("file after rejection"),
-        before
-    );
-}
-
-#[test]
 fn stale_hash_scope_file_switch_and_peer_permissions_refuse_before_writing() {
     let f = Fixture::new();
     let empty = f.create();

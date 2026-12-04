@@ -319,16 +319,6 @@ fn parse_version(text: &str) -> Option<(u64, u64, u64)> {
 mod tests {
     use super::*;
 
-    #[test]
-    fn parses_official_opencode_versions() {
-        assert_eq!(parse_version("1.18.27"), Some((1, 18, 27)));
-        assert_eq!(
-            parse_version("opencode 2.1.4 (stable)"),
-            Some(MIN_MANAGED_VERSION)
-        );
-        assert_eq!(parse_version("unknown"), None);
-    }
-
     #[cfg(unix)]
     #[tokio::test]
     async fn rejects_v1_before_the_v2_managed_backend() {

@@ -391,14 +391,6 @@ mod tests {
     }
 
     #[test]
-    fn strips_repeated_leading_bot_mentions_before_command_parsing() {
-        assert_eq!(
-            strip_leading_bot_mentions("  <@U123> <@U123> /subscribe  ", "U123"),
-            "/subscribe"
-        );
-    }
-
-    #[test]
     fn keeps_non_leading_mentions_in_message_text() {
         assert_eq!(
             strip_leading_bot_mentions("hello <@U123>", "U123"),

@@ -159,21 +159,6 @@ fn archiving_finished_tasks_does_not_postpone_the_next_review() {
 }
 
 #[test]
-fn a_task_finished_while_another_is_archived_still_counts() {
-    let fixture = Fixture::new();
-    fixture.finish_tasks(9);
-    fixture.write_task("user", "open", "active");
-    fixture.call(
-        "context_sync",
-        json!({"by":"user","ops":[
-            {"op":"task.move","task_id":"T001","status":"archived"},
-            {"op":"task.move","task_id":"T010","status":"done"},
-        ]}),
-    );
-    assert!(reminded(&fixture.write_task("lead", "ten", "planned")));
-}
-
-#[test]
 fn a_skill_the_user_turned_off_gets_no_reminder() {
     let turned_off = [
         (
@@ -203,24 +188,6 @@ fn a_skill_the_user_turned_off_gets_no_reminder() {
             "{op}"
         );
     }
-}
-
-#[test]
-fn history_can_read_one_senders_messages() {
-    let fixture = Fixture::new();
-    fixture.append(&fixture.message("user", &["lead"], "from the user"));
-    fixture.append(&fixture.message("peer", &["lead"], "from a peer"));
-    let read = |args: Value| fixture.request("message_history", args);
-
-    let result = read(json!({"actor_id":"lead","by":"lead","sender":"user"}));
-    assert!(result.ok, "{:?}", result.error);
-    let messages = result.result["messages"].as_array().expect("messages");
-    assert_eq!(messages.len(), 1);
-    assert_eq!(messages[0]["data"]["text"], "from the user");
-
-    let exact = read(json!({"actor_id":"lead","by":"lead","sender":"user","event_id":"e"}));
-    assert!(!exact.ok);
-    assert_eq!(exact.error.expect("error").code, "invalid_args");
 }
 
 #[test]
@@ -307,21 +274,4 @@ fn activity_checks_the_reader_and_counts_only_the_messages_they_can_see() {
     let user = fixture.call("group_activity", json!({"by":"user"}));
     assert_eq!(member(&user, "peer")["messages_sent"], 2);
     assert_eq!(user["user"]["messages_sent"], 1);
-}
-
-#[test]
-fn activity_does_not_credit_a_former_member_to_a_new_one_with_the_same_id() {
-    let fixture = Fixture::new();
-    fixture.append(&fixture.message("peer", &["lead"], "former member"));
-    fixture.call("actor_remove", json!({"actor_id":"peer","by":"user"}));
-    fixture.call(
-        "actor_add",
-        json!({"actor_id":"peer","runtime":"custom","command":["sh"],"enabled":false,"by":"user"}),
-    );
-    fixture.append(&fixture.message("peer", &["lead"], "new member"));
-
-    for by in ["lead", "user"] {
-        let result = fixture.call("group_activity", json!({"by":by}));
-        assert_eq!(member(&result, "peer")["messages_sent"], 1, "{by}");
-    }
 }

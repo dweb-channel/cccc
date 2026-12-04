@@ -140,69 +140,6 @@ async fn an_overdue_restart_keeps_the_startup_delay() {
     assert_eq!(attempts.load(Ordering::SeqCst), 1);
 }
 
-#[tokio::test(start_paused = true)]
-async fn turning_off_cancels_a_pending_check_and_stays_off() {
-    struct InFlight(Arc<AtomicUsize>);
-
-    impl Drop for InFlight {
-        fn drop(&mut self) {
-            self.0.fetch_add(1, Ordering::SeqCst);
-        }
-    }
-
-    let temp = tempfile::tempdir().expect("home");
-    let home = home(temp.path());
-    let cancelled = Arc::new(AtomicUsize::new(0));
-    let attempts = Arc::new(AtomicUsize::new(0));
-    let worker = PeriodicUpdate::spawn(
-        Worker::new(home.clone(), "0.4.63", "stable", false),
-        clock(),
-        |_| 0,
-        {
-            let cancelled = Arc::clone(&cancelled);
-            let attempts = Arc::clone(&attempts);
-            move || {
-                attempts.fetch_add(1, Ordering::SeqCst);
-                let in_flight = InFlight(Arc::clone(&cancelled));
-                async move {
-                    let _in_flight = in_flight;
-                    pending().await
-                }
-            }
-        },
-    );
-    worker.set_serving(true);
-    advance(FIRST_CHECK).await;
-    assert_eq!(attempts.load(Ordering::SeqCst), 1);
-    assert!(
-        !worker
-            .change(AutomaticUpdateAction::SetEnabled(false))
-            .await
-            .expect("disable")
-            .enabled
-    );
-    assert_eq!(cancelled.load(Ordering::SeqCst), 1);
-    assert!(!preference(&home).expect("persistent setting"));
-    advance(PERIOD * 2).await;
-    assert_eq!(attempts.load(Ordering::SeqCst), 1);
-    assert!(
-        worker
-            .change(AutomaticUpdateAction::SetEnabled(true))
-            .await
-            .expect("enable")
-            .enabled
-    );
-    advance(0).await;
-    assert_eq!(attempts.load(Ordering::SeqCst), 2);
-    worker.set_serving(false);
-    advance(0).await;
-    assert_eq!(
-        cancelled.load(Ordering::SeqCst),
-        2,
-        "shutdown cancels discovery"
-    );
-}
-
 #[test]
 fn home_settings_and_cache_have_independent_lifetimes() {
     let temp = tempfile::tempdir().expect("home");

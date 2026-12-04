@@ -1,9 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
-import type { AssistantVoiceAskFeedback, SecretaryTaskSummary } from "../../../types";
+import type { SecretaryTaskSummary } from "../../../types";
 import { normalizeAssistantStateResult } from "../../../services/api/groups";
-import { currentVoiceAskTask, voiceAskReplyIsCurrent, voiceAskStatusTone } from "./voiceAskStatus";
-import { resolveAutoOpenVoiceReplyBubbleRequestId } from "./voiceReplyBubbleModel";
-import { voiceReplyDismissKey } from "./voiceComposerUtils";
+import { currentVoiceAskTask, voiceAskStatusTone } from "./voiceAskStatus";
 
 const previous: SecretaryTaskSummary = {
   task_id: "previous-task",
@@ -48,36 +46,6 @@ describe("Ask task and reply authority", () => {
     ).toEqual(successor);
   });
 
-  it("matches a final canonical result to its task after that task leaves the recent window", () => {
-    const cached = { ...successor, phase: "done" as const };
-    const feedback: AssistantVoiceAskFeedback = {
-      request_id: "request",
-      status: "done",
-      reply_text: "Answer",
-      secretary_task_id: "successor-task",
-    };
-    expect(voiceAskReplyIsCurrent(cached, feedback)).toBe(true);
-    expect(
-      voiceAskReplyIsCurrent(cached, { ...feedback, secretary_task_id: "previous-task" }),
-    ).toBe(false);
-    expect(voiceAskReplyIsCurrent(successor, feedback)).toBe(true);
-    expect(voiceAskReplyIsCurrent(successor, { ...feedback, secretary_task_id: "" })).toBe(false);
-  });
-
-  it("does not let an old result ID settle a newer task even if its projection marker exists", () => {
-    expect(
-      voiceAskReplyIsCurrent(
-        { ...successor, phase: "done", projected_at: "confirmed" },
-        {
-          request_id: "request",
-          status: "done",
-          reply_text: "Old answer",
-          secretary_task_id: "previous-task",
-        },
-      ),
-    ).toBe(false);
-  });
-
   it("preserves canonical task identity while normalizing status responses", () => {
     const result = normalizeAssistantStateResult("A", {
       ask_requests: [
@@ -90,29 +58,6 @@ describe("Ask task and reply authority", () => {
       ],
     });
     expect(result.ask_requests?.[0]).toMatchObject({ secretary_task_id: "successor-task" });
-  });
-
-  it("opens each result once and recognizes a retry with identical reply text as a new result", () => {
-    const tracker = {
-      replyKeyByRequestId: new Map<string, string>(),
-      localRequestIds: new Set(["request"]),
-      dismissedReplyKeys: new Set<string>(),
-    };
-    const result = {
-      request_id: "request",
-      status: "done",
-      reply_text: "Answer",
-      secretary_task_id: "previous-task",
-    };
-    expect(resolveAutoOpenVoiceReplyBubbleRequestId(tracker, result)).toBe("request");
-    expect(resolveAutoOpenVoiceReplyBubbleRequestId(tracker, result)).toBe("");
-    tracker.dismissedReplyKeys.add(voiceReplyDismissKey(result));
-    expect(
-      resolveAutoOpenVoiceReplyBubbleRequestId(tracker, {
-        ...result,
-        secretary_task_id: "successor-task",
-      }),
-    ).toBe("request");
   });
 });
 

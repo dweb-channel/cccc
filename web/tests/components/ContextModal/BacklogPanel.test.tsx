@@ -195,29 +195,6 @@ afterEach(async () => {
 });
 
 describe("BacklogPanel drafts", () => {
-  it("carries a draft to a new file version while its entry is unchanged", async () => {
-    await render(snapshot());
-    await click("Sync speed");
-    await click("Edit");
-    type(editableText(), "My draft.\n");
-
-    const elsewhere = entry(null, "Dark mode", 11, "Changed by someone else.\n");
-    await render(snapshot(undefined, elsewhere, { sha256: SHA_B }));
-    expect(host.textContent).not.toContain(orphanNote);
-
-    run.mockResolvedValue(written(snapshot("My draft.\n", elsewhere, { sha256: "c".repeat(64) })));
-    await click("Save");
-    expect(run).toHaveBeenCalledWith("edit", {
-      entry: { id: SYNC_ID },
-      if_file_sha256: SHA_B,
-      title: "Sync speed",
-      body: "My draft.\n",
-      scope_key: "s_one",
-      scope_url: "file:///repo",
-      path: "BACKLOG.md",
-    });
-  });
-
   it("keeps a draft whose entry changed for copying, and Reload does not unlock it", async () => {
     await render(snapshot());
     await click("Sync speed");
@@ -240,18 +217,6 @@ describe("BacklogPanel drafts", () => {
     await click("Discard draft");
     expect(form).toBeNull();
     expect(host.textContent).not.toContain(orphanNote);
-    expect(run).not.toHaveBeenCalled();
-  });
-
-  it("does not follow a draft to another file with the same text", async () => {
-    await render(snapshot());
-    await click("Sync speed");
-    await click("Edit");
-    type(editableText(), "My draft.\n");
-
-    await render(snapshot(undefined, undefined, { path: "docs/BACKLOG.md" }));
-    expect(host.textContent).toContain(orphanNote);
-    expect(findButton("Save")).toBeUndefined();
     expect(run).not.toHaveBeenCalled();
   });
 

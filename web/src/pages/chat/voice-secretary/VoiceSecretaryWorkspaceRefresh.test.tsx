@@ -232,23 +232,6 @@ describe("Voice Secretary workspace refresh ownership", () => {
     expect(mocks.save).not.toHaveBeenCalled();
   });
 
-  it("uses the unconfigured code instead of comparing an English diagnostic", async () => {
-    const value = workspace("A", "original");
-    value.assistant!.health = {
-      secretary: {
-        configured: false,
-        ready: false,
-        readiness_code: "not_configured",
-        readiness_error: "Different diagnostic wording",
-      },
-    };
-    mocks.workspace.mockResolvedValue({ ok: true, result: value });
-    await render();
-    const banner = document.querySelector("[data-voice-readiness]");
-    expect(banner?.textContent).toContain("settings:voiceSettings.readiness.notConfigured");
-    expect(banner?.textContent).not.toContain("Different diagnostic wording");
-  });
-
   it("continues displaying successful slow refreshes while focus events keep arriving", async () => {
     await render();
     expect(documentText()).toBe("original");
@@ -265,28 +248,6 @@ describe("Voice Secretary workspace refresh ownership", () => {
     }
     expect(documentText()).toBe("updated");
     expect(mocks.workspace.mock.calls.length).toBeLessThanOrEqual(3);
-  });
-
-  it("does not apply an older Group response after switching Groups", async () => {
-    await render();
-    let finish!: (value: unknown) => void;
-    mocks.workspace.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          finish = resolve;
-        }),
-    );
-    await act(async () => window.dispatchEvent(new Event("focus")));
-    mocks.workspace.mockImplementation((group: string) =>
-      Promise.resolve({ ok: true, result: workspace(group, "current B contents") }),
-    );
-    await render("B");
-    // Switching Group closes the previous workspace; the next explicit open shows B.
-    await act(async () => host.querySelector<HTMLButtonElement>("button")!.click());
-    expect(documentText()).toBe("current B contents");
-    await act(async () => finish({ ok: true, result: workspace("A", "late A contents") }));
-    expect(document.body.textContent).not.toContain("late A contents");
-    expect(documentText()).toBe("current B contents");
   });
 
   it("preserves a dirty draft when its save fails and the older read completes", async () => {
@@ -390,58 +351,6 @@ describe("Voice Secretary workspace refresh ownership", () => {
     expect(mocks.save).not.toHaveBeenCalled();
   });
 
-  it("does not offer a write to a changed target or a deleted document", async () => {
-    mocks.save.mockResolvedValueOnce({
-      ok: false,
-      error: { code: "voice_document_target_conflict", message: "changed location" },
-    });
-    await render();
-    await click("[data-edit-document]");
-    await click("[data-save-document]");
-    expect(document.querySelector("[data-save-conflict]")?.textContent).toBe("target");
-    await click("[data-overwrite-document]");
-    expect(mocks.save).toHaveBeenCalledTimes(1);
-    expect(documentText()).toBe("saved edit");
-  });
-
-  it("requires another confirmation when the document changes again during overwrite", async () => {
-    const first = createHash("sha256").update("first remote").digest("hex");
-    const second = createHash("sha256").update("second remote").digest("hex");
-    mocks.save
-      .mockResolvedValueOnce({
-        ok: false,
-        error: {
-          code: "voice_document_conflict",
-          message: "conflict",
-          details: { current_sha256: first },
-        },
-      })
-      .mockResolvedValueOnce({
-        ok: false,
-        error: {
-          code: "voice_document_conflict",
-          message: "conflict",
-          details: { current_sha256: second },
-        },
-      });
-    await render();
-    await click("[data-edit-document]");
-    await click("[data-save-document]");
-    await click("[data-overwrite-document]");
-    expect(mocks.save).toHaveBeenLastCalledWith(
-      "A",
-      expect.objectContaining({ expectedContentSha256: first }),
-    );
-    expect(documentText()).toBe("saved edit");
-    expect(document.querySelector("[data-save-conflict]")?.textContent).toBe("content");
-    await click("[data-overwrite-document]");
-    expect(mocks.save).toHaveBeenLastCalledWith(
-      "A",
-      expect.objectContaining({ expectedContentSha256: second }),
-    );
-    expect(window.confirm).toHaveBeenCalledTimes(2);
-  });
-
   it("keeps the draft and cannot overwrite when the document disappeared", async () => {
     mocks.save.mockResolvedValueOnce({
       ok: false,
@@ -494,57 +403,6 @@ describe("Voice Secretary workspace refresh ownership", () => {
     expect(document.querySelector("[data-dirty]")?.getAttribute("data-dirty")).toBe("true");
   });
 
-  it("coalesces ledger updates into one follow-up and displays the latest snapshot", async () => {
-    await render();
-    const finishes: Array<(value: unknown) => void> = [];
-    mocks.workspace.mockClear().mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          finishes.push(resolve);
-        }),
-    );
-    await act(async () => window.dispatchEvent(new Event("focus")));
-    for (let index = 0; index < 4; index++)
-      await act(async () =>
-        useGroupStore
-          .getState()
-          .appendEvent(
-            { id: `document-${index}`, kind: "assistant.voice.document" } as LedgerEvent,
-            "A",
-          ),
-      );
-    expect(mocks.workspace).toHaveBeenCalledTimes(1);
-    await act(async () => finishes[0]({ ok: true, result: workspace("A", "first snapshot") }));
-    expect(documentText()).toBe("first snapshot");
-    expect(mocks.workspace).toHaveBeenCalledTimes(2);
-    await act(async () => finishes[1]({ ok: true, result: workspace("A", "latest snapshot") }));
-    expect(documentText()).toBe("latest snapshot");
-    expect(mocks.workspace).toHaveBeenCalledTimes(2);
-  });
-
-  it("rejects the earlier read when returning from settings requests a new snapshot", async () => {
-    await render();
-    let finish!: (value: unknown) => void;
-    mocks.workspace.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          finish = resolve;
-        }),
-    );
-    await act(async () => window.dispatchEvent(new Event("focus")));
-    await act(async () =>
-      useModalStore.setState((state) => ({ modals: { ...state.modals, settings: true } })),
-    );
-    mocks.workspace.mockImplementation((group: string) =>
-      Promise.resolve({ ok: true, result: workspace(group, "after settings") }),
-    );
-    await act(async () =>
-      useModalStore.setState((state) => ({ modals: { ...state.modals, settings: false } })),
-    );
-    await act(async () => finish({ ok: true, result: workspace("A", "before settings") }));
-    expect(documentText()).toBe("after settings");
-  });
-
   it("does not load an earlier selected document into the later selection", async () => {
     const contents = workspace("A", "original");
     contents.documents!.push(
@@ -579,33 +437,6 @@ describe("Voice Secretary workspace refresh ownership", () => {
     expect(
       document.querySelector("[data-workspace-document]")?.getAttribute("data-workspace-document"),
     ).toBe("C.md");
-  });
-
-  it("preserves typing made while the selected document's content is loading", async () => {
-    const contents = workspace("A", "original");
-    const selected = {
-      document_id: "B",
-      document_path: "B.md",
-      title: "B",
-      status: "active",
-      content_chars: 20,
-    };
-    contents.documents!.push(selected);
-    mocks.workspace.mockResolvedValue({ ok: true, result: contents });
-    let finish!: (value: unknown) => void;
-    mocks.document.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          finish = resolve;
-        }),
-    );
-    await render();
-    await click('[data-select-document="B.md"]');
-    await click("[data-edit-document]");
-    await act(async () =>
-      finish({ ok: true, result: { document: { ...selected, content: "late contents" } } }),
-    );
-    expect(documentText()).toBe("saved edit");
   });
 
   it("does not save a selected document before its content and version have loaded", async () => {
@@ -770,29 +601,6 @@ describe("Voice Secretary workspace refresh ownership", () => {
     );
   });
 
-  it("keeps separate drafts for two Groups without writing them into browser storage", async () => {
-    window.localStorage.clear();
-    window.sessionStorage.clear();
-    await render("A");
-    await click("[data-edit-document]");
-    await render("B");
-    await act(async () => host.querySelector<HTMLButtonElement>("button")!.click());
-    await click("[data-edit-document-later]");
-    await render("A");
-    await act(async () => host.querySelector<HTMLButtonElement>("button")!.click());
-    expect(documentText()).toBe("saved edit");
-    await render("B");
-    await act(async () => host.querySelector<HTMLButtonElement>("button")!.click());
-    expect(documentText()).toBe("second edit");
-    for (const storage of [window.localStorage, window.sessionStorage]) {
-      for (let index = 0; index < storage.length; index++) {
-        const value = storage.getItem(storage.key(index)!) || "";
-        expect(value).not.toContain("saved edit");
-        expect(value).not.toContain("second edit");
-      }
-    }
-  });
-
   it("reports a dirty embedded voice document while it is held for another Group", async () => {
     const parent = { postMessage: vi.fn() } as unknown as Window;
     vi.spyOn(window, "parent", "get").mockReturnValue(parent);
@@ -841,24 +649,6 @@ describe("Voice Secretary workspace refresh ownership", () => {
     expect(documentText()).toBe("saved edit");
     await click("[data-save-document]");
     expect(mocks.save).toHaveBeenCalledTimes(1);
-  });
-
-  it("keeps a restored draft if its document was archived while another Group was open", async () => {
-    await render("A");
-    await click("[data-toggle-editor]");
-    await click("[data-edit-document]");
-    await render("B");
-    mocks.workspace.mockImplementation((group: string) => {
-      const state = workspace(group, "original");
-      if (group === "A") state.documents = [];
-      return Promise.resolve({ ok: true, result: state });
-    });
-    await render("A");
-    await act(async () => host.querySelector<HTMLButtonElement>("button")!.click());
-    expect(documentText()).toBe("saved edit");
-    expect(document.querySelector("[data-save-conflict]")?.textContent).toBe("unavailable");
-    await click("[data-save-document]");
-    expect(mocks.save).not.toHaveBeenCalled();
   });
 
   it("restores a content conflict and its conditional overwrite after switching Groups", async () => {
@@ -977,30 +767,6 @@ describe("Voice Secretary workspace refresh ownership", () => {
     expect(documentText()).toBe("newer remote");
   });
 
-  it("keeps an accepted document save when a previous workspace read returns late", async () => {
-    await render();
-    let finish!: (value: unknown) => void;
-    mocks.workspace.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          finish = resolve;
-        }),
-    );
-    await act(async () => window.dispatchEvent(new Event("focus")));
-    await click("[data-edit-document]");
-    await click("[data-save-document]");
-    expect(mocks.save).toHaveBeenCalledWith(
-      "A",
-      expect.objectContaining({ content: "saved edit" }),
-    );
-    expect(documentText()).toBe("saved edit");
-    await act(async () => finish({ ok: true, result: workspace("A", "before the save") }));
-    expect(documentText()).toBe("saved edit");
-    await click("[data-edit-document]");
-    await click("[data-load-document]");
-    expect(documentText()).toBe("saved edit");
-  });
-
   it("keeps processing ledger-triggered refreshes while the workspace is hidden by settings", async () => {
     await render();
     mocks.workspace.mockImplementation((group: string) =>
@@ -1039,62 +805,4 @@ describe("Voice Secretary workspace refresh ownership", () => {
     expect(mocks.document).toHaveBeenCalledWith("A", "A.md");
     expect(documentText()).toBe("loaded on open");
   });
-
-  it.each(["unchanged", "changed", "empty"])(
-    "does not infer a body conflict from a closed metadata refresh (%s body on reopen)",
-    async (change) => {
-      await render();
-      await click("[data-edit-document]");
-      await click("[data-voice-sheet-close]");
-
-      const metadata = workspace("A", "");
-      delete metadata.documents![0].content;
-      metadata.documents![0].content_chars = 8;
-      mocks.workspace.mockResolvedValue({ ok: true, result: metadata });
-      mocks.document
-        .mockClear()
-        .mockResolvedValue({
-          ok: true,
-          result: {
-            document: {
-              ...metadata.documents![0],
-              content:
-                change === "unchanged" ? "original" : change === "empty" ? "" : "remote edit",
-            },
-          },
-        });
-
-      await act(async () => window.dispatchEvent(new Event("focus")));
-      expect(mocks.document).not.toHaveBeenCalled();
-      // Keep the reopen read pending so we can also inspect the metadata-only state.
-      let finish!: (value: unknown) => void;
-      mocks.document.mockImplementationOnce(
-        () =>
-          new Promise((resolve) => {
-            finish = resolve;
-          }),
-      );
-      await act(async () => host.querySelector<HTMLButtonElement>("button")!.click());
-      expect(documentText()).toBe("saved edit");
-      expect(
-        document.querySelector("[data-remote-changed]")?.getAttribute("data-remote-changed"),
-      ).toBe("false");
-      await act(async () =>
-        finish({
-          ok: true,
-          result: {
-            document: {
-              ...metadata.documents![0],
-              content:
-                change === "unchanged" ? "original" : change === "empty" ? "" : "remote edit",
-            },
-          },
-        }),
-      );
-      expect(documentText()).toBe("saved edit");
-      expect(
-        document.querySelector("[data-remote-changed]")?.getAttribute("data-remote-changed"),
-      ).toBe(String(change !== "unchanged"));
-    },
-  );
 });

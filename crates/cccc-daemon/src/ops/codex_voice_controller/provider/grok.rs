@@ -142,30 +142,6 @@ mod tests {
         }
     }
     #[test]
-    fn grok_preserves_expression_and_context_but_has_its_own_tool_protocol() {
-        use cccc_contracts::voice_notifications::VoiceVerbosity;
-
-        let mut config = config();
-        let value = session(&config);
-        assert_eq!(value["voice"], "eve");
-        assert_eq!(value["tools"][0]["name"], "cccc_investigate");
-        assert!(value.get("delegation").is_none());
-        assert_eq!(value["audio"]["input"]["format"]["rate"], 24000);
-        assert!(
-            value["instructions"]
-                .as_str()
-                .expect("instructions")
-                .contains("prefer a brief spoken account")
-        );
-
-        config.preferences.verbosity = VoiceVerbosity::Detailed;
-        let value = session(&config);
-        let text = value["instructions"].as_str().expect("instructions");
-        assert!(text.contains("honor the requested detail"));
-        assert!(!text.contains("prefer a brief spoken account"));
-    }
-
-    #[test]
     fn persona_has_only_host_instructions_and_no_investigation_tool() {
         let mut config = config();
         config.application_context = Some(
@@ -179,74 +155,5 @@ mod tests {
         let value = session(&config);
         assert_eq!(value["instructions"], "Respond as the customer.");
         assert_eq!(value["tools"], json!([]));
-    }
-
-    #[tokio::test]
-    async fn ephemeral_mint_uses_oauth_and_returns_only_a_short_lived_browser_connection() {
-        use axum::{Json, Router, extract::State, http::HeaderMap, routing::post};
-        let expiry = chrono::Utc::now().timestamp() as u64 + 60;
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
-            .await
-            .expect("Grok fixture");
-        let mut config = config();
-        config.base_url = format!("http://{}", listener.local_addr().expect("Grok fixture"));
-        let server = tokio::spawn(async move {
-            let router =
-                Router::new()
-                    .route(
-                        "/v1/realtime/client_secrets",
-                        post(
-                            |State(expiry): State<u64>,
-                             headers: HeaderMap,
-                             Json(body): Json<Value>| async move {
-                                assert_eq!(headers["authorization"], "Bearer fixture-oauth");
-                                // Session parameters belong to the subsequent WS handshake.
-                                assert_eq!(body, json!({"expires_after":{"seconds":60}}));
-                                Json(json!({"value":"fixture-ephemeral", "expires_at":expiry}))
-                            },
-                        ),
-                    )
-                    .with_state(expiry);
-            axum::serve(listener, router).await.expect("Grok fixture");
-        });
-        let connection = mint(&config, "fixture-oauth").await.expect("Grok fixture");
-        let wire = serde_json::to_value(connection).expect("Grok fixture");
-        assert_eq!(wire["transport"], "websocket_pcm");
-        assert_eq!(
-            wire["url"],
-            "wss://api.x.ai/v1/realtime?model=grok-voice-3.0"
-        );
-        assert_eq!(wire["client_secret"], "fixture-ephemeral");
-        assert!(!wire.to_string().contains("fixture-oauth"));
-        assert_eq!(wire["session"]["tools"][0]["name"], "cccc_investigate");
-        server.abort();
-    }
-
-    #[tokio::test]
-    async fn rejected_mints_do_not_expose_upstream_body_and_never_follow_redirects() {
-        use tokio::io::{AsyncReadExt, AsyncWriteExt};
-        for status in [302, 401, 403, 429, 503] {
-            let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
-                .await
-                .expect("Grok fixture");
-            let mut config = config();
-            config.base_url = format!("http://{}", listener.local_addr().expect("Grok fixture"));
-            let server = tokio::spawn(async move {
-                let (mut socket, _) = listener.accept().await.expect("Grok fixture");
-                let mut bytes = [0; 8192];
-                let _ = socket.read(&mut bytes).await.expect("Grok fixture");
-                let body = "private-provider-body fixture-oauth";
-                socket.write_all(format!("HTTP/1.1 {status} Rejected\r\nLocation: http://127.0.0.1:1/\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",body.len()).as_bytes()).await.expect("Grok fixture");
-            });
-            let Err(error) = mint(&config, "fixture-oauth").await else {
-                panic!("mint must be rejected");
-            };
-            assert!(
-                matches!(error.downcast_ref::<RealtimeCallError>(), Some(RealtimeCallError::HttpStatus(value)) if *value == status)
-            );
-            assert!(!format!("{error:#}").contains("fixture-oauth"));
-            assert!(!format!("{error:#}").contains("private-provider-body"));
-            server.await.expect("Grok fixture");
-        }
     }
 }

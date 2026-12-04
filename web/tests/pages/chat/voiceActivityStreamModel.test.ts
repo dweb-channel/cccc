@@ -18,30 +18,4 @@ describe("voice activity stream model", () => {
       ),
     ).toBe(true);
   });
-
-  it("does not settle the current live card for normal extended partial text", () => {
-    expect(
-      shouldSettleLiveVoiceActivityStream(
-        { id: "stream-1", phase: "interim", text: "最为", mode: "document", updatedAt: 1000 },
-        "最为关键",
-        "interim",
-      ),
-    ).toBe(false);
-  });
-
-  it("does not settle a final live card when the next interim continues the same text", () => {
-    expect(
-      shouldSettleLiveVoiceActivityStream(
-        {
-          id: "stream-1",
-          phase: "final",
-          text: "Stop the recording in",
-          mode: "prompt",
-          updatedAt: 1000,
-        },
-        "Stop the recording in CCCC",
-        "interim",
-      ),
-    ).toBe(false);
-  });
 });

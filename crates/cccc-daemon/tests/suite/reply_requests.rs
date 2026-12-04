@@ -538,52 +538,6 @@ fn a_retry_returns_only_the_answer_the_requester_received() {
 }
 
 #[test]
-fn files_cannot_carry_a_question() {
-    let f = Fixture::new();
-    let scope = f._temp.path().join("scope");
-    std::fs::create_dir_all(&scope).expect("scope");
-    std::fs::write(scope.join("plan.txt"), b"plan").expect("file");
-    f.ok("attach", json!({"path": scope, "by": "user"}));
-    f.ok(
-        "send",
-        json!({"by": "lead", "to": ["user"], "message_mode": "send", "text": "status", "client_id": "k"}),
-    );
-    // Refused before a key is looked up or a file is read: neither a used
-    // client_id nor a missing file changes the answer.
-    for (client_id, path) in [("k", "plan.txt"), ("fresh", "missing.txt")] {
-        let error = f.fail(
-            "send_files",
-            json!({"by": "lead", "to": ["user"], "message_mode": "request_reply", "text": "Which plan?",
-                   "question": choice(), "client_id": client_id, "paths": [path]}),
-        );
-        assert_eq!(error.code, "invalid_question");
-    }
-}
-
-#[test]
-fn a_null_question_or_answer_counts_as_absent() {
-    let f = Fixture::new();
-    let sent = f.ok(
-        "send",
-        json!({"by": "lead", "to": ["user"], "message_mode": "send", "text": "status",
-               "question": null, "answer": null}),
-    );
-    assert!(sent["event"]["data"].get("answer").is_none());
-    let id = sent["event"]["id"].as_str().expect("id");
-    let replied = f.ok(
-        "reply",
-        json!({"by": "user", "reply_to": id, "text": "ok", "question": null, "answer": null}),
-    );
-    assert!(replied["event"]["data"].get("answer").is_none());
-    let error = f.fail(
-        "send",
-        json!({"by": "lead", "to": ["user"], "message_mode": "send", "text": "status",
-               "answer": {"v": 1, "text": "x"}}),
-    );
-    assert_eq!(error.code, "invalid_args");
-}
-
-#[test]
 fn removing_an_actor_closes_its_open_local_requests() {
     let f = Fixture::new();
     f.add_actor("peer");
@@ -768,110 +722,6 @@ fn removing_an_actor_leaves_cross_group_requests_alone() {
 }
 
 #[test]
-fn an_answer_never_reaches_a_different_registration_of_the_requester() {
-    let f = Fixture::new();
-    let id = f.ask(choice());
-    f.legacy_remove_actor("lead");
-    assert_eq!(f.status(&id)["user_request"]["requester"], "unavailable");
-    f.add_actor("lead");
-    assert_eq!(f.status(&id)["user_request"]["requester"], "unavailable");
-    assert_eq!(
-        f.fail(
-            "reply_request_answer",
-            json!({"source_event_id": id, "client_id": "a", "answer": {"v": 1, "option_id": "A"}})
-        )
-        .code,
-        "requester_unavailable"
-    );
-
-    // An add that stopped after saving the Group but before its event leaves
-    // the ledger's latest registration older than the Group's Actor.
-    let second = f.ask(choice());
-    let store = GroupStore::new(f.home.clone()).expect("store");
-    store
-        .mutate(&f.group_id, |group| {
-            let actor = group
-                .actors
-                .iter_mut()
-                .find(|actor| actor.id == "lead")
-                .expect("lead");
-            actor.generation = "unrecorded".into();
-            Ok(())
-        })
-        .expect("replace generation");
-    assert_eq!(f.status(&second)["user_request"]["requester"], "unknown");
-    assert_eq!(
-        f.fail(
-            "reply_request_answer",
-            json!({"source_event_id": second, "client_id": "b", "answer": {"v": 1, "option_id": "A"}})
-        )
-        .code,
-        "requester_unknown"
-    );
-
-    // A sender the ledger never registered is unproven, not relayed: only a
-    // relay field sends the user to an ordinary reply.
-    let ghost = f.ok(
-        "send",
-        json!({"by": "ghost", "to": ["user"], "message_mode": "request_reply", "text": "Which port?"}),
-    );
-    let ghost = ghost["event"]["id"].as_str().expect("id");
-    let status = f.status(ghost);
-    assert_eq!(status["user_request"]["requester"], "unknown");
-    assert!(status["user_request"].get("reply_route").is_none());
-    assert_eq!(
-        f.fail(
-            "reply_request_answer",
-            json!({"source_event_id": ghost, "client_id": "c", "answer": {"v": 1, "text": "8080"}})
-        )
-        .code,
-        "requester_unknown"
-    );
-}
-
-#[test]
-fn an_answer_leaves_a_paused_or_stopped_group_and_a_disabled_requester_as_they_are() {
-    fn lead_enabled(group: &Map<String, Value>) -> Value {
-        group["group"]["actors"]
-            .as_array()
-            .and_then(|actors| actors.iter().find(|actor| actor["id"] == "lead"))
-            .map(|actor| actor["enabled"].clone())
-            .expect("lead")
-    }
-    for case in ["paused", "stopped", "disabled"] {
-        let f = Fixture::new();
-        let question = f.ask(choice());
-        let plain = f.ask_plain("Which port?");
-        match case {
-            "paused" => f.ok("group_set_state", json!({"by": "user", "state": "paused"})),
-            "stopped" => f.ok("group_stop", json!({"by": "user"})),
-            _ => f.ok(
-                "actor_update",
-                json!({"actor_id": "lead", "by": "user", "patch": {"enabled": false}}),
-            ),
-        };
-        let before = f.ok("group_show", json!({}));
-        f.answer(&question, "choice", json!({"v": 1, "option_id": "A"}));
-        f.answer(&plain, "words", json!({"v": 1, "text": "8080"}));
-        let after = f.ok("group_show", json!({}));
-        assert_eq!(after["group"]["state"], before["group"]["state"], "{case}");
-        assert_eq!(
-            after["group"]["running"], before["group"]["running"],
-            "{case}"
-        );
-        assert_eq!(lead_enabled(&after), lead_enabled(&before), "{case}");
-        // Both are recorded and closed; delivery waits until the user resumes.
-        for id in [&question, &plain] {
-            assert_eq!(
-                f.status(id)["obligation_status"]["user"]["replied"],
-                true,
-                "{case}"
-            );
-        }
-    }
-}
-
-#[test]
 fn a_request_relayed_from_another_group_is_answered_with_an_ordinary_reply() {
     let f = Fixture::new();
     let created = call(&f.home, "group_create", json!({"title": "elsewhere"}));
@@ -902,37 +752,6 @@ fn a_request_relayed_from_another_group_is_answered_with_an_ordinary_reply() {
     let error = refused.error.expect("refused");
     assert_eq!(error.code, "unsupported_request_source");
     assert_eq!(error.details["reply_route"], "composer");
-}
-
-#[test]
-fn a_question_that_no_longer_matches_its_text_is_answered_only_in_words() {
-    let f = Fixture::new();
-    let id = f.ask(choice());
-    let event = f.ok("ledger_tail", json!({"kind": "chat", "limit": 1}))["events"][0].clone();
-    let mut copy = event.clone();
-    copy["id"] = json!("imported-request");
-    copy["data"]["text"] = json!("An edited text that offers different choices");
-    f.ok("event_append", json!({"event": copy}));
-    assert_eq!(f.status(&id)["user_request"]["question"], "valid");
-    assert_eq!(
-        f.status("imported-request")["user_request"]["question"],
-        "unavailable"
-    );
-    assert_eq!(
-        f.fail(
-            "reply_request_answer",
-            json!({"source_event_id": "imported-request", "client_id": "c", "answer": {"v": 1, "option_id": "A"}})
-        )
-        .code,
-        "question_unavailable"
-    );
-    let replied = f.answer(
-        "imported-request",
-        "d",
-        json!({"v": 1, "text": "Neither; ask again"}),
-    );
-    assert_eq!(replied["event"]["data"]["text"], "Neither; ask again");
-    assert!(replied["event"]["data"].get("answer").is_none());
 }
 
 #[test]

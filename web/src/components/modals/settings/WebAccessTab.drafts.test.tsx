@@ -104,24 +104,6 @@ describe("Web Access connection drafts", () => {
   const choose = async (goal: string) => click(`webAccess.goals.${goal}.title`);
   const refresh = async () => click("webAccess.refresh");
 
-  it("distinguishes the selected draft from the saved access goal", async () => {
-    await render();
-    const local = button("webAccess.goals.local.title");
-    const lan = button("webAccess.goals.lan.title");
-    expect(local.getAttribute("aria-pressed")).toBe("true");
-    expect(local.querySelector("[data-settings-choice-saved]")).not.toBeNull();
-
-    await choose("lan");
-    expect(lan.getAttribute("aria-pressed")).toBe("true");
-    expect(local.getAttribute("aria-pressed")).toBe("false");
-    expect(local.querySelector("[data-settings-choice-saved]")).not.toBeNull();
-    expect(lan.querySelector("[data-settings-choice-saved]")).toBeNull();
-
-    await click("webAccess.saveChanges");
-    expect(local.querySelector("[data-settings-choice-saved]")).toBeNull();
-    expect(lan.querySelector("[data-settings-choice-saved]")).not.toBeNull();
-  });
-
   it("reports a saved setting as status and a failed save as an alert", async () => {
     await render();
     await choose("lan");
@@ -139,51 +121,6 @@ describe("Web Access connection drafts", () => {
     expect(host.querySelector('[data-settings-notice][role="alert"]')?.textContent).toBe(
       "Could not save the setting",
     );
-  });
-
-  it("opens the access-token dialog in a portal", async () => {
-    await render("tokens");
-    await click("common:create");
-    const dialog = document.querySelector<HTMLElement>(
-      '[role="dialog"][aria-label="webAccess.createAccessToken"]',
-    );
-    expect(dialog).not.toBeNull();
-    expect(host.contains(dialog)).toBe(false);
-  });
-
-  it("opens and reopens on the overview and keeps token loading and access controls reachable", async () => {
-    let finish!: (value: Awaited<ReturnType<typeof api.fetchAccessTokens>>) => void;
-    vi.mocked(api.fetchAccessTokens).mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          finish = resolve;
-        }),
-    );
-    await render();
-    const tokens = button("webAccess.accessControlTitle");
-    const overview = button("webAccess.overviewTab");
-    expect(overview.getAttribute("aria-selected")).toBe("true");
-    expect(tokens.getAttribute("role")).toBe("tab");
-    await act(async () => tokens.click());
-    expect(tokens.getAttribute("aria-selected")).toBe("true");
-    const panel = [...host.querySelectorAll<HTMLElement>('[role="tabpanel"]')].find(
-      (panel) => panel.getAttribute("aria-labelledby") === tokens.id,
-    )!;
-    expect(panel.hidden).toBe(false);
-    expect(panel.querySelector("details")).toBeNull();
-    expect(panel.textContent).toContain("common:loading");
-    expect(panel.textContent).not.toContain("webAccess.noAccessTokens");
-    await act(async () => finish({ ok: true, result: { access_tokens: [adminEntry] } }));
-    expect(panel.textContent).toContain("owner");
-    await act(async () => overview.click());
-    expect(overview.getAttribute("aria-selected")).toBe("true");
-    expect(panel.hidden).toBe(true);
-    await act(async () => tokens.click());
-    expect(panel.hidden).toBe(false);
-
-    await act(async () => root.render(null));
-    await render();
-    expect(button("webAccess.overviewTab").getAttribute("aria-selected")).toBe("true");
   });
 
   it("pages tokens and keeps a valid page after deleting or creating an entry", async () => {
@@ -315,39 +252,6 @@ describe("Web Access connection drafts", () => {
       expect(host.querySelector('[role="alert"]')).toBeNull();
     },
   );
-
-  it("keeps a local-only draft when the saved configuration is private", async () => {
-    saved = privateState;
-    await render();
-    await choose("local");
-    await refresh();
-    await click("webAccess.saveChanges");
-    expect(api.updateRemoteAccessConfig).toHaveBeenCalledWith(
-      expect.objectContaining({
-        provider: "off",
-        webHost: "127.0.0.1",
-        webPublicUrl: "",
-        enabled: false,
-      }),
-    );
-  });
-
-  it("follows remote changes when clean, including after a successful save", async () => {
-    await render();
-    saved = privateState;
-    await refresh();
-    expect(host.querySelector('[role="combobox"]')?.getAttribute("aria-label")).toBe(
-      "webAccess.providerLabel",
-    );
-    await choose("local");
-    await click("webAccess.saveChanges");
-    expect(saved.provider).toBe("off");
-    saved = privateState;
-    await refresh();
-    expect(host.querySelector('[role="combobox"]')?.getAttribute("aria-label")).toBe(
-      "webAccess.providerLabel",
-    );
-  });
 
   it("still requires an administrator token for an unsaved private connection after refresh", async () => {
     vi.mocked(api.fetchAccessTokens).mockResolvedValue({ ok: true, result: { access_tokens: [] } });

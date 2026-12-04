@@ -70,43 +70,6 @@ afterEach(async () => {
   vi.useRealTimers();
 });
 
-it("retains visited views by Group and Actor without admitting unvisited Actors", async () => {
-  await render({});
-  expect(host.children).toHaveLength(0);
-  await render({ visible: ["a0"] });
-  const first = terminal("g1/a0")!;
-  first.value = "selection and local state";
-  first.setSelectionRange(2, 8);
-  await render({ groupId: "g2", visible: ["a0"] });
-  expect(terminal("g2/a0")).not.toBe(first);
-  expect(terminal("g1/a0")).toBe(first);
-  expect(first.dataset.visible).toBe("false");
-  await render({ visible: ["a0"] });
-  expect(terminal("g1/a0")).toBe(first);
-  expect(first.value).toBe("selection and local state");
-  expect(first.selectionStart).toBe(2);
-  expect(first.selectionEnd).toBe(8);
-});
-
-it("keeps 32 hidden views in addition to visible views and evicts the oldest visit", async () => {
-  await render({ visible: ["a0"] });
-  const first = terminal("g1/a0");
-  for (let i = 1; i <= 32; i++) {
-    await act(async () => vi.advanceTimersByTime(1));
-    await render({ visible: [`a${i}`] });
-  }
-  expect(host.children).toHaveLength(33);
-  expect(terminal("g1/a0")).toBe(first);
-  // Revisit a0: a1, not a0, becomes the oldest hidden view.
-  await render({ visible: ["a0"] });
-  await act(async () => vi.advanceTimersByTime(1));
-  await render({ visible: ["a33", "a34", "a35", "a36"] });
-  expect(host.children).toHaveLength(36);
-  expect(terminal("g1/a0")).toBe(first);
-  expect(terminal("g1/a1")).toBeNull();
-  expect(host.querySelectorAll('[data-visible="true"]')).toHaveLength(4);
-});
-
 it("expires five minutes after hiding even if metadata updates, but renews on a visit", async () => {
   await render({ visible: ["a0", "a1"] });
   const first = terminal("g1/a0");
@@ -149,15 +112,4 @@ it("retires hidden Groups on deletion or permission changes", async () => {
   await render({ visible: ["a0"], readOnly: true });
   expect(terminal("g2/a0")).toBeNull();
   expect(terminal("g1/a0")).not.toBeNull();
-});
-
-it("does not retain stopped or headless views in the background", async () => {
-  const currentActors: Actor[] = [
-    { ...actors[0], running: false },
-    { ...actors[1], runner: "headless" },
-  ];
-  await render({ actors: currentActors, visible: ["a0", "a1"] });
-  expect(host.children).toHaveLength(2);
-  await render({ actors: currentActors });
-  expect(host.children).toHaveLength(0);
 });

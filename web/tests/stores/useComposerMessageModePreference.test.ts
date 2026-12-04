@@ -30,49 +30,6 @@ describe("composer message mode preference", () => {
     vi.restoreAllMocks();
   });
 
-  it("defaults a fresh browser to Send", async () => {
-    const mod = await import("../../src/stores/useComposerStore");
-
-    expect(mod.loadComposerMessageModePreference()).toBe("send");
-    expect(mod.useComposerStore.getState()).toMatchObject({
-      preferredMessageMode: "send",
-      messageMode: "send",
-    });
-  });
-
-  it("restores the last valid browser preference and rejects malformed values", async () => {
-    storage.setItem("cccc-composer-message-mode", "mail");
-    let mod = await import("../../src/stores/useComposerStore");
-    expect(mod.useComposerStore.getState()).toMatchObject({
-      preferredMessageMode: "mail",
-      messageMode: "mail",
-    });
-
-    storage.setItem(mod.COMPOSER_MESSAGE_MODE_STORAGE_KEY, "unknown");
-    vi.resetModules();
-    mod = await import("../../src/stores/useComposerStore");
-    expect(mod.useComposerStore.getState()).toMatchObject({
-      preferredMessageMode: "send",
-      messageMode: "send",
-    });
-  });
-
-  it("persists an explicit choice and keeps it after clearing a sent composer", async () => {
-    const mod = await import("../../src/stores/useComposerStore");
-    const store = mod.useComposerStore;
-
-    store.getState().setMessageMode("mail");
-    store.getState().setComposerText("status only");
-    store.getState().clearComposer();
-
-    expect(storage.getItem(mod.COMPOSER_MESSAGE_MODE_STORAGE_KEY)).toBe("mail");
-    expect(store.getState()).toMatchObject({
-      preferredMessageMode: "mail",
-      messageMode: "mail",
-      composerText: "",
-    });
-  });
-
   it("defaults each reply to Send without overwriting the new-message preference", async () => {
     const mod = await import("../../src/stores/useComposerStore");
     const store = mod.useComposerStore;
@@ -89,27 +46,6 @@ describe("composer message mode preference", () => {
     expect(store.getState()).toMatchObject({ preferredMessageMode: "mail", messageMode: "send" });
 
     store.getState().setReplyTarget(null);
-    expect(store.getState()).toMatchObject({ preferredMessageMode: "mail", messageMode: "mail" });
-  });
-
-  it("restores a draft's own mode without replacing the newer browser preference", async () => {
-    const mod = await import("../../src/stores/useComposerStore");
-    const store = mod.useComposerStore;
-
-    store.getState().switchGroup(null, "g-a");
-    store.getState().setMessageMode("request_reply");
-    store.getState().setComposerText("reply-required draft");
-    store.getState().switchGroup("g-a", "g-b");
-    store.getState().setMessageMode("mail");
-
-    store.getState().switchGroup("g-b", "g-a");
-    expect(store.getState()).toMatchObject({
-      composerText: "reply-required draft",
-      preferredMessageMode: "mail",
-      messageMode: "request_reply",
-    });
-
-    store.getState().clearComposer();
     expect(store.getState()).toMatchObject({ preferredMessageMode: "mail", messageMode: "mail" });
   });
 

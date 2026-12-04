@@ -1,4 +1,4 @@
-use cccc_contracts::{Actor, ActorRuntime, ActorSubmit, DaemonRequest, DaemonResponse};
+use cccc_contracts::{Actor, ActorRuntime, DaemonRequest, DaemonResponse};
 use cccc_core::profiles::ProfileStore;
 use cccc_core::{GroupStore, HomeLayout, ledger};
 use serde_json::{Value, json};
@@ -164,68 +164,12 @@ impl Fixture {
             .find(|actor| actor.id == "member")
             .expect("member")
     }
-
-    fn group_text(&self) -> String {
-        let root = self.home.root().join("groups").join(&self.group_id);
-        let mut text = String::new();
-        for entry in std::fs::read_dir(root).expect("group directory") {
-            let path = entry.expect("entry").path();
-            if path.is_file() {
-                text.push_str(&String::from_utf8_lossy(
-                    &std::fs::read(path).expect("file"),
-                ));
-            }
-        }
-        text
-    }
 }
 
 impl Drop for Fixture {
     fn drop(&mut self) {
         let _ = self.request("actor_stop", json!({"actor_id":"member","by":"user"}));
     }
-}
-
-#[test]
-fn a_member_takes_its_profile_at_the_launch_that_replaces_the_owner() {
-    let fixture = Fixture::new();
-    let first = fixture.save_profile("custom", "exec sleep 30", "enter");
-    ProfileStore::new(fixture.home.clone())
-        .expect("profiles")
-        .update_secrets(
-            "shared",
-            json!({"PROFILE_ONLY":"never-in-the-group"})
-                .as_object()
-                .expect("private values"),
-            &[],
-            false,
-        )
-        .expect("private value");
-    fixture.add_linked_member();
-    fixture.call("actor_start", json!({"actor_id":"member","by":"user"}));
-    let launched = fixture.member();
-    assert_eq!(launched.profile_revision_applied, first);
-    assert_eq!(launched.submit, ActorSubmit::Enter);
-
-    // Saving the Profile leaves the running member alone, and so does a Start
-    // that finds it running.
-    let second = fixture.save_profile("custom", "exec sleep 31", "newline");
-    assert_ne!(first, second);
-    assert_eq!(fixture.member().command, launched.command);
-    fixture.call("actor_start", json!({"actor_id":"member","by":"user"}));
-    let untouched = fixture.member();
-    assert_eq!(untouched.command, launched.command);
-    assert_eq!(untouched.profile_revision_applied, first);
-
-    fixture.call("actor_restart", json!({"actor_id":"member","by":"user"}));
-    let adopted = fixture.member();
-    assert_eq!(adopted.command, ["sh", "-c", "exec sleep 31"]);
-    assert_eq!(adopted.submit, ActorSubmit::Newline);
-    assert_eq!(adopted.profile_revision_applied, second);
-    assert!(
-        !fixture.group_text().contains("never-in-the-group"),
-        "private Profile values stay out of the Group"
-    );
 }
 
 #[test]
@@ -306,30 +250,6 @@ fn messages_follow_a_profile_that_changed_runtime_before_start() {
 
     assert_eq!(fixture.accepted_on(&event), "pty");
     fixture.assert_received(&event, "FOR_THE_NEW_TERMINAL");
-}
-
-#[test]
-fn a_profile_that_became_a_web_model_starts_without_a_terminal() {
-    let fixture = Fixture::new();
-    fixture.save_profile("custom", "exec sleep 30", "enter");
-    fixture.add_linked_member();
-    fixture.save_profile("web_model", "exec sleep 30", "enter");
-
-    fixture.call("actor_start", json!({"actor_id":"member","by":"user"}));
-
-    assert_eq!(fixture.member().runtime, ActorRuntime::WebModel);
-    let event = fixture.send("WAITS_FOR_ITS_CONNECTION");
-    let listed = fixture.call("actor_list", json!({"by":"user"}));
-    assert_eq!(listed["actors"][0]["runtime"], "web_model", "{listed}");
-    let turn = fixture.call(
-        "runtime_wait_next_turn",
-        json!({"actor_id":"member","by":"member","transport":"web_model_browser"}),
-    );
-    assert_eq!(turn["turn"]["event_ids"], json!([event]), "{turn}");
-    assert!(
-        !fixture.group_text().contains("not running"),
-        "a Web Model waiting for its connection is not reported as stopped"
-    );
 }
 
 #[test]

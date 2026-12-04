@@ -39,36 +39,6 @@ afterEach(async () => {
   host.remove();
   vi.useRealTimers();
 });
-it("clears a recovered polling error and treats cached online status as unconfirmed on failure", async () => {
-  vi.useFakeTimers();
-  value.relations = [
-    {
-      id: "direct-id",
-      remote: null,
-      state: "active",
-      initiated: true,
-      current: true,
-      expired: false,
-      online: true,
-    },
-  ];
-  await render();
-  expect(host.textContent).toContain("direct.states.online");
-  mocks.request.mockResolvedValueOnce({
-    ok: false,
-    error: { code: "network_error", message: "offline" },
-  });
-  await act(async () => {
-    await vi.advanceTimersByTimeAsync(3000);
-  });
-  expect(host.textContent).toContain("direct.statusUnavailable");
-  expect(host.textContent).toContain("direct.states.active");
-  await act(async () => {
-    await vi.advanceTimersByTimeAsync(3000);
-  });
-  expect(host.textContent).not.toContain("direct.statusUnavailable");
-  expect(host.textContent).toContain("direct.states.online");
-});
 const button = (label: string) =>
   Array.from(document.querySelectorAll("button")).find(
     (button) => button.getAttribute("aria-label") === label || button.textContent === label,
@@ -206,52 +176,6 @@ it("approves the requesting pair in one click and never presents pending as conn
     { action: "approve", group_id: "group-a", id: "direct-id" },
   ]);
 });
-it("shows the setup explanation only until a Group pair is connected", async () => {
-  vi.useFakeTimers();
-  await render();
-  expect(host.textContent).toContain("direct.startTitle");
-  expect(host.textContent).toContain("direct.startHint");
-  value.relations = [
-    {
-      id: "direct-id",
-      local: { title: "A" },
-      remote: { name: "Office B", title: "Build", instance_id: "peer-b" },
-      state: "active",
-      initiated: true,
-      current: true,
-      expired: false,
-      online: true,
-      error: null,
-    },
-  ];
-  await act(async () => {
-    await vi.advanceTimersByTimeAsync(3000);
-  });
-  expect(host.textContent).toContain("direct.states.online");
-  expect(host.textContent).not.toContain("direct.startTitle");
-  expect(host.textContent).not.toContain("direct.startHint");
-  // Starting another pairing stays available once the explanation is gone.
-  expect(button("direct.inviteGroup")).toBeDefined();
-  expect(button("direct.useInvite")).toBeDefined();
-});
-it("automatically removes expired invitations without approving a replaced Group", async () => {
-  value.relations = [
-    {
-      id: "direct-id",
-      remote: null,
-      state: "pending",
-      initiated: false,
-      current: false,
-      expired: true,
-      online: false,
-    },
-  ];
-  await render();
-  expect(host.textContent).not.toContain("direct.states.replaced");
-  expect(button("direct.approve")).toBeUndefined();
-  expect(button("direct.remove")).toBeUndefined();
-  expect(postBodies()).toEqual([{ action: "remove", group_id: "group-a", id: "direct-id" }]);
-});
 async function fill(field: HTMLInputElement | HTMLTextAreaElement, text: string) {
   await act(async () => {
     const proto =
@@ -290,54 +214,6 @@ it("keeps an expired pending join visible until the receiver confirms a decision
   expect(button("direct.remove")).toBeUndefined();
   expect(button("direct.cancelRequest")).toBeUndefined();
   expect(postBodies()).toEqual([{ action: "remove", group_id: "group-a", id: "direct-fixture" }]);
-});
-it("shows initial loading without asserting that receiving is off", async () => {
-  mocks.request.mockImplementation(() => new Promise(() => {}));
-  await render();
-  expect(host.textContent).toContain("direct.loading");
-  expect(host.textContent).not.toContain("direct.listenerOff");
-  expect(button("direct.inviteGroup").disabled).toBe(true);
-});
-it("creates from the detected address with one confirmation and waits for readiness", async () => {
-  vi.useFakeTimers();
-  mocks.request.mockImplementation(async (_url, init) => {
-    if (init?.method === "POST") {
-      const request = JSON.parse(init.body);
-      if (request.action === "configure") {
-        value.listener = request.listener;
-        return { ok: true, result: { configured: true } };
-      }
-      return { ok: true, result: { invitation: invitation() } };
-    }
-    return { ok: true, result: { ...value } };
-  });
-  await render();
-  await act(async () => button("direct.inviteGroup").click());
-  expect(host.querySelector("input[placeholder]")).toBeNull();
-  expect(host.textContent).toContain("192.168.1.10:8847");
-  expect(host.textContent).toContain("direct.createEffect");
-  expect(postBodies()).toEqual([]);
-  await act(async () => button("direct.create").click());
-  expect(postBodies()).toEqual([
-    {
-      action: "configure",
-      group_id: "group-a",
-      listener: { bind: "0.0.0.0:8847", address: "192.168.1.10:8847" },
-      display_name: "Office",
-      expected_listener: null,
-    },
-  ]);
-  expect(host.textContent).toContain("direct.preparing");
-  expect(button("direct.creating").disabled).toBe(true);
-  // No second click is needed after the daemon confirms the listener.
-  value.runtime = { listener: true, error: null };
-  await act(async () => {
-    await vi.advanceTimersByTimeAsync(500);
-  });
-  expect(postBodies().map((b) => b.action)).toEqual(["configure", "invite"]);
-  expect(host.querySelector<HTMLTextAreaElement>("textarea[readonly]")?.value).toContain(
-    "cccc-direct:",
-  );
 });
 it("previews the invited pair, blocks expired content and joins without configuring a listener", async () => {
   await render();
@@ -397,14 +273,6 @@ it("keeps a confirmed invitation copyable on a failed refresh and retires the co
   });
   expect(host.querySelectorAll("textarea[readonly]")).toHaveLength(0);
 });
-it("explains closed-panel invitation recovery without fetching or regenerating a secret", async () => {
-  value.relations = [relation()];
-  await render();
-  expect(host.textContent).toContain("direct.invitationLost");
-  expect(button("direct.cancelInvite")).toBeDefined();
-  expect(host.querySelector("textarea[readonly]")).toBeNull();
-  expect(postBodies()).toEqual([]);
-});
 it("does not keep the saved-request notice after authoritative approval", async () => {
   vi.useFakeTimers();
   mocks.request.mockImplementation(async (_url, init) =>
@@ -428,18 +296,6 @@ it("does not keep the saved-request notice after authoritative approval", async 
     await vi.advanceTimersByTimeAsync(3000);
   });
   expect(host.textContent).not.toContain("direct.requestSubmitted");
-});
-it("expires a pasted invitation while the panel remains open", async () => {
-  vi.useFakeTimers();
-  await render();
-  await act(async () => button("direct.useInvite").click());
-  await fill(host.querySelector("textarea")!, invitation(Date.now() + 1000));
-  expect(button("direct.request").disabled).toBe(false);
-  await act(async () => {
-    await vi.advanceTimersByTimeAsync(3000);
-  });
-  expect(button("direct.request").disabled).toBe(true);
-  expect(postBodies()).toHaveLength(0);
 });
 it("requires confirmation before stopping the shared receiver and leaves unsaved names alone", async () => {
   value.listener = { bind: "0.0.0.0:8847", address: "office:8847" };

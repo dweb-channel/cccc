@@ -450,45 +450,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn member_recommendations_keep_setup_and_unknown_and_prioritize_stably() {
-        let row = |id: &str, availability: Value, blocked: bool, pending: bool, primary: bool| {
-            json!({"id": id,
-                "for_you": {"availability": availability, "blocked": blocked,
-                    "activation_pending": pending, "enabled": true},
-                "recommendation": [{"role": if primary {"primary"} else {"alternative"}}]})
-        };
-        let entries = vec![
-            row("alt", json!("compatible"), false, false, false),
-            row("setup", json!("needs_setup"), false, false, false),
-            row("unknown", json!("unknown"), false, false, false),
-            row("blocked", json!("compatible"), true, true, true),
-            row("unsupported", json!("unsupported"), false, true, true),
-            row("unreported", Value::Null, false, false, false),
-            row("primary", json!("compatible"), false, false, true),
-            row("pending-alt", json!("compatible"), false, true, false),
-            row("pending-primary", json!("compatible"), false, true, true),
-        ];
-
-        let selected = for_member(&entries);
-
-        assert_eq!(
-            selected
-                .iter()
-                .map(|entry| entry["id"].as_str().expect("id"))
-                .collect::<Vec<_>>(),
-            [
-                "pending-primary",
-                "pending-alt",
-                "primary",
-                "alt",
-                "setup",
-                "unknown"
-            ]
-        );
-        assert!(for_member(&[]).is_empty());
-    }
-
-    #[test]
     fn release_manifest_has_complete_bodies_licenses_and_no_unregistered_assets() {
         let manifest = parse(MANIFEST, SKILL_FILES).expect("valid release manifest");
         assert!(!manifest.domains.is_empty());

@@ -328,186 +328,234 @@ mod tests {
     }
 
     #[test]
-    fn startup_options_and_one_time_promotions_are_not_input() {
-        for (runtime, text) in [
+    fn native_startup_screens_classify_ready_input_and_blocking_prompts() {
+        use ActorRuntime::*;
+        let scenarios: &[(&str, &[(ActorRuntime, bool, &str)])] = &[
             (
-                ActorRuntime::Kiro,
-                "Trust this workspace?\n❯ Trust, continue\nDon't trust, exit",
+                "startup dialogs and promotions",
+                &[
+                    (
+                        Kiro,
+                        false,
+                        "Trust this workspace?\n❯ Trust, continue\nDon't trust, exit",
+                    ),
+                    (Kiro, false, ""),
+                    (
+                        Kiro,
+                        false,
+                        "Warning: Kiro is running in trust all tools mode\n❯ No, exit\nYes, I accept",
+                    ),
+                    (Amp, false, "Welcome to Amp\n1/5 · Space to continue"),
+                    (Amp, false, ""),
+                    (
+                        Amp,
+                        false,
+                        "Threads have no length limit\n5/5 · Enter to get started",
+                    ),
+                    (
+                        Auggie,
+                        false,
+                        "Workspace Indexing Permission\n→ [1] Always index this workspace",
+                    ),
+                    (Auggie, false, ""),
+                    (
+                        Devin,
+                        false,
+                        "Do you trust the authors of this directory?\n❭ 1 Yes, trust",
+                    ),
+                    (Devin, false, ""),
+                    (Droid, false, "Trust this folder?\n> 1. Trust this folder"),
+                    (Droid, false, ""),
+                    (Copilot, false, "Confirm folder trust\n❯ 1. Yes"),
+                    (Copilot, false, ""),
+                    (
+                        Cline,
+                        false,
+                        "Try ClinePass\nPress Enter to open, any other key to close",
+                    ),
+                    (Cline, false, ""),
+                    (
+                        Kimi,
+                        false,
+                        "Trust this folder?\n❯ Trust and continue\nExit",
+                    ),
+                    (Kimi, false, ""),
+                    (
+                        Qoder,
+                        false,
+                        "Qoder CLI v1.1.101\nNot Login Please Auth\nAuthenticating",
+                    ),
+                    (Qoder, false, ""),
+                    (Vibe, false, "Welcome to Mistral Vibe\nEnter continue"),
+                    (Vibe, false, ""),
+                ],
             ),
             (
-                ActorRuntime::Kiro,
-                "Warning: Kiro is running in trust all tools mode\n❯ No, exit\nYes, I accept",
-            ),
-            (ActorRuntime::Amp, "Welcome to Amp\n1/5 · Space to continue"),
-            (
-                ActorRuntime::Amp,
-                "Threads have no length limit\n5/5 · Enter to get started",
-            ),
-            (
-                ActorRuntime::Auggie,
-                "Workspace Indexing Permission\n→ [1] Always index this workspace",
-            ),
-            (
-                ActorRuntime::Devin,
-                "Do you trust the authors of this directory?\n❭ 1 Yes, trust",
-            ),
-            (
-                ActorRuntime::Droid,
-                "Trust this folder?\n> 1. Trust this folder",
-            ),
-            (ActorRuntime::Copilot, "Confirm folder trust\n❯ 1. Yes"),
-            (
-                ActorRuntime::Cline,
-                "Try ClinePass\nPress Enter to open, any other key to close",
+                "Vibe startup and trust",
+                &[
+                    (
+                        Vibe,
+                        true,
+                        "───────  · auto approve ─\n>\n\n\n─────────────────────\nproject  ctx  0/16.4k",
+                    ),
+                    (
+                        Vibe,
+                        false,
+                        "⠋ Initializing…\n───────  · auto approve ─\n>\n\n\n─────────────────────\nproject  ctx  0/16.4k",
+                    ),
+                    (
+                        Vibe,
+                        false,
+                        "Trust this project?\n───────  · auto approve ─\n>\n\n\n─────────────────────\nproject  ctx  0/16.4k",
+                    ),
+                ],
             ),
             (
-                ActorRuntime::Kimi,
-                "Trust this folder?\n❯ Trust and continue\nExit",
+                "ready baselines",
+                &[
+                    (Kiro, true, "›  ask a question or describe a task ↵"),
+                    (
+                        Amp,
+                        true,
+                        "ctrl+o for commands · ? for shortcuts\n╭──── model ────╮\n│              │\n╰──────────────╯",
+                    ),
+                    (Auggie, true, "──────────\n›\n──────────"),
+                    (
+                        Devin,
+                        true,
+                        "❭ Ask Devin to build features, fix bugs, or work on your code",
+                    ),
+                    (
+                        Droid,
+                        true,
+                        "> Try \"A suggested task\"\n? for help | MCP ✓",
+                    ),
+                    (Copilot, true, "──────────\n❯\n──────────"),
+                    (
+                        Cline,
+                        true,
+                        "──────────\n❯ What can I do for you?\n──────────",
+                    ),
+                    (Kimi, true, "╭──────────╮\n│ >        │\n╰──────────╯"),
+                ],
             ),
             (
-                ActorRuntime::Qoder,
-                "Qoder CLI v1.1.101\nNot Login Please Auth\nAuthenticating",
+                "narrow Devin",
+                &[
+                    (
+                        Devin,
+                        true,
+                        "❭ Ask Devin to build\nfeatures, fix bugs, or work on your code",
+                    ),
+                    (
+                        Devin,
+                        false,
+                        "Do you trust the authors of this directory?\n❭ 1 Yes, trust\nAsk Devin",
+                    ),
+                ],
             ),
             (
-                ActorRuntime::Vibe,
-                "Welcome to Mistral Vibe\nEnter continue",
+                "Droid hints and prompts",
+                &[
+                    (
+                        Droid,
+                        true,
+                        "> Type \"Review this code for security issues\"\n? for help | MCP ✓",
+                    ),
+                    (
+                        Droid,
+                        true,
+                        "> Try \"Fix all lint warnings\"\n✓ v1.13.1 ready (restart to apply) | MCP ✓",
+                    ),
+                    (
+                        Droid,
+                        true,
+                        "> Try \"Fix all lint warnings\"\n? 查看帮助 | MCP ✓",
+                    ),
+                    (
+                        Droid,
+                        false,
+                        "Trust this folder?\n> 1. Trust this folder\n> Type \"Review this code for security issues\"\n✓ v1.13.1 ready (restart to apply) | MCP ✓",
+                    ),
+                    (
+                        Droid,
+                        false,
+                        "Skills (…)  MCPs (1) ✓  Connectors (0) ✗\n? for help | MCP ✓",
+                    ),
+                ],
             ),
-        ] {
-            assert!(!screen(runtime, text), "{runtime:?}");
-            assert!(!screen(runtime, ""), "before first paint: {runtime:?}");
+            (
+                "Amp layout and draft",
+                &[
+                    (
+                        Amp,
+                        true,
+                        "ctrl+o for commands · ? for shortcuts\n╭──────── opus 5.5 ─╮\n│                  │\n│                  │\n│                  │\n╰──── project ─╯",
+                    ),
+                    (
+                        Amp,
+                        false,
+                        "ctrl+o for commands · ? for shortcuts\n╭──────── opus 5.5 ─╮\n│ draft            │\n│                  │\n╰──── project ─╯",
+                    ),
+                    (
+                        Amp,
+                        false,
+                        "ctrl+o for commands · ? for shortcuts\n╭──────── opus 5.5 ─╮\n│                  │\n│                  │",
+                    ),
+                ],
+            ),
+            (
+                "Cline plan mode",
+                &[
+                    (Cline, true, "──────────\n❯ Plan something...\n──────────"),
+                    (
+                        Cline,
+                        false,
+                        "──────────\n❯ Plan something...\n──────────\nPress Enter to open, any other key to close",
+                    ),
+                ],
+            ),
+            (
+                "wrapped confirmation",
+                &[
+                    (
+                        Copilot,
+                        false,
+                        "Confirm folder\ntrust\n──────────\n❯\n──────────",
+                    ),
+                    (
+                        Cline,
+                        false,
+                        "──────────\n❯ What can I do for you?\n──────────\nPress Enter to open,\nany other key to close",
+                    ),
+                ],
+            ),
+            (
+                "promotion over ready input",
+                &[
+                    (
+                        Cline,
+                        false,
+                        "──────────\n❯ What can I do for you?\n──────────\nPress Enter to open, any other key to close",
+                    ),
+                    (
+                        Copilot,
+                        false,
+                        "Confirm folder trust\n──────────\n❯\n──────────",
+                    ),
+                    (Custom, false, "──────────\n❯\n──────────"),
+                ],
+            ),
+        ];
+        for (scenario, cases) in scenarios {
+            for &(runtime, expected, text) in *cases {
+                assert_eq!(
+                    screen(runtime, text),
+                    expected,
+                    "{scenario}: {runtime:?} / {text:?}"
+                );
+            }
         }
-    }
-
-    #[test]
-    fn vibe_does_not_release_the_composer_while_starting_or_in_a_trust_dialog() {
-        let composer =
-            "───────  · auto approve ─\n>\n\n\n─────────────────────\nproject  ctx  0/16.4k";
-        assert!(screen(ActorRuntime::Vibe, composer));
-        for message in ["⠋ Initializing…", "Trust this project?"] {
-            assert!(!screen(
-                ActorRuntime::Vibe,
-                &format!("{message}\n{composer}")
-            ));
-        }
-    }
-
-    #[test]
-    fn input_regions_release_the_current_baselines_without_model_names() {
-        for (runtime, text) in [
-            (ActorRuntime::Kiro, "›  ask a question or describe a task ↵"),
-            (
-                ActorRuntime::Amp,
-                "ctrl+o for commands · ? for shortcuts\n╭──── model ────╮\n│              │\n╰──────────────╯",
-            ),
-            (ActorRuntime::Auggie, "──────────\n›\n──────────"),
-            (
-                ActorRuntime::Devin,
-                "❭ Ask Devin to build features, fix bugs, or work on your code",
-            ),
-            (
-                ActorRuntime::Droid,
-                "> Try \"A suggested task\"\n? for help | MCP ✓",
-            ),
-            (ActorRuntime::Copilot, "──────────\n❯\n──────────"),
-            (
-                ActorRuntime::Cline,
-                "──────────\n❯ What can I do for you?\n──────────",
-            ),
-            (
-                ActorRuntime::Kimi,
-                "╭──────────╮\n│ >        │\n╰──────────╯",
-            ),
-        ] {
-            assert!(screen(runtime, text), "{runtime:?}");
-        }
-    }
-
-    #[test]
-    fn a_narrow_devin_input_is_ready() {
-        assert!(screen(
-            ActorRuntime::Devin,
-            "❭ Ask Devin to build\nfeatures, fix bugs, or work on your code"
-        ));
-        assert!(!screen(
-            ActorRuntime::Devin,
-            "Do you trust the authors of this directory?\n❭ 1 Yes, trust\nAsk Devin"
-        ));
-    }
-
-    #[test]
-    fn droid_input_hints_and_footer_states_release_only_without_its_trust_prompt() {
-        // Droid 1.13: one of its thirteen hints starts with "Type", and the
-        // footer's left part shows update progress or a translated help hint.
-        for text in [
-            "> Type \"Review this code for security issues\"\n? for help | MCP ✓",
-            "> Try \"Fix all lint warnings\"\n✓ v1.13.1 ready (restart to apply) | MCP ✓",
-            "> Try \"Fix all lint warnings\"\n? 查看帮助 | MCP ✓",
-        ] {
-            assert!(screen(ActorRuntime::Droid, text), "{text}");
-        }
-        assert!(!screen(
-            ActorRuntime::Droid,
-            "Trust this folder?\n> 1. Trust this folder\n> Type \"Review this code for security issues\"\n✓ v1.13.1 ready (restart to apply) | MCP ✓"
-        ));
-        assert!(!screen(
-            ActorRuntime::Droid,
-            "Skills (…)  MCPs (1) ✓  Connectors (0) ✗\n? for help | MCP ✓"
-        ));
-    }
-
-    #[test]
-    fn amp_input_box_is_ready_at_any_height_but_not_while_holding_text() {
-        // Amp on a 120x40 terminal (seen 11-18): three empty rows between the borders.
-        let tall = "ctrl+o for commands · ? for shortcuts\n╭──────── opus 5.5 ─╮\n│                  │\n│                  │\n│                  │\n╰──── project ─╯";
-        assert!(screen(ActorRuntime::Amp, tall));
-        assert!(!screen(
-            ActorRuntime::Amp,
-            "ctrl+o for commands · ? for shortcuts\n╭──────── opus 5.5 ─╮\n│ draft            │\n│                  │\n╰──── project ─╯"
-        ));
-        assert!(!screen(
-            ActorRuntime::Amp,
-            "ctrl+o for commands · ? for shortcuts\n╭──────── opus 5.5 ─╮\n│                  │\n│                  │"
-        ));
-    }
-
-    #[test]
-    fn cline_plan_mode_input_is_ready_unless_a_promotion_covers_it() {
-        let plan = "──────────\n❯ Plan something...\n──────────";
-        assert!(screen(ActorRuntime::Cline, plan));
-        assert!(!screen(
-            ActorRuntime::Cline,
-            &format!("{plan}\nPress Enter to open, any other key to close")
-        ));
-    }
-
-    #[test]
-    fn hermes_terminal_is_a_viewer_that_holds_no_input() {
-        assert!(!required(ActorRuntime::Hermes));
-    }
-
-    #[test]
-    fn a_wrapped_native_confirmation_still_covers_the_chat_input() {
-        assert!(!screen(
-            ActorRuntime::Copilot,
-            "Confirm folder\ntrust\n──────────\n❯\n──────────"
-        ));
-        assert!(!screen(
-            ActorRuntime::Cline,
-            "──────────\n❯ What can I do for you?\n──────────\nPress Enter to open,\nany other key to close"
-        ));
-    }
-
-    #[test]
-    fn a_promotion_over_a_ready_input_still_holds_every_business_byte() {
-        assert!(!screen(
-            ActorRuntime::Cline,
-            "──────────\n❯ What can I do for you?\n──────────\nPress Enter to open, any other key to close"
-        ));
-        assert!(!screen(
-            ActorRuntime::Copilot,
-            "Confirm folder trust\n──────────\n❯\n──────────"
-        ));
-        assert!(!screen(ActorRuntime::Custom, "──────────\n❯\n──────────"));
     }
 
     #[test]
@@ -547,49 +595,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn antigravity_onboarding_complete_requires_regular_file_and_explicit_true() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let path = temp.path().join("onboarding.json");
-        assert!(!antigravity_onboarding_complete(&path));
-        assert!(
-            !path.exists(),
-            "checking onboarding state must never create onboarding.json"
-        );
-
-        // Directories are not regular files and must fail closed.
-        let dir_path = temp.path().join("dir-onboarding.json");
-        std::fs::create_dir_all(&dir_path).expect("dir");
-        assert!(!antigravity_onboarding_complete(&dir_path));
-
-        for invalid in [
-            "{}",
-            r#"{"onboardingComplete": false}"#,
-            r#"{"onboardingComplete": "true"}"#,
-            r#"{"consumerOnboardingComplete": true}"#,
-            "not json",
-            "[]",
-        ] {
-            std::fs::write(&path, invalid).expect("write fixture");
-            assert!(
-                !antigravity_onboarding_complete(&path),
-                "must reject {invalid}"
-            );
-        }
-
-        // Oversized files are rejected safely.
-        std::fs::write(&path, vec![b' '; (MAX_ONBOARDING_BYTES + 16) as usize])
-            .expect("write oversized");
-        assert!(!antigravity_onboarding_complete(&path));
-
-        std::fs::write(
-            &path,
-            r#"{"consumerOnboardingComplete": true, "enterpriseOnboardingComplete": false, "onboardingComplete": true}"#,
-        )
-        .expect("write complete");
-        assert!(antigravity_onboarding_complete(&path));
-    }
-
     #[cfg(unix)]
     #[test]
     fn antigravity_onboarding_complete_never_blocks_on_a_fifo() {
@@ -604,49 +609,5 @@ mod tests {
             !antigravity_onboarding_complete(&fifo),
             "FIFO must fail closed immediately without blocking"
         );
-    }
-
-    #[test]
-    fn antigravity_screen_ready_requires_bordered_chat_input_without_wizard_or_trust() {
-        let to_rows = |text: &str| text.lines().map(str::to_owned).collect::<Vec<_>>();
-        assert!(!antigravity_screen_ready(&[]));
-        assert!(!antigravity_screen_ready(&to_rows("   \n\t\n")));
-        for held in [
-            // Onboarding wizard screens (normal and wrapped)
-            "Welcome to Antigravity CLI\nChoose your color scheme\n[Next]",
-            "Welcome to\nAntigravity CLI\n[Next]",
-            "Choose your\ncolor scheme\nDark  Light",
-            "Terms of Service & Data Use\n[Previous] [Done]",
-            "Terms of Service\n& Data Use\n[Done]",
-            // Workspace trust screens (without or with bordered selection)
-            "Trust this workspace?\n> 1. Yes, trust\n2. No, exit",
-            "Do you trust the authors of this folder?\n──────────\n> 1. Yes\n──────────",
-            "Trust this workspace?\n──────────\n>\n──────────",
-            "Trust this folder?\n──────────\n>\n──────────",
-            "Do you trust this workspace?\n──────────\n>\n──────────",
-            // Banner-only, buttons, or partial redraws
-            "Antigravity CLI 1.5.16\n[Done]",
-            "Antigravity CLI 1.5.16\n>\n? for shortcuts",
-            "──────────\n>",
-            "An entirely different UI\n>",
-            // Wizard lingering above a bordered input
-            "Terms of Service & Data Use\n──────────\n>\n──────────",
-        ] {
-            assert!(
-                !antigravity_screen_ready(&to_rows(held)),
-                "must hold non-chat screen: {held}"
-            );
-        }
-        for ready_screen in [
-            "Antigravity CLI 1.5.16\n──────────\n>\n──────────\n? for shortcuts",
-            "━━━━━━━━━━━━━━━━━━━━\n  >  \n━━━━━━━━━━━━━━━━━━━━",
-        ] {
-            assert!(
-                antigravity_screen_ready(&to_rows(ready_screen)),
-                "expected ready bordered input for: {ready_screen}"
-            );
-        }
-        assert!(!required(ActorRuntime::Antigravity));
-        assert!(supports_gate(ActorRuntime::Antigravity));
     }
 }

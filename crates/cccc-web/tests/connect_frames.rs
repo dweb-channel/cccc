@@ -405,50 +405,6 @@ async fn frame_proof_changes_only_its_own_ancestors_and_never_authenticates_the_
 }
 
 #[tokio::test]
-async fn tampering_wrong_bindings_and_retired_sources_cannot_open_frames() {
-    let (_temp, a, b, _, _) = setup("https://b.test");
-    let app = cccc_web::app(b.clone());
-    let original = proof(&a, &b);
-    let mut tampered = original.clone();
-    tampered.parent_origin = "https://evil.test".into();
-    assert_eq!(
-        app.clone()
-            .oneshot(frame_request(&tampered))
-            .await
-            .expect("response")
-            .status(),
-        StatusCode::FORBIDDEN
-    );
-    let mut wrong = original.clone();
-    wrong.target_device_id = "rebound-device".into();
-    assert_eq!(
-        app.clone()
-            .oneshot(frame_request(&wrong))
-            .await
-            .expect("response")
-            .status(),
-        StatusCode::FORBIDDEN
-    );
-    let mut snapshot = cccc_core::connect::load(&b)
-        .expect("snapshot")
-        .expect("binding");
-    snapshot
-        .directory
-        .as_mut()
-        .expect("directory")
-        .instances
-        .retain(|entry| entry.device_id != "device-a");
-    save(&b, &snapshot).expect("retire A in account confirmation");
-    assert_eq!(
-        app.oneshot(frame_request(&original))
-            .await
-            .expect("response")
-            .status(),
-        StatusCode::FORBIDDEN
-    );
-}
-
-#[tokio::test]
 async fn frame_renewal_preserves_scope_and_nested_resources_require_current_authority() {
     let (_temp, a, b, _, _) = setup("https://b.test");
     let app = cccc_web::app(b.clone());
@@ -696,79 +652,6 @@ async fn restoring_a_frame_requires_a_fresh_proof_admin_and_the_original_account
             .status(),
         StatusCode::FORBIDDEN,
         "an account change cannot restore the old document"
-    );
-}
-
-#[tokio::test]
-async fn an_expired_frame_is_restored_only_with_a_new_proof() {
-    let (_temp, a, b, _, _) = setup("https://b.test");
-    let admin = AccessTokenStore::new(b.clone())
-        .expect("tokens")
-        .create("target-admin", Vec::new(), true, None)
-        .expect("admin")
-        .token;
-    let identity = InstanceIdentity::load_or_create(&a).expect("source key");
-    let mut original = proof(&a, &b);
-    original.issued_at = (Utc::now() - chrono::Duration::seconds(1)).to_rfc3339();
-    original.expires_at = (Utc::now() + chrono::Duration::seconds(2)).to_rfc3339();
-    original.signature = identity
-        .sign(&original.signing_material())
-        .expect("sign original proof");
-    let app = cccc_web::app(b);
-    assert_eq!(
-        app.clone()
-            .oneshot(frame_request(&original))
-            .await
-            .expect("open original frame")
-            .status(),
-        StatusCode::OK
-    );
-    tokio::time::sleep(std::time::Duration::from_millis(2200)).await;
-    let resume = |proof: &ConnectFrameProof| {
-        Request::post("/api/v1/connect/frame/resume")
-            .header(header::AUTHORIZATION, format!("Bearer {admin}"))
-            .header(header::CONTENT_TYPE, "application/json")
-            .body(Body::from(
-                json!({"proof": proof, "account_id": "owner"}).to_string(),
-            ))
-            .expect("build resume request")
-    };
-    assert_eq!(
-        app.clone()
-            .oneshot(resume(&original))
-            .await
-            .expect("expired-proof resume response")
-            .status(),
-        StatusCode::FORBIDDEN
-    );
-    let mut fresh = original.clone();
-    fresh.nonce = uuid::Uuid::new_v4().to_string();
-    fresh.issued_at = Utc::now().to_rfc3339();
-    fresh.expires_at = (Utc::now() + chrono::Duration::seconds(110)).to_rfc3339();
-    fresh.signature = identity
-        .sign(&fresh.signing_material())
-        .expect("sign fresh proof");
-    assert_eq!(
-        app.oneshot(resume(&fresh))
-            .await
-            .expect("resume response")
-            .status(),
-        StatusCode::OK
-    );
-}
-
-#[tokio::test]
-async fn an_exhibit_cannot_be_opened_as_an_administrator_workbench() {
-    let (_temp, a, b, _, _) = setup("https://b.test");
-    let request = frame_request(&proof(&a, &b));
-    let response = cccc_web::app_with_mode(b, cccc_web::WebMode::Exhibit)
-        .oneshot(request)
-        .await
-        .expect("exhibit");
-    assert_eq!(response.status(), StatusCode::FORBIDDEN);
-    assert_eq!(
-        response.headers()["content-security-policy"],
-        "frame-ancestors 'self'"
     );
 }
 

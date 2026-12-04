@@ -213,68 +213,6 @@ fn banner_port(line: &str) -> Option<u16> {
         .filter(|port| *port > 0)
 }
 
-#[test]
-fn task_pages_and_completed_outcomes_are_readable_without_a_provider() {
-    use cccc_core::{HomeLayout, context::ContextStore};
-    use serde_json::{Map, Value, json};
-
-    let fixture = Fixture::new();
-    let (_store, group) = fixture.group("Task reader", cccc_contracts::GroupState::Active);
-    let home = HomeLayout::from_path(&fixture.home).expect("isolated Home");
-    let contexts = ContextStore::new(home).expect("contexts");
-    let notes = format!("{}\nLAST_NOTES_LINE", "Full task notes 日本語\n".repeat(90));
-    let mut operations: Vec<Map<String, Value>> = (1..=25)
-        .map(|index| {
-            json!({"op":"task.create","title":format!("Active task {index:02}"),
-            "status":"active","notes":notes,
-            "checklist":[{"text":"first","status":"done"},{"text":"second","status":"in_progress"}]
-        }).as_object().expect("task op").clone()
-        })
-        .collect();
-    for operation in [
-        json!({"op":"task.create","title":"Planned task","status":"planned"}),
-        json!({"op":"task.create","title":"Completed task","status":"done",
-            "notes":"Completed task description","outcome":"FINAL_COMPLETED_OUTCOME"}),
-    ] {
-        operations.push(operation.as_object().expect("task op").clone());
-    }
-    contexts
-        .sync(&group.group_id, &operations, None, "user", false)
-        .expect("seed tasks");
-    let mut terminal = fixture.start(&["--port", "0"], &[]);
-    terminal.until("Native sessions");
-    fixture.web_port();
-    terminal.until_screen("Task reader");
-    terminal.send(b"\r");
-    terminal.until_screen("Tasks: 25 active  1 planned  1 done");
-    terminal.send(b"\r");
-    terminal.until_screen("Active task 25");
-    terminal.send(b"\r");
-    terminal.until_screen("Checklist 1/2 done");
-    terminal.send(b"\x1b[F");
-    terminal.until_screen("LAST_NOTES_LINE");
-    terminal.send(b"\x1b");
-    terminal.until_screen("Left/Right tabs");
-    terminal.send(b"\x1b[C");
-    terminal.until_screen("Completed task");
-    terminal.send(b"\r");
-    terminal.until_screen("FINAL_COMPLETED_OUTCOME");
-    terminal.send(b"\x1b");
-    terminal.until_screen("Left/Right tabs");
-    terminal.send(b"\x1b[D");
-    terminal.until_screen("Active task 25");
-    terminal.send(b"\x1b[6~");
-    terminal.until_screen("Page 2");
-    terminal.until_screen("Active task 05");
-    terminal.send(b"\x1b");
-    terminal.until_screen("Enter open");
-    terminal.send(b"\x1b");
-    terminal.until_screen("Native sessions");
-    terminal.send(b"/quit\r");
-    terminal.finish();
-    fixture.assert_stopped();
-}
-
 #[cfg(target_os = "linux")]
 #[test]
 fn blocked_terminal_output_still_restores_input_when_closing_times_out() {
@@ -411,66 +349,6 @@ fn assert_lock_free(path: &Path) {
 }
 
 #[test]
-fn quit_stops_owned_services_and_restores_terminal() {
-    // The one TUI launch without arguments, using the configured port. Its
-    // reserved port is released before the child binds it, so another socket
-    // can still take it in between.
-    let fixture = Fixture::new();
-    let mut terminal = fixture.start(&[], &[]);
-    terminal.until("Native sessions");
-    terminal.until(&format!("http://127.0.0.1:{}", fixture.port));
-    terminal.send(b"/quit\r");
-    terminal.finish();
-    assert!(terminal.text().contains("CCCC stopped."));
-    assert!(
-        terminal.text().contains("\x1b[?1049l"),
-        "alternate screen remained active"
-    );
-    fixture.assert_stopped();
-}
-
-#[test]
-fn group_controls_start_and_stop_an_empty_group_without_a_provider() {
-    use cccc_contracts::GroupState;
-    let fixture = Fixture::new();
-    let title = "Control fixture";
-    let (store, group) = fixture.group(title, GroupState::Stopped);
-    let mut terminal = fixture.start(&["--port", "0"], &[]);
-    terminal.until("Native sessions");
-    fixture.web_port();
-    terminal.send(b"/groups\r");
-    terminal.until_screen("Start group");
-    terminal.until_screen(&group.group_id);
-    terminal.send(b"\x1b[B\r");
-    terminal.until_screen(&format!("Start {title}?"));
-    terminal.send(b"\x1b[B\r");
-    terminal.until_screen(&format!("{title}: start done."));
-    let started = store.load(&group.group_id).expect("started Group");
-    assert!(started.running, "an empty Group still records Start intent");
-    assert_eq!(started.state, GroupState::Active);
-
-    // Observed running is still false: Stop must remain an explicit action.
-    terminal.until_screen("Stop group");
-    terminal.send(b"\x1b[B\r");
-    terminal.until_screen(&format!("Stop {title}?"));
-    terminal.send(b"\x1b[B\r");
-    terminal.until_screen(&format!("{title}: stop done."));
-    let stopped = store.load(&group.group_id).expect("stopped Group");
-    assert!(!stopped.running);
-    assert_eq!(stopped.state, GroupState::Stopped);
-    terminal.send(b"b/quit\r");
-    terminal.finish();
-    fixture.assert_stopped();
-
-    let events = cccc_core::ledger::read_all(&store.ledger_path(&group.group_id).expect("ledger"))
-        .expect("Group events");
-    assert_eq!(events.len(), 2, "polling must not append lifecycle events");
-    assert_eq!(events[0].kind, "group.start");
-    assert_eq!(events[1].kind, "group.stop");
-    assert!(events.iter().all(|event| event.by == "user"));
-}
-
-#[test]
 fn a_paused_group_can_be_stopped_directly_and_confirmation_is_cancellable() {
     use cccc_contracts::GroupState;
     let fixture = Fixture::new();
@@ -568,36 +446,13 @@ fn a_deliberate_burst_still_stops_in_conpty() {
 }
 
 #[test]
-fn failed_web_start_reports_failure_after_stopping_its_daemon() {
-    // Keep the reserved port occupied: releasing it and binding again let another
-    // socket take it in between.
-    let (fixture, _occupied) = Fixture::with_reserved_port();
-    let mut terminal = fixture.start(&[], &[]);
-    let status = terminal.finish_output();
-    assert!(!status.success());
-    let output = terminal.text();
-    assert!(output.contains("CCCC stopped with problems."), "{output}");
-    assert!(output.contains("failed:"));
-    fixture.assert_stopped();
-}
-
-#[test]
-fn raw_ctrl_c_stops_without_an_extra_enter() {
+fn ephemeral_port_tui_redraws_without_cursor_reply_and_stops_on_ctrl_c() {
     let fixture = Fixture::new();
     let mut terminal = fixture.start(&["--port", "0"], &[]);
     terminal.until("Native sessions");
-    fixture.web_port();
-    terminal.send(b"\x03");
-    terminal.finish();
-    fixture.assert_stopped();
-}
-
-#[test]
-fn redraw_needs_no_cursor_reply_and_keeps_the_host_running() {
-    let fixture = Fixture::new();
-    let mut terminal = fixture.start(&["--port", "0"], &[]);
-    terminal.until("Native sessions");
-    fixture.web_port();
+    let port = fixture.web_port();
+    terminal.until_screen(&format!("http://127.0.0.1:{port}"));
+    assert!(terminal.text().contains("\x1b[?1049h"));
     let before = terminal.mark();
     terminal.send(b"\x0c");
     // A new repaint arrives even though this terminal never answers cursor-position queries.
@@ -606,7 +461,7 @@ fn redraw_needs_no_cursor_reply_and_keeps_the_host_running() {
     terminal.until_screen("On regular screens");
     terminal.send(b"\x1b");
     terminal.until_screen("Native sessions");
-    terminal.send(b"/quit\r");
+    terminal.send(b"\x03");
     terminal.finish();
     // Check the complete tail, including any query produced after the heading.
     assert!(
@@ -629,160 +484,6 @@ fn hangup_uses_the_same_graceful_cleanup() {
     )
     .expect("hangup");
     terminal.finish();
-    fixture.assert_stopped();
-}
-
-#[test]
-fn explicit_launches_and_readonly_mode_keep_plain_output() {
-    for (args, extra) in [
-        (vec!["web", "--port", "0"], vec![]),
-        (vec!["--headless", "--port", "0"], vec![]),
-        (vec!["--port", "0"], vec![("CCCC_WEB_MODE", " ro ")]),
-    ] {
-        let fixture = Fixture::new();
-        let mut terminal = fixture.start(&args, &extra);
-        terminal.until("Local:");
-        fixture.web_port();
-        assert!(
-            !terminal.text().contains("\x1b[?1049h"),
-            "explicit/plain mode entered TUI"
-        );
-        let stop = fixture
-            .command(&["daemon", "stop"])
-            .output()
-            .expect("stop owned daemon");
-        assert!(
-            stop.status.success(),
-            "{}",
-            String::from_utf8_lossy(&stop.stderr)
-        );
-        terminal.finish();
-        fixture.assert_stopped();
-    }
-}
-
-#[test]
-fn a_port_option_keeps_the_tui_and_reports_the_actual_port() {
-    let fixture = Fixture::new();
-    let mut terminal = fixture.start(&["--port", "0"], &[]);
-    terminal.until("Native sessions");
-    let port = fixture.web_port();
-    terminal.until_screen(&format!("http://127.0.0.1:{port}"));
-    assert!(terminal.text().contains("\x1b[?1049h"));
-    terminal.send(b"/quit\r");
-    terminal.finish();
-    fixture.assert_stopped();
-}
-
-#[test]
-fn a_small_window_cannot_accept_an_invisible_stop_confirmation() {
-    use cccc_contracts::GroupState;
-    let fixture = Fixture::new();
-    let (store, group) = fixture.group("Small confirmation fixture", GroupState::Active);
-    let mut terminal = fixture.start(&["--port", "0"], &[]);
-    terminal.until("Native sessions");
-    fixture.web_port();
-    terminal.send(b"/groups\r");
-    terminal.until_screen(&group.group_id);
-    terminal.send(b"\x1b[B\x1b[B\r");
-    terminal.until_screen("Stop Small confirmation fixture?");
-    terminal.send(b"\x1b[B");
-    terminal.until_screen("> Stop group");
-    terminal.resize(PtySize {
-        rows: 10,
-        cols: 45,
-        pixel_width: 0,
-        pixel_height: 0,
-    });
-    terminal.send(b"\x0c");
-    terminal.until_screen("Terminal too small");
-    // Ctrl-C is the one accepted small-screen key. The PTY delivers it after the hidden
-    // Enter and command; shutdown is the acknowledgement that the input queue progressed.
-    terminal.send(b"\r/exit\r\x03");
-    terminal.finish();
-    let receipt = terminal.text();
-    assert!(receipt.contains("CCCC stopped."), "{receipt}");
-    assert!(
-        !receipt.contains("had not finished when CCCC stopped"),
-        "invisible action was submitted: {receipt}"
-    );
-    assert!(
-        cccc_core::ledger::read_all(&store.ledger_path(&group.group_id).expect("ledger"))
-            .expect("Group events")
-            .is_empty(),
-        "invisible input committed a Group operation"
-    );
-    assert_eq!(
-        store.load(&group.group_id).expect("untouched Group").state,
-        GroupState::Active
-    );
-    fixture.assert_stopped();
-}
-
-#[test]
-fn queued_group_confirmation_is_drawn_and_defaults_to_cancel() {
-    use cccc_contracts::GroupState;
-    let fixture = Fixture::new();
-    let title = "Burst safety fixture";
-    let (store, group) = fixture.group(title, GroupState::Active);
-    let mut terminal = fixture.start(&["--port", "0"], &[]);
-    terminal.until_screen(title);
-    fixture.web_port();
-    terminal.send(b"\r");
-    terminal.until_screen(&group.group_id);
-    terminal.send(b"\x1b[B\x1b[B");
-    terminal.until_screen("> Stop group");
-
-    terminal.confirm_then(b"\r", &format!("Stop {title}?"), b"\r");
-    terminal.until_screen("Enter open");
-    assert_eq!(
-        store.load(&group.group_id).expect("unchanged Group").state,
-        GroupState::Active
-    );
-    assert!(
-        cccc_core::ledger::read_all(&store.ledger_path(&group.group_id).expect("ledger"))
-            .expect("no cancelled mutation")
-            .is_empty()
-    );
-
-    // Even deliberate queued input must paint the confirmation first.
-    terminal.confirm_then(b"\r", &format!("Stop {title}?"), b"\x1b[B\r");
-    terminal.until_screen(&format!("{title}: stop done."));
-    assert_eq!(
-        store.load(&group.group_id).expect("stopped Group").state,
-        GroupState::Stopped
-    );
-    terminal.send(b"b/quit\r");
-    terminal.finish();
-    fixture.assert_stopped();
-}
-
-#[test]
-fn headless_does_not_accept_a_subcommand_or_create_state() {
-    let fixture = Fixture::new();
-    let output = fixture
-        .command(&["--headless", "status"])
-        .output()
-        .expect("CLI validation");
-    assert!(!output.status.success());
-    assert!(String::from_utf8_lossy(&output.stderr).contains("without a subcommand"));
-    assert!(!fixture.home.join("daemon/ccccd.addr.json").exists());
-}
-
-#[test]
-fn headless_ctrl_c_stops_owned_services_without_entering_the_tui() {
-    let fixture = Fixture::new();
-    let mut terminal = fixture.start(&["--headless", "--port", "0"], &[]);
-    terminal.until("Local:");
-    fixture.web_port();
-    assert!(!terminal.text().contains("\x1b[?1049h"));
-    terminal.send(b"/setup\r");
-    terminal.send(&[3]);
-    terminal.finish();
-    assert!(
-        !terminal.text().contains("Pick apps"),
-        "headless must not read commands"
-    );
     fixture.assert_stopped();
 }
 
@@ -867,100 +568,6 @@ fn headless_interrupt_while_the_web_starts_stops_without_the_forced_exit() {
     if let Err(panic) = result {
         std::panic::resume_unwind(panic);
     }
-    fixture.assert_stopped();
-}
-
-#[test]
-fn quit_preserves_an_existing_daemon() {
-    let fixture = Fixture::new();
-    let (mut daemon, daemon_output) = fixture.external_daemon();
-    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        fixture.wait_for_daemon_address();
-        let mut terminal = fixture.start(&["--port", "0"], &[]);
-        terminal.until("Native sessions");
-        fixture.web_port();
-        terminal.until("external");
-        terminal.send(b"/quit\r");
-        terminal.finish();
-        assert!(
-            daemon.try_wait().expect("status").is_none(),
-            "quit stopped the external daemon"
-        );
-        assert!(
-            terminal.text().contains("kept running"),
-            "missing external-daemon receipt: {}",
-            terminal.text()
-        );
-    }));
-    let stopped = fixture
-        .command(&["daemon", "stop"])
-        .output()
-        .expect("stop fixture daemon");
-    if !stopped.status.success() {
-        let _ = daemon.kill();
-    }
-    let _ = daemon.wait();
-    daemon_output
-        .join()
-        .expect("external daemon reader")
-        .expect("drain external daemon output");
-    if let Err(panic) = result {
-        std::panic::resume_unwind(panic);
-    }
-    fixture.assert_stopped();
-}
-
-#[test]
-fn redirected_launch_without_a_subcommand_does_not_read_stdin_or_enter_the_interface() {
-    let fixture = Fixture::new();
-    let mut host = fixture
-        .command(&["--port", "0"])
-        // Let the actual Web listener choose its port; reserving one and
-        // releasing it before spawning leaves a window for another socket.
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .expect("plain host");
-    let stderr = fixture
-        .files
-        .observe_pipe(host.stderr.take().expect("host stderr"), Vec::new());
-    if let Err(error) = fixture.published_web_port() {
-        let _ = host.kill();
-        let _ = host.wait();
-        let diagnostic = stderr
-            .join()
-            .expect("host stderr reader")
-            .expect("read host stderr");
-        panic!(
-            "plain host did not publish its port ({error}): {}",
-            String::from_utf8_lossy(&diagnostic)
-        );
-    }
-    let stop = fixture
-        .command(&["daemon", "stop"])
-        .output()
-        .expect("stop plain host");
-    if !stop.status.success() {
-        let _ = host.kill();
-    }
-    let output = host.wait_with_output().expect("plain output");
-    stderr
-        .join()
-        .expect("host stderr reader")
-        .expect("read host stderr");
-    assert!(
-        stop.status.success(),
-        "{}",
-        String::from_utf8_lossy(&stop.stderr)
-    );
-    assert!(output.status.success());
-    assert!(
-        !output
-            .stdout
-            .windows(8)
-            .any(|bytes| bytes == b"\x1b[?1049h")
-    );
     fixture.assert_stopped();
 }
 

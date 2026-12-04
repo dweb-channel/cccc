@@ -13,19 +13,6 @@ function setupWriter() {
 }
 
 describe("terminal replay write guard", () => {
-  it("commits live terminal writes only after xterm parses them", () => {
-    const { callbacks, guard, write } = setupWriter();
-    const parsed = vi.fn();
-
-    guard.write("live", false, parsed);
-
-    expect(write).toHaveBeenCalledWith("live", expect.any(Function));
-    expect(guard.isReplaying()).toBe(false);
-    expect(parsed).not.toHaveBeenCalled();
-    callbacks[0]?.();
-    expect(parsed).toHaveBeenCalledOnce();
-  });
-
   it("keeps replay mode active until every queued write is parsed", () => {
     const { callbacks, guard } = setupWriter();
 

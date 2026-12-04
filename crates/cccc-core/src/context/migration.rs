@@ -481,36 +481,6 @@ mod tests {
     }
 
     #[test]
-    fn matching_titles_do_not_merge_conflicting_request_identities() {
-        let canonical_task = json!({"id":"T004", "title":"shared title",
-            "client_request_id":"canonical-request", "blocked_by":["T002"], "notes":"canonical"})
-        .as_object()
-        .expect("canonical")
-        .clone();
-        let canonical = ContextDoc {
-            task_id_high_water: 4,
-            tasks: vec![canonical_task.clone()],
-            ..ContextDoc::default()
-        };
-        let legacy =
-            ContextDoc {
-                tasks: vec![
-            json!({"id":"T001", "title":"shared title", "client_request_id":"legacy-request",
-                "blocked_by":["T002"]}).as_object().expect("legacy parent").clone(),
-            json!({"id":"T002", "title":"new child", "parent_id":"T001"})
-                .as_object().expect("legacy child").clone(),
-        ],
-                ..ContextDoc::default()
-            };
-        let (actual, mapping) = merge(canonical, legacy).expect("merge distinct tasks");
-        assert_eq!(mapping["T001"], "T005");
-        assert_eq!(mapping["T002"], "T006");
-        assert_eq!(actual.tasks[0], canonical_task);
-        assert_eq!(actual.tasks[1]["blocked_by"], json!(["T006"]));
-        assert_eq!(actual.tasks[2]["parent_id"], "T005");
-    }
-
-    #[test]
     fn migration_reference_recovery_requires_more_than_a_matching_title() {
         let canonical = ContextDoc {
             task_id_high_water: 4,

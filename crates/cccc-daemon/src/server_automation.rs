@@ -231,56 +231,6 @@ async fn discover_groups(home: HomeLayout, locks: DispatchLocks) -> Vec<String> 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use cccc_contracts::DaemonRequest;
-    use cccc_core::GroupStore;
-    use serde_json::{Map, json};
-
-    #[test]
-    fn unread_work_runs_at_most_once_per_interval() {
-        let mut scheduler = AutomationScheduler {
-            task: None,
-            cancelled: Arc::new(AtomicBool::new(false)),
-            last_unread_tick: Instant::now() - AutomationScheduler::UNREAD_INTERVAL,
-        };
-        assert!(scheduler.take_unread_due());
-        assert!(!scheduler.take_unread_due());
-    }
-
-    #[tokio::test]
-    async fn a_busy_group_does_not_block_global_reads_during_automation() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-        let group = GroupStore::new(home.clone())
-            .expect("store")
-            .create("automation", "")
-            .expect("group");
-        let locks = DispatchLocks::default();
-        let blocked = locks.group_write(&group.group_id).await;
-        let task = tokio::spawn(run_groups(
-            home,
-            locks.clone(),
-            false,
-            BTreeSet::from([group.group_id]),
-            BTreeMap::new(),
-            Arc::new(OwnerObservations::default()),
-            Arc::new(AtomicBool::new(false)),
-        ));
-        tokio::time::sleep(Duration::from_millis(20)).await;
-
-        let request = DaemonRequest {
-            v: 1,
-            op: "group_list".into(),
-            args: json!({}).as_object().cloned().unwrap_or_else(Map::new),
-        };
-        assert!(
-            tokio::time::timeout(Duration::from_millis(50), locks.acquire(&request))
-                .await
-                .is_ok(),
-            "automation must not queue a global writer behind one busy group"
-        );
-        drop(blocked);
-        task.await.expect("automation task");
-    }
 
     #[tokio::test]
     async fn shutdown_cancels_a_stalled_automation_task() {

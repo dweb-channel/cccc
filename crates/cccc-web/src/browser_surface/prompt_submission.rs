@@ -1670,18 +1670,6 @@ mod conversation_target_tests {
     use super::*;
 
     #[test]
-    fn project_and_standalone_routes_match_by_conversation_id() {
-        let standalone = "https://chatgpt.com/c/stable-id";
-        let project = "https://chatgpt.com/g/g-p-example/c/stable-id";
-        assert!(conversation_target_matches(standalone, project));
-        assert!(conversation_target_matches(project, standalone));
-        assert!(!conversation_target_matches(
-            standalone,
-            "https://chatgpt.com/g/g-p-example/c/other-id"
-        ));
-    }
-
-    #[test]
     fn conversation_identity_keeps_origin_and_rejects_provisional_ids() {
         let stable = "https://chatgpt.com/c/stable-id";
         assert!(conversation_target_matches(

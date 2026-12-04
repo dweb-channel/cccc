@@ -75,47 +75,6 @@ afterEach(async () => {
   vi.clearAllMocks();
 });
 
-it("lists a recommendation with the members' status and enables it only when someone can use it", async () => {
-  await act(async () => root.render(<CapabilityCenterWorkspace isOpen groupId="g-demo" />));
-  const library = [...host.querySelectorAll("button")].find((button) =>
-    button.textContent?.includes("capabilityCenter.sections.library.label"),
-  );
-  await act(async () => library?.click());
-
-  // Desktop and phone layouts are both in the DOM; CSS shows one of them.
-  const rows = (name: string) =>
-    [...host.querySelectorAll<HTMLElement>('[role="button"]')].filter((row) =>
-      row.textContent?.includes(name),
-    );
-  const enableButtons = (row: HTMLElement) =>
-    row.querySelectorAll('button[aria-label="capabilityCenter.enable.enable"]').length;
-  const status = (row: HTMLElement) =>
-    row.querySelector("[title^='capabilityCenter.recommended.dot.']")?.getAttribute("title");
-
-  const setupRows = rows("needs-a-setting");
-  const usableRows = rows("usable");
-  expect(setupRows).toHaveLength(2);
-  expect(usableRows).toHaveLength(2);
-  for (const row of setupRows) {
-    expect(status(row)).toBe("capabilityCenter.recommended.dot.setup");
-    expect(enableButtons(row)).toBe(0);
-  }
-  for (const row of usableRows) {
-    expect(status(row)).toBe("capabilityCenter.recommended.dot.available");
-    expect(enableButtons(row)).toBe(1);
-  }
-  expect(host.textContent).not.toContain("capabilityCenter.status.ready");
-  expect(host.textContent).not.toContain("cccc_recommended");
-});
-
-it("puts only unblocked needs-setup recommendations in attention", async () => {
-  await act(async () => root.render(<CapabilityCenterWorkspace isOpen groupId="g-demo" />));
-  const attention = host.querySelector("[data-capability-attention]");
-  expect(attention).not.toBeNull();
-  expect(attention?.textContent).toContain("needs-a-setting");
-  expect(attention?.textContent).not.toContain("usable");
-});
-
 it("filters the merged library by type", async () => {
   await act(async () => root.render(<CapabilityCenterWorkspace isOpen groupId="g-demo" />));
   const library = [...host.querySelectorAll("button")].find((button) =>

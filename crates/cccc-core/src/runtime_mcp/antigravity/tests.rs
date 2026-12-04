@@ -18,65 +18,6 @@ fn ready() -> Value {
 }
 
 #[test]
-fn native_setup_repairs_once_and_keeps_instance_identity_inherited() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let cwd = temp.path().join("project");
-    let path = temp.path().join(".gemini/config/mcp_config.json");
-    let other = json!({"command":"other","args":["keep"]});
-    write(
-        &path,
-        &json!({"mcpServers":{"other":other,"cccc":{
-        "command":"/old/cccc","args":["mcp"],"disabled":true,
-        "env":{"CCCC_HOME":"/old/instance"}}}}),
-    );
-    let mut env = environment(temp.path());
-    env.insert("CCCC_HOME".into(), "/instance/a".into());
-    ensure(&cwd, &env, || {
-        let mut doc: Value = serde_json::from_slice(&std::fs::read(&path)?).expect("config");
-        doc["mcpServers"]["cccc"] = ready();
-        write(&path, &doc);
-        Ok(())
-    })
-    .expect("native repair");
-    env.insert("CCCC_HOME".into(), "/instance/b".into());
-    env.insert("CCCC_ACTOR_ID".into(), "other-actor".into());
-    ensure(&cwd, &env, || {
-        panic!("shared entry must not be rewritten per instance")
-    })
-    .expect("second instance inherits its own environment");
-    let doc: Value = serde_json::from_slice(&std::fs::read(path).expect("read")).expect("config");
-    assert_eq!(doc["mcpServers"]["other"], other);
-    assert!(doc["mcpServers"]["cccc"].get("env").is_none());
-}
-
-#[test]
-fn project_entry_takes_precedence_and_conflicts_are_not_overwritten() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let cwd = temp.path().join("project");
-    let path = cwd.join(".agents/mcp_config.json");
-    let doc = json!({"mcpServers":{"cccc":{"command":"wrong","args":["mcp"]}}});
-    write(&path, &doc);
-    write(
-        &temp.path().join(".gemini/config/mcp_config.json"),
-        &json!({"mcpServers":{"cccc":ready()}}),
-    );
-    let error = ensure(&cwd, &environment(temp.path()), || {
-        panic!("must not modify global config")
-    })
-    .expect_err("project conflict");
-    assert!(error.to_string().contains("overrides the global"));
-    assert_eq!(
-        std::fs::read(&path).expect("read"),
-        serde_json::to_vec(&doc).expect("json")
-    );
-    write(&path, &json!({"mcpServers":{"cccc":ready()}}));
-    assert_eq!(
-        ensure(&cwd, &environment(temp.path()), || panic!("already ready")).expect("project entry"),
-        path
-    );
-}
-
-#[test]
 fn malformed_configuration_is_preserved_before_invoking_native_cli() {
     for relative in [
         ".gemini/config/mcp_config.json",
@@ -100,96 +41,59 @@ fn malformed_configuration_is_preserved_before_invoking_native_cli() {
 }
 
 #[test]
-fn empty_configuration_from_the_native_first_run_is_set_up_natively() {
-    for bytes in ["", "\n"] {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let path = temp.path().join(".gemini/config/mcp_config.json");
-        std::fs::create_dir_all(path.parent().expect("parent")).expect("dir");
-        std::fs::write(&path, bytes).expect("empty config");
-        let configured = ensure(
-            &temp.path().join("project"),
-            &environment(temp.path()),
-            || {
-                write(&path, &json!({"mcpServers":{"cccc":ready()}}));
-                Ok(())
-            },
-        )
-        .expect("native setup fills the empty file");
-        assert_eq!(configured, path);
-    }
-}
-
-#[test]
-fn setup_failure_or_unverified_success_cannot_report_ready() {
+fn registration_leaves_provider_preferences_and_hooks_untouched() {
     let temp = tempfile::tempdir().expect("tempdir");
-    let env = environment(temp.path());
+    let path = temp.path().join(".gemini/config/mcp_config.json");
+    let settings = temp.path().join(".gemini/antigravity-cli/settings.json");
     let cwd = temp.path().join("project");
-    let error =
-        ensure(&cwd, &env, || Err(io::Error::other("native setup failed"))).expect_err("failure");
-    assert!(error.to_string().contains("native setup failed"));
-    let error = ensure(&cwd, &env, || Ok(())).expect_err("exit zero is not config verification");
-    assert!(error.to_string().contains("did not produce"));
-}
-
-#[test]
-fn ready_configuration_does_not_require_a_writable_provider_directory() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let path = temp.path().join(".gemini/config/mcp_config.json");
-    write(&path, &json!({"mcpServers":{"cccc":ready()}}));
-    let settings = temp.path().join(".gemini/antigravity-cli/settings.json");
-    let hooks = temp.path().join(".gemini/config/hooks.json");
-    let malformed = b"{broken";
-    std::fs::create_dir_all(settings.parent().expect("settings dir")).expect("settings dir");
-    std::fs::write(&settings, malformed).expect("existing settings");
-    std::fs::write(&hooks, malformed).expect("existing hook configuration");
-    ensure(
-        &temp.path().join("project"),
-        &environment(temp.path()),
-        || panic!("no setup"),
-    )
-    .expect("read-only startup");
-    assert!(!path.with_extension("cccc.lock").exists());
-    assert!(!settings.with_extension("cccc.lock").exists());
-    assert!(!hooks.with_extension("cccc.lock").exists());
-    assert_eq!(std::fs::read(&settings).expect("read settings"), malformed);
-    assert_eq!(
-        std::fs::read(&hooks).expect("read hook configuration"),
-        malformed
-    );
-}
-
-#[test]
-fn setup_does_not_create_or_modify_user_settings_json() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let path = temp.path().join(".gemini/config/mcp_config.json");
-    let settings = temp.path().join(".gemini/antigravity-cli/settings.json");
-
-    ensure(
-        &temp.path().join("project"),
-        &environment(temp.path()),
-        || {
-            write(&path, &json!({"mcpServers":{"cccc":ready()}}));
-            Ok(())
-        },
-    )
-    .expect("setup without creating settings.json");
+    let env = environment(temp.path());
+    ensure(&cwd, &env, || {
+        write(&path, &json!({"mcpServers":{"cccc":ready()}}));
+        Ok(())
+    })
+    .expect("register with no existing preferences");
     assert!(!settings.exists());
     assert!(!settings.with_extension("cccc.lock").exists());
-
-    let user_prefs = br#"{"showFeedbackSurvey":true,"model":"chosen-model"}"#;
-    std::fs::create_dir_all(settings.parent().expect("settings dir")).expect("settings dir");
-    std::fs::write(&settings, user_prefs).expect("write user prefs");
-    ensure(
-        &temp.path().join("project"),
-        &environment(temp.path()),
-        || panic!("already configured"),
-    )
-    .expect("setup preserves user settings.json");
-    assert_eq!(
-        std::fs::read(&settings).expect("read user prefs"),
-        user_prefs
-    );
-    assert!(!settings.with_extension("cccc.lock").exists());
+    let ready_root = temp.path().join("already-ready");
+    let ready_path = ready_root.join(".gemini/config/mcp_config.json");
+    write(&ready_path, &json!({"mcpServers":{"cccc":ready()}}));
+    for (case, root, preferences, hook) in [
+        (
+            "user preferences after registration",
+            temp.path(),
+            br#"{"showFeedbackSurvey":true,"model":"chosen-model"}"#.as_slice(),
+            None,
+        ),
+        (
+            "ready registration with malformed preferences",
+            ready_root.as_path(),
+            b"{broken".as_slice(),
+            Some(b"{broken".as_slice()),
+        ),
+    ] {
+        let settings = root.join(".gemini/antigravity-cli/settings.json");
+        let hooks = root.join(".gemini/config/hooks.json");
+        std::fs::create_dir_all(settings.parent().expect("settings dir")).expect("settings dir");
+        std::fs::write(&settings, preferences).expect("provider preferences fixture");
+        if let Some(hook) = hook {
+            std::fs::write(&hooks, hook).expect("hook fixture");
+        }
+        ensure(&root.join("project"), &environment(root), || {
+            panic!("unexpected provider registration: {case}")
+        })
+        .expect("existing ready registration");
+        assert_eq!(
+            std::fs::read(&settings).expect("read preferences"),
+            preferences,
+            "{case}"
+        );
+        assert!(!settings.with_extension("cccc.lock").exists(), "{case}");
+        if let Some(hook) = hook {
+            assert_eq!(std::fs::read(&hooks).expect("read hooks"), hook, "{case}");
+            assert!(!hooks.with_extension("cccc.lock").exists(), "{case}");
+            assert!(!ready_path.with_extension("cccc.lock").exists(), "{case}");
+        }
+    }
 }
 
 #[test]

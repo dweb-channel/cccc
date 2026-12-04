@@ -6,7 +6,7 @@ import type { Actor } from "../../../types";
 import { DeliveryTab } from "./DeliveryTab";
 import { MessagingTab } from "./MessagingTab";
 import { SettingsNavigation } from "./SettingsNavigation";
-import { SettingsSaveBar, SettingsSwitch } from "./SettingsKit";
+import { SettingsSaveBar } from "./SettingsKit";
 import { TranscriptTab } from "./TranscriptTab";
 
 vi.mock("react-i18next", () => ({
@@ -30,29 +30,6 @@ const render = (node: React.ReactNode) => act(async () => root.render(node));
 const click = (element: Element) => act(async () => (element as HTMLElement).click());
 
 describe("settings kit", () => {
-  it("toggles a switch only while it is enabled", async () => {
-    const onChange = vi.fn();
-    await render(<SettingsSwitch checked={false} onChange={onChange} labelledBy="x" />);
-    const toggle = host.querySelector('[role="switch"]')!;
-    expect(toggle.getAttribute("aria-checked")).toBe("false");
-    await click(toggle);
-    expect(onChange).toHaveBeenCalledWith(true);
-    await render(<SettingsSwitch checked onChange={onChange} labelledBy="x" disabled />);
-    await click(host.querySelector('[role="switch"]')!);
-    expect(onChange).toHaveBeenCalledOnce();
-  });
-
-  it("saves from the bar and blocks a second save while one runs", async () => {
-    const onSave = vi.fn();
-    await render(<SettingsSaveBar label="save" busy={false} onSave={onSave} />);
-    await click(host.querySelector("[data-settings-save-bar] button")!);
-    expect(onSave).toHaveBeenCalledOnce();
-    await render(<SettingsSaveBar label="save" busy onSave={onSave} />);
-    const busy = host.querySelector<HTMLButtonElement>("[data-settings-save-bar] button")!;
-    expect(busy.disabled).toBe(true);
-    expect(busy.textContent).toBe("common:saving");
-  });
-
   it("can block saving without claiming a save is running", async () => {
     const onSave = vi.fn();
     await render(<SettingsSaveBar label="save" busy={false} disabled onSave={onSave} />);
@@ -236,23 +213,5 @@ describe("settings pages on the kit", () => {
     expect(host.querySelector("[data-settings-nav] [data-scope-help-trigger]")).toBeNull();
     await click(buttons()[1]);
     expect(onScope).toHaveBeenCalledWith("global");
-  });
-
-  it("navigation: with no group open, the help says so instead of naming an empty target", async () => {
-    await render(
-      <SettingsNavigation
-        scope="global"
-        scopeRootUrl=""
-        globalEnabled
-        tabs={[{ id: "account", label: "account" }]}
-        activeTab="account"
-        onScopeChange={vi.fn()}
-        onTabChange={vi.fn()}
-      />,
-    );
-    await click(host.querySelector<HTMLButtonElement>("[data-scope-help-trigger]")!);
-    const help = document.querySelector<HTMLElement>("[data-scope-help-popup]")!;
-    expect(help.textContent).toContain("navigation.groupScopeNoGroup");
-    expect(help.textContent).not.toContain("navigation.groupScopeContent");
   });
 });

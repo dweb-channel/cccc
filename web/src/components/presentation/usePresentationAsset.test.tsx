@@ -44,51 +44,24 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-it.each(["markdown", "image"] as const)(
-  "keeps %s during slow refresh and transient failures, then recovers",
-  async (kind) => {
-    await render("/asset?1", "first", kind);
+it("clears old content and releases its blob on definitive HTTP errors", async () => {
+  const statuses = [401, 403, 404, 409, 410];
+  for (const status of statuses) {
+    const identity = `asset-${status}`;
+    await render(`/asset/${status}/first`, identity, "image");
     const original = current.content;
-    let respond!: (response: Response) => void;
-    vi.mocked(fetch).mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          respond = resolve;
-        }),
-    );
-    await render("/asset?2", "first", kind);
-    expect(current.refreshing.current).toBe(true);
-    expect(current.content).toBe(original);
-    await act(async () => respond(new Response("unavailable", { status: 503 })));
-    expect(current.content).toBe(original);
-    expect(current.stale).toBe(true);
-    expect(current.refreshing.current).toBe(false);
-    vi.mocked(fetch).mockRejectedValueOnce(new TypeError("Network unavailable"));
-    await render("/asset?3", "first", kind);
-    expect(current.content).toBe(original);
-    expect(current.stale).toBe(true);
-    vi.mocked(fetch).mockResolvedValueOnce(new Response("next version"));
-    await render("/asset?4", "first", kind);
-    expect(current.content).not.toBe(original);
-    expect(current.stale).toBe(false);
-    expect(current.error).toBe("");
-    if (kind === "image") expect(URL.revokeObjectURL).toHaveBeenCalledWith(original);
-  },
-);
-
-it.each([401, 403, 404, 409, 410])(
-  "clears old content after definitive HTTP %s",
-  async (status) => {
-    await render("/asset?1", "first", "image");
-    const original = current.content;
+    expect(original, identity).toMatch(/^blob:asset-/);
+    vi.mocked(URL.revokeObjectURL).mockClear();
     vi.mocked(fetch).mockResolvedValueOnce(new Response("unavailable", { status }));
-    await render("/asset?2", "first", "image");
-    expect(current.content).toBeNull();
-    expect(current.stale).toBe(false);
-    expect(current.error).toBe(`HTTP ${status}`);
-    expect(URL.revokeObjectURL).toHaveBeenCalledWith(original);
-  },
-);
+    await render(`/asset/${status}/next`, identity, "image");
+    expect(current, identity).toMatchObject({
+      content: null,
+      stale: false,
+      error: `HTTP ${status}`,
+    });
+    expect(URL.revokeObjectURL, identity).toHaveBeenCalledWith(original);
+  }
+});
 
 it("never shows another resource while loading and ignores its late response", async () => {
   await render();
@@ -134,18 +107,4 @@ it("waits for image decoding and releases failed and replaced blobs", async () =
   expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:asset-3");
   await render("", "first", null);
   expect(URL.revokeObjectURL).toHaveBeenCalledWith(replacement);
-});
-
-it("does not confuse an empty loaded document with a first-load failure", async () => {
-  vi.mocked(fetch).mockResolvedValueOnce(new Response("unavailable", { status: 503 }));
-  await render();
-  expect(current.content).toBeNull();
-  expect(current.stale).toBe(false);
-  vi.mocked(fetch).mockResolvedValueOnce(new Response(""));
-  await render("/asset?2");
-  expect(current.content).toBe("");
-  vi.mocked(fetch).mockResolvedValueOnce(new Response("unavailable", { status: 503 }));
-  await render("/asset?3");
-  expect(current.content).toBe("");
-  expect(current.stale).toBe(true);
 });

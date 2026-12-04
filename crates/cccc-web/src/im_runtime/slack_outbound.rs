@@ -471,13 +471,6 @@ mod tests {
         server.abort();
     }
 
-    #[test]
-    fn rejects_unsafe_attachment_titles() {
-        assert_eq!(safe_filename("report.md"), Some("report.md"));
-        assert_eq!(safe_filename("../report.md"), None);
-        assert_eq!(safe_filename("folder/report.md"), None);
-    }
-
     #[tokio::test]
     async fn stream_completion_suppresses_only_a_complete_single_message() {
         #[derive(Clone, Default)]

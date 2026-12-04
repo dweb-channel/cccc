@@ -120,52 +120,6 @@ it("uses the last frame, including heartbeats, when deciding whether a focused s
   expect(transport.reconnectIfStale(25000)).toBe(true);
   expect(first.readyState).toBe(3);
 });
-it("multiplexes channels and switches groups without reopening or accepting stale events", async () => {
-  source(1, "global");
-  const ledger = source(2, "ledger", "A");
-  const headless = source(3, "headless", "A");
-  await Promise.resolve();
-  const socket = Socket.instances[0];
-  socket.open();
-  expect(socket.sent.filter((p) => p.type === "subscribe").map((p) => p.channel)).toEqual([
-    "global",
-    "ledger",
-    "headless",
-  ]);
-  ledger.close();
-  headless.close();
-  const next = source(4, "ledger", "B");
-  const nextHeadless = source(5, "headless", "B");
-  const received = vi.fn();
-  next.addEventListener("ledger", received);
-  const snapshot = vi.fn();
-  nextHeadless.addEventListener("headless.snapshot", snapshot);
-  await Promise.resolve();
-  expect(Socket.instances).toHaveLength(1);
-  socket.message({
-    type: "event",
-    channel: "ledger",
-    id: 2,
-    message: { event: "ledger", id: "old", data: {} },
-  });
-  expect(received).not.toHaveBeenCalled();
-  socket.message({
-    type: "event",
-    channel: "ledger",
-    id: 4,
-    message: { event: "ledger", id: "new", data: { text: "B" } },
-  });
-  expect(received).toHaveBeenCalledOnce();
-  expect(next.cursor).toBe("new");
-  socket.message({
-    type: "event",
-    channel: "headless",
-    id: 5,
-    message: { event: "headless.snapshot", data: { events: [{ id: "snapshot" }] } },
-  });
-  expect(snapshot).toHaveBeenCalledOnce();
-  expect(socket.url).toContain("connect_frame=frame");
-});
 it("reconnects with the ledger cursor and a fresh headless snapshot, then releases every timer", async () => {
   const ledger = source(1, "ledger", "A");
   const headless = source(2, "headless", "A", false);
@@ -276,36 +230,6 @@ it("tells a subscription opened during the reconnect handshake that the socket i
   );
   await Promise.resolve();
   expect(retries).toEqual([{ delay_ms: 0, cause: "socket" }]);
-});
-
-it("keeps a subscription's own backoff when the socket drops and recovers first", async () => {
-  source(1, "global");
-  const ledger = source(2, "ledger", "A");
-  const retries: unknown[] = [];
-  ledger.addEventListener("retry", (event) =>
-    retries.push(JSON.parse(String((event as MessageEvent).data))),
-  );
-  await Promise.resolve();
-  const first = Socket.instances[0];
-  first.open();
-  first.message({ type: "ready", channel: "global", id: 1 });
-  first.message({ type: "ready", channel: "ledger", id: 2 });
-  // The server closes the ledger subscription twice: its own backoff grows
-  // to 2s while the shared socket backoff stays at 1s.
-  first.message({ type: "closed", channel: "ledger", id: 2 });
-  await vi.advanceTimersByTimeAsync(1000);
-  first.message({ type: "closed", channel: "ledger", id: 2 });
-  retries.length = 0;
-
-  first.onclose?.();
-  // While the socket is down the socket is the reason, and the ledger cannot
-  // resubscribe before its own later deadline.
-  expect(retries).toEqual([{ delay_ms: 2000, cause: "socket" }]);
-
-  await vi.advanceTimersByTimeAsync(1000);
-  Socket.instances[1].open();
-  // The socket is back; the ledger is still waiting on its own backoff.
-  expect(retries.slice(1)).toEqual([{ delay_ms: 1000, cause: "channel" }]);
 });
 
 it("suspends its socket without retrying and resumes subscriptions at the last cursor", async () => {

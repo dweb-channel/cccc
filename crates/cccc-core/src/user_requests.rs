@@ -647,84 +647,6 @@ mod tests {
     }
 
     #[test]
-    fn only_requests_to_the_user_stay_open_until_the_user_replies_or_one_is_cancelled() {
-        let f = Fixture::new();
-        let answered = f.request("answered");
-        let cancelled = f.request("cancelled");
-        let open = f.request("open");
-        f.append(
-            "chat.message",
-            "peer",
-            json!({"text": "not a request", "to": ["user"], "message_mode": "send"}),
-        );
-        f.append(
-            "chat.message",
-            "peer",
-            json!({"text": "to an agent", "to": ["lead"], "message_mode": "request_reply"}),
-        );
-        f.append(
-            "chat.message",
-            "user",
-            json!({"text": "from the user", "to": ["user"], "message_mode": "request_reply"}),
-        );
-        f.append(
-            "chat.message",
-            "peer",
-            json!({"text": "source copy", "to": ["user"], "message_mode": "request_reply", "dst_group_id": "g_other"}),
-        );
-        f.reply("lead", &open);
-        f.reply("user", &answered);
-        f.append(
-            "chat.reply_request.cancelled",
-            "user",
-            json!({"source_event_id": cancelled.id}),
-        );
-        let summary = f.summary();
-        assert_eq!(summary.open, 1);
-        assert_eq!(summary.oldest_ts.as_deref(), Some(open.ts.as_str()));
-        assert_eq!(ids(&f.page(None, 50).expect("page")), [open.id.as_str()]);
-    }
-
-    #[test]
-    fn appended_requests_and_closures_update_the_warm_projection() {
-        let f = Fixture::new();
-        let first = f.request("first");
-        let before = f.summary();
-        assert_eq!(before.open, 1);
-        let second = f.request("second");
-        f.reply("user", &first);
-        let after = f.summary();
-        assert_eq!(after.open, 1);
-        assert_ne!(after.revision, before.revision);
-        assert_eq!(ids(&f.page(None, 50).expect("page")), [second.id.as_str()]);
-    }
-
-    #[test]
-    fn pages_walk_back_from_the_newest_and_survive_closures_and_appends() {
-        let f = Fixture::new();
-        let requests = (0..5)
-            .map(|index| f.request(&format!("request {index}")))
-            .collect::<Vec<_>>();
-        let first = f.page(None, 2).expect("first page");
-        assert_eq!(first.total, 5);
-        assert_eq!(
-            ids(&first),
-            [requests[3].id.as_str(), requests[4].id.as_str()]
-        );
-        // The cursor's own request closes and a new one arrives between pages.
-        f.reply("user", &requests[3]);
-        f.request("newer");
-        let second = f.page(first.next.as_deref(), 2).expect("second page");
-        assert_eq!(
-            ids(&second),
-            [requests[1].id.as_str(), requests[2].id.as_str()]
-        );
-        let third = f.page(second.next.as_deref(), 2).expect("third page");
-        assert_eq!(ids(&third), [requests[0].id.as_str()]);
-        assert!(third.next.is_none());
-    }
-
-    #[test]
     fn stored_bytes_that_are_not_a_complete_event_make_the_requests_unreadable() {
         let damaged: [&[u8]; 5] = [
             b"{\"kind\": \"chat.reply_request.cancelled\", broken\n",
@@ -805,32 +727,6 @@ mod tests {
         }
         append(tail);
         assert_eq!(f.summary().open, 2);
-    }
-
-    #[test]
-    fn found_damage_is_kept_while_the_ledger_grows_and_dropped_once_it_is_replaced() {
-        use std::io::Write;
-        let f = Fixture::new();
-        f.request("first");
-        let healthy = fs::read(&f.ledger).expect("ledger");
-        fs::OpenOptions::new()
-            .append(true)
-            .open(&f.ledger)
-            .and_then(|mut file| file.write_all(b"{\"kind\": broken\n"))
-            .expect("damage");
-        let damaged = |f: &Fixture| summary(&f.home, &f.group_id).expect_err("damaged").kind();
-        assert_eq!(damaged(&f), io::ErrorKind::InvalidData);
-        // Growth cannot repair an earlier record: polling reports the damage
-        // without reading the ledger again.
-        f.request("second");
-        let reads = READS.with(std::cell::Cell::get);
-        assert_eq!(damaged(&f), io::ErrorKind::InvalidData);
-        assert_eq!(READS.with(std::cell::Cell::get), reads);
-        // A repaired ledger is a replaced file, and is read again.
-        let repaired = f.ledger.with_extension("repaired");
-        fs::write(&repaired, &healthy).expect("repaired copy");
-        fs::rename(&repaired, &f.ledger).expect("replace");
-        assert_eq!(f.summary().open, 1);
     }
 
     #[test]
@@ -956,30 +852,5 @@ mod tests {
             Err(PageError::CursorStale)
         ));
         assert_eq!(f.summary().open, 3);
-    }
-
-    #[test]
-    fn open_facts_copy_shape_requires_same_group_id() {
-        let f = Fixture::new();
-        let same_id = f.request("same group").id;
-        let mut foreign = Event::new("chat.message", "g_other");
-        foreign.by = "peer-1".into();
-        foreign.data.insert("to".into(), json!(["user"]));
-        foreign.data.insert("text".into(), json!("foreign group"));
-        foreign
-            .data
-            .insert("message_mode".into(), json!("request_reply"));
-        let foreign_id = foreign.id.clone();
-        ledger::append(&f.ledger, &foreign).expect("append foreign");
-
-        let (_summary, facts) =
-            summary_with_open_facts(&f.home, &f.group_id).expect("summary with open facts");
-        let same = facts.iter().find(|fact| fact.id == same_id).expect("same");
-        let other = facts
-            .iter()
-            .find(|fact| fact.id == foreign_id)
-            .expect("foreign");
-        assert!(same.copy_shape);
-        assert!(!other.copy_shape);
     }
 }

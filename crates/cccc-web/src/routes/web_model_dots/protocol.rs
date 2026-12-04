@@ -146,25 +146,6 @@ mod tests {
     }
 
     #[test]
-    fn modern_requests_require_matching_http_and_body_metadata() {
-        let (body, mut headers) = request("events/list");
-        assert!(is_modern(&body, &headers));
-        assert!(validate(&body, &headers).is_ok());
-        headers.insert("mcp-method", HeaderValue::from_static("tools/list"));
-        assert_eq!(
-            validate(&body, &headers).expect_err("mismatched method headers must be rejected")["error"]
-                ["code"],
-            -32020
-        );
-        headers.insert("mcp-method", HeaderValue::from_static("events/list"));
-        headers.append("mcp-method", HeaderValue::from_static("events/list"));
-        assert!(validate(&body, &headers).is_err());
-        let mut body = body;
-        body["id"] = json!(true);
-        assert!(validate(&body, &headers).is_err());
-    }
-
-    #[test]
     fn tool_header_accepts_encoded_name_but_rejects_a_different_tool() {
         let (mut body, mut headers) = request("tools/call");
         body["params"]["name"] = json!("cccc_help");

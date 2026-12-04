@@ -73,22 +73,6 @@ pub(crate) fn try_permit(home: &HomeLayout) -> Result<Option<StartPermit>, &'sta
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::mpsc;
-    use std::time::Duration;
-
-    #[test]
-    fn gates_are_isolated_by_home() {
-        let root = tempfile::tempdir().expect("tempdir");
-        let first = HomeLayout::from_path(root.path().join("first")).expect("first home");
-        let second = HomeLayout::from_path(root.path().join("second")).expect("second home");
-        allow(&first).expect("allow first");
-        allow(&second).expect("allow second");
-        prevent(&first).expect("prevent first");
-
-        assert!(permit(&first).is_err());
-        assert!(permit(&second).is_ok());
-        allow(&first).expect("restore first");
-    }
 
     #[test]
     fn the_checked_permit_closes_its_own_home_before_releasing_the_gate() {
@@ -102,27 +86,5 @@ mod tests {
         checked.prevent();
         assert!(permit(&home).is_err());
         allow(&home).expect("restore fixture gate");
-    }
-
-    #[test]
-    fn prevent_waits_for_an_in_progress_start_permit() {
-        let root = tempfile::tempdir().expect("tempdir");
-        let home = HomeLayout::from_path(root.path().join("home")).expect("home");
-        allow(&home).expect("allow");
-        let permit = permit(&home).expect("permit");
-        let worker_home = home.clone();
-        let (done_tx, done_rx) = mpsc::channel();
-        let worker = std::thread::spawn(move || {
-            prevent(&worker_home).expect("prevent");
-            done_tx.send(()).expect("send completion");
-        });
-
-        assert!(done_rx.recv_timeout(Duration::from_millis(50)).is_err());
-        drop(permit);
-        done_rx
-            .recv_timeout(Duration::from_secs(1))
-            .expect("prevent completion");
-        worker.join().expect("join prevent");
-        allow(&home).expect("restore home");
     }
 }

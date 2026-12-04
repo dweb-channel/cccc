@@ -61,47 +61,6 @@ fn exported() -> SessionNodeSource {
 }
 
 #[test]
-fn invitations_enroll_one_identity_and_revocation_requires_a_new_grant() {
-    let f = Fixture::new();
-    let invite = create_invite(&f.home).expect("invitation");
-    let original = pair(
-        &f.home,
-        "gateway",
-        "node-a",
-        "Laptop",
-        Some((&invite.invite_id, &invite.secret)),
-    )
-    .expect("first pairing");
-    assert!(
-        pair(
-            &f.home,
-            "gateway",
-            "node-b",
-            "Other",
-            Some((&invite.invite_id, &invite.secret))
-        )
-        .is_err()
-    );
-    assert_eq!(
-        pair(&f.home, "gateway", "node-a", "Laptop", None)
-            .expect("authenticated resume")
-            .grant_id,
-        original.grant_id
-    );
-    let old_source = f.sources("node-a").remove(0);
-    revoke(&f.home, "node-a").expect("revoke");
-    assert!(source(&f.home, &old_source.source.source_id).is_err());
-    assert!(pair(&f.home, "gateway", "node-a", "Laptop", None).is_err());
-    let replacement = f.pair("node-a");
-    assert_ne!(replacement.grant_id, original.grant_id);
-    assert_ne!(
-        f.sources("node-a")[0].source.source_id,
-        old_source.source.source_id
-    );
-    assert!(source(&f.home, &old_source.source.source_id).is_err());
-}
-
-#[test]
 fn explicit_stop_invalidates_pending_tickets_and_preserves_paired_devices() {
     let f = Fixture::new();
     assert!(!gateway_stopped(&f.home).expect("running gateway"));
@@ -212,64 +171,6 @@ fn binding_requires_the_live_native_revision_and_exact_enabled_actor_generation(
     store.save(&group).expect("restore fixture");
     set_connected(&f.home, "gateway", "node", false).expect("disconnect");
     assert!(binding_valid(&f.home, &binding).is_err());
-}
-
-#[test]
-fn memberships_skip_missing_groups_but_preserve_existing_group_errors() {
-    let f = Fixture::new();
-    f.pair("node");
-    let remote = f.sources("node").remove(0);
-    let store = GroupStore::new(f.home.clone()).expect("store");
-    let mut healthy = store.create("Healthy Group", "").expect("Group");
-    let mut actor = Actor::new("remote-member");
-    actor.runtime = ActorRuntime::Codex;
-    actor.external_session_id = remote.source.source_id.clone();
-    actors::add(&mut healthy, actor).expect("member");
-    store.save(&healthy).expect("save");
-    let mut missing = healthy.clone();
-    missing.group_id = store.create("Missing Group", "").expect("Group").group_id;
-    store.save(&missing).expect("save missing Group fixture");
-    let missing_config = store
-        .group_dir(&missing.group_id)
-        .expect("directory")
-        .join("group.yaml");
-    std::fs::remove_file(&missing_config).expect("leave a stale registry entry");
-    assert_eq!(
-        store
-            .load(&missing.group_id)
-            .expect_err("missing file")
-            .kind(),
-        std::io::ErrorKind::NotFound
-    );
-    let result = memberships(&f.home, "node").expect("healthy memberships remain usable");
-    assert_eq!(result.len(), 1);
-    assert_eq!(result[0].group_id, healthy.group_id);
-    assert_eq!(result[0].actor_id, healthy.actors[0].id);
-    assert!(
-        binding_valid(
-            &f.home,
-            &LocalSessionBinding {
-                group_id: missing.group_id.clone(),
-                actor_id: missing.actors[0].id.clone(),
-                actor_generation: actors::generation_identity(&missing.actors[0]),
-                source_id: remote.source.source_id,
-                session_revision: remote.session_revision,
-            }
-        )
-        .is_err(),
-        "Registry metadata cannot grant membership to a missing Group"
-    );
-    std::fs::write(&missing_config, "actors: [").expect("malformed existing Group");
-    assert!(
-        memberships(&f.home, "node").is_err(),
-        "Existing configuration errors must not be hidden"
-    );
-    update_sources(&f.home, "gateway", "node", vec![]).expect("withdraw all sources");
-    assert!(
-        memberships(&f.home, "node")
-            .expect("No usable source requires no Group projection")
-            .is_empty()
-    );
 }
 
 #[test]

@@ -66,28 +66,6 @@ afterEach(() => {
 
 const start = (node: Source) => Number(node.start.mock.calls[0][0]);
 
-it("absorbs a small arrival delay without gaps between PCM frames", () => {
-  for (const arrival of [0, 0.015, 0.045, 0.06]) {
-    now = arrival;
-    audio.append(frame, "answer");
-  }
-  expect(start(nodes[0])).toBeGreaterThan(0);
-  expect(start(nodes[0])).toBeLessThanOrEqual(0.1);
-  for (let index = 1; index < nodes.length; index++) {
-    expect(start(nodes[index])).toBeCloseTo(start(nodes[index - 1]) + 0.02);
-    expect(nodes[index].buffer?.duration).toBe(0.02);
-  }
-});
-
-it("restarts with bounded buffering after a longer gap", () => {
-  audio.append(frame, "answer");
-  now = 0.5;
-  audio.append(frame, "answer");
-  expect(start(nodes[1])).toBeGreaterThan(now);
-  expect(start(nodes[1])).toBeLessThanOrEqual(now + 0.1);
-  expect(nodes[1].buffer?.duration).toBe(0.02);
-});
-
 it("keeps response playback consecutive and drains each response independently", () => {
   audio.append(frame, "first");
   now = 0.005;

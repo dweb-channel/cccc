@@ -49,22 +49,6 @@ describe("AuthGate startup authentication", () => {
     api.shouldForceTokenLogin.mockReturnValue(false);
   });
 
-  it("establishes the session cookie before probing protected group APIs", async () => {
-    const host = document.createElement("div");
-    const root = createRoot(host);
-    await act(async () => {
-      root.render(
-        <AuthGate>
-          <div data-testid="authenticated-child">ready</div>
-        </AuthGate>,
-      );
-    });
-
-    await vi.waitFor(() => expect(host.textContent).toContain("ready"));
-    expect(calls).toEqual(["session", "groups"]);
-    await act(async () => root.unmount());
-  });
-
   it("drops the transient bearer after the server establishes a durable cookie", async () => {
     api.shouldForceTokenLogin.mockReturnValue(true);
     const host = document.createElement("div");

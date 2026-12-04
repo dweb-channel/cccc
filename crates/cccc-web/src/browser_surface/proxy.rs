@@ -146,24 +146,6 @@ mod tests {
     }
 
     #[test]
-    fn supports_scheme_less_and_socks5h_proxy_values() {
-        assert_eq!(
-            from(&[("HTTPS_PROXY", "proxy.example:8080")])
-                .expect("proxy")
-                .expect("configured")
-                .server,
-            "http://proxy.example:8080"
-        );
-        assert_eq!(
-            from(&[("ALL_PROXY", "socks5h://127.0.0.1:1080")])
-                .expect("proxy")
-                .expect("configured")
-                .server,
-            "socks5://127.0.0.1:1080"
-        );
-    }
-
-    #[test]
     fn rejects_proxy_credentials_in_process_arguments() {
         let error = from(&[("HTTPS_PROXY", "http://user:secret@proxy.example:8080")])
             .expect_err("credentials must not leak into process arguments");

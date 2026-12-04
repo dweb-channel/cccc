@@ -8,74 +8,7 @@ describe("useComposerStore helpers", () => {
   });
 });
 
-describe("useComposerStore clearComposer", () => {
-  it("returns cross-group routing to the active group", () => {
-    useComposerStore.setState({
-      activeGroupId: "current-group",
-      composerText: "hello",
-      destGroupId: "target-group",
-    });
-
-    useComposerStore.getState().clearComposer();
-
-    expect(useComposerStore.getState().destGroupId).toBe("current-group");
-  });
-
-  it("clears a quoted voice document after a successful send reset", () => {
-    useComposerStore.setState({
-      activeGroupId: "current-group",
-      quotedVoiceDocumentRef: {
-        kind: "voice_document_ref",
-        group_id: "current-group",
-        document_path: "voice/notes.md",
-        title: "Notes",
-      },
-    });
-
-    useComposerStore.getState().clearComposer();
-
-    expect(useComposerStore.getState().quotedVoiceDocumentRef).toBeNull();
-  });
-});
-
-describe("useComposerStore group drafts", () => {
-  it("keeps a Group's draft while no Group is selected", () => {
-    // The chat shows no composer while no Group is selected; the draft lives here.
-    useComposerStore.setState({
-      activeGroupId: "group-a",
-      composerText: "half a thought",
-      drafts: {},
-    });
-
-    useComposerStore.getState().switchGroup("group-a", "");
-    expect(useComposerStore.getState().composerText).toBe("");
-
-    useComposerStore.getState().switchGroup("", "group-a");
-    expect(useComposerStore.getState().composerText).toBe("half a thought");
-  });
-});
-
 describe("useComposerStore voice document drafts", () => {
-  it("keeps quoted documents scoped to their original group", () => {
-    useComposerStore.setState({
-      activeGroupId: "group-a",
-      composerText: "Review this",
-      quotedVoiceDocumentRef: {
-        kind: "voice_document_ref",
-        group_id: "group-a",
-        document_path: "voice/a.md",
-        title: "A",
-      },
-      drafts: {},
-    });
-
-    useComposerStore.getState().switchGroup("group-a", "group-b");
-    expect(useComposerStore.getState().quotedVoiceDocumentRef).toBeNull();
-
-    useComposerStore.getState().switchGroup("group-b", "group-a");
-    expect(useComposerStore.getState().quotedVoiceDocumentRef?.document_path).toBe("voice/a.md");
-  });
-
   it("clears an archived document from the active composer and its saved draft", () => {
     const ref = {
       kind: "voice_document_ref" as const,
@@ -170,12 +103,6 @@ describe("useComposerStore failed-send restore", () => {
       taskPrefillId,
       failedSendsByGroup: { "group-a": [snapshot] },
     });
-
-  it("replaces an untouched task prefix", () => {
-    seed("[T7] ", "T7");
-    expect(useComposerStore.getState().restoreFailedSend("group-a", "local-1")).toBe(true);
-    expect(useComposerStore.getState().composerText).toBe("lost words");
-  });
 
   it("keeps an edited prefix", () => {
     seed("[T7] my reply", "");

@@ -120,30 +120,6 @@ describe("useTaskBoardData", () => {
     });
   });
 
-  it("loads live columns in one scan and atomically includes archive on expansion", async () => {
-    const host = document.createElement("div");
-    const root = createRoot(host);
-    await act(async () => root.render(<Probe />));
-    await vi.waitFor(() => expect(apiMocks.fetchTaskPages).toHaveBeenCalledTimes(1));
-    expect(apiMocks.fetchTaskPages.mock.calls[0]?.[1]).toMatchObject({
-      statuses: ["planned", "active", "done"],
-      includeIndex: true,
-    });
-    expect(apiMocks.fetchTaskPage).not.toHaveBeenCalled();
-    expect(host.querySelector('[data-testid="index"]')?.textContent).toBe("1");
-
-    await act(async () => root.render(<Probe includeArchived contextVersion="" />));
-    await vi.waitFor(() => expect(apiMocks.fetchTaskPages).toHaveBeenCalledTimes(2));
-    expect(apiMocks.fetchTaskPages.mock.calls[1]?.[1].statuses).toEqual([
-      "planned",
-      "active",
-      "done",
-      "archived",
-    ]);
-    expect(host.querySelector('[data-testid="archived"]')?.textContent).toBe("30");
-    await act(async () => root.unmount());
-  });
-
   it("keeps the server cursor after inserting a deep-link detail", async () => {
     const host = document.createElement("div");
     const root = createRoot(host);

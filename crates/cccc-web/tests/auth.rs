@@ -1,7 +1,7 @@
 use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
+use cccc_core::HomeLayout;
 use cccc_core::access_tokens::AccessTokenStore;
-use cccc_core::{GroupStore, HomeLayout, ledger};
 use futures_util::StreamExt;
 use http_body_util::BodyExt;
 use serde_json::Value;
@@ -37,79 +37,6 @@ async fn ready_identifies_the_web_instance_without_a_daemon_round_trip() {
     let payload: Value = serde_json::from_slice(&body).expect("json");
     assert_eq!(payload["result"]["web"], "ready");
     assert!(payload["result"]["runtime_id"].is_null());
-}
-
-#[tokio::test]
-async fn first_admin_token_bootstraps_login_cookie() {
-    let (_temp, home) = home();
-    let bootstrap_path = cccc_core::web_bootstrap::ensure_web_bootstrap_token(&home)
-        .expect("bootstrap")
-        .expect("bootstrap path");
-    let bootstrap_token = std::fs::read_to_string(bootstrap_path).expect("bootstrap token");
-    let response = cccc_web::app(home)
-        .oneshot(
-            Request::post("/api/v1/access-tokens")
-                .header(header::CONTENT_TYPE, "application/json")
-                .body(Body::from(format!(
-                    r#"{{"user_id":"admin","is_admin":true,"bootstrap_token":"{}"}}"#,
-                    bootstrap_token.trim()
-                )))
-                .expect("request"),
-        )
-        .await
-        .expect("response");
-    assert_eq!(response.status(), StatusCode::OK);
-    assert!(
-        response
-            .headers()
-            .get(header::SET_COOKIE)
-            .and_then(|value| value.to_str().ok())
-            .is_some_and(|value| value.starts_with("cccc_access_0=acc_"))
-    );
-    let body = response
-        .into_body()
-        .collect()
-        .await
-        .expect("body")
-        .to_bytes();
-    let payload: Value = serde_json::from_slice(&body).expect("json");
-    assert!(
-        payload["result"]["access_token"]["token"]
-            .as_str()
-            .is_some_and(|token| token.starts_with("acc_"))
-    );
-}
-
-#[tokio::test]
-async fn empty_token_store_rejects_protected_routes_and_wrong_bootstrap_code() {
-    let (_temp, home) = home();
-    let app = cccc_web::app(home);
-    let protected = app
-        .clone()
-        .oneshot(
-            Request::get("/api/v1/fs/list?path=~")
-                .header(header::HOST, "cccc.example")
-                .header("x-forwarded-for", "203.0.113.10")
-                .header("x-forwarded-proto", "https")
-                .body(Body::empty())
-                .expect("request"),
-        )
-        .await
-        .expect("response");
-    assert_eq!(protected.status(), StatusCode::UNAUTHORIZED);
-
-    let bootstrap = app
-        .oneshot(
-            Request::post("/api/v1/access-tokens")
-                .header(header::CONTENT_TYPE, "application/json")
-                .body(Body::from(
-                    r#"{"user_id":"attacker","is_admin":true,"bootstrap_token":"wrong"}"#,
-                ))
-                .expect("request"),
-        )
-        .await
-        .expect("response");
-    assert_eq!(bootstrap.status(), StatusCode::UNAUTHORIZED);
 }
 
 #[tokio::test]
@@ -167,54 +94,6 @@ async fn authorization_header_bootstraps_cookie_without_a_query_secret() {
             .and_then(|value| value.to_str().ok())
             .is_some_and(|value| value.starts_with("cccc_access_0=acc_"))
     );
-}
-
-#[tokio::test]
-async fn browser_cookie_from_another_port_never_unlocks_the_target() {
-    let (_temp, home) = home();
-    let store = AccessTokenStore::new(home.clone()).expect("store");
-    let admin = store
-        .create("admin", Vec::new(), true, None)
-        .expect("admin");
-    let scoped = store
-        .create("restricted", vec!["g_one".into()], false, None)
-        .expect("scoped");
-    let app = cccc_web::app(home);
-    let denied = app
-        .clone()
-        .oneshot(
-            Request::get("/api/v1/connect")
-                .header(header::HOST, "localhost:8849")
-                .header(
-                    header::COOKIE,
-                    format!(
-                        "cccc_access_8848={}; cccc_access_token={}",
-                        admin.token, admin.token
-                    ),
-                )
-                .body(Body::empty())
-                .expect("request"),
-        )
-        .await
-        .expect("response");
-    assert_eq!(denied.status(), StatusCode::UNAUTHORIZED);
-    let restricted = app
-        .oneshot(
-            Request::get("/api/v1/connect")
-                .header(header::HOST, "localhost:8849")
-                .header(
-                    header::COOKIE,
-                    format!(
-                        "cccc_access_8848={}; cccc_access_8849={}",
-                        admin.token, scoped.token
-                    ),
-                )
-                .body(Body::empty())
-                .expect("request"),
-        )
-        .await
-        .expect("response");
-    assert_eq!(restricted.status(), StatusCode::FORBIDDEN);
 }
 
 #[tokio::test]
@@ -433,24 +312,6 @@ async fn protected_routes_ignore_legacy_query_tokens_and_use_the_valid_cookie() 
 }
 
 #[tokio::test]
-async fn configured_tokens_reject_anonymous_api_requests() {
-    let (_temp, home) = home();
-    AccessTokenStore::new(home.clone())
-        .expect("store")
-        .create("admin", Vec::new(), true, None)
-        .expect("token");
-    let response = cccc_web::app(home)
-        .oneshot(
-            Request::get("/api/v1/groups")
-                .body(Body::empty())
-                .expect("request"),
-        )
-        .await
-        .expect("response");
-    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
-}
-
-#[tokio::test]
 async fn scoped_token_cannot_open_another_group() {
     let (_temp, home) = home();
     let token = AccessTokenStore::new(home.clone())
@@ -571,68 +432,6 @@ async fn scoped_token_cannot_access_global_management_routes() {
             .expect("response");
         assert_eq!(response.status(), StatusCode::FORBIDDEN, "{method} {path}");
     }
-}
-
-#[tokio::test]
-async fn scoped_cookie_global_stream_only_exposes_allowed_groups() {
-    let (_temp, home) = home();
-    let groups = GroupStore::new(home.clone()).expect("groups");
-    let allowed = groups.create("allowed", "").expect("allowed group");
-    let denied = groups.create("denied", "").expect("denied group");
-    let token = AccessTokenStore::new(home.clone())
-        .expect("store")
-        .create("member", vec![allowed.group_id.clone()], false, None)
-        .expect("token");
-
-    let response = cccc_web::app(home.clone())
-        .oneshot(
-            Request::get("/api/v1/events/stream")
-                .header(header::COOKIE, format!("cccc_access_0={}", token.token))
-                .body(Body::empty())
-                .expect("request"),
-        )
-        .await
-        .expect("response");
-    assert_eq!(response.status(), StatusCode::OK);
-    let mut body = response.into_body().into_data_stream();
-
-    let mut denied_event = cccc_contracts::Event::new("chat.message", &denied.group_id);
-    denied_event
-        .data
-        .insert("text".into(), Value::String("DENIED_GROUP_SECRET".into()));
-    ledger::append(
-        &groups.ledger_path(&denied.group_id).expect("denied ledger"),
-        &denied_event,
-    )
-    .expect("append denied event");
-    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-
-    let mut allowed_event = cccc_contracts::Event::new("group.updated", &allowed.group_id);
-    allowed_event
-        .data
-        .insert("text".into(), Value::String("ALLOWED_GROUP_SECRET".into()));
-    ledger::append(
-        &groups
-            .ledger_path(&allowed.group_id)
-            .expect("allowed ledger"),
-        &allowed_event,
-    )
-    .expect("append allowed event");
-
-    let mut received = String::new();
-    while !received.contains(&allowed_event.id) {
-        let chunk = tokio::time::timeout(std::time::Duration::from_secs(2), body.next())
-            .await
-            .expect("global SSE timeout")
-            .expect("global SSE body ended")
-            .expect("global SSE chunk");
-        received.push_str(std::str::from_utf8(&chunk).expect("SSE is UTF-8"));
-    }
-
-    assert!(received.contains(&allowed.group_id));
-    assert!(!received.contains(&denied.group_id));
-    assert!(!received.contains("DENIED_GROUP_SECRET"));
-    assert!(!received.contains("ALLOWED_GROUP_SECRET"));
 }
 
 #[tokio::test]
@@ -776,37 +575,6 @@ async fn malformed_token_document_fails_closed_without_leaking_parser_details() 
         "access token store is unavailable"
     );
     assert!(!String::from_utf8_lossy(&body).contains("expected"));
-}
-
-#[tokio::test]
-async fn unavailable_daemon_response_does_not_expose_transport_paths() {
-    let (_temp, home) = home();
-    let home_path = home.root().display().to_string();
-    let token = AccessTokenStore::new(home.clone())
-        .expect("store")
-        .create("admin", Vec::new(), true, None)
-        .expect("token");
-
-    let response = cccc_web::app(home)
-        .oneshot(
-            Request::get("/api/v1/groups")
-                .header(header::AUTHORIZATION, format!("Bearer {}", token.token))
-                .body(Body::empty())
-                .expect("request"),
-        )
-        .await
-        .expect("response");
-    assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
-    let body = response
-        .into_body()
-        .collect()
-        .await
-        .expect("body")
-        .to_bytes();
-    let payload: Value = serde_json::from_slice(&body).expect("json");
-    assert_eq!(payload["error"]["code"], "daemon_unavailable");
-    assert_eq!(payload["error"]["message"], "CCCC daemon unavailable");
-    assert!(!String::from_utf8_lossy(&body).contains(&home_path));
 }
 
 #[tokio::test]

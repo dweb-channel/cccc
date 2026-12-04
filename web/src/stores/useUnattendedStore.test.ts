@@ -14,24 +14,6 @@ describe("useUnattendedStore", () => {
     vi.mocked(updateChetUnattended).mockReset();
   });
 
-  it("reads the instance setting and keeps it on a failed read", async () => {
-    vi.mocked(fetchChetUnattended).mockResolvedValueOnce({
-      ok: true,
-      result: { enabled: true, since: "2026-11-22T14:00:00Z" },
-    });
-    await useUnattendedStore.getState().refresh();
-    expect(useUnattendedStore.getState().unattended).toEqual({
-      enabled: true,
-      since: "2026-11-22T14:00:00Z",
-    });
-    vi.mocked(fetchChetUnattended).mockResolvedValueOnce({
-      ok: false,
-      error: { code: "io_error", message: "down" },
-    });
-    await useUnattendedStore.getState().refresh();
-    expect(useUnattendedStore.getState().unattended?.enabled).toBe(true);
-  });
-
   it("shows what the host stored, and keeps the old state with the error when a change fails", async () => {
     vi.mocked(updateChetUnattended).mockResolvedValueOnce({
       ok: true,

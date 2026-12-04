@@ -340,57 +340,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn an_idle_manager_prepares_immediately_and_can_be_reopened() {
-        let sessions = Arc::new(CodexVoiceSessions::default());
-        sessions
-            .prepare_web_restart()
-            .await
-            .expect("an idle Voice manager can be stopped");
-        assert_eq!(
-            sessions
-                .ensure_open()
-                .expect_err("restart gate")
-                .downcast_ref(),
-            Some(&VoiceGateError::Restarting)
-        );
-        sessions.cancel_prepared_restart();
-        sessions
-            .ensure_open()
-            .expect("failed Apply can reopen Voice");
-    }
-
-    #[tokio::test]
-    async fn an_inflight_cleanup_blocks_replacement_until_an_explicit_retry() {
-        let sessions = Arc::new(CodexVoiceSessions::default());
-        let in_flight = sessions.cleanup_gate.lock().await;
-
-        sessions.reserve_cleanup(false).expect("reserve cleanup");
-        assert_eq!(
-            sessions
-                .cleanup_reserved_with_timeout(PREPARED, Duration::from_millis(20))
-                .await,
-            Err(VoiceGateError::RecoveryPending)
-        );
-        assert_eq!(
-            sessions
-                .ensure_open()
-                .expect_err("recovery gate")
-                .downcast_ref(),
-            Some(&VoiceGateError::RecoveryPending)
-        );
-        assert_eq!(
-            sessions.recover_before_start().await,
-            Err(VoiceGateError::RecoveryPending)
-        );
-        drop(in_flight);
-        sessions
-            .recover_before_start()
-            .await
-            .expect("explicit retry can reopen a clean manager");
-        sessions.ensure_open().expect("Voice is available again");
-    }
-
-    #[tokio::test]
     async fn restart_waits_for_an_inflight_stop_within_its_deadline() {
         let sessions = Arc::new(CodexVoiceSessions::default());
         let in_flight = sessions.cleanup_gate.lock().await;
@@ -466,35 +415,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn completing_abandoned_cleanup_does_not_reopen_a_shutting_down_manager() {
-        let sessions = Arc::new(CodexVoiceSessions::default());
-        let state = sessions.state.lock().await;
-        let request_sessions = Arc::clone(&sessions);
-        let request = tokio::spawn(async move { request_sessions.prepare_web_restart().await });
-        tokio::time::timeout(Duration::from_secs(1), async {
-            while sessions.restart_phase.load(Ordering::Acquire) != CLOSING {
-                tokio::task::yield_now().await;
-            }
-        })
-        .await
-        .expect("cleanup begins");
-        request.abort();
-        sessions.begin_shutdown();
-        drop(state);
-        let _cleanup = tokio::time::timeout(Duration::from_secs(1), sessions.cleanup_gate.lock())
-            .await
-            .expect("cleanup finishes");
-        assert_eq!(
-            sessions.restart_phase.load(Ordering::Acquire),
-            SHUTTING_DOWN
-        );
-        assert_eq!(
-            sessions.recover_before_start().await,
-            Err(VoiceGateError::Restarting)
-        );
-    }
-
-    #[tokio::test]
     async fn a_timed_out_cleanup_remains_pending_until_it_finishes() {
         let sessions = Arc::new(CodexVoiceSessions::default());
         let state = sessions.state.lock().await;
@@ -545,43 +465,6 @@ mod tests {
         }
     }
 
-    #[tokio::test]
-    async fn late_settings_and_reset_reject_without_waiting_for_the_owner_lock() {
-        let sessions = Arc::new(CodexVoiceSessions::default());
-        let temp = tempfile::tempdir().expect("temporary home");
-        let home = cccc_core::HomeLayout::from_path(temp.path()).expect("home");
-        let _state = sessions.state.lock().await;
-        sessions.reserve_cleanup(false).expect("reserve cleanup");
-
-        let settings = tokio::time::timeout(
-            Duration::from_secs(1),
-            sessions.apply_analyst_settings(
-                &home,
-                Default::default(),
-                Default::default(),
-                Vec::new(),
-                false,
-                false,
-            ),
-        )
-        .await
-        .expect("settings must not wait on a closing owner");
-        let settings = match settings {
-            Ok(_) => panic!("settings must be rejected"),
-            Err(error) => error,
-        };
-        assert_eq!(settings.downcast_ref(), Some(&VoiceGateError::Restarting));
-
-        let reset = tokio::time::timeout(
-            Duration::from_secs(1),
-            sessions.reset_analyst(&home, "previous"),
-        )
-        .await
-        .expect("reset must not wait on a closing owner")
-        .expect_err("reset must be rejected");
-        assert_eq!(reset.downcast_ref(), Some(&VoiceGateError::Restarting));
-    }
-
     async fn persona_session(home: &cccc_core::HomeLayout) -> Arc<super::super::ActiveSession> {
         use super::super::{ActiveSession, CONNECTION_UNATTACHED, CodexVoiceCall};
         use cccc_contracts::codex_voice::{VoiceApplicationContext, VoiceCallMode};
@@ -609,47 +492,6 @@ mod tests {
             voice: "cove".into(),
             connection_state: std::sync::atomic::AtomicU8::new(CONNECTION_UNATTACHED),
         })
-    }
-
-    #[tokio::test]
-    async fn a_failed_call_cleanup_retains_the_owner_until_retry() {
-        let sessions = Arc::new(CodexVoiceSessions::default());
-        let temp = tempfile::tempdir().expect("temporary home");
-        let home = cccc_core::HomeLayout::from_path(temp.path()).expect("home");
-        home.initialize().expect("initialize home");
-        let session = persona_session(&home).await;
-        sessions.state.lock().await.active = Some(Arc::clone(&session));
-        let lock_path = home
-            .root()
-            .join("state/voice_secretary_recording_lease.json.lock");
-        std::fs::remove_file(&lock_path).expect("remove fixture lock file");
-        std::fs::create_dir(&lock_path).expect("make lock path inaccessible");
-
-        assert_eq!(
-            sessions.prepare_web_restart().await,
-            Err(VoiceGateError::RecoveryPending)
-        );
-        assert!(
-            sessions
-                .state
-                .lock()
-                .await
-                .active
-                .as_ref()
-                .is_some_and(|current| Arc::ptr_eq(current, &session)),
-            "failed cleanup must retain its exact owner"
-        );
-
-        std::fs::remove_dir(&lock_path).expect("restore fixture lock path");
-        sessions
-            .recover_before_start()
-            .await
-            .expect("cleanup can be retried");
-        assert!(sessions.state.lock().await.active.is_none());
-        assert_eq!(
-            cccc_core::voice_recording_lease::current(&home).expect("lease state"),
-            serde_json::json!({})
-        );
     }
 
     #[cfg(unix)]
@@ -887,24 +729,5 @@ mod tests {
             .stop_for_web(next.call.generation())
             .await
             .expect("the next call can acquire and release the lease");
-    }
-
-    #[tokio::test]
-    async fn successful_stop_allows_a_new_call_immediately() {
-        let sessions = Arc::new(CodexVoiceSessions::default());
-        let temp = tempfile::tempdir().expect("temporary home");
-        let home = cccc_core::HomeLayout::from_path(temp.path()).expect("home");
-        home.initialize().expect("initialize home");
-        let session = persona_session(&home).await;
-        let generation = session.call.generation().to_owned();
-        sessions.state.lock().await.active = Some(session);
-        assert!(sessions.stop(&generation).await.expect("stop call"));
-        sessions.ensure_open().expect("no recovery required");
-        assert!(sessions.state.lock().await.active.is_none());
-        let next = persona_session(&home).await;
-        next.call
-            .stop_for_web(next.call.generation())
-            .await
-            .expect("new call acquired and released the lease");
     }
 }

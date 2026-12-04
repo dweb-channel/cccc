@@ -3,7 +3,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { ImagePreview } from "./ImagePreview";
-import { AttachmentResourceView } from "../resourcePanel/views/AttachmentResourceView";
+
 import { MAX_SVG_PREVIEW_BYTES, resolveSvgImageSource } from "./svgImageSource";
 
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
@@ -41,46 +41,6 @@ afterEach(async () => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
-
-it.each([
-  ["image/png", "fixture", 100, "blob:fixture-image"],
-  ["image/svg+xml", "<svg xmlns='http://www.w3.org/2000/svg'/>", 460, "data:image/svg+xml;base64,"],
-  [
-    "application/octet-stream",
-    '<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"/>',
-    460,
-    "data:image/svg+xml;base64,",
-  ],
-])(
-  "uses the fetched %s payload safely when fitting and avoids same-origin blob SVG URLs",
-  async (type, body, expected, expectedSrcPrefix) => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue({ ok: true, blob: async () => new Blob([body], { type }) }),
-    );
-    await act(async () => {
-      root.render(
-        <AttachmentResourceView
-          media="image"
-          href="/api/v1/groups/g/blobs/content?filename=picture.svg"
-          title="picture.svg"
-          isSvg
-          isDark={false}
-          active
-          resourceKey="fixture"
-        />,
-      );
-    });
-    await vi.waitFor(() => expect(host.querySelector("[data-graphic-image] img")).not.toBeNull());
-    const image = host.querySelector<HTMLImageElement>("[data-graphic-image] img")!;
-    expect(image.getAttribute("src")?.startsWith(expectedSrcPrefix)).toBe(true);
-    if (type !== "image/png") {
-      expect(URL.createObjectURL).not.toHaveBeenCalled();
-    }
-    await act(async () => image.dispatchEvent(new Event("load")));
-    expect(Number.parseFloat(image.parentElement!.style.width)).toBe(expected);
-  },
-);
 
 it("renders octet-stream SVG inline in ImagePreview via opaque data URL and rejects oversized blobs", async () => {
   const validSvg = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"></svg>';

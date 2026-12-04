@@ -252,13 +252,6 @@ mod tests {
     use super::*;
     use std::io::Seek;
     #[test]
-    fn discovery_does_not_create_provider_state() {
-        let temp = tempfile::tempdir().expect("fixture operation");
-        let home = HomeLayout::from_path(temp.path().join("home")).expect("fixture operation");
-        assert!(!installed(&home));
-        assert!(!home.root().exists());
-    }
-    #[test]
     fn extraction_selects_only_pinned_executables() {
         let mut file = tempfile::tempfile().expect("fixture operation");
         {

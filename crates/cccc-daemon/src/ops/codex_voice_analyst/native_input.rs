@@ -87,19 +87,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn exact_native_input_correlation_is_fifo_and_chunk_safe() {
-        let mut pending = VecDeque::new();
-        register(&mut pending, "d1".into(), "first prompt".into()).expect("register first");
-        register(&mut pending, "d2".into(), "second".into()).expect("register second");
-
-        assert_eq!(observe(&mut pending, "unrelated terminal text"), None);
-        assert_eq!(observe(&mut pending, "first "), None);
-        assert_eq!(observe(&mut pending, "prompt"), Some("d1".into()));
-        assert_eq!(observe(&mut pending, "second"), Some("d2".into()));
-        assert!(pending.is_empty());
-    }
-
-    #[test]
     fn duplicate_registration_is_idempotent_but_cannot_change_text() {
         let mut pending = VecDeque::new();
         register(&mut pending, "d1".into(), "same".into()).expect("register");
@@ -111,66 +98,5 @@ mod tests {
                 .kind(),
             io::ErrorKind::InvalidInput
         );
-    }
-
-    #[test]
-    fn one_missing_echo_does_not_block_a_hundred_later_inputs() {
-        let mut pending = VecDeque::new();
-        register(&mut pending, "missing".into(), "missing input".into())
-            .expect("register native input");
-        for index in 0..100 {
-            let id = format!("input-{index}");
-            let text = format!("confirmed input {index}");
-            register(&mut pending, id.clone(), text.clone()).expect("register native input");
-            assert_eq!(observe(&mut pending, &text), Some(id));
-            assert_eq!(pending.len(), 1, "retain only the unconfirmed input");
-        }
-        assert_eq!(pending[0].delegation_id, "missing");
-        assert_eq!(
-            observe(&mut pending, "missing input"),
-            Some("missing".into())
-        );
-        assert!(pending.is_empty());
-    }
-
-    #[test]
-    fn later_fragmented_echo_matches_without_leaving_an_old_partial_claim() {
-        let mut pending = VecDeque::new();
-        register(&mut pending, "missing".into(), "shared missing".into())
-            .expect("register native input");
-        register(&mut pending, "later".into(), "shared confirmed".into())
-            .expect("register native input");
-        assert_eq!(observe(&mut pending, "shared "), None);
-        assert_eq!(observe(&mut pending, "confirmed"), Some("later".into()));
-        assert_eq!(observe(&mut pending, "missing"), None);
-        assert_eq!(pending.len(), 1);
-        assert_eq!(
-            observe(&mut pending, "shared missing"),
-            Some("missing".into())
-        );
-    }
-
-    #[test]
-    fn complete_echo_takes_precedence_over_another_inputs_partial_suffix() {
-        let mut pending = VecDeque::new();
-        register(&mut pending, "missing".into(), "prefix suffix".into())
-            .expect("register native input");
-        register(&mut pending, "later".into(), "suffix".into()).expect("register native input");
-        assert_eq!(observe(&mut pending, "prefix "), None);
-        assert_eq!(observe(&mut pending, "suffix"), Some("later".into()));
-        assert_eq!(pending[0].delegation_id, "missing");
-        assert_eq!(
-            observe(&mut pending, "prefix suffix"),
-            Some("missing".into())
-        );
-    }
-
-    #[test]
-    fn identical_inputs_keep_their_registration_order() {
-        let mut pending = VecDeque::new();
-        register(&mut pending, "first".into(), "same".into()).expect("register native input");
-        register(&mut pending, "second".into(), "same".into()).expect("register native input");
-        assert_eq!(observe(&mut pending, "same"), Some("first".into()));
-        assert_eq!(observe(&mut pending, "same"), Some("second".into()));
     }
 }

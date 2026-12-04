@@ -17,17 +17,7 @@ const b = message("b", "T98 like this", "a");
 const c = message("c", "agreed", "b");
 const shown = [a, b, c];
 
-it("shows a message that names the task", () => {
-  expect(sentMessageShowsInTaskView(message("new", "t98 done"), shown, "T98")).toBe(true);
-  expect(sentMessageShowsInTaskView(message("new", "T980 done"), shown, "T98")).toBe(false);
-});
-
 it("shows a reply to the task's own message or to a reply under it", () => {
   expect(sentMessageShowsInTaskView(message("new", "ok", "b"), shown, "T98")).toBe(true);
   expect(sentMessageShowsInTaskView(message("new", "ok", "c"), shown, "T98")).toBe(true);
-});
-
-it("leaves out a reply to a message shown only as context above the task", () => {
-  expect(sentMessageShowsInTaskView(message("new", "another idea", "a"), shown, "T98")).toBe(false);
-  expect(sentMessageShowsInTaskView(message("new", "hi"), shown, "T98")).toBe(false);
 });

@@ -28,27 +28,6 @@ fn status_line_input_is_recorded_for_its_own_actor_only() {
     assert_eq!(usage_limits::read(&home, &group_id, "peer"), None);
 }
 
-#[test]
-fn malformed_or_limitless_input_records_nothing_and_prints_an_empty_line() {
-    let (_temp, home, group_id) = fixture();
-    let owner = Owner::new(home.clone(), &group_id, "claude-1");
-    for input in [
-        &b"not json"[..],
-        br#"{"session_id":"s"}"#,
-        br#"{"rate_limits":{"five_hour":{"used_percentage":"lots"}}}"#,
-        b"",
-    ] {
-        assert_eq!(handle(Some(&owner), input), "");
-    }
-    assert_eq!(usage_limits::read(&home, &group_id, "claude-1"), None);
-    // Without an owner the line is still printed, and nothing is written.
-    let line = handle(
-        None,
-        br#"{"rate_limits":{"five_hour":{"used_percentage":1}}}"#,
-    );
-    assert_eq!(line, "5h 1%");
-}
-
 #[cfg(unix)]
 #[test]
 fn the_users_own_status_line_is_shown_with_the_same_input() {

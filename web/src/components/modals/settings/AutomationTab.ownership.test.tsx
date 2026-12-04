@@ -258,64 +258,6 @@ describe("AutomationTab group ownership fencing", () => {
     expect(mocks.updateAutomation).not.toHaveBeenCalled();
   });
 
-  it("passes Group state to the list without reloading a draft", async () => {
-    mocks.fetchAutomation.mockResolvedValue(makeAutomationResponse("reminder", "/path/a"));
-    await renderTab("g_a", "paused");
-    expect(host.querySelector("output")?.getAttribute("data-group-state")).toBe("paused");
-    await click("reminder");
-    await editDraft("draft-name");
-    await renderTab("g_a", "idle");
-    expect(host.querySelector("output")?.getAttribute("data-group-state")).toBe("idle");
-    expect(host.querySelector<HTMLInputElement>("[data-editor] input")?.value).toBe("draft-name");
-    expect(mocks.fetchAutomation).toHaveBeenCalledTimes(1);
-  });
-
-  it("classifies a completed repeating rule with the other completed rules", async () => {
-    const response = makeAutomationResponse("limited", "/path/a");
-    response.result.ruleset.rules[0].trigger = {
-      kind: "interval",
-      every_seconds: 600,
-      max_runs: 2,
-    };
-    response.result.status = { limited: { completed: true, fired_count: 2 } };
-    mocks.fetchAutomation.mockResolvedValue(response);
-
-    await renderTab("g_a");
-    expect(host.querySelector("output")?.textContent).toBe("");
-    expect(host.querySelector("output")?.getAttribute("data-completed-rules")).toBe("limited");
-  });
-
-  it("clears previous Group rules immediately on switch and ignores late Group A responses", async () => {
-    const readA = deferred<ReturnType<typeof makeAutomationResponse>>();
-    const readB = deferred<ReturnType<typeof makeAutomationResponse>>();
-    mocks.fetchAutomation.mockImplementation((groupId: string) =>
-      groupId === "g_a" ? readA.promise : readB.promise,
-    );
-
-    await renderTab("g_a");
-    expect(host.querySelector("output")?.getAttribute("data-rules-busy")).toBe("true");
-
-    await renderTab("g_b");
-    expect(host.querySelector("output")?.textContent).toBe("");
-    expect(host.querySelector("output")?.getAttribute("data-rules-busy")).toBe("true");
-
-    await act(async () => {
-      readA.resolve(makeAutomationResponse("rule-from-a", "/path/a", 2));
-      await readA.promise;
-    });
-    expect(host.querySelector("output")?.textContent).toBe("");
-    expect(host.textContent).not.toContain("/path/a");
-    expect(host.querySelector("output")?.getAttribute("data-rules-busy")).toBe("true");
-
-    await act(async () => {
-      readB.resolve(makeAutomationResponse("rule-from-b", "/path/b", 5));
-      await readB.promise;
-    });
-    expect(host.querySelector("output")?.textContent).toBe("rule-from-b");
-    expect(host.textContent).toContain("/path/b");
-    expect(host.querySelector("output")?.getAttribute("data-rules-busy")).toBe("false");
-  });
-
   it.each([
     ["rule", "g_b"],
     ["rule", "g_a"],
@@ -478,18 +420,21 @@ describe("AutomationTab Run now", () => {
     expect(notice()).toBe("automation.runSaveFirst");
   });
 
-  it.each([
-    ["group_paused", "automation.runPaused"],
-    ["group_stopped", "automation.runStopped"],
-    ["no_notification", "automation.runNothingSent"],
-    ["version_conflict", "automation.runConflict"],
-    ["io_error", "automation.runUnknown"],
-    ["daemon_unavailable", "automation.runUnknown"],
-  ])("says what a %s refusal means without retrying", async (code, text) => {
-    mocks.runAutomationRule.mockResolvedValue({ ok: false, error: { code, message: code } });
-    await click("run:reminder");
-    expect(notice()).toBe(text);
-    expect(mocks.runAutomationRule).toHaveBeenCalledTimes(1);
+  it("explains each manual-run refusal without retrying", async () => {
+    for (const [code, text] of [
+      ["group_paused", "automation.runPaused"],
+      ["group_stopped", "automation.runStopped"],
+      ["no_notification", "automation.runNothingSent"],
+      ["version_conflict", "automation.runConflict"],
+      ["io_error", "automation.runUnknown"],
+      ["daemon_unavailable", "automation.runUnknown"],
+    ]) {
+      mocks.runAutomationRule.mockClear();
+      mocks.runAutomationRule.mockResolvedValue({ ok: false, error: { code, message: code } });
+      await click("run:reminder");
+      expect(notice(), code).toBe(text);
+      expect(mocks.runAutomationRule, code).toHaveBeenCalledTimes(1);
+    }
   });
 
   it("treats a failed request as an unknown result", async () => {

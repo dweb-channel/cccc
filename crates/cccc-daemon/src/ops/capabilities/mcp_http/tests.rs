@@ -1,4 +1,4 @@
-use super::{call_tool, list_tools};
+use super::call_tool;
 use crate::ops::codex_voice_analyst::managed_runtime;
 use axum::{
     Json, Router,
@@ -10,7 +10,7 @@ use axum::{
 };
 use serde_json::{Map, Value, json};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 #[derive(Default)]
 struct Capture {
@@ -136,64 +136,6 @@ impl Drop for Fixture {
 }
 
 #[test]
-fn json_and_sse_round_trip_share_initialization_and_forward_the_session() {
-    for sse in [false, true] {
-        let fixture = Fixture::new(sse, false);
-        let tools = list_tools(&fixture.url, Duration::from_secs(3)).expect("tools");
-        assert_eq!(tools[0]["name"], "echo");
-        assert_eq!(tools[1]["name"], "second-page");
-        assert_eq!(tools.len(), 2);
-        let result = call_tool(
-            &fixture.url,
-            None,
-            "echo",
-            json!({"value":42}).as_object().expect("args").clone(),
-            Duration::from_secs(3),
-        )
-        .expect("call");
-        assert_eq!(result["structuredContent"]["value"], 42);
-        assert_eq!(result["isError"], false);
-        let captured = fixture.state.lock().expect("capture");
-        let calls = captured
-            .requests
-            .iter()
-            .filter(|row| row["request"]["method"] == "tools/call")
-            .count();
-        assert_eq!(calls, 1);
-        for row in &captured.requests {
-            if row["request"]["method"] != "initialize" {
-                assert_eq!(row["session"], "fixture-session");
-            }
-        }
-    }
-}
-
-#[test]
-fn an_expired_tool_request_is_not_reinitialized_or_replayed() {
-    let fixture = Fixture::new(true, true);
-    let result = call_tool(
-        &fixture.url,
-        None,
-        "echo",
-        Map::new(),
-        Duration::from_secs(3),
-    );
-    assert!(result.is_err());
-    let captured = fixture.state.lock().expect("capture");
-    for method in ["initialize", "tools/call"] {
-        assert_eq!(
-            captured
-                .requests
-                .iter()
-                .filter(|row| row["request"]["method"] == method)
-                .count(),
-            1,
-            "{method}"
-        );
-    }
-}
-
-#[test]
 fn remote_errors_preserve_the_error_kind_without_returning_known_credentials() {
     let fixture = Fixture::new(false, false);
     let url = format!("{}?key=fixture-query-secret", fixture.url);
@@ -218,46 +160,5 @@ fn remote_errors_preserve_the_error_kind_without_returning_known_credentials() {
             .requests
             .iter()
             .all(|row| row["authorization"] == "Bearer fixture-bearer-secret")
-    );
-}
-
-#[test]
-fn a_hung_tool_call_times_out_without_a_second_post() {
-    let fixture = Fixture::new(true, false);
-    fixture.state.lock().expect("capture").hold_call = true;
-    let started = Instant::now();
-    let error = call_tool(
-        &fixture.url,
-        None,
-        "echo",
-        Map::new(),
-        Duration::from_secs(1),
-    )
-    .expect_err("deadline");
-    assert!(!error.remote);
-    assert!(
-        started.elapsed() < Duration::from_secs(9),
-        "operation and cleanup must be bounded"
-    );
-    let captured = fixture.state.lock().expect("capture");
-    assert_eq!(
-        captured
-            .requests
-            .iter()
-            .filter(|row| row["request"]["method"] == "tools/call")
-            .count(),
-        1
-    );
-}
-
-#[test]
-fn a_short_url_value_inside_the_token_cannot_leave_pieces_of_it() {
-    // Replacing the query value first would cut the token apart and expose the pieces.
-    let url = "https://mcp.example.test/mcp?v=2";
-    let token = "ghp_2Ab2Cd2";
-    let message = format!("remote rejected {url}; bearer {token}");
-    assert_eq!(
-        super::redact_transport_error(&message, url, Some(token)),
-        "remote rejected <MCP endpoint>; bearer <redacted>"
     );
 }

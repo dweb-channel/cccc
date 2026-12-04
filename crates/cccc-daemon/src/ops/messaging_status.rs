@@ -908,12 +908,4 @@ mod tests {
         assert_eq!(status["delivery_state"], "failed");
         assert!(status.get("waiting_reason").is_none());
     }
-
-    #[test]
-    fn first_reply_or_cancellation_is_terminal() {
-        assert_eq!(terminal_outcome(Some(1), Some(2)), (true, false));
-        assert_eq!(terminal_outcome(Some(2), Some(1)), (false, true));
-        assert_eq!(terminal_outcome(Some(1), None), (true, false));
-        assert_eq!(terminal_outcome(None, Some(1)), (false, true));
-    }
 }

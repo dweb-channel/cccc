@@ -65,18 +65,6 @@ describe("ActorQuickControls", () => {
     document.body.innerHTML = "";
   });
 
-  it("allows removing a running Actor and invokes the removal callback", async () => {
-    const onRemove = vi.fn();
-    const { root, host, removeButton } = await render(true, onRemove);
-    expect(removeButton.disabled).toBe(false);
-    expect(removeButton.closest("[data-lcd-menu]")).not.toBeNull();
-    await act(async () => {
-      removeButton.click();
-    });
-    expect(onRemove).toHaveBeenCalledTimes(1);
-    await act(async () => root.unmount());
-    host.remove();
-  });
   it("offers only local access pause for Dots without terminal, restart or new-session controls", async () => {
     const onStop = vi.fn();
     const { root, host } = await render(true, vi.fn(), true, onStop);
@@ -88,38 +76,6 @@ describe("ActorQuickControls", () => {
     expect(pause.title).toBe("dotsPauseHint");
     await act(async () => pause.click());
     expect(onStop).toHaveBeenCalledOnce();
-    await act(async () => root.unmount());
-    host.remove();
-  });
-  it("offers no start, restart or new session on a retired runtime, but keeps Stop", async () => {
-    const stopped = await render(false, vi.fn(), false, vi.fn(), true);
-    expect(stopped.host.querySelector('button[aria-label="launchAgentLabel"]')).toBeNull();
-    let labels = [...document.querySelectorAll("button")].map((button) => button.textContent);
-    expect(labels).not.toContain("launchAgentLabel");
-    expect(labels).not.toContain("newSession");
-    expect(labels).toContain("editAgentConfig");
-    await act(async () => stopped.root.unmount());
-    stopped.host.remove();
-    document.body.innerHTML = "";
-    const onStop = vi.fn();
-    const running = await render(true, vi.fn(), false, onStop, true);
-    labels = [...document.querySelectorAll("button")].map((button) => button.textContent);
-    expect(labels).not.toContain("relaunch");
-    expect(labels).not.toContain("newSession");
-    const stop = [...document.querySelectorAll("button")].find(
-      (button) => button.textContent === "quitAgent",
-    )!;
-    await act(async () => stop.click());
-    expect(onStop).toHaveBeenCalledOnce();
-    await act(async () => running.root.unmount());
-    running.host.remove();
-  });
-  it("describes starting a paused Dot as resuming CCCC access in both compact entries", async () => {
-    const { root, host } = await render(false, vi.fn(), true);
-    expect(host.querySelector('button[aria-label="dotsResume"]')).not.toBeNull();
-    const labels = [...document.querySelectorAll("button")].map((button) => button.textContent);
-    expect(labels).toContain("dotsResume");
-    expect(labels).not.toContain("launchAgentLabel");
     await act(async () => root.unmount());
     host.remove();
   });

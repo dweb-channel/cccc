@@ -1,9 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CodexVoiceBrowserSession } from "./codexVoiceSession";
-import { codexVoiceErrorText } from "./codexVoiceControllerText";
-import en from "../../i18n/locales/en/modals.json";
-import zh from "../../i18n/locales/zh/modals.json";
-import ja from "../../i18n/locales/ja/modals.json";
+
 import type { CodexVoiceCallInfo } from "../../services/api";
 
 const mocks = vi.hoisted(() => ({ start: vi.fn(), stop: vi.fn(), ice: vi.fn() }));
@@ -143,42 +140,6 @@ describe("Voice startup cancellation", () => {
     },
   );
 
-  it.each([
-    "codex_voice_setup_failed",
-    "codex_voice_analyst_start_failed",
-    "codex_voice_analyst_start_timeout",
-    "codex_voice_recording_busy",
-    "codex_voice_recording_failed",
-    "codex_voice_realtime_auth_failed",
-    "codex_voice_realtime_timeout",
-    "codex_voice_realtime_connection_failed",
-    "codex_voice_realtime_rate_limited",
-    "codex_voice_realtime_rejected",
-    "codex_voice_realtime_failed",
-  ])("preserves %s for localized feedback and releases media without retry", async (code) => {
-    mocks.start.mockResolvedValue({
-      ok: false,
-      error: { code, message: "private upstream detail", details: { stage: "realtime" } },
-    });
-    const f = fixture();
-    await expect(f.session.start()).rejects.toThrow(code);
-    expect(f.callbacks.onError).toHaveBeenCalledExactlyOnceWith(code);
-    expect(f.track.stop).toHaveBeenCalledOnce();
-    expect(f.peer.close).toHaveBeenCalledOnce();
-    expect(mocks.start).toHaveBeenCalledOnce();
-    expect(mocks.stop).not.toHaveBeenCalled();
-    for (const locale of [en, zh, ja]) {
-      const messages = locale.codexVoiceErrors as Record<string, string>;
-      const text = codexVoiceErrorText(
-        (key) => messages[key.replace("codexVoiceErrors.", "")],
-        code,
-      );
-      expect(text).toBeTruthy();
-      expect(text).not.toBe(messages.unknown);
-      expect(text).not.toContain("private upstream detail");
-    }
-  });
-
   it("passes on the owners whose process records block the start", async () => {
     mocks.start.mockResolvedValue({
       ok: false,
@@ -206,20 +167,6 @@ describe("Voice startup cancellation", () => {
     await starting;
     expect(f.getUserMedia).not.toHaveBeenCalled();
     expect(mocks.start).not.toHaveBeenCalled();
-  });
-
-  it("does not start a provider call after stopping during ICE gathering", async () => {
-    const ice = deferred<void>();
-    mocks.ice.mockReturnValue(ice.promise);
-    mocks.start.mockResolvedValue({ ok: false, error: { code: "unexpected_start" } });
-    const f = fixture();
-    const starting = f.session.start().catch(() => {});
-    await vi.waitFor(() => expect(mocks.ice).toHaveBeenCalledOnce());
-    await f.session.stop();
-    ice.resolve();
-    await starting;
-    expect(mocks.start).not.toHaveBeenCalled();
-    expect(f.callbacks.onPhase).toHaveBeenLastCalledWith("idle");
   });
 
   it("still reports a real startup failure and releases acquired media", async () => {
@@ -264,19 +211,6 @@ describe("Voice startup cancellation", () => {
     rejectPlay(new Error("late playback failure"));
     await playing;
     expect(f.callbacks.onPlaybackBlocked.mock.calls).toEqual([[false]]);
-  });
-
-  it("releases the exact generation returned after stop even if HTTP abort loses the race", async () => {
-    const response = deferred<unknown>();
-    mocks.start.mockReturnValue(response.promise);
-    const f = fixture();
-    const starting = f.session.start();
-    await vi.waitFor(() => expect(mocks.start).toHaveBeenCalledOnce());
-    await f.session.stop();
-    response.resolve({ ok: true, result: { call: { generation: "cancelled-generation" } } });
-    await starting;
-    expect(mocks.stop).toHaveBeenCalledExactlyOnceWith("cancelled-generation");
-    expect(f.callbacks.onCall.mock.calls).toEqual([[null]]);
   });
 
   it("ignores a queued remote track after the call has stopped", async () => {

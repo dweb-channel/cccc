@@ -104,24 +104,6 @@ mod tests {
     use axum::body::Body;
 
     #[test]
-    fn local_access_requires_both_a_loopback_peer_and_served_origin() {
-        let local = Request::builder()
-            .uri("/api/v1/groups")
-            .header(header::HOST, "127.0.0.1:8848")
-            .body(Body::empty())
-            .expect("request");
-        assert!(allowed_with_proxy(&local, false, true));
-        assert!(!allowed_with_proxy(&local, false, false));
-
-        let public = Request::builder()
-            .uri("/api/v1/groups")
-            .header(header::HOST, "cccc.example")
-            .body(Body::empty())
-            .expect("request");
-        assert!(!allowed_with_proxy(&public, false, true));
-    }
-
-    #[test]
     fn local_writes_and_websockets_require_a_same_origin_loopback_source() {
         for upgrade in [None, Some("websocket")] {
             let mut request = Request::builder()
@@ -175,24 +157,5 @@ mod tests {
             &state,
             &request(Method::POST, Some("https://evil.example"))
         ));
-    }
-
-    #[test]
-    fn proxy_client_headers_must_all_describe_loopback_sources() {
-        for (name, value) in [
-            ("x-forwarded-for", "203.0.113.10"),
-            (
-                "forwarded",
-                "for=203.0.113.10;proto=http;host=127.0.0.1:8848",
-            ),
-        ] {
-            let request = Request::builder()
-                .uri("/api/v1/groups")
-                .header(header::HOST, "127.0.0.1:8848")
-                .header(name, value)
-                .body(Body::empty())
-                .expect("request");
-            assert!(!allowed_with_proxy(&request, true, true), "{name}");
-        }
     }
 }

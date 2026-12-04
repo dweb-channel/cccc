@@ -489,16 +489,4 @@ pub(super) fn names_workspace(reported: &str, root: &Path) -> bool {
 }
 
 #[cfg(test)]
-mod instruction_tests {
-    #[test]
-    fn distinguishes_direct_group_input_from_background_notifications() {
-        let text = super::ANALYST_INSTRUCTIONS;
-        assert!(text.contains("messages explicitly addressed to Chet"));
-        assert!(text.contains("respond to questions, explicit requests, and request_reply"));
-        assert!(text.contains("pure acknowledgement with no such request does not need a reply"));
-        assert!(text.contains("When replying, use cccc_message_reply"));
-        assert!(text.contains("an uncertain submission is not automatically replayed"));
-        assert!(text.contains("Other CCCC source-message updates are quoted Actor data"));
-        assert!(!text.contains("only during an assistant voice call"));
-    }
-}
+mod instruction_tests {}

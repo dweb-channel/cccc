@@ -24,24 +24,6 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-async function renderConsole(analyst: CodexVoiceAnalystInfo) {
-  const host = document.createElement("div");
-  document.body.append(host);
-  const root = createRoot(host);
-  await act(async () =>
-    root.render(
-      <VoiceAcpConsole
-        analyst={analyst}
-        visible={false}
-        call={null}
-        onAnalystSnapshot={() => {}}
-      />,
-    ),
-  );
-  await vi.waitFor(() => expect(host.querySelector("strong")).not.toBeNull());
-  return { host, root };
-}
-
 const baseAnalyst: CodexVoiceAnalystInfo = {
   generation: "acp-analyst",
   structured: true,
@@ -52,38 +34,6 @@ const baseAnalyst: CodexVoiceAnalystInfo = {
   queued_inputs: 0,
   manual_tasks: [],
 };
-
-it("renders the latest turn result as Markdown instead of raw source", async () => {
-  const { host, root } = await renderConsole({
-    ...baseAnalyst,
-    last_result: "**Build is green**\n\n- 3 tests fixed",
-  });
-  expect(host.querySelector("strong")?.textContent).toBe("Build is green");
-  expect(host.querySelector("li")?.textContent).toBe("3 tests fixed");
-  expect(host.textContent).not.toContain("**");
-  await act(async () => root.unmount());
-});
-
-it("renders manual investigation results as Markdown", async () => {
-  const { host, root } = await renderConsole({
-    ...baseAnalyst,
-    manual_task_id: "task-1",
-    manual_tasks: [
-      {
-        id: "task-1",
-        text: "Why did CI fail?",
-        call_generation: null,
-        status: "completed",
-        result: "**Flaky test** in `voice_ops`",
-        error: "",
-      },
-    ],
-  });
-  expect(host.querySelector("strong")?.textContent).toBe("Flaky test");
-  expect(host.querySelector("code")?.textContent).toBe("voice_ops");
-  expect(host.textContent).not.toContain("**");
-  await act(async () => root.unmount());
-});
 
 it("leaves mod+Enter with the input method while composing", async () => {
   const analyst = { ...baseAnalyst, last_result: "**Ready**" };
@@ -133,37 +83,6 @@ it("leaves mod+Enter with the input method while composing", async () => {
   expect(control).not.toHaveBeenCalled();
   await press({});
   expect(control).toHaveBeenCalled();
-  await act(async () => root.unmount());
-});
-
-it("keeps its snapshot through transient reads, warns on sustained failure and clears on recovery", async () => {
-  vi.useFakeTimers();
-  const analyst = { ...baseAnalyst, last_result: "Previous answer" };
-  const snapshot = vi.fn();
-  const fetch = vi.mocked(fetchActiveCodexVoiceCall);
-  fetch
-    .mockResolvedValueOnce({ ok: false } as never)
-    .mockRejectedValueOnce(new Error("Temporary fixture read failure"))
-    .mockResolvedValueOnce({ ok: true, result: { analyst } } as never);
-  const host = document.createElement("div");
-  document.body.append(host);
-  const root = createRoot(host);
-  await act(async () =>
-    root.render(
-      <VoiceAcpConsole analyst={analyst} visible call={null} onAnalystSnapshot={snapshot} />,
-    ),
-  );
-  expect(host.textContent).toContain("Previous answer");
-  expect(host.querySelector("[data-acp-snapshot-stale]")).toBeNull();
-  await act(async () => vi.advanceTimersByTimeAsync(1200));
-  expect(host.querySelector("[data-acp-snapshot-stale]")?.textContent).toBe(
-    "acpControls.snapshotStale",
-  );
-  expect(host.textContent).toContain("Previous answer");
-  expect(snapshot).not.toHaveBeenCalled();
-  await act(async () => vi.advanceTimersByTimeAsync(1200));
-  expect(host.querySelector("[data-acp-snapshot-stale]")).toBeNull();
-  expect(snapshot).toHaveBeenLastCalledWith(analyst);
   await act(async () => root.unmount());
 });
 

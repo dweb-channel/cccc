@@ -283,48 +283,41 @@ mod tests {
     }
 
     #[test]
-    fn reports_only_the_keys_an_operation_does_not_accept_in_order() {
-        let request = keys(&["text", "options", "mdoe", "to", "recipients"]);
-        assert_eq!(
-            unknown(MessageWrite::Send, &request),
-            ["mdoe", "options", "recipients"]
-        );
-        assert!(unknown(MessageWrite::Send, &keys(&["question", "path"])).is_empty());
-    }
-
-    #[test]
-    fn each_operation_keeps_its_own_list() {
-        let question = keys(&["question"]);
-        // A question is checked by the chat operations themselves.
-        assert!(unknown(MessageWrite::Reply, &question).is_empty());
-        assert_eq!(unknown(MessageWrite::TrackedSend, &question), ["question"]);
-        // A tracked send always sends; its mode is not an argument.
-        assert_eq!(
-            unknown(MessageWrite::TrackedSend, &keys(&["message_mode"])),
-            ["message_mode"]
-        );
-        assert_eq!(
-            unknown(MessageWrite::SystemNotify, &keys(&["text", "format"])),
-            ["format"]
-        );
-        assert_eq!(
-            unknown(MessageWrite::Send, &keys(&["scope_key"])),
-            ["scope_key"]
-        );
-        assert!(
-            unknown(
-                MessageWrite::ConnectSend,
-                &keys(&["instance_id", "target_group_id", "paths", "client_id"])
-            )
-            .is_empty()
-        );
-        assert_eq!(
-            unknown(
-                MessageWrite::ConnectSend,
-                &keys(&["dst_group_id", "idempotency_key", "connect_reply_to"])
+    fn message_write_reports_unknown_keys_sorted_for_each_operation() {
+        let cases: &[(MessageWrite, &[&str], &[&str])] = &[
+            (
+                MessageWrite::Send,
+                &["text", "options", "mdoe", "to", "recipients"],
+                &["mdoe", "options", "recipients"],
             ),
-            ["connect_reply_to", "dst_group_id", "idempotency_key"]
-        );
+            (MessageWrite::Send, &["question", "path"], &[]),
+            (MessageWrite::Reply, &["question"], &[]),
+            (MessageWrite::TrackedSend, &["question"], &["question"]),
+            (
+                MessageWrite::TrackedSend,
+                &["message_mode"],
+                &["message_mode"],
+            ),
+            (MessageWrite::SystemNotify, &["text", "format"], &["format"]),
+            (MessageWrite::Send, &["scope_key"], &["scope_key"]),
+            (
+                MessageWrite::ConnectSend,
+                &["instance_id", "target_group_id", "paths", "client_id"],
+                &[],
+            ),
+            (
+                MessageWrite::ConnectSend,
+                &["dst_group_id", "idempotency_key", "connect_reply_to"],
+                &["connect_reply_to", "dst_group_id", "idempotency_key"],
+            ),
+        ];
+        for &(operation, input, expected) in cases {
+            assert_eq!(
+                unknown(operation, &keys(input)),
+                expected,
+                "{operation:?} {input:?}"
+            );
+        }
     }
 
     #[test]

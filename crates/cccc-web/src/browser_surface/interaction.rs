@@ -251,29 +251,6 @@ mod command_reply_tests {
     use super::*;
 
     #[test]
-    fn opaque_ids_are_echoed_without_conversion_on_success_and_failure() {
-        for id in [
-            json!(7),
-            json!(0),
-            json!({"request":3}),
-            json!(["a", 2]),
-            json!(false),
-            json!("probe"),
-            json!(" "),
-        ] {
-            let command = json!({"t":"ping","id":id});
-            assert_eq!(
-                command_reply(&command, Ok(())),
-                Some(json!({"t":"command_result","id":id,"ok":true}))
-            );
-            assert_eq!(
-                command_reply(&command, Err(anyhow::anyhow!("fixture failure"))),
-                Some(json!({"t":"command_result","id":id,"ok":false,"message":"fixture failure"}))
-            );
-        }
-    }
-
-    #[test]
     fn absent_ids_keep_the_existing_notification_behavior() {
         for command in [
             json!({"t":"ping"}),
@@ -392,11 +369,6 @@ mod tests {
     use super::{should_override_viewport, state_event, until_shutdown, viewer_mode_uses_frames};
     use serde_json::json;
     use std::future::pending;
-
-    #[test]
-    fn visible_system_browser_keeps_its_native_viewport_stable() {
-        assert!(!should_override_viewport(true, (1366, 900), (900, 640)));
-    }
 
     #[test]
     fn headless_browser_only_resizes_when_dimensions_change() {

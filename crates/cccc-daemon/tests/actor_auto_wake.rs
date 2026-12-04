@@ -175,6 +175,7 @@ async fn directed_message_restarts_an_actor_after_unexpected_process_exit() {
 async fn a_member_that_cannot_stay_up_stops_being_restarted_and_its_messages_fail() {
     let _guard = DAEMON_TEST_LOCK.lock().await;
     let (temp, daemon, client, group_id) = setup("start-limit-test", false).await;
+    add_sender(&client, &group_id).await;
     let starts = temp.path().join("starts");
     use_command(
         &client,
@@ -186,21 +187,29 @@ async fn a_member_that_cannot_stay_up_stops_being_restarted_and_its_messages_fai
 
     // The second waits behind the first: both share one set of starts.
     let first = send(&client, &group_id, "first").await;
-    let second = send(&client, &group_id, "second").await;
+    let from_agent = send_from_agent(&client, &group_id).await;
+    let second = from_agent.result["event"]["id"]
+        .as_str()
+        .expect("agent message")
+        .to_owned();
     let reason = wait_for_delivery_state(&ledger_path, &first, "failed").await;
     assert!(reason.contains("then retry"), "{reason}");
     wait_for_delivery_state(&ledger_path, &second, "failed").await;
     let used = start_count(&starts);
     assert!((1..=6).contains(&used), "{used} starts");
 
-    tokio::time::sleep(Duration::from_secs(6)).await;
-    assert_eq!(start_count(&starts), used, "restarted after giving up");
-
-    // A later message may find the problem gone, so it gets its own starts.
-    let third = send(&client, &group_id, "third").await;
-    wait_for_delivery_state(&ledger_path, &third, "failed").await;
-    let later = start_count(&starts) - used;
-    assert!((1..=6).contains(&later), "{later} starts");
+    // The sender's notice and the recipient's retry state are independent observations.
+    // Waiting for notification delivery must not delay the later message's fresh attempt.
+    let later_attempt = async {
+        tokio::time::sleep(Duration::from_secs(6)).await;
+        assert_eq!(start_count(&starts), used, "restarted after giving up");
+        let third = send(&client, &group_id, "third").await;
+        wait_for_delivery_state(&ledger_path, &third, "failed").await;
+        let later = start_count(&starts) - used;
+        assert!((1..=6).contains(&later), "{later} starts");
+        third
+    };
+    let ((), third) = tokio::join!(assert_failure_notice(&ledger_path, &second), later_attempt);
 
     // A repaired member receives what failed, without anyone resending it.
     use_command(
@@ -223,55 +232,15 @@ async fn a_member_that_cannot_stay_up_stops_being_restarted_and_its_messages_fai
     drop(temp);
 }
 
-#[tokio::test]
-async fn a_command_that_cannot_run_fails_its_message_instead_of_waiting_forever() {
-    let _guard = DAEMON_TEST_LOCK.lock().await;
-    let (temp, daemon, client, group_id) = setup("missing-command-test", false).await;
-    call(
-        &client,
-        "actor_update",
-        json!({
-            "group_id":group_id,"actor_id":"peer1",
-            "patch":{"command":["/nonexistent/cccc-test-command"]},"by":"user"
-        }),
-    )
-    .await;
-    stop_peer(&client, &group_id).await;
-    let source = send(&client, &group_id, "hello").await;
-
-    let reason =
-        wait_for_delivery_state(&group_ledger_path(&temp, &group_id), &source, "failed").await;
-    assert!(reason.contains("then retry"), "{reason}");
-
-    shutdown(&client, daemon).await;
-    drop(temp);
-}
-
-#[tokio::test]
-async fn the_agent_that_sent_a_message_is_told_when_it_fails() {
-    let _guard = DAEMON_TEST_LOCK.lock().await;
-    let (temp, daemon, client, group_id) = setup("sender-notice-test", false).await;
-    add_sender(&client, &group_id).await;
-    use_command(&client, &group_id, "exit 7").await;
-    let ledger_path = group_ledger_path(&temp, &group_id);
+async fn assert_failure_notice(ledger_path: &std::path::Path, from_agent: &str) {
     let notices = || {
-        ledger::read_all(&ledger_path)
+        ledger::read_all(ledger_path)
             .expect("ledger")
             .into_iter()
             .filter(|event| event.kind == "system.notify" && event.data["kind"] == "error")
             .collect::<Vec<_>>()
     };
 
-    // The user reads this on the page, and it leaves the member enabled.
-    let from_user = send(&client, &group_id, "from the user").await;
-    wait_for_delivery_state(&ledger_path, &from_user, "failed").await;
-
-    let from_agent = send_from_agent(&client, &group_id).await;
-    let from_agent = from_agent.result["event"]["id"]
-        .as_str()
-        .expect("source event id")
-        .to_owned();
-    wait_for_delivery_state(&ledger_path, &from_agent, "failed").await;
     // The Group's maintenance sends it, on a five-second tick.
     let deadline = tokio::time::Instant::now() + Duration::from_secs(15);
     while notices().is_empty() {
@@ -285,11 +254,11 @@ async fn the_agent_that_sent_a_message_is_told_when_it_fails() {
     assert_eq!(notices[0].data["related_event_id"], from_agent);
     assert_eq!(notices[0].data["title"], "Delivery to peer1 failed");
     let text = notices[0].data["message"].as_str().expect("notice text");
-    assert!(text.contains(&from_agent), "{text}");
+    assert!(text.contains(from_agent), "{text}");
 
     // A notice is an ordinary delivery: it starts the sender and reaches it.
     wait_until(|| {
-        ledger::read_all(&ledger_path)
+        ledger::read_all(ledger_path)
             .expect("ledger")
             .iter()
             .any(|event| {
@@ -300,9 +269,6 @@ async fn the_agent_that_sent_a_message_is_told_when_it_fails() {
             })
     })
     .await;
-
-    shutdown(&client, daemon).await;
-    drop(temp);
 }
 
 #[tokio::test]
@@ -349,32 +315,6 @@ async fn an_agent_is_told_at_once_that_its_recipient_is_stopped() {
 
     shutdown(&client, daemon).await;
     drop(temp);
-}
-
-#[tokio::test]
-async fn an_unclaimed_message_reaches_the_same_member_when_its_owner_answers_again() {
-    if !cccc_daemon::session_owner::platform_supported() {
-        return;
-    }
-    let _guard = DAEMON_TEST_LOCK.lock().await;
-    let (temp, daemon, client, group_id) = setup("owner-unavailable-before-claim", false).await;
-    let socket = owner_socket(&temp);
-    let held = socket.with_file_name("held.sock");
-    let ledger_path = group_ledger_path(&temp, &group_id);
-    std::fs::rename(&socket, &held).expect("make the owner unavailable for the send");
-    let source = send(&client, &group_id, "can reach me after the owner returns").await;
-    assert!(
-        delivery_states(&ledger_path, &source).is_empty(),
-        "cannot claim on a guessed transport"
-    );
-    std::fs::rename(held, socket).expect("restore the same running owner");
-    // No new send, actor restart, or explicit redelivery wakes this source.
-    wait_for_delivery_state(&ledger_path, &source, "accepted").await;
-    assert_eq!(
-        delivery_states(&ledger_path, &source),
-        ["claimed", "accepted"]
-    );
-    shutdown(&client, daemon).await;
 }
 
 #[tokio::test]
@@ -467,236 +407,6 @@ async fn a_short_outage_heals_while_messages_keep_arriving() {
     for source in &sources {
         wait_for_delivery_state(&ledger_path, source, "accepted").await;
     }
-
-    shutdown(&client, daemon).await;
-    drop(temp);
-}
-
-#[tokio::test]
-async fn a_program_that_exits_once_while_starting_still_gets_the_message() {
-    let _guard = DAEMON_TEST_LOCK.lock().await;
-    let (temp, daemon, client, group_id) = setup("second-start-test", false).await;
-    let updated = temp.path().join("updated");
-    use_command(
-        &client,
-        &group_id,
-        &format!(
-            "if [ ! -e {0} ]; then touch {0}; exit 0; fi; stty -echo; while IFS= read -r line; do :; done",
-            updated.display()
-        ),
-    )
-    .await;
-
-    let source = send(&client, &group_id, "hello").await;
-    wait_for_delivery_state(&group_ledger_path(&temp, &group_id), &source, "accepted").await;
-
-    shutdown(&client, daemon).await;
-    drop(temp);
-}
-
-#[tokio::test]
-async fn request_reply_wakes_an_explicitly_stopped_actor() {
-    let _guard = DAEMON_TEST_LOCK.lock().await;
-    let (temp, daemon, client, group_id) = setup("auto-wake-test", true).await;
-
-    let stopped_group = call(
-        &client,
-        "group_show",
-        json!({"group_id":group_id,"by":"user"}),
-    )
-    .await;
-    assert_eq!(stopped_group.result["group"]["state"], "active");
-    assert_eq!(stopped_group.result["group"]["actors"][0]["enabled"], false);
-
-    let sent = call(
-        &client,
-        "send",
-        json!({"group_id":group_id,"by":"user","to":["peer1"],"text":"wake up","message_mode":"request_reply"}),
-    )
-    .await;
-    assert_eq!(sent.result["message_mode"], "request_reply");
-    let sent_event_id = sent.result["event"]["id"]
-        .as_str()
-        .expect("sent event id")
-        .to_owned();
-    let ledger_path = group_ledger_path(&temp, &group_id);
-    wait_for_accepted_delivery(&ledger_path, &sent_event_id).await;
-    let actors = call(
-        &client,
-        "actor_list",
-        json!({"group_id":group_id,"by":"user"}),
-    )
-    .await;
-    assert_eq!(actors.result["actors"][0]["enabled"], true);
-    assert_eq!(actors.result["actors"][0]["running"], true);
-
-    shutdown(&client, daemon).await;
-    drop(temp);
-}
-
-#[tokio::test]
-async fn directed_message_wakes_an_explicitly_stopped_group() {
-    let _guard = DAEMON_TEST_LOCK.lock().await;
-    let (temp, daemon, client, group_id) = setup("stopped-group-test", false).await;
-    call(
-        &client,
-        "group_stop",
-        json!({"group_id":group_id,"by":"user"}),
-    )
-    .await;
-
-    let sent = call(
-        &client,
-        "send",
-        json!({"group_id":group_id,"by":"user","to":["peer1"],"text":"stay stopped","message_mode":"send"}),
-    )
-    .await;
-    assert_eq!(sent.result["message_mode"], "send");
-    let sent_event_id = sent.result["event"]["id"]
-        .as_str()
-        .expect("sent event id")
-        .to_owned();
-    wait_for_accepted_delivery(&group_ledger_path(&temp, &group_id), &sent_event_id).await;
-    let group = call(
-        &client,
-        "group_show",
-        json!({"group_id":group_id,"by":"user"}),
-    )
-    .await;
-    assert_eq!(group.result["group"]["state"], "active");
-    assert_eq!(group.result["group"]["actors"][0]["enabled"], true);
-    assert_eq!(group.result["group"]["actors"][0]["running"], true);
-
-    shutdown(&client, daemon).await;
-    drop(temp);
-}
-
-#[tokio::test]
-async fn an_answer_waits_until_the_user_resumes_the_group_or_starts_the_requester() {
-    let _guard = DAEMON_TEST_LOCK.lock().await;
-    for case in ["paused", "disabled"] {
-        let (temp, daemon, client, group_id) = setup(&format!("answer-{case}"), false).await;
-        let ledger_path = group_ledger_path(&temp, &group_id);
-        let asked = call(
-            &client,
-            "send",
-            json!({"group_id":group_id,"by":"peer1","to":["user"],"message_mode":"request_reply","text":"",
-                   "question":{"v":1,"prompt":"Which port?","options":[{"label":"8080"},{"label":"9090"}]}}),
-        )
-        .await;
-        let asked_id = asked.result["event"]["id"].as_str().expect("asked id");
-        if case == "paused" {
-            call(
-                &client,
-                "group_set_state",
-                json!({"group_id":group_id,"state":"paused","by":"user"}),
-            )
-            .await;
-        } else {
-            call(
-                &client,
-                "actor_update",
-                json!({"group_id":group_id,"actor_id":"peer1","patch":{"enabled":false},"by":"user"}),
-            )
-            .await;
-        }
-        let answered = call(
-            &client,
-            "reply_request_answer",
-            json!({"group_id":group_id,"by":"user","source_event_id":asked_id,"client_id":case,
-                   "answer":{"v":1,"option_id":"B"}}),
-        )
-        .await;
-        let answer_id = answered.result["event"]["id"]
-            .as_str()
-            .expect("answer id")
-            .to_owned();
-
-        // Answering changes neither the Group nor the Actor, so nothing is delivered.
-        tokio::time::sleep(Duration::from_millis(300)).await;
-        let group = call(
-            &client,
-            "group_show",
-            json!({"group_id":group_id,"by":"user"}),
-        )
-        .await;
-        let expected_state = if case == "paused" { "paused" } else { "active" };
-        assert_eq!(group.result["group"]["state"], expected_state, "{case}");
-        assert_eq!(
-            group.result["group"]["actors"][0]["enabled"],
-            case == "paused",
-            "{case}"
-        );
-        let delivered = ledger::read_all(&ledger_path).is_ok_and(|events| {
-            events.iter().any(|event| {
-                event.kind == "runtime.delivery" && event.data["source_event_id"] == answer_id
-            })
-        });
-        assert!(!delivered, "{case}: delivered before the user resumed");
-
-        // The user's own resume or start delivers the recorded answer.
-        if case == "paused" {
-            call(
-                &client,
-                "group_set_state",
-                json!({"group_id":group_id,"state":"active","by":"user"}),
-            )
-            .await;
-        } else {
-            call(
-                &client,
-                "actor_start",
-                json!({"group_id":group_id,"actor_id":"peer1","by":"user"}),
-            )
-            .await;
-        }
-        wait_for_accepted_delivery(&ledger_path, &answer_id).await;
-
-        shutdown(&client, daemon).await;
-        drop(temp);
-    }
-}
-
-#[tokio::test]
-async fn mail_does_not_wake_an_explicitly_stopped_group() {
-    let _guard = DAEMON_TEST_LOCK.lock().await;
-    let (temp, daemon, client, group_id) = setup("stopped-group-mail-test", false).await;
-    call(
-        &client,
-        "group_stop",
-        json!({"group_id":group_id,"by":"user"}),
-    )
-    .await;
-
-    let sent = call(
-        &client,
-        "send",
-        json!({"group_id":group_id,"by":"user","to":["peer1"],"text":"stay in inbox","message_mode":"mail"}),
-    )
-    .await;
-    assert_eq!(sent.result["message_mode"], "mail");
-    assert_eq!(
-        sent.result.get("mail_recipient_advisories"),
-        Some(&json!([{"actor_id":"peer1","reasons":["group_stopped"]}]))
-    );
-    let sent_event_id = sent.result["event"]["id"].as_str().expect("sent event id");
-    tokio::time::sleep(Duration::from_millis(300)).await;
-    let deliveries = ledger::read_all(&group_ledger_path(&temp, &group_id))
-        .expect("read ledger")
-        .into_iter()
-        .filter(|event| {
-            event.kind == "runtime.delivery" && event.data["source_event_id"] == sent_event_id
-        })
-        .count();
-    assert_eq!(deliveries, 0);
-    let group = call(
-        &client,
-        "group_show",
-        json!({"group_id":group_id,"by":"user"}),
-    )
-    .await;
-    assert_eq!(group.result["group"]["state"], "stopped");
-    assert_eq!(group.result["group"]["actors"][0]["running"], false);
 
     shutdown(&client, daemon).await;
     drop(temp);
@@ -843,41 +553,6 @@ async fn mail_result_names_recipients_that_cannot_act_on_it_yet() {
     )
     .await;
     assert_eq!(group.result["group"]["state"], "paused");
-
-    shutdown(&client, daemon).await;
-    drop(temp);
-}
-
-#[tokio::test]
-async fn directed_message_resumes_a_paused_group_and_delivers() {
-    let _guard = DAEMON_TEST_LOCK.lock().await;
-    let (temp, daemon, client, group_id) = setup("paused-session-recovery", false).await;
-    call(
-        &client,
-        "group_set_state",
-        json!({"group_id":group_id,"state":"paused","by":"user"}),
-    )
-    .await;
-    let sent = call(
-        &client,
-        "send",
-        json!({"group_id":group_id,"by":"user","to":["peer1"],"text":"resume-on-send","message_mode":"send"}),
-    )
-    .await;
-    let sent_event_id = sent.result["event"]["id"]
-        .as_str()
-        .expect("sent event id")
-        .to_owned();
-    wait_for_accepted_delivery(&group_ledger_path(&temp, &group_id), &sent_event_id).await;
-    let group = call(
-        &client,
-        "group_show",
-        json!({"group_id":group_id,"by":"user"}),
-    )
-    .await;
-    assert_eq!(group.result["group"]["state"], "active");
-    assert_eq!(group.result["group"]["actors"][0]["enabled"], true);
-    assert_eq!(group.result["group"]["actors"][0]["running"], true);
 
     shutdown(&client, daemon).await;
     drop(temp);

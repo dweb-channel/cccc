@@ -140,18 +140,6 @@ pub async fn wait_for_terminal_output(group_id: &str, actor_id: &str) {
     panic!("terminal output did not become ready");
 }
 
-pub async fn wait_for_terminal_bytes(group_id: &str, actor_id: &str, minimum: u64) {
-    for _ in 0..200 {
-        if cccc_runtime::retained_history(group_id, actor_id)
-            .is_ok_and(|page| page.end_cursor.saturating_sub(page.start_cursor) >= minimum)
-        {
-            return;
-        }
-        tokio::time::sleep(Duration::from_millis(10)).await;
-    }
-    panic!("terminal output did not reach {minimum} retained bytes");
-}
-
 pub async fn wait_for_daemon(home: &HomeLayout) {
     let client = cccc_client::DaemonClient::new(home.clone());
     for _ in 0..100 {

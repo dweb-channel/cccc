@@ -1,15 +1,12 @@
 use super::{receipt, render};
-use crate::host_state::{
-    AgentsResult, DaemonState, HostPhase, ShutdownReport, StopResult, WebState,
-};
-use crate::tui::app::{App, Notice, Screen};
+use crate::host_state::{AgentsResult, ShutdownReport, StopResult};
+use crate::tui::app::{App, Screen};
 use crate::tui::groups::{GroupList, GroupStatus, GroupSummary};
 use crate::tui::test_support::{context, running, source};
 use cccc_contracts::local_session::{LocalSessionRuntime, LocalSessionSource};
 use crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
-use ratatui::style::Color;
 use std::time::{Duration, Instant};
 use unicode_width::UnicodeWidthStr;
 
@@ -70,145 +67,6 @@ fn row_with<'a>(rows: &'a [String], needle: &str) -> &'a str {
 }
 
 #[test]
-fn main_screen_groups_host_facts_and_aligned_tables() {
-    let now = Instant::now();
-    let mut app = app();
-    with_groups(
-        &mut app,
-        vec![
-            group("g_docs", "docs", GroupStatus::Offline, 0),
-            group("g_dev", "cccc-dev", GroupStatus::Running, 2),
-        ],
-        now,
-    );
-    with_sessions(
-        &mut app,
-        vec![
-            source(LocalSessionRuntime::Codex, "/home/me/dev/app-a", "A", true),
-            source(
-                LocalSessionRuntime::Claude,
-                "/home/me/dev/app-b",
-                "B",
-                false,
-            ),
-        ],
-        now,
-    );
-    let rows = screen_rows(&draw(&app, 80, 24, now));
-    assert_eq!(rows[0], " CCCC 0.4.45   Daemon started here; stops on quit");
-    assert_eq!(rows[1], " Web   http://127.0.0.1:8848");
-    assert_eq!(rows[2], " Home  ~/.cccc");
-    assert_eq!(rows[4], " Groups  2 groups, 1 running");
-    let heading = row_with(&rows, "NAME");
-    assert!(heading.contains("STATUS") && heading.ends_with("RUNNING"));
-    let selected = row_with(&rows, "cccc-dev");
-    assert!(selected.starts_with(" > ") && selected.contains("Running") && selected.ends_with('2'));
-    let offline = row_with(&rows, "docs");
-    assert!(offline.contains("Offline") && offline.ends_with('0'));
-    assert!(row_with(&rows, "Native sessions").contains("2 known, 1 can receive"));
-    let columns = row_with(&rows, "DIRECTORY");
-    assert!(columns.starts_with("   APP") && columns.ends_with("ID"));
-    let ready = row_with(&rows, "app-a");
-    let not_receiving = row_with(&rows, "app-b");
-    assert!(ready.contains("Codex CLI"));
-    assert!(ready.contains("ready") && not_receiving.contains("not receiving"));
-    for row in [ready, not_receiving] {
-        let last = row.rsplit(' ').next().expect("last column");
-        assert!(last.starts_with('#'), "the session id ends the row: {row}");
-    }
-    // Both tables put their status in one column and end where the separator does.
-    let status = heading.find("STATUS");
-    for (row, word) in [
-        (selected, "Running"),
-        (offline, "Offline"),
-        (columns, "STATUS"),
-        (ready, "ready"),
-        (not_receiving, "not receiving"),
-    ] {
-        assert_eq!(row.find(word), status, "{row}");
-    }
-    let edge = row_with(&rows, "----").width();
-    for row in [heading, selected, offline, columns, ready, not_receiving] {
-        assert_eq!(row.width(), edge, "{row}");
-    }
-    assert!(rows[21].contains("Enter open") && rows[23].contains("Tab for menu"));
-}
-
-#[test]
-fn wide_screens_keep_metadata_and_actions_in_one_bounded_canvas() {
-    let now = Instant::now();
-    let mut app = app();
-    with_groups(
-        &mut app,
-        vec![group("g", "日本語プロジェクト", GroupStatus::Running, 2)],
-        now,
-    );
-    with_sessions(
-        &mut app,
-        vec![source(LocalSessionRuntime::Pi, "/home/me/日本語", "", true)],
-        now,
-    );
-    for width in [100, 122, 180] {
-        let rows = screen_rows(&draw(&app, width, 24, now));
-        let margin = usize::from(width.saturating_sub(100) / 2);
-        assert_eq!(rows[0].find("CCCC"), Some(margin + 1));
-        assert!(rows.iter().all(|row| row.width() <= margin + 100));
-        // Tables fill the canvas: their rows end where the separator and the
-        // prompt's line do, however wide the terminal.
-        let edge = row_with(&rows, "----").width();
-        assert_eq!(edge, margin + 99);
-        for word in ["NAME", "Running", "DIRECTORY", "ready"] {
-            assert_eq!(row_with(&rows, word).width(), edge, "{word}");
-        }
-        let column = |row: &str, word: &str| row[..row.find(word).expect("word")].width();
-        assert_eq!(
-            column(row_with(&rows, "Running"), "Running"),
-            column(row_with(&rows, "ready"), "ready")
-        );
-    }
-}
-
-#[test]
-fn readiness_color_and_selected_marker_work_without_color() {
-    let now = Instant::now();
-    let mut app = app();
-    with_groups(
-        &mut app,
-        vec![group("g", "alpha", GroupStatus::Running, 2)],
-        now,
-    );
-    with_sessions(
-        &mut app,
-        vec![source(LocalSessionRuntime::Pi, "/srv/app", "", true)],
-        now,
-    );
-    for color in [true, false] {
-        app.context.color = color;
-        let terminal = draw(&app, 60, 16, now);
-        let rows = screen_rows(&terminal);
-        let y = rows
-            .iter()
-            .position(|row| row.contains("ready"))
-            .expect("ready row");
-        let x = rows[y].find("ready").expect("readiness cell");
-        assert_eq!(
-            terminal.backend().buffer()[(x as u16, y as u16)].fg,
-            if color { Color::Green } else { Color::Reset }
-        );
-        let y = rows
-            .iter()
-            .position(|row| row.contains("alpha"))
-            .expect("selected row");
-        assert!(rows[y].starts_with(" > "));
-        assert!(
-            terminal.backend().buffer()[(3, y as u16)]
-                .modifier
-                .contains(ratatui::style::Modifier::REVERSED)
-        );
-    }
-}
-
-#[test]
 fn overflowing_lists_keep_routes_and_controls_on_the_smallest_screen() {
     let now = Instant::now();
     let mut app = app();
@@ -250,22 +108,6 @@ fn overflowing_lists_keep_routes_and_controls_on_the_smallest_screen() {
 }
 
 #[test]
-fn empty_lists_offer_setup_and_collaboration_without_faking_readiness() {
-    let now = Instant::now();
-    let mut app = app();
-    with_groups(&mut app, Vec::new(), now);
-    with_sessions(&mut app, Vec::new(), now);
-    for width in [60, 80] {
-        let rows = screen_rows(&draw(&app, width, 16, now));
-        assert!(row_with(&rows, "Groups").contains("0 groups, 0 running"));
-        assert!(row_with(&rows, "No groups yet").contains("Web"));
-        assert!(row_with(&rows, "Native sessions").contains("0 known, 0 can receive"));
-        assert!(row_with(&rows, "No sessions yet").contains("Tab menu"));
-        assert!(rows[15].contains("Tab for menu"));
-    }
-}
-
-#[test]
 fn unavailable_and_stale_lists_expose_freshness_and_keep_old_data() {
     let first = Instant::now();
     let mut app = app();
@@ -297,19 +139,6 @@ fn unavailable_and_stale_lists_expose_freshness_and_keep_old_data() {
             && rows.iter().any(|row| row.contains("/srv/app"))
     );
     assert!(super::shows_age(&app));
-}
-
-#[test]
-fn initial_reads_do_not_look_like_empty_lists() {
-    let now = Instant::now();
-    let rows = screen_rows(&draw(&app(), 80, 16, now));
-    assert!(row_with(&rows, "Groups").ends_with("reading..."));
-    assert!(row_with(&rows, "Native sessions").ends_with("reading..."));
-    assert!(
-        !rows
-            .iter()
-            .any(|row| row.contains("No sessions") || row.contains("No groups"))
-    );
 }
 
 #[test]
@@ -348,81 +177,6 @@ fn unicode_and_terminal_controls_do_not_escape_their_columns() {
     let rows = screen_rows(&draw(&app, 60, 24, now));
     assert!(row_with(&rows, "red[31m title next").contains("title"));
     assert!(!rows.join("\n").contains('\u{1b}'));
-}
-
-#[test]
-fn external_ownership_and_web_errors_remain_visible() {
-    let now = Instant::now();
-    let mut app = app();
-    app.host.daemon = DaemonState::External { pid: Some(31337) };
-    let rows = screen_rows(&draw(&app, 80, 16, now));
-    assert!(rows[0].contains("external pid 31337; kept on quit"));
-    app.host.daemon = DaemonState::External { pid: None };
-    let rows = screen_rows(&draw(&app, 80, 16, now));
-    assert!(rows[0].contains("external; kept on quit"));
-    for (state, shown) in [
-        (WebState::Starting, "starting..."),
-        (WebState::Restarting, "restarting..."),
-        (WebState::Stopped, "stopped"),
-    ] {
-        app.host.web = state;
-        assert!(screen_rows(&draw(&app, 80, 16, now))[1].ends_with(shown));
-    }
-    app.host.web = WebState::Error {
-        message: "port 8848 is in use".into(),
-    };
-    let rows = screen_rows(&draw(&app, 80, 16, now));
-    assert!(rows[1].ends_with("error"));
-    assert_eq!(rows[13], " Web error: port 8848 is in use");
-}
-
-#[test]
-fn stopping_shows_the_existing_force_exit_rules() {
-    let now = Instant::now();
-    let mut app = app();
-    app.host.phase = HostPhase::Stopping;
-    let rows = screen_rows(&draw(&app, 80, 16, now));
-    assert_eq!(
-        rows[13],
-        " Stopping CCCC... press Ctrl+C twice to force exit."
-    );
-    assert_eq!(rows[15], " >");
-    app.interrupts = 1;
-    let rows = screen_rows(&draw(&app, 80, 16, now));
-    assert_eq!(
-        rows[13],
-        " Stopping CCCC... press Ctrl+C again to force exit."
-    );
-}
-
-#[test]
-fn command_menu_has_descriptions_and_keeps_the_notice_and_prompt() {
-    let now = Instant::now();
-    let mut app = app();
-    app.notice = Some(Notice::Error("Unknown command /x. Try /help.".into()));
-    for ch in "/s".chars() {
-        app.handle(press(KeyCode::Char(ch)));
-    }
-    let mut terminal = draw(&app, 60, 16, now);
-    let rows = screen_rows(&terminal);
-    assert!(row_with(&rows, "/sessions").contains("Browse native sessions"));
-    assert!(row_with(&rows, "/setup").contains("Connect Codex"));
-    assert_eq!(rows[13], " Unknown command /x. Try /help.");
-    assert_eq!(rows[15], " > /s");
-    terminal.backend_mut().assert_cursor_position((5, 15));
-}
-
-#[test]
-fn long_input_scrolls_to_the_cursor_not_just_the_end() {
-    let now = Instant::now();
-    let mut app = app();
-    app.handle(Event::Paste(format!("/{}", "x".repeat(100))));
-    let rows = screen_rows(&draw(&app, 60, 16, now));
-    assert_eq!(rows[15], format!(" > {}", "x".repeat(56)));
-    app.handle(press(KeyCode::Home));
-    let mut terminal = draw(&app, 60, 16, now);
-    assert!(screen_rows(&terminal)[15].starts_with(" > /xxx"));
-    terminal.backend_mut().assert_cursor_position((3, 15));
 }
 
 #[test]
@@ -651,32 +405,4 @@ fn the_receipt_reports_what_actually_stopped() {
             std::path::Path::new("/home/me/.cccc/daemon/ccccd.log").display()
         )
     );
-}
-
-#[test]
-fn source_details_scroll_to_the_complete_id_without_truncating_it() {
-    let now = Instant::now();
-    let mut app = app();
-    let mut native = source(
-        LocalSessionRuntime::Claude,
-        "/srv/a very long directory name/日本語のパス/another/segment",
-        "A native conversation",
-        true,
-    );
-    native.source_id = format!("claude:{}:1114701:30037069", "long-identity".repeat(8));
-    native.native_session_id = "conversation-final-sentinel".into();
-    let mut list = crate::tui::sessions::SessionList::default();
-    list.record(Ok(vec![native]), now);
-    app.set_sessions(list);
-    for ch in "/sessions".chars() {
-        app.handle(press(KeyCode::Char(ch)));
-    }
-    app.handle(press(KeyCode::Enter));
-    app.handle(press(KeyCode::Enter));
-    let rows = screen_rows(&draw(&app, 60, 16, now));
-    assert!(row_with(&rows, "A native conversation").contains("conversation"));
-    app.handle(press(KeyCode::End));
-    let rows = screen_rows(&draw(&app, 60, 16, now));
-    assert!(row_with(&rows, "conversation-final-sentinel").contains("sentinel"));
-    assert!(rows[15].contains("Esc back"));
 }

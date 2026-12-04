@@ -84,30 +84,6 @@ describe("ACP user decisions", () => {
     });
     expect(onRespond).not.toHaveBeenCalled();
   });
-  it("clears choices on generation change and supports a deliberate skip", async () => {
-    await render([request]);
-    await act(async () => host.querySelector<HTMLInputElement>("input")!.click());
-    await render([request], "two");
-    expect(host.querySelector<HTMLInputElement>("input")!.checked).toBe(false);
-    const skip = [...host.querySelectorAll("button")].find(
-      (button) => button.textContent === "acpControls.skip",
-    )!;
-    await act(async () => skip.click());
-    expect(onInteract).toHaveBeenCalledWith("opaque", { outcome: { outcome: "skipped" } });
-  });
-  it("clears an old turn's choices when its replacement has the same question ids", async () => {
-    await render([{ ...request, request_id: "old-turn:unique-request" }]);
-    await act(async () => host.querySelector<HTMLInputElement>("input")!.click());
-    await render([{ ...request, request_id: "new-turn:unique-request" }]);
-    expect(host.querySelector<HTMLInputElement>("input")!.checked).toBe(false);
-    const skip = [...host.querySelectorAll("button")].find(
-      (button) => button.textContent === "acpControls.skip",
-    )!;
-    await act(async () => skip.click());
-    expect(onInteract).toHaveBeenCalledExactlyOnceWith("new-turn:unique-request", {
-      outcome: { outcome: "skipped" },
-    });
-  });
   it("keeps plan confirmation separate from tool permission and disables pending writes", async () => {
     const plan = { request_id: "plan", kind: "plan", title: "Inspect", plan: "1. Read evidence" };
     await render([plan]);

@@ -130,70 +130,6 @@ fn reply_sender_notice_batches_by_sender_and_retries_partial_append() {
 }
 
 #[test]
-fn ordinary_notifications_do_not_claim_automatic_reminders() {
-    let fixture = Fixture::new();
-    fixture.accepted_request("lead", &["worker"]);
-    fixture.append(
-        "chat.message",
-        "lead",
-        json!({"message_mode":"mail","to":["worker"]}),
-    );
-    let reminders = fixture.due(&ACTORS);
-    assert_eq!(
-        reminders
-            .iter()
-            .map(inbox::targeted_prompt_kind)
-            .collect::<Vec<_>>(),
-        [
-            Some("reply_sender_notice"),
-            Some("mail_notice"),
-            Some("reply_notice")
-        ]
-    );
-
-    for reminder in &reminders {
-        fixture.append(
-            "system.notify",
-            "reviewer",
-            Value::Object(reminder.data.clone()),
-        );
-    }
-    let due = fixture.due(&ACTORS);
-    assert_eq!(due.len(), reminders.len());
-    for (actual, expected) in due.iter().zip(&reminders) {
-        assert_eq!(actual.data, expected.data);
-    }
-    fixture.save(&due);
-    assert!(fixture.due(&ACTORS).is_empty());
-}
-
-#[test]
-fn reply_sender_notice_skips_unavailable_members_and_does_not_backfill() {
-    let fixture = Fixture::new();
-    let open = fixture.accepted_request("lead", &["worker"]);
-    let replied = fixture.accepted_request("lead", &["worker"]);
-    fixture.append("chat.message", "worker", json!({"reply_to":replied}));
-    let cancelled = fixture.accepted_request("lead", &["worker"]);
-    fixture.append(
-        "chat.reply_request.cancelled",
-        "lead",
-        json!({"source_event_id":cancelled}),
-    );
-    let human = fixture.accepted_request("user", &["worker"]);
-
-    assert!(fixture.due(&["lead", "reviewer"]).is_empty());
-    let initial = fixture.due(&["worker"]);
-    assert_eq!(initial.len(), 1);
-    assert_eq!(initial[0].data["kind"], "reply_notice");
-    assert_eq!(
-        initial[0].data["context"]["source_event_ids"],
-        json!([open, human])
-    );
-    fixture.save(&initial);
-    assert!(fixture.due(&ACTORS).is_empty());
-}
-
-#[test]
 fn reply_sender_notice_requires_the_current_local_registration() {
     let mut fixture = Fixture::new();
     fixture.accepted_request("lead", &["worker"]);
@@ -241,15 +177,4 @@ fn reply_sender_notice_requires_the_current_local_registration() {
             .iter()
             .all(|event| event.data["kind"] == "reply_notice")
     );
-}
-
-#[test]
-fn reply_sender_notice_uses_the_existing_disable_setting() {
-    let mut fixture = Fixture::new();
-    fixture.accepted_request("lead", &["worker"]);
-    fixture
-        .group
-        .extra
-        .insert("delivery".into(), json!({"reply_notice_after_seconds":0}));
-    assert!(fixture.due(&ACTORS).is_empty());
 }

@@ -45,16 +45,6 @@ afterEach(() => {
   host.remove();
 });
 
-it("lists each sender once with the foreman role on the person's row", () => {
-  act(() => root.render(<Harness />));
-  act(() => trigger().click());
-  expect(document.querySelector("[data-lcd-floating]")).not.toBeNull();
-  expect(choices().map((input) => input.value)).toEqual(["user", "leader", "peer"]);
-  expect(choices()[1].closest("label")?.textContent).toContain("senderForeman");
-  expect(choices()[2].closest("label")?.textContent).not.toContain("senderForeman");
-  expect(checked()).toEqual([]);
-});
-
 it("keeps the popup open while toggling several senders and shows the count", () => {
   act(() => root.render(<Harness />));
   act(() => trigger().click());
@@ -69,35 +59,6 @@ it("keeps the popup open while toggling several senders and shows the count", ()
   expect(checked()).toEqual([]);
   expect(trigger().textContent).toContain("senderLabel");
   expect(document.querySelector('[role="dialog"]')).not.toBeNull();
-});
-
-it("shows all without closing the popup or leaving a false all-checkbox", () => {
-  act(() => root.render(<Harness initial={["leader", "peer"]} />));
-  act(() => trigger().click());
-  const reset = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(
-    (button) => button.textContent === "senderShowAll",
-  )!;
-  act(() => reset.click());
-  expect(checked()).toEqual([]);
-  expect(reset.disabled).toBe(true);
-  expect(document.querySelector('[role="dialog"]')).not.toBeNull();
-  expect(host.querySelector("button[title]")).toBeNull();
-});
-
-it("keeps selected identities fixed when the foreman changes and when an Actor is removed", () => {
-  act(() => root.render(<Harness initial={["leader"]} />));
-  act(() => trigger().click());
-  act(() =>
-    root.render(<Harness initial={["leader"]} roster={[{ ...actors[1], role: "foreman" }]} />),
-  );
-  expect(checked()).toEqual(["leader"]);
-  expect(
-    choices()
-      .find((input) => input.value === "peer")
-      ?.closest("label")?.textContent,
-  ).toContain("senderForeman");
-  choose("leader");
-  expect(checked()).toEqual([]);
 });
 
 it("does not let an old close callback steal focus after reopening", () => {

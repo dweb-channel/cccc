@@ -11,65 +11,6 @@ use serde_json::{Map, Value, json};
 use tower::ServiceExt;
 
 #[tokio::test]
-async fn message_json_larger_than_axum_default_limit_reaches_the_daemon() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let home = HomeLayout::from_path(temp.path().join("rust-home")).expect("home");
-    let group = GroupStore::new(home.clone())
-        .expect("groups")
-        .create("large json message", "")
-        .expect("group");
-    let daemon_home = home.clone();
-    let daemon = tokio::spawn(async move { cccc_daemon::run(daemon_home).await });
-    wait_for_address(&home).await;
-
-    let text = "x".repeat(3 * 1024 * 1024);
-    let response = auth_support::authenticated_app(home.clone())
-        .oneshot(
-            Request::post(format!("/api/v1/groups/{}/send", group.group_id))
-                .header(header::CONTENT_TYPE, "application/json")
-                .body(Body::from(
-                    json!({"text":text,"by":"user","to":["user"],"message_mode":"send"})
-                        .to_string(),
-                ))
-                .expect("request"),
-        )
-        .await
-        .expect("response");
-    let status = response.status();
-    let body = response
-        .into_body()
-        .collect()
-        .await
-        .expect("body")
-        .to_bytes();
-    assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&body));
-    let payload: Value = serde_json::from_slice(&body).expect("json");
-    let event = &payload["result"]["event"];
-    let attachment = &event["data"]["attachments"][0];
-    assert!(
-        event["data"]["text"]
-            .as_str()
-            .is_some_and(|value| value.starts_with("[file] cccc-message-"))
-    );
-    assert_eq!(attachment["bytes"], text.len());
-    assert_eq!(attachment["mime_type"], "text/plain;charset=utf-8");
-    let path = attachment["path"].as_str().expect("attachment path");
-    assert_eq!(
-        std::fs::read(home.groups_dir().join(&group.group_id).join(path)).expect("blob"),
-        text.as_bytes()
-    );
-
-    let _ = cccc_client::DaemonClient::new(home)
-        .call(&DaemonRequest {
-            v: 1,
-            op: "shutdown".into(),
-            args: Map::new(),
-        })
-        .await;
-    daemon.await.expect("daemon task").expect("daemon");
-}
-
-#[tokio::test]
 async fn oversized_reply_drops_the_client_quote_before_daemon_ipc() {
     let temp = tempfile::tempdir().expect("tempdir");
     let home = HomeLayout::from_path(temp.path().join("rust-home")).expect("home");

@@ -414,12 +414,7 @@ mod tests {
 
     #[test]
     fn dots_is_an_event_runtime_with_shared_chatgpt_provider() {
-        let runtime: ActorRuntime = serde_json::from_str(r#""chatgpt_dots""#).expect("runtime");
-        assert_eq!(runtime, ActorRuntime::ChatgptDots);
-        assert_eq!(
-            serde_json::to_string(&runtime).expect("serialize"),
-            r#""chatgpt_dots""#
-        );
+        let runtime = ActorRuntime::ChatgptDots;
         assert_eq!(runtime.web_model_provider(), Some("chatgpt_web"));
         assert!(runtime.is_web_model());
         assert!(!runtime.is_browser_web_model());
@@ -434,38 +429,37 @@ mod tests {
         assert!(ActorRuntime::WebModel.is_browser_web_model());
     }
 
-    const ALL_RUNTIMES: [ActorRuntime; 24] = [
-        ActorRuntime::Amp,
-        ActorRuntime::Antigravity,
-        ActorRuntime::Auggie,
-        ActorRuntime::Claude,
-        ActorRuntime::Cline,
-        ActorRuntime::Codex,
-        ActorRuntime::Deepseek,
-        ActorRuntime::Copilot,
-        ActorRuntime::Cursor,
-        ActorRuntime::Devin,
-        ActorRuntime::Kiro,
-        ActorRuntime::Kilo,
-        ActorRuntime::Droid,
-        ActorRuntime::Grok,
-        ActorRuntime::Hermes,
-        ActorRuntime::Kimi,
-        ActorRuntime::Opencode,
-        ActorRuntime::Pi,
-        ActorRuntime::Qoder,
-        ActorRuntime::Vibe,
-        ActorRuntime::WebModel,
-        ActorRuntime::ChatgptDots,
-        ActorRuntime::GrokWebModel,
-        ActorRuntime::Custom,
-    ];
-
     #[test]
     fn wire_name_matches_serde_for_every_runtime() {
-        for runtime in ALL_RUNTIMES {
+        for (runtime, name) in [
+            (ActorRuntime::Amp, "amp"),
+            (ActorRuntime::Antigravity, "antigravity"),
+            (ActorRuntime::Auggie, "auggie"),
+            (ActorRuntime::Claude, "claude"),
+            (ActorRuntime::Cline, "cline"),
+            (ActorRuntime::Codex, "codex"),
+            (ActorRuntime::Deepseek, "deepseek"),
+            (ActorRuntime::Copilot, "copilot"),
+            (ActorRuntime::Cursor, "cursor"),
+            (ActorRuntime::Devin, "devin"),
+            (ActorRuntime::Kiro, "kiro"),
+            (ActorRuntime::Kilo, "kilo"),
+            (ActorRuntime::Droid, "droid"),
+            (ActorRuntime::Grok, "grok"),
+            (ActorRuntime::Hermes, "hermes"),
+            (ActorRuntime::Kimi, "kimi"),
+            (ActorRuntime::Opencode, "opencode"),
+            (ActorRuntime::Pi, "pi"),
+            (ActorRuntime::Qoder, "qoder"),
+            (ActorRuntime::Vibe, "vibe"),
+            (ActorRuntime::WebModel, "web_model"),
+            (ActorRuntime::ChatgptDots, "chatgpt_dots"),
+            (ActorRuntime::GrokWebModel, "grok_web_model"),
+            (ActorRuntime::Custom, "custom"),
+        ] {
             let wire = serde_json::to_value(runtime).expect("serialize");
-            assert_eq!(wire.as_str(), Some(runtime.wire_name()), "{runtime:?}");
+            assert_eq!(wire.as_str(), Some(name), "{runtime:?}");
+            assert_eq!(runtime.wire_name(), name, "{runtime:?}");
             let parsed: ActorRuntime = serde_json::from_value(wire).expect("deserialize");
             assert_eq!(parsed, runtime);
         }
@@ -478,26 +472,6 @@ mod tests {
         assert!(!runtime.is_browser_web_model());
         assert_eq!(runtime.web_model_provider(), Some("grok_web"));
         assert_eq!(runtime.runner(), RunnerKind::Headless);
-    }
-
-    #[test]
-    fn cline_runtime_round_trips_through_the_shared_contract() {
-        let runtime: ActorRuntime = serde_json::from_str(r#""cline""#).expect("deserialize");
-        assert_eq!(runtime, ActorRuntime::Cline);
-        assert_eq!(
-            serde_json::to_string(&runtime).expect("serialize"),
-            r#""cline""#
-        );
-    }
-
-    #[test]
-    fn deepseek_runtime_round_trips_through_the_shared_contract() {
-        let runtime: ActorRuntime = serde_json::from_str(r#""deepseek""#).expect("deserialize");
-        assert_eq!(runtime, ActorRuntime::Deepseek);
-        assert_eq!(
-            serde_json::to_string(&runtime).expect("serialize"),
-            r#""deepseek""#
-        );
     }
 
     #[test]

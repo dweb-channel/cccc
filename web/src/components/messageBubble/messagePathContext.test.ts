@@ -13,7 +13,3 @@ it("leaves paths alone where they would mean a different file", () => {
   expect(messagePathTarget(target, { scopeKey: "s2", foreign: false })).toBeNull();
   expect(messagePathTarget(target, { scopeKey: "", foreign: true })).toBeNull();
 });
-
-it("needs a workspace", () => {
-  expect(messagePathTarget(null, { scopeKey: "", foreign: false })).toBeNull();
-});

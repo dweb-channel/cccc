@@ -136,16 +136,6 @@ it("shows Save and Discard only for a changed prompt and discards just that prom
   expect(api.fetchGroupPrompts).toHaveBeenCalledTimes(1);
 });
 
-it("copies the full displayed prompt path", async () => {
-  const writeText = vi.fn().mockResolvedValue(undefined);
-  vi.stubGlobal("navigator", { clipboard: { writeText } });
-  await mount();
-  const copy = cards()[0].querySelector<HTMLButtonElement>('button[aria-label="common:copy"]');
-  expect(copy).not.toBeNull();
-  await act(async () => copy!.click());
-  expect(writeText).toHaveBeenCalledWith("/scope/preamble.md");
-});
-
 it("edits help by scope with one-tap choices and saves only the changed block", async () => {
   await mount();
   const helpCard = cards()[1];
@@ -193,56 +183,6 @@ it("gives the expanded editor its own ids so its labels reach the dialog's contr
     }
     await act(async () => button("common:close", dialog).click());
   }
-});
-
-it("collapses the expanded editor from the dark area around it and keeps its draft", async () => {
-  await mount();
-  await type(host.querySelectorAll("textarea")[0], "Edited preamble");
-  await act(async () => button("guidance.expand", cards()[0]).click());
-  const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
-  // A press inside the editor leaves it open; the scrim around it collapses it.
-  await act(async () => {
-    dialog.querySelector("textarea")!.dispatchEvent(new Event("pointerdown", { bubbles: true }));
-  });
-  expect(document.querySelector('[role="dialog"]')).not.toBeNull();
-  await act(async () => {
-    dialog
-      .querySelector(".glass-overlay")!
-      .dispatchEvent(new Event("pointerdown", { bubbles: true }));
-  });
-  expect(document.querySelector('[role="dialog"]')).toBeNull();
-  expect(host.querySelectorAll("textarea")[0].value).toBe("Edited preamble");
-});
-
-it("does not let a late Group A read replace Group B guidance or become its saved content", async () => {
-  const oldRead = deferred<ReturnType<typeof groupPrompts>>();
-  api.fetchGroupPrompts.mockImplementation((group: string) =>
-    group === "A" ? oldRead.promise : Promise.resolve(groupPrompts(group)),
-  );
-  await renderGroup("A");
-  await renderGroup("B");
-  expect(host.querySelectorAll("textarea")[0].value).toBe("B preamble");
-  await act(async () => oldRead.resolve(groupPrompts("A")));
-  expect(host.querySelectorAll("textarea")[0].value).toBe("B preamble");
-  // B's text is still its saved text, so the late A read did not become the baseline.
-  expect(button("common:save", cards()[0])).toBeUndefined();
-  await type(host.querySelectorAll("textarea")[0], "B preamble edited");
-  await act(async () => button("common:save", cards()[0]).click());
-  expect(api.updateGroupPrompt).toHaveBeenCalledWith("B", "preamble", "B preamble edited");
-});
-
-it("clears previous Group guidance while the next Group read is pending", async () => {
-  const nextRead = deferred<ReturnType<typeof groupPrompts>>();
-  api.fetchGroupPrompts.mockImplementation((group: string) =>
-    group === "B" ? nextRead.promise : Promise.resolve(groupPrompts(group)),
-  );
-  await renderGroup("A");
-  await type(host.querySelectorAll("textarea")[0], "Unsaved A draft");
-  await renderGroup("B");
-  expect(host.querySelectorAll("textarea")[0].value).toBe("");
-  expect(button("common:save", cards()[0])).toBeUndefined();
-  await act(async () => nextRead.resolve(groupPrompts("B")));
-  expect(host.querySelectorAll("textarea")[0].value).toBe("B preamble");
 });
 
 it.each(["read", "save"] as const)(

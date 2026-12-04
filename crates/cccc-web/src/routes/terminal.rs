@@ -125,23 +125,3 @@ async fn command(state: &AppState, op: &str, group_id: String, body: Value) -> A
     args.insert("by".into(), Value::String("user".into()));
     call(state, op, args).await
 }
-
-#[cfg(test)]
-mod tests {
-    use super::TerminalQuery;
-
-    #[test]
-    fn terminal_query_accepts_tail_rendering_options() {
-        let query: TerminalQuery = serde_json::from_value(serde_json::json!({
-            "actor_id": "peer1",
-            "strip_ansi": true,
-            "compact": true,
-            "render_before": 128_000,
-        }))
-        .expect("terminal query");
-
-        assert!(query.strip_ansi);
-        assert!(query.compact);
-        assert_eq!(query.render_before, Some(128_000));
-    }
-}

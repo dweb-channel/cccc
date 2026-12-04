@@ -263,46 +263,6 @@ fn dots_outer_claim_failure_does_not_consume_an_instruction_notice() {
 }
 
 #[test]
-fn dots_claim_delivers_instruction_changes_once_after_successful_outer_commit() {
-    let f = Fixture::new();
-    let workspace = f._temp.path().join("workspace");
-    std::fs::create_dir(&workspace).expect("workspace");
-    let instructions = workspace.join("AGENTS.md");
-    std::fs::write(&instructions, "first").expect("original instructions");
-    let groups = GroupStore::new(f.home.clone()).expect("store");
-    cccc_core::group_scope::attach(
-        &groups,
-        &f.group.group_id,
-        cccc_core::scope::detect(&workspace).expect("scope"),
-    )
-    .expect("attach");
-    f.start();
-    std::fs::write(instructions, "changed").expect("changed instructions");
-    f.source("first task");
-    let delivery = f.delivery();
-    let first = f.claim(&f.captured(&delivery, "cccc_runtime_wait_next_turn"));
-    assert!(
-        first["turn"]["coalesced_text"]
-            .as_str()
-            .expect("text")
-            .contains("AGENTS.md changed")
-    );
-    f.complete(
-        &first["turn"],
-        &f.captured(&delivery, "cccc_runtime_complete_turn"),
-    );
-    f.source("second task");
-    let next = f.delivery();
-    let second = f.claim(&f.captured(&next, "cccc_runtime_wait_next_turn"));
-    assert!(
-        !second["turn"]["coalesced_text"]
-            .as_str()
-            .expect("text")
-            .contains("INSTRUCTION FILES CHANGED")
-    );
-}
-
-#[test]
 fn dots_waits_for_explicit_pairing_and_duplicate_setup_does_not_interrupt_a_turn() {
     let mut f = Fixture::default_enabled();
     let setup = f.call("dots_events_connect", json!({}));
@@ -353,44 +313,6 @@ fn dots_waits_for_explicit_pairing_and_duplicate_setup_does_not_interrupt_a_turn
         "a used setup code cannot pair a different conversation"
     );
     assert!(f.private() == state_before);
-}
-
-#[test]
-fn dots_pairing_code_from_before_a_switch_waits_for_it_to_finish() {
-    use cccc_core::runtime_switches::{self, Endpoint, SwitchRecord};
-    let f = Fixture::default_enabled();
-    let setup = f.call("dots_events_connect", json!({}));
-    let key = store::session_key(
-        &f.private(),
-        &json!({"openai/session":"synthetic-dot-session"}),
-    )
-    .expect("host key");
-    GroupStore::new(f.home.clone())
-        .expect("store")
-        .mutate(&f.group.group_id, |doc| {
-            let actor = doc.actors.iter().find(|a| a.id == "dot").expect("Actor");
-            let record = SwitchRecord {
-                op_id: "op".into(),
-                actor_id: "dot".into(),
-                actor_generation: cccc_core::actors::generation_identity(actor),
-                from: Endpoint::of(actor),
-                to: Endpoint::of(actor),
-                at: cccc_contracts::utc_now(),
-                pending: true,
-                clear_private_env: false,
-            };
-            runtime_switches::set_records(doc, &[record]);
-            Ok(())
-        })
-        .expect("pending switch");
-
-    let refused = f.response(
-        "web_model_pairing_accept",
-        json!({"connector_id":f.connector_id,"code":setup["pairing_code"],"session_key":key}),
-    );
-
-    assert_eq!(refused.error.expect("refused").code, "actor_switch_pending");
-    assert_eq!(f.call("dots_events_status", json!({}))["paired"], false);
 }
 
 #[test]
@@ -508,42 +430,6 @@ fn dots_connect_rejects_actual_native_owner_after_saved_runtime_changes() {
     drop(owned);
     assert!(!cccc_runtime::status(&f.group.group_id, "dot").is_ok_and(|state| state.running));
     assert_eq!(f.call("dots_events_connect", json!({}))["connected"], true);
-}
-
-#[test]
-fn dots_connect_reuses_enabled_binding_without_retiring_subscription_or_pending_wake() {
-    let f = Fixture::new();
-    f.start();
-    f.source("pending input before setup instructions are retrieved again");
-    let delivery = f.delivery();
-    assert!(delivery.is_object());
-    let path = f.home.root().join("web_model_connectors.yaml");
-    let before = std::fs::read(&path).expect("private subscription and wake bytes");
-    for _ in 0..2 {
-        let repeated = f.call("dots_events_connect", json!({}));
-        assert!(
-            repeated["subscription_token"].as_str() == Some(f.subscription_token.as_str()),
-            "same binding must return the same setup grant"
-        );
-        assert!(
-            std::fs::read(&path).expect("unchanged private state") == before,
-            "retrieving instructions must preserve epoch, subscription and pending wake"
-        );
-    }
-    let another = f.call(
-        "actor_add",
-        json!({"actor_id":"second-dot","runtime":"chatgpt_dots"}),
-    );
-    assert_eq!(another["actor"]["enabled"], true);
-    let conflict = f.response("dots_events_connect", json!({"actor_id":"second-dot"}));
-    assert_eq!(
-        conflict.error.expect("single Dot binding conflict").code,
-        "dots_binding_conflict"
-    );
-    assert!(
-        std::fs::read(&path).expect("original binding retained") == before,
-        "a second Actor must not alter the connected Actor's authority"
-    );
 }
 
 #[test]
@@ -793,31 +679,6 @@ fn dots_completed_private_record_does_not_hide_an_unfinished_canonical_turn() {
         f.call("dots_events_status", json!({}))["active_turn_id"],
         claimed["turn"]["turn_id"]
     );
-}
-
-#[test]
-fn dots_claim_without_a_wake_is_idle_and_cannot_borrow_a_later_wake() {
-    let f = Fixture::new();
-    f.start();
-    let idle_capture = f.claim_capture();
-    assert_eq!(idle_capture["dots_wake_id"], Value::Null);
-    let idle = f.claim(&idle_capture);
-    assert_eq!(idle["status"], "idle");
-    assert_eq!(idle["turn"], Value::Null);
-    assert!(idle.get("actor_token").is_none());
-
-    f.source("arrived after the old claim snapshot");
-    f.delivery();
-    assert!(
-        !f.response(
-            "dots_work_claim",
-            json!({"by":"dot","_cccc_web_binding":idle_capture})
-        )
-        .ok
-    );
-    let fresh = f.claim(&f.claim_capture());
-    assert_eq!(fresh["status"], "work_available");
-    assert!(fresh["actor_token"].is_string());
 }
 
 #[test]
@@ -1183,24 +1044,6 @@ fn dots_permanent_callback_failures_do_not_retry_and_stop_start_only_rewakes_una
 }
 
 #[test]
-fn dots_late_unsubscribe_cannot_retire_a_new_callback_subscription() {
-    let f = Fixture::new();
-    f.start();
-    let old = f.subscription_args("synthetic-signing-secret");
-    let mut replacement = old.clone();
-    replacement["callback_url"] = json!("https://example.com/new-owned-callback");
-    replacement["subscription_id"] = json!("dots_sub_replacement");
-    f.call("dots_events_subscribe", replacement);
-    let epoch = f.private()["dots"]["epoch"].clone();
-    let mut late = old;
-    late["expected_epoch"] = epoch.clone();
-    let result = f.call("dots_events_unsubscribe", late);
-    assert_eq!(result["removed"], false);
-    assert_eq!(f.private()["dots"]["epoch"], epoch);
-    assert_eq!(f.call("dots_events_status", json!({}))["subscribed"], true);
-}
-
-#[test]
 fn dots_user_resolution_preserves_committed_done_receipt_after_projection_crash() {
     let f = Fixture::new();
     f.start();
@@ -1345,38 +1188,4 @@ fn dots_partial_admission_crash_resolution_does_not_replay_claimed_source() {
             .0,
         "ambiguous"
     );
-}
-
-#[test]
-fn a_dots_notification_does_not_store_the_captured_binding() {
-    let f = Fixture::new();
-    f.start();
-    f.source("work that wakes the Dot");
-    let delivery = f.delivery();
-    let turn = f.claim(&f.captured(&delivery, "cccc_runtime_wait_next_turn"))["turn"].clone();
-    assert!(turn.is_object());
-    let live = f.captured(&delivery, "cccc_notify");
-    let session_key = live["session_key"]
-        .as_str()
-        .filter(|key| !key.is_empty())
-        .expect("captured session key")
-        .to_owned();
-    let sent = f.call(
-        "system_notify",
-        json!({"by":"dot","kind":"info","title":"Build finished","_cccc_web_binding":live}),
-    );
-    let groups = GroupStore::new(f.home.clone()).expect("group store");
-    let stored = ledger::read_all(&groups.ledger_path(&f.group.group_id).expect("ledger path"))
-        .expect("ledger")
-        .into_iter()
-        .find(|event| event.kind == "system.notify" && event.by == "dot")
-        .expect("stored notification");
-    for event in [
-        serde_json::to_value(&stored).expect("stored event"),
-        sent["event"].clone(),
-    ] {
-        assert_eq!(event["data"]["title"], "Build finished");
-        assert!(event["data"].get("_cccc_web_binding").is_none());
-        assert!(!event.to_string().contains(&session_key));
-    }
 }

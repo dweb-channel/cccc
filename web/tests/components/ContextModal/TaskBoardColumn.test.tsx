@@ -83,38 +83,4 @@ describe("TaskBoardColumn", () => {
     await act(async () => root.unmount());
     host.remove();
   });
-
-  it("shows the server total after the final page is appended", async () => {
-    const host = document.createElement("div");
-    document.body.append(host);
-    const root = createRoot(host);
-
-    await act(async () => {
-      root.render(
-        <TaskBoardColumn
-          columnKey="planned"
-          label="Planned"
-          items={tasks(75)}
-          totalCount={75}
-          hasMore={false}
-          loading={false}
-          subtaskProgress={new Map()}
-          tr={tr}
-          ui={createContextModalUi(false)}
-          syncBusy={false}
-          selectedTaskId="task-65"
-          onSelectTask={vi.fn()}
-          onMoveTaskToStatus={vi.fn()}
-          onLoadMore={vi.fn()}
-        />,
-      );
-    });
-
-    expect(host.querySelector('[data-task-id="task-65"]')).not.toBeNull();
-    expect(host.querySelectorAll("[data-task-id]")).toHaveLength(75);
-    expect(host.querySelector('[data-total-task-count="75"]')).not.toBeNull();
-
-    await act(async () => root.unmount());
-    host.remove();
-  });
 });

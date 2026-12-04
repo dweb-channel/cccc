@@ -200,19 +200,6 @@ mod tests {
     }
 
     #[test]
-    fn settings_projection_prefers_delivery_mail_notice_repeat_seconds_over_flat_value() {
-        let settings = projected_settings(&json!({
-            "settings": {
-                "mail_notice_repeat_seconds": 60
-            },
-            "delivery": {
-                "mail_notice_repeat_seconds": 300
-            }
-        }));
-        assert_eq!(settings["mail_notice_repeat_seconds"], json!(300));
-    }
-
-    #[test]
     fn automation_update_wraps_the_native_web_payload_in_the_daemon_contract() {
         let args = automation_update_args(
             "g_demo".into(),

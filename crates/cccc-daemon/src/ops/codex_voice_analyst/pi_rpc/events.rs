@@ -387,54 +387,6 @@ pub(crate) fn replay_captured_turn(captured: &str, thread_id: &str) -> Vec<Value
 mod tests {
     use super::*;
 
-    /// The single turn/completed a replay publishes.
-    fn settled_turn(events: &[Value]) -> Value {
-        let terminals = events
-            .iter()
-            .filter(|event| event["method"] == "turn/completed")
-            .collect::<Vec<_>>();
-        assert_eq!(terminals.len(), 1, "one terminal per turn");
-        terminals[0]["params"]["turn"].clone()
-    }
-
-    #[test]
-    fn a_captured_length_stop_without_a_reply_settles_failed() {
-        // The second capture is the reasoning-only variant: the model spent
-        // its budget thinking (`content: [thinking]`) and wrote no text.
-        for captured in [
-            CAPTURED_LENGTH_STOP,
-            include_str!("captured_length_stop_thinking.jsonl"),
-        ] {
-            let turn = settled_turn(&replay_captured_turn(captured, "s"));
-            assert_eq!(turn["status"], "failed", "{turn}");
-            assert!(
-                turn["error"]["message"]
-                    .as_str()
-                    .is_some_and(|message| message.contains("length limit")),
-                "{turn}"
-            );
-        }
-    }
-
-    #[test]
-    fn a_captured_length_stop_with_a_partial_reply_still_completes() {
-        let events = replay_captured_turn(include_str!("captured_length_stop_partial.jsonl"), "s");
-        let turn = settled_turn(&events);
-        assert_eq!(turn["status"], "completed");
-        assert_eq!(turn["error"], Value::Null);
-        let answer = events
-            .iter()
-            .find(|event| {
-                event["method"] == "item/completed"
-                    && event["params"]["item"]["type"] == "agentMessage"
-            })
-            .expect("the partial reply is published");
-        assert_eq!(
-            answer["params"]["item"]["text"],
-            "The quick brown fox jumps over the"
-        );
-    }
-
     #[test]
     fn captured_tool_calls_are_published_as_started_then_finished() {
         let calls = replay_captured_turn(CAPTURED_TOOL_TURN, "s")

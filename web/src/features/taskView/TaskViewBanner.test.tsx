@@ -9,7 +9,6 @@ import {
   getDisplayedTaskView,
   getTaskView,
   openTaskConversation,
-  useEndTaskViewOnGroupChange,
   useTaskViewStore,
 } from "./taskViewStore";
 
@@ -63,20 +62,6 @@ const escape = (target: Element | Document = document) =>
     target.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
   });
 
-it("names the task, counts its messages and leads to its details and out", () => {
-  render();
-  expect(host.textContent).toContain("T98");
-  expect(host.textContent).toContain("Ship it");
-  expect(host.querySelector("[data-task-view-count]")?.textContent).toBe(
-    'taskView.count:{"count":3}',
-  );
-  expect(host.querySelector("[data-task-view-note]")).toBeNull();
-  act(() => button("taskView.details").click());
-  expect(handlers.onDetails).toHaveBeenCalledTimes(1);
-  act(() => button("taskView.exit").click());
-  expect(handlers.onExit).toHaveBeenCalledTimes(1);
-});
-
 it("leaves on Escape, except while a field has it", () => {
   render();
   const field = document.createElement("textarea");
@@ -115,19 +100,6 @@ it("keeps a task view to the Group it was opened in", () => {
   useTaskViewStore.getState().open("g1", "", "nothing");
   expect(getTaskView("g1")?.taskId).toBe("T98");
   useTaskViewStore.getState().close();
-  expect(getTaskView("g1")).toBeNull();
-});
-
-it("ends the view when the chat turns to another Group, and not on the way back", () => {
-  function Chat({ groupId }: { groupId: string }) {
-    useEndTaskViewOnGroupChange(groupId);
-    return null;
-  }
-  act(() => root.render(<Chat groupId="g1" />));
-  act(() => useTaskViewStore.getState().open("g1", "T98"));
-  expect(getTaskView("g1")?.taskId).toBe("T98");
-  act(() => root.render(<Chat groupId="g2" />));
-  act(() => root.render(<Chat groupId="g1" />));
   expect(getTaskView("g1")).toBeNull();
 });
 

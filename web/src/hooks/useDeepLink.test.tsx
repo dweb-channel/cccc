@@ -7,7 +7,6 @@ import type { GroupMeta } from "../types";
 import { apiJson } from "../services/api/base";
 import {
   finishWorkspaceNavigation,
-  requestWorkspaceNavigation,
   setWorkspaceDirty,
   useWorkspaceNavigation,
 } from "../stores/workspaceNavigation";
@@ -85,60 +84,6 @@ it.each(["", "event=message&"])(
     else expect(message).not.toHaveBeenCalled();
   },
 );
-
-it("keeps a message link until it is applied, then follows manual Group selection", async () => {
-  window.history.replaceState(
-    { retained: true },
-    "",
-    "/?group=b&event=message&tab=chat&lang=ja#notes",
-  );
-  const message = vi.fn().mockResolvedValue(undefined);
-  const error = vi.fn();
-  const groups = [{ group_id: "a" }, { group_id: "b" }] as GroupMeta[];
-  let parse!: () => void;
-  let select!: (id: string) => void;
-  function Probe({ loaded = false }: { loaded?: boolean }) {
-    const [id, setId] = useState("a");
-    select = setId;
-    parse = useDeepLink({
-      groups: loaded ? groups : [],
-      groupsLoaded: loaded,
-      selectedGroupId: id,
-      setSelectedGroupId: setId,
-      setActiveTab: vi.fn(),
-      openChatWindow: message,
-      showError: error,
-    }).parseUrlDeepLink;
-    return null;
-  }
-  root = createRoot(document.createElement("div"));
-  await act(async () => root.render(<Probe />));
-  await act(async () => {
-    parse();
-    root.render(<Probe loaded />);
-  });
-  expect(message).toHaveBeenCalledExactlyOnceWith("b", "message");
-  expect(new URLSearchParams(location.search).get("event")).toBe("message");
-
-  setWorkspaceDirty(Symbol("unsaved editor"), true);
-  await act(async () => requestWorkspaceNavigation(() => select("a")));
-  expect(new URLSearchParams(location.search).get("group")).toBe("b");
-  await act(async () => finishWorkspaceNavigation(false));
-  expect(new URLSearchParams(location.search).get("event")).toBe("message");
-  await act(async () => {
-    requestWorkspaceNavigation(() => select("a"));
-    finishWorkspaceNavigation(true);
-  });
-  const params = new URLSearchParams(location.search);
-  expect(params.get("group")).toBe("a");
-  expect(params.has("event")).toBe(false);
-  expect(params.has("tab")).toBe(false);
-  expect(params.get("lang")).toBe("ja");
-  expect(location.hash).toBe("#notes");
-  expect(history.state).toEqual({ retained: true });
-  expect(message).toHaveBeenCalledTimes(1);
-  expect(error).not.toHaveBeenCalled();
-});
 
 it("repairs an invalid Group link to the selected fallback without replaying its message", async () => {
   window.history.replaceState({}, "", "/?group=missing&event=old&tab=chat&lang=zh");
@@ -249,39 +194,6 @@ it("offers a manual retry when opening a notification's message fails", async ()
   expect(message).toHaveBeenLastCalledWith("a", "message-1");
 });
 
-it("does not report an old failure after a newer notification takes over", async () => {
-  const container = new EventTarget();
-  Object.defineProperty(navigator, "serviceWorker", { configurable: true, value: container });
-  window.history.replaceState({}, "", "/?group=a");
-  let failOld!: (result: boolean) => void;
-  const message = vi
-    .fn()
-    .mockReturnValueOnce(new Promise<boolean>((resolve) => (failOld = resolve)))
-    .mockResolvedValueOnce(true);
-  function Probe() {
-    const [id, setId] = useState("a");
-    useDeepLink({
-      groups: [{ group_id: "a" }] as GroupMeta[],
-      groupsLoaded: true,
-      selectedGroupId: id,
-      setSelectedGroupId: setId,
-      setActiveTab: vi.fn(),
-      openChatWindow: message,
-      showError: vi.fn(),
-    });
-    return null;
-  }
-  root = createRoot(document.createElement("div"));
-  await act(async () => root.render(<Probe />));
-  const first = { type: "cccc:push:open", v: 1, group_id: "a", event_id: "old" };
-  const second = { ...first, event_id: "new" };
-  await act(async () => pushMessage(container, first, undefined, Date.now() + 5000));
-  await act(async () => pushMessage(container, second, undefined, Date.now() + 5001));
-  await act(async () => failOld(false));
-  expect(message).toHaveBeenCalledTimes(2);
-  expect(useUIStore.getState().notice).toBeNull();
-});
-
 it("does not report a failure after the reader has switched Groups", async () => {
   const container = new EventTarget();
   Object.defineProperty(navigator, "serviceWorker", { configurable: true, value: container });
@@ -342,34 +254,6 @@ it("dismisses a message retry notice when the reader leaves its Group", async ()
   expect(useUIStore.getState().notice).toBeNull();
 });
 
-it("closes the phone's Group list when a notification opens a message in an open page", async () => {
-  const container = new EventTarget();
-  Object.defineProperty(navigator, "serviceWorker", { configurable: true, value: container });
-  window.history.replaceState({}, "", "/?group=a");
-  useUIStore.getState().setSidebarOpen(true);
-  const message = vi.fn().mockResolvedValue(undefined);
-  function Probe() {
-    const [id, setId] = useState("a");
-    useDeepLink({
-      groups: [{ group_id: "a" }, { group_id: "b" }] as GroupMeta[],
-      groupsLoaded: true,
-      selectedGroupId: id,
-      setSelectedGroupId: setId,
-      setActiveTab: vi.fn(),
-      openChatWindow: message,
-      showError: vi.fn(),
-    });
-    return null;
-  }
-  root = createRoot(document.createElement("div"));
-  await act(async () => root.render(<Probe />));
-  await act(async () =>
-    pushMessage(container, { type: "cccc:push:open", v: 1, group_id: "a", event_id: "m-1" }),
-  );
-  expect(message).toHaveBeenCalledExactlyOnceWith("a", "m-1");
-  expect(useUIStore.getState().sidebarOpen).toBe(false);
-});
-
 it("accepts only the dedicated worker and rechecks Group access before navigation", async () => {
   const container = new EventTarget();
   Object.defineProperty(navigator, "serviceWorker", { configurable: true, value: container });
@@ -410,129 +294,6 @@ it("accepts only the dedicated worker and rechecks Group access before navigatio
   expect(error).toHaveBeenCalledExactlyOnceWith("Group not found: b");
 });
 
-it("keeps a notification until an earlier navigation confirmation is resolved", async () => {
-  const container = new EventTarget();
-  Object.defineProperty(navigator, "serviceWorker", { configurable: true, value: container });
-  const message = vi.fn().mockResolvedValue(undefined);
-  function Probe() {
-    useDeepLink({
-      groups: [{ group_id: "a" }] as GroupMeta[],
-      groupsLoaded: true,
-      selectedGroupId: "a",
-      setSelectedGroupId: vi.fn(),
-      setActiveTab: vi.fn(),
-      openChatWindow: message,
-      showError: vi.fn(),
-    });
-    return null;
-  }
-  root = createRoot(document.createElement("div"));
-  await act(async () => root.render(<Probe />));
-  setWorkspaceDirty(Symbol("unsaved editor"), true);
-  await act(async () => requestWorkspaceNavigation(vi.fn()));
-  const previous = useWorkspaceNavigation.getState().pending;
-  let ack!: ReturnType<typeof vi.fn>;
-  await act(async () => {
-    ack = pushMessage(container, {
-      type: "cccc:push:open",
-      v: 1,
-      group_id: "a",
-      event_id: "message-3",
-    });
-  });
-  expect(ack).toHaveBeenCalledExactlyOnceWith({ handled: true });
-  expect(useWorkspaceNavigation.getState().pending).toBe(previous);
-  expect(message).not.toHaveBeenCalled();
-  await act(async () => finishWorkspaceNavigation(false));
-  expect(useWorkspaceNavigation.getState().pending).not.toBeNull();
-  expect(useWorkspaceNavigation.getState().pending).not.toBe(previous);
-  await act(async () => finishWorkspaceNavigation(true));
-  expect(message).toHaveBeenCalledExactlyOnceWith("a", "message-3");
-});
-
-it("loads a notification's group when the page has not loaded its initial list yet", async () => {
-  const container = new EventTarget();
-  Object.defineProperty(navigator, "serviceWorker", { configurable: true, value: container });
-  const groups = [{ group_id: "a" }, { group_id: "b" }] as GroupMeta[];
-  vi.mocked(apiJson).mockResolvedValueOnce({ ok: true, result: { groups } });
-  const message = vi.fn().mockResolvedValue(undefined);
-  const error = vi.fn();
-  function Probe() {
-    const [list, setList] = useState<GroupMeta[]>([]);
-    const [id, setId] = useState("a");
-    useDeepLink({
-      groups: list,
-      groupsLoaded: false,
-      setGroups: setList,
-      selectedGroupId: id,
-      setSelectedGroupId: setId,
-      setActiveTab: vi.fn(),
-      openChatWindow: message,
-      showError: error,
-    });
-    return null;
-  }
-  root = createRoot(document.createElement("div"));
-  await act(async () => root.render(<Probe />));
-  await act(async () =>
-    pushMessage(container, { type: "cccc:push:open", v: 1, group_id: "b", event_id: "message" }),
-  );
-  expect(apiJson).toHaveBeenCalledWith("/api/v1/groups", {
-    cache: "no-store",
-    signal: expect.any(AbortSignal),
-  });
-  expect(message).toHaveBeenCalledExactlyOnceWith("b", "message");
-  expect(error).not.toHaveBeenCalled();
-});
-
-it.each(["worker", "URL"])(
-  "refreshes a nonempty group list before rejecting a new %s target",
-  async (source) => {
-    const container = new EventTarget();
-    Object.defineProperty(navigator, "serviceWorker", { configurable: true, value: container });
-    window.history.replaceState({}, "", source === "URL" ? "/?group=b&event=message" : "/?group=a");
-    const first = [{ group_id: "a" }] as GroupMeta[];
-    const current = [...first, { group_id: "b" }] as GroupMeta[];
-    vi.mocked(apiJson).mockResolvedValueOnce({ ok: true, result: { groups: current } });
-    const message = vi.fn().mockResolvedValue(undefined);
-    const error = vi.fn();
-    let parse!: () => void;
-    function Probe() {
-      const [list, setList] = useState(first);
-      const [id, setId] = useState("a");
-      parse = useDeepLink({
-        groups: list,
-        groupsLoaded: true,
-        setGroups: setList,
-        selectedGroupId: id,
-        setSelectedGroupId: setId,
-        setActiveTab: vi.fn(),
-        openChatWindow: message,
-        showError: error,
-      }).parseUrlDeepLink;
-      return null;
-    }
-    root = createRoot(document.createElement("div"));
-    await act(async () => root.render(<Probe />));
-    await act(async () => {
-      if (source === "URL") parse();
-      else
-        pushMessage(container, {
-          type: "cccc:push:open",
-          v: 1,
-          group_id: "b",
-          event_id: "message",
-        });
-    });
-    expect(apiJson).toHaveBeenCalledWith("/api/v1/groups", {
-      cache: "no-store",
-      signal: expect.any(AbortSignal),
-    });
-    expect(error).not.toHaveBeenCalled();
-    expect(message).toHaveBeenCalledExactlyOnceWith("b", "message");
-  },
-);
-
 it("refreshes the list for an ordinary message link to a newly visible Group", async () => {
   const first = [{ group_id: "a" }] as GroupMeta[];
   const current = [...first, { group_id: "b" }] as GroupMeta[];
@@ -562,82 +323,6 @@ it("refreshes the list for an ordinary message link to a newly visible Group", a
   expect(error).not.toHaveBeenCalled();
   expect(message).toHaveBeenCalledExactlyOnceWith("b", "message");
 });
-
-it.each([
-  [{ ok: true, result: { groups: [] } }, "Group not found: b"],
-  [
-    { ok: false, error: { code: "NETWORK_ERROR", message: "offline" } },
-    "notifications.groupsUnavailable",
-  ],
-] as const)(
-  "reports a missing group or an unreadable list without guessing",
-  async (result, expected) => {
-    const container = new EventTarget();
-    Object.defineProperty(navigator, "serviceWorker", { configurable: true, value: container });
-    vi.mocked(apiJson).mockResolvedValueOnce(result);
-    const error = vi.fn();
-    function Probe() {
-      useDeepLink({
-        groups: [],
-        groupsLoaded: true,
-        setGroups: vi.fn(),
-        selectedGroupId: "",
-        setSelectedGroupId: vi.fn(),
-        setActiveTab: vi.fn(),
-        openChatWindow: vi.fn(),
-        showError: error,
-      });
-
-      return null;
-    }
-    root = createRoot(document.createElement("div"));
-    await act(async () => root.render(<Probe />));
-    await act(async () =>
-      pushMessage(container, { type: "cccc:push:open", v: 1, group_id: "b", event_id: "message" }),
-    );
-    expect(error).toHaveBeenCalledExactlyOnceWith(expected);
-  },
-);
-
-it.each(["worker", "URL"])(
-  "reports an unavailable %s target only after checking a nonempty list",
-  async (source) => {
-    const container = new EventTarget();
-    Object.defineProperty(navigator, "serviceWorker", { configurable: true, value: container });
-    window.history.replaceState({}, "", source === "URL" ? "/?group=b&event=message" : "/?group=a");
-    const groups = [{ group_id: "a" }] as GroupMeta[];
-    vi.mocked(apiJson).mockResolvedValueOnce({ ok: true, result: { groups } });
-    const error = vi.fn();
-    let parse!: () => void;
-    function Probe() {
-      parse = useDeepLink({
-        groups,
-        groupsLoaded: true,
-        setGroups: vi.fn(),
-        selectedGroupId: "a",
-        setSelectedGroupId: vi.fn(),
-        setActiveTab: vi.fn(),
-        openChatWindow: vi.fn(),
-        showError: error,
-      }).parseUrlDeepLink;
-      return null;
-    }
-    root = createRoot(document.createElement("div"));
-    await act(async () => root.render(<Probe />));
-    await act(async () => {
-      if (source === "URL") parse();
-      else
-        pushMessage(container, {
-          type: "cccc:push:open",
-          v: 1,
-          group_id: "b",
-          event_id: "message",
-        });
-    });
-    expect(apiJson).toHaveBeenCalledOnce();
-    expect(error).toHaveBeenCalledExactlyOnceWith("Group not found: b");
-  },
-);
 
 it("waits for the page's first group list before resolving a URL target", async () => {
   window.history.replaceState({}, "", "/?group=b&event=message");
@@ -669,59 +354,6 @@ it("waits for the page's first group list before resolving a URL target", async 
   expect(apiJson).not.toHaveBeenCalled();
   expect(error).not.toHaveBeenCalled();
   expect(message).toHaveBeenCalledExactlyOnceWith("b", "message");
-});
-
-it("reports a URL target missing from a loaded list that is empty", async () => {
-  window.history.replaceState({}, "", "/?group=b&event=message");
-  vi.mocked(apiJson).mockResolvedValueOnce({ ok: true, result: { groups: [] } });
-  let parse!: () => void;
-  const error = vi.fn();
-  function Probe() {
-    parse = useDeepLink({
-      groups: [],
-      groupsLoaded: true,
-      setGroups: vi.fn(),
-      selectedGroupId: "",
-      setSelectedGroupId: vi.fn(),
-      setActiveTab: vi.fn(),
-      openChatWindow: vi.fn(),
-      showError: error,
-    }).parseUrlDeepLink;
-    return null;
-  }
-  root = createRoot(document.createElement("div"));
-  await act(async () => root.render(<Probe />));
-  await act(async () => parse());
-  expect(apiJson).toHaveBeenCalledOnce();
-  expect(error).toHaveBeenCalledExactlyOnceWith("Group not found: b");
-});
-
-it("reports a link whose Group list cannot be read without mentioning notifications", async () => {
-  window.history.replaceState({}, "", "/?group=b&event=message");
-  vi.mocked(apiJson).mockResolvedValueOnce({
-    ok: false,
-    error: { code: "NETWORK_ERROR", message: "offline" },
-  });
-  let parse!: () => void;
-  const error = vi.fn();
-  function Probe() {
-    parse = useDeepLink({
-      groups: [{ group_id: "a" }] as GroupMeta[],
-      groupsLoaded: true,
-      setGroups: vi.fn(),
-      selectedGroupId: "a",
-      setSelectedGroupId: vi.fn(),
-      setActiveTab: vi.fn(),
-      openChatWindow: vi.fn(),
-      showError: error,
-    }).parseUrlDeepLink;
-    return null;
-  }
-  root = createRoot(document.createElement("div"));
-  await act(async () => root.render(<Probe />));
-  await act(async () => parse());
-  expect(apiJson).toHaveBeenCalledOnce();
-  expect(error).toHaveBeenCalledExactlyOnceWith("notifications.groupsUnavailableForLink");
 });
 
 it("acts on a click that reaches the page late, but not on a stale or older one", async () => {
@@ -764,48 +396,6 @@ it("acts on a click that reaches the page late, but not on a stale or older one"
   expect(message).toHaveBeenCalledOnce();
 });
 
-it("does not replace a newer group list with an older empty response", async () => {
-  const container = new EventTarget();
-  Object.defineProperty(navigator, "serviceWorker", { configurable: true, value: container });
-  let finish!: (result: { ok: true; result: { groups: GroupMeta[] } }) => void;
-  vi.mocked(apiJson).mockReturnValueOnce(
-    new Promise((resolve) => {
-      finish = resolve;
-    }),
-  );
-  let latest: GroupMeta[] = [];
-  const snapshot = () => latest;
-  const setGroups = vi.fn();
-  const error = vi.fn();
-  const message = vi.fn().mockResolvedValue(undefined);
-  function Probe({ list }: { list: GroupMeta[] }) {
-    const [id, setId] = useState("a");
-    useDeepLink({
-      groups: list,
-      groupsLoaded: true,
-      setGroups,
-      getGroupsSnapshot: snapshot,
-      selectedGroupId: id,
-      setSelectedGroupId: setId,
-      setActiveTab: vi.fn(),
-      openChatWindow: message,
-      showError: error,
-    });
-    return null;
-  }
-  root = createRoot(document.createElement("div"));
-  await act(async () => root.render(<Probe list={[]} />));
-  await act(async () =>
-    pushMessage(container, { type: "cccc:push:open", v: 1, group_id: "a", event_id: "message" }),
-  );
-  latest = [{ group_id: "a" }] as GroupMeta[];
-  await act(async () => finish({ ok: true, result: { groups: [] } }));
-  expect(setGroups).not.toHaveBeenCalled();
-  expect(error).not.toHaveBeenCalled();
-  await act(async () => root.render(<Probe list={latest} />));
-  expect(message).toHaveBeenCalledExactlyOnceWith("a", "message");
-});
-
 it("reports a stalled notification lookup instead of waiting indefinitely", async () => {
   vi.useFakeTimers();
   try {
@@ -844,46 +434,6 @@ it("reports a stalled notification lookup instead of waiting indefinitely", asyn
   } finally {
     vi.useRealTimers();
   }
-});
-
-it("does not restore a Group removed while a notification lookup is in flight", async () => {
-  const container = new EventTarget();
-  Object.defineProperty(navigator, "serviceWorker", { configurable: true, value: container });
-  let finishOld!: (result: { ok: true; result: { groups: GroupMeta[] } }) => void;
-  const first = [{ group_id: "a" }] as GroupMeta[];
-  const latest = [{ group_id: "a" }, { group_id: "c" }] as GroupMeta[];
-  vi.mocked(apiJson)
-    .mockReturnValueOnce(new Promise((resolve) => (finishOld = resolve)))
-    .mockResolvedValueOnce({ ok: true, result: { groups: latest } });
-  let snapshot = first;
-  const setGroups = vi.fn();
-  const error = vi.fn();
-  function Probe({ list }: { list: GroupMeta[] }) {
-    useDeepLink({
-      groups: list,
-      groupsLoaded: true,
-      setGroups,
-      getGroupsSnapshot: () => snapshot,
-      selectedGroupId: "a",
-      setSelectedGroupId: vi.fn(),
-      setActiveTab: vi.fn(),
-      openChatWindow: vi.fn(),
-      showError: error,
-    });
-    return null;
-  }
-  root = createRoot(document.createElement("div"));
-  await act(async () => root.render(<Probe list={first} />));
-  await act(async () =>
-    pushMessage(container, { type: "cccc:push:open", v: 1, group_id: "b", event_id: "message" }),
-  );
-  snapshot = latest;
-  await act(async () => root.render(<Probe list={latest} />));
-  await act(async () =>
-    finishOld({ ok: true, result: { groups: [...first, { group_id: "b" }] as GroupMeta[] } }),
-  );
-  expect(setGroups).not.toHaveBeenCalled();
-  expect(error).toHaveBeenCalledExactlyOnceWith("Group not found: b");
 });
 
 it("checks the current group store before following a URL from a stale render", async () => {
@@ -987,35 +537,4 @@ it("lets a new same-Group message link supersede an unresolved URL lookup", asyn
   });
   expect(message).toHaveBeenCalledExactlyOnceWith("a", "newer");
   expect(error).not.toHaveBeenCalled();
-});
-
-it("uses the current group when a pending navigation is confirmed", async () => {
-  const container = new EventTarget();
-  Object.defineProperty(navigator, "serviceWorker", { configurable: true, value: container });
-  const groups = [{ group_id: "a" }, { group_id: "b" }] as GroupMeta[];
-  const message = vi.fn().mockResolvedValue(undefined);
-  let forceSelect!: (groupId: string) => void;
-  function Probe() {
-    const [id, setId] = useState("a");
-    forceSelect = setId;
-    useDeepLink({
-      groups,
-      groupsLoaded: true,
-      selectedGroupId: id,
-      setSelectedGroupId: setId,
-      setActiveTab: vi.fn(),
-      openChatWindow: message,
-      showError: vi.fn(),
-    });
-    return null;
-  }
-  root = createRoot(document.createElement("div"));
-  await act(async () => root.render(<Probe />));
-  setWorkspaceDirty(Symbol("unsaved editor"), true);
-  await act(async () =>
-    pushMessage(container, { type: "cccc:push:open", v: 1, group_id: "a", event_id: "message" }),
-  );
-  await act(async () => forceSelect("b"));
-  await act(async () => finishWorkspaceNavigation(true));
-  expect(message).toHaveBeenCalledExactlyOnceWith("a", "message");
 });

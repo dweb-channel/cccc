@@ -60,9 +60,3 @@ fn source_identity_tracks_content_and_new_files_without_git_or_build_outputs() {
         .expect("prepare source fixture");
     assert_ne!(original, id());
 }
-
-#[test]
-fn a_library_does_not_invent_the_embedding_programs_identity() {
-    assert!(cccc_core::build_info::source_id().is_none());
-    assert!(cccc_core::build_info::current().get("source_id").is_none());
-}

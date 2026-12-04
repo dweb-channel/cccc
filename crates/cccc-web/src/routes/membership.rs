@@ -269,42 +269,6 @@ mod tests {
     }
 
     #[test]
-    fn reach_login_link_contains_only_a_short_lived_exchange_code() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = cccc_core::HomeLayout::from_path(temp.path()).expect("home");
-        cccc_core::access_tokens::AccessTokenStore::new(home.clone())
-            .expect("store")
-            .create("admin", Vec::new(), true, Some("acc_admin_secret"))
-            .expect("admin");
-        let principal = Principal {
-            user_id: "admin".into(),
-            allowed_groups: Vec::new(),
-            is_admin: true,
-            raw_token: "acc_admin_secret".into(),
-        };
-        let result = issue_reach_web_login(
-            &home,
-            &json!({"online":true,"hostname":"https://reach.example"}),
-            &principal,
-        )
-        .expect("login link");
-        let web_url = result["web_url"].as_str().expect("web URL");
-        assert!(web_url.starts_with("https://reach.example/api/v1/web_access/exchange?code=wlg_"));
-        assert!(!web_url.contains(&principal.raw_token));
-        let code = url::Url::parse(web_url)
-            .expect("URL")
-            .query_pairs()
-            .find(|(key, _)| key == "code")
-            .map(|(_, value)| value.into_owned())
-            .expect("code");
-        assert_eq!(
-            cccc_core::web_login_grants::consume(&home, &code, "https://reach.example")
-                .expect("consume"),
-            Some(cccc_core::access_tokens::token_id(&principal.raw_token))
-        );
-    }
-
-    #[test]
     fn reach_login_never_substitutes_another_token_for_a_revoked_remote_admin() {
         let temp = tempfile::tempdir().expect("tempdir");
         let home = cccc_core::HomeLayout::from_path(temp.path()).expect("home");

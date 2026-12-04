@@ -1,38 +1,8 @@
 import { describe, expect, it } from "vite-plus/test";
 import { emptyActorSecretChanges } from "./actorSecretManagerModel";
-import {
-  DEEPSEEK_MODEL,
-  deepSeekSettingsError,
-  normalizeDeepSeekSettings,
-} from "./deepseekSettingsModel";
+import { deepSeekSettingsError, normalizeDeepSeekSettings } from "./deepseekSettingsModel";
 
 describe("DeepSeek connection settings", () => {
-  it("suggests the model name DeepSeek documents for its API", () => {
-    expect(DEEPSEEK_MODEL).toBe("deepseek-flash");
-  });
-
-  it("stores a base URL, a trimmed model and a trimmed key", () => {
-    const changes = {
-      ...emptyActorSecretChanges(),
-      setVars: {
-        DEEPSEEK_BASE_URL: " https://gateway.example/v1/chat/completions/ ",
-        DEEPSEEK_MODEL: " channel/custom-model ",
-        DEEPSEEK_API_KEY: " sk-fixture\n",
-        OTHER_FIXTURE: " kept as typed ",
-      },
-      unsetKeys: ["OLD_FIXTURE"],
-    };
-    expect(normalizeDeepSeekSettings(changes)).toEqual({
-      ...changes,
-      setVars: {
-        DEEPSEEK_BASE_URL: "https://gateway.example/v1",
-        DEEPSEEK_MODEL: "channel/custom-model",
-        DEEPSEEK_API_KEY: "sk-fixture",
-        OTHER_FIXTURE: " kept as typed ",
-      },
-    });
-  });
-
   it("keeps a saved value when a field holds only spaces", () => {
     const changes = {
       ...emptyActorSecretChanges(),

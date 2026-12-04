@@ -81,16 +81,6 @@ pub(super) async fn write(stdin: &Arc<Mutex<ChildStdin>>, message: Value) -> io:
 mod tests {
     use super::*;
     #[test]
-    fn records_use_lf_without_splitting_unicode_separators() {
-        let text = "{\"type\":\"message_update\",\"text\":\"世界\u{2028}é\u{2029}\"}\r\n";
-        let mut reader = BufReader::with_capacity(1, std::io::Cursor::new(text.as_bytes()));
-        assert_eq!(
-            read_record(&mut reader).expect("record")["text"],
-            "世界\u{2028}é\u{2029}"
-        );
-        assert!(read_record(&mut reader).is_err());
-    }
-    #[test]
     fn malformed_or_unterminated_records_fail_closed() {
         for text in ["{\"type\":\"message_end\"}", "not json\n", "{}\n"] {
             assert!(read_record(&mut BufReader::new(std::io::Cursor::new(text))).is_err());

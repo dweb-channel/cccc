@@ -199,23 +199,6 @@ async fn remote_coordination_reads_and_preserves_parameter_authority() {
 }
 
 #[tokio::test]
-async fn remote_backlog_is_refused_without_touching_the_workspace() {
-    let f = Fixture::new().await;
-    let root = &f.root;
-
-    for args in [
-        json!({}),
-        json!({"action":"create","path":"BACKLOG.md","scope_key":"project","scope_url":root}),
-    ] {
-        denied(
-            &call(&f.home, &f.binding, "cccc_backlog", args).await,
-            "collaboration tools only",
-        );
-    }
-    assert!(!root.join("BACKLOG.md").exists());
-}
-
-#[tokio::test]
 async fn remote_delivery_persists_only_own_message() {
     let f = Fixture::new().await;
     let home = &f.home;
@@ -289,6 +272,19 @@ async fn remote_tools_require_live_membership_and_collaboration_scope() {
 
     let mut binding = f.binding.clone();
     let mut group = f.group.clone();
+    let root = &f.root;
+
+    for args in [
+        json!({}),
+        json!({"action":"create","path":"BACKLOG.md","scope_key":"project","scope_url":root}),
+    ] {
+        denied(
+            &call(home, &binding, "cccc_backlog", args).await,
+            "collaboration tools only",
+        );
+    }
+    assert!(!root.join("BACKLOG.md").exists());
+
     for name in [
         "cccc_file",
         "cccc_file_send",

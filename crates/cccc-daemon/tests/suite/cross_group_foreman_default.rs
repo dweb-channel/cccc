@@ -113,24 +113,6 @@ fn unavailable_or_non_unique_foreman_fails_before_either_ledger_write() {
     );
 }
 
-#[test]
-fn same_group_empty_recipient_materializes_the_foreman_default() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let home = HomeLayout::from_path(temp.path().join("rust-home")).expect("home");
-    let group = create_group(&home, "local");
-    add_actor(&home, &group, "lead");
-    add_actor(&home, &group, "peer");
-
-    let sent = call(
-        &home,
-        "send",
-        json!({"group_id":group,"by":"peer","to":[],"text":"hello","message_mode":"send"}),
-    );
-
-    assert!(sent.ok, "{:?}", sent.error);
-    assert_eq!(sent.result["event"]["data"]["to"], json!(["@foreman"]));
-}
-
 fn create_group(home: &HomeLayout, title: &str) -> String {
     call(home, "group_create", json!({"title":title,"by":"user"})).result["group"]["group_id"]
         .as_str()

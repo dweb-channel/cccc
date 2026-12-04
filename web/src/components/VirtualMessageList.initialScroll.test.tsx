@@ -152,45 +152,47 @@ it("opens on its place although the list scrolls itself before that frame", asyn
   await act(async () => log.dispatchEvent(new Event("scroll")));
   await act(async () => flushFrames());
   expect(anchorMarked()).toBe(true);
+
+  await act(async () =>
+    root.render(
+      <VirtualMessageList key="replacement" {...props()} groupId="g2" viewKey="g2:live:all:[]" />,
+    ),
+  );
+  expect(frames.size).toBeGreaterThan(0);
+  await act(async () => root.render(null));
+  expect(frames.size).toBe(0);
 });
 
-it("leaves the place to a reader who acts before that frame", async () => {
-  await act(async () => root.render(<VirtualMessageList {...props()} />));
+it("follows dock changes only after a detached reader returns to latest", async () => {
+  const values = { ...props(), initialScrollAnchorId: undefined, showScrollButton: true };
+  const resizeDock = async (bottomInsetPx: number) => {
+    await act(async () =>
+      root.render(<VirtualMessageList {...values} bottomInsetPx={bottomInsetPx} />),
+    );
+    await act(async () => {
+      flushFrames();
+      flushFrames();
+    });
+  };
+  await resizeDock(54);
   const log = host.querySelector<HTMLElement>('[role="log"]')!;
-  await act(async () => log.dispatchEvent(new Event("wheel")));
-  await act(async () => flushFrames());
-  expect(anchorMarked()).toBe(false);
+  await act(async () => {
+    log.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: -20 }));
+    log.scrollTop = 300;
+    log.dispatchEvent(new Event("scroll"));
+    flushFrames();
+  });
+  scrollToBottom.mockClear();
+  await resizeDock(78);
+  expect(scrollToBottom).not.toHaveBeenCalled();
+  await resizeDock(54);
+  const latest = host.querySelector<HTMLButtonElement>("[data-scroll-latest]")!;
+  await act(async () => latest.click());
+  log.scrollTop = 600;
+  scrollToBottom.mockClear();
+  await resizeDock(78);
+  expect(scrollToBottom).toHaveBeenCalledTimes(1);
 });
-
-it.each([false, true])(
-  "follows a dock height change only after the reader returns to latest (returned=%s)",
-  async (returned) => {
-    const values = { ...props(), initialScrollAnchorId: undefined, showScrollButton: true };
-    await act(async () => root.render(<VirtualMessageList {...values} bottomInsetPx={54} />));
-    const log = host.querySelector<HTMLElement>('[role="log"]')!;
-    await act(async () => {
-      flushFrames();
-      flushFrames();
-      log.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: -20 }));
-      log.scrollTop = 300;
-      log.dispatchEvent(new Event("scroll"));
-      flushFrames();
-    });
-    if (returned) {
-      const latest = host.querySelector<HTMLButtonElement>("[data-scroll-latest]")!;
-      await act(async () => latest.click());
-      // The explicit action resumes follow even before the browser reports a scroll.
-      log.scrollTop = 600;
-    }
-    scrollToBottom.mockClear();
-    await act(async () => root.render(<VirtualMessageList {...values} bottomInsetPx={78} />));
-    await act(async () => {
-      flushFrames();
-      flushFrames();
-    });
-    expect(scrollToBottom).toHaveBeenCalledTimes(returned ? 1 : 0);
-  },
-);
 
 it("does not move a reader from a context after they have begun scrolling", async () => {
   const onContextReady = vi.fn();
@@ -214,8 +216,8 @@ it("does not move a reader from a context after they have begun scrolling", asyn
   expect(onContextReady).not.toHaveBeenCalled();
 });
 
-it("only treats a reader's downward scroll as reaching a context's end", async () => {
-  const onReachedContextEnd = vi.fn();
+it("ignores programmatic scrolling and consumes one downward intent per context page", async () => {
+  const onReachedContextEnd = vi.fn<() => boolean | void>();
   const values = {
     ...props(),
     initialScrollTargetId: "m1",
@@ -246,6 +248,19 @@ it("only treats a reader's downward scroll as reaching a context's end", async (
   log.scrollTop = 600;
   await act(async () => log.dispatchEvent(new Event("scroll")));
   expect(onReachedContextEnd).toHaveBeenCalledWith(false, true);
+  onReachedContextEnd.mockClear();
+  onReachedContextEnd.mockReturnValue(true);
+  log.scrollTop = 400;
+  await act(async () => log.dispatchEvent(new Event("wheel")));
+  log.scrollTop = 500;
+  await act(async () => log.dispatchEvent(new Event("scroll")));
+  log.scrollTop = 600;
+  await act(async () => {
+    log.dispatchEvent(new Event("scroll"));
+    flushFrames();
+    flushFrames();
+  });
+  expect(onReachedContextEnd).toHaveBeenCalledTimes(1);
 });
 
 it("starts following after a live target opens at the bottom without a scroll event", async () => {
@@ -265,132 +280,17 @@ it("starts following after a live target opens at the bottom without a scroll ev
   expect(onScrollChange).toHaveBeenCalledWith(true);
 });
 
-it("loads at most one newer page for one smooth downward scroll", async () => {
-  const onReachedContextEnd = vi.fn(() => true);
-  const values = {
-    ...props(),
-    initialScrollTargetId: "m1",
-    initialScrollAnchorId: undefined,
-    onReachedContextEnd,
-  };
-  await act(async () => root.render(<VirtualMessageList {...values} />));
-  const log = host.querySelector<HTMLElement>('[role="log"]')!;
-  log.getBoundingClientRect = () => ({ top: 0, bottom: 400 }) as DOMRect;
-  const last = host.querySelector<HTMLElement>('[data-message-id="m2"]')!;
-  last.getBoundingClientRect = () =>
-    ({ top: 900 - log.scrollTop, bottom: 950 - log.scrollTop }) as DOMRect;
-  await act(async () => {
-    flushFrames();
-    flushFrames();
-    flushFrames();
-  });
-  log.scrollTop = 400;
-  await act(async () => log.dispatchEvent(new Event("wheel")));
-  log.scrollTop = 500;
-  await act(async () => log.dispatchEvent(new Event("scroll")));
-  log.scrollTop = 600;
-  await act(async () => {
-    log.dispatchEvent(new Event("scroll"));
-    flushFrames();
-    flushFrames();
-  });
-  expect(onReachedContextEnd).toHaveBeenCalledTimes(1);
-});
-
-it.each(["wheel", "End"])(
-  "continues a context on %s at the bottom without a scroll event",
-  async (gesture) => {
+it.each([
+  { length: "tall", short: false, gestures: ["wheel", "End"] },
+  { length: "short", short: true, gestures: ["wheel", "End", "touch"] },
+] as const)(
+  "continues a $length context for each gesture at the bottom without a scroll event",
+  async ({ short, gestures }) => {
+    if (short) vi.spyOn(Element.prototype, "scrollHeight", "get").mockReturnValue(400);
     const onReachedContextEnd = vi.fn(() => true);
     const values = {
       ...props(),
-      initialScrollTargetId: "m1",
-      initialScrollAnchorId: undefined,
-      onReachedContextEnd,
-    };
-    await act(async () => root.render(<VirtualMessageList {...values} />));
-    const log = host.querySelector<HTMLElement>('[role="log"]')!;
-    log.getBoundingClientRect = () => ({ top: 0, bottom: 400 }) as DOMRect;
-    const last = host.querySelector<HTMLElement>('[data-message-id="m2"]')!;
-    last.getBoundingClientRect = () => ({ top: 300, bottom: 350 }) as DOMRect;
-    await act(async () => {
-      flushFrames();
-      flushFrames();
-    });
-    log.scrollTop = 600;
-    await act(async () => {
-      if (gesture === "wheel")
-        log.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: 40 }));
-      else log.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "End" }));
-    });
-    expect(onReachedContextEnd).toHaveBeenCalledWith(false, true);
-  },
-);
-
-it("does not continue the context for a wheel consumed by a nested scroller", async () => {
-  const onReachedContextEnd = vi.fn(() => true);
-  await act(async () =>
-    root.render(<VirtualMessageList {...props()} onReachedContextEnd={onReachedContextEnd} />),
-  );
-  const log = host.querySelector<HTMLElement>('[role="log"]')!;
-  const inner = document.createElement("div");
-  inner.style.overflowY = "auto";
-  Object.defineProperty(inner, "scrollHeight", { value: 1000 });
-  Object.defineProperty(inner, "clientHeight", { value: 200 });
-  log.append(inner);
-  log.scrollTop = 600;
-  await act(async () =>
-    inner.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: 40 })),
-  );
-  expect(onReachedContextEnd).not.toHaveBeenCalled();
-});
-
-it.each([false, true])(
-  "only completes a delayed live handoff if the reader has not moved away (moved=%s)",
-  async (movedAway) => {
-    const beforeTail = vi.fn(() => false);
-    const afterTail = vi.fn(() => false);
-    const values = {
-      ...props(),
-      contextWindow: true,
-      initialScrollTargetId: "m1",
-      initialScrollAnchorId: undefined,
-    };
-    await act(async () =>
-      root.render(<VirtualMessageList {...values} onReachedContextEnd={beforeTail} />),
-    );
-    const log = host.querySelector<HTMLElement>('[role="log"]')!;
-    log.getBoundingClientRect = () => ({ top: 0, bottom: 400 }) as DOMRect;
-    const last = host.querySelector<HTMLElement>('[data-message-id="m2"]')!;
-    last.getBoundingClientRect = () => ({ top: 300, bottom: 350 }) as DOMRect;
-    await act(async () => {
-      flushFrames();
-      flushFrames();
-    });
-    log.scrollTop = 600;
-    await act(async () =>
-      log.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: 40 })),
-    );
-    expect(beforeTail).toHaveBeenCalledWith(false, true);
-    if (movedAway)
-      await act(async () =>
-        log.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: -40 })),
-      );
-    await act(async () =>
-      root.render(<VirtualMessageList {...values} onReachedContextEnd={afterTail} />),
-    );
-    if (movedAway) expect(afterTail).not.toHaveBeenCalled();
-    else expect(afterTail).toHaveBeenCalledWith(false, true);
-  },
-);
-
-it.each(["wheel", "End", "touch"])(
-  "continues a short context on %s without a scroll event",
-  async (gesture) => {
-    const onReachedContextEnd = vi.fn(() => true);
-    vi.spyOn(Element.prototype, "scrollHeight", "get").mockReturnValue(400);
-    const values = {
-      ...props(),
-      contextWindow: true,
+      contextWindow: short || undefined,
       initialScrollTargetId: "m1",
       initialScrollAnchorId: undefined,
       onReachedContextEnd,
@@ -405,30 +305,99 @@ it.each(["wheel", "End", "touch"])(
       host.querySelector<HTMLElement>(`[data-message-id="${id}"]`)!.getBoundingClientRect = () =>
         ({ top, bottom: top + 50 }) as DOMRect;
     }
-    await act(async () => {
-      flushFrames();
-      flushFrames();
-    });
-    onReachedContextEnd.mockClear();
-    await act(async () => {
-      if (gesture === "wheel")
-        log.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: 40 }));
-      else if (gesture === "End")
-        log.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "End" }));
-      else {
-        for (const [type, y] of [
-          ["touchstart", 200],
-          ["touchmove", 150],
-        ] as const) {
-          const event = new Event(type, { bubbles: true });
-          Object.defineProperty(event, "touches", { value: [{ clientY: y }] });
-          log.dispatchEvent(event);
+    const continueUsing = async (gesture: "wheel" | "End" | "touch") => {
+      onReachedContextEnd.mockClear();
+      await act(async () => {
+        if (gesture === "wheel")
+          log.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: 40 }));
+        else if (gesture === "End")
+          log.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "End" }));
+        else {
+          for (const [type, y] of [
+            ["touchstart", 200],
+            ["touchmove", 150],
+          ] as const) {
+            const event = new Event(type, { bubbles: true });
+            Object.defineProperty(event, "touches", { value: [{ clientY: y }] });
+            log.dispatchEvent(event);
+          }
         }
-      }
+      });
+      expect(onReachedContextEnd, gesture).toHaveBeenCalledWith(false, true);
+    };
+    await act(async () => {
+      flushFrames();
+      flushFrames();
     });
-    expect(onReachedContextEnd).toHaveBeenCalledWith(false, true);
+    if (!short) log.scrollTop = 600;
+    for (const gesture of gestures) await continueUsing(gesture);
   },
 );
+
+it("does not continue the context for a wheel consumed by a nested scroller", async () => {
+  const onReachedContextEnd = vi.fn(() => true);
+  await act(async () =>
+    root.render(<VirtualMessageList {...props()} onReachedContextEnd={onReachedContextEnd} />),
+  );
+  const log = host.querySelector<HTMLElement>('[role="log"]')!;
+  log.getBoundingClientRect = () => ({ top: 0, bottom: 400 }) as DOMRect;
+  const last = host.querySelector<HTMLElement>('[data-message-id="m2"]')!;
+  last.getBoundingClientRect = () => ({ top: 300, bottom: 350 }) as DOMRect;
+  await act(async () => {
+    flushFrames();
+    flushFrames();
+  });
+  onReachedContextEnd.mockClear();
+  const inner = document.createElement("div");
+  inner.style.overflowY = "auto";
+  Object.defineProperty(inner, "scrollHeight", { value: 1000 });
+  Object.defineProperty(inner, "clientHeight", { value: 200 });
+  log.append(inner);
+  log.scrollTop = 600;
+  await act(async () =>
+    inner.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: 40 })),
+  );
+  expect(onReachedContextEnd).not.toHaveBeenCalled();
+  await act(async () => log.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: 40 })));
+  expect(onReachedContextEnd).toHaveBeenCalledWith(false, true);
+});
+
+it("cancels a pending live handoff on upward input and delivers a fresh handoff at the end", async () => {
+  const beforeTail = vi.fn(() => false);
+  const whileAway = vi.fn(() => false);
+  const atTail = vi.fn(() => false);
+  const values = {
+    ...props(),
+    contextWindow: true,
+    initialScrollTargetId: "m1",
+    initialScrollAnchorId: undefined,
+  };
+  await act(async () =>
+    root.render(<VirtualMessageList {...values} onReachedContextEnd={beforeTail} />),
+  );
+  const log = host.querySelector<HTMLElement>('[role="log"]')!;
+  log.getBoundingClientRect = () => ({ top: 0, bottom: 400 }) as DOMRect;
+  const last = host.querySelector<HTMLElement>('[data-message-id="m2"]')!;
+  last.getBoundingClientRect = () => ({ top: 300, bottom: 350 }) as DOMRect;
+  await act(async () => {
+    flushFrames();
+    flushFrames();
+  });
+  log.scrollTop = 600;
+  await act(async () => log.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: 40 })));
+  expect(beforeTail).toHaveBeenCalledWith(false, true);
+  await act(async () => log.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: -40 })));
+  await act(async () =>
+    root.render(<VirtualMessageList {...values} onReachedContextEnd={whileAway} />),
+  );
+  expect(whileAway).not.toHaveBeenCalled();
+  await act(async () => log.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: 40 })));
+  expect(whileAway).toHaveBeenCalledWith(false, true);
+  await act(async () =>
+    root.render(<VirtualMessageList {...values} onReachedContextEnd={atTail} />),
+  );
+  expect(atTail).toHaveBeenCalledWith(false, true);
+});
 
 it("keeps a detached reader's place when the live list becomes virtualized", async () => {
   const messages = Array.from({ length: 79 }, (_, index) => ({

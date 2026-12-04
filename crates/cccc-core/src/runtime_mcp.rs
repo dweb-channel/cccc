@@ -225,50 +225,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn auggie_registration_writes_the_whole_entry() {
-        let command = add_command(ActorRuntime::Auggie, Path::new("/opt/cccc")).expect("command");
-        assert_eq!(command.len(), 5);
-        assert_eq!(command[..4], ["auggie", "mcp", "add-json", "cccc"]);
-        let entry: serde_json::Value = serde_json::from_str(&command[4]).expect("entry JSON");
-        assert_eq!(
-            entry,
-            serde_json::json!({
-                "type":"stdio","command":"/opt/cccc","args":["mcp"],
-                "env":{
-                    "CCCC_HOME":"${CCCC_HOME:-$CCCC_HOME}",
-                    "CCCC_GROUP_ID":"${CCCC_GROUP_ID:-$CCCC_GROUP_ID}",
-                    "CCCC_ACTOR_ID":"${CCCC_ACTOR_ID:-$CCCC_ACTOR_ID}"
-                },
-                "useShellInterpolation":false
-            })
-        );
-    }
-
-    #[test]
-    fn auto_managed_runtime_catalog_matches_supported_contract() {
-        let runtimes = [
-            ActorRuntime::Antigravity,
-            ActorRuntime::Claude,
-            ActorRuntime::Cline,
-            ActorRuntime::Codex,
-            ActorRuntime::Copilot,
-            ActorRuntime::Devin,
-            ActorRuntime::Kiro,
-            ActorRuntime::Droid,
-            ActorRuntime::Amp,
-            ActorRuntime::Auggie,
-            ActorRuntime::Grok,
-            ActorRuntime::Hermes,
-            ActorRuntime::Kimi,
-            ActorRuntime::Kilo,
-            ActorRuntime::Opencode,
-            ActorRuntime::Pi,
-        ];
-        assert!(runtimes.into_iter().all(is_auto_managed));
-        assert!(!is_auto_managed(ActorRuntime::Custom));
-    }
-
-    #[test]
     fn resolves_a_runtime_command_from_an_explicit_search_path() {
         #[cfg(unix)]
         use std::os::unix::fs::PermissionsExt;

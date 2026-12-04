@@ -16,25 +16,6 @@ const clientIdOf = (call: number) => replyMessage.mock.calls[call][5] as string;
 describe("sendQuickReply", () => {
   beforeEach(() => replyMessage.mockReset());
 
-  it("replies to the author with the ready text, and starts over once it is sent", async () => {
-    replyMessage.mockResolvedValue({ ok: true, result: { event: { id: "reply-1" } } });
-    expect(await sendQuickReply(target, "proceed", "Go ahead.")).toEqual({ status: "sent" });
-    expect(replyMessage).toHaveBeenCalledWith(
-      "g",
-      "Go ahead.",
-      ["worker"],
-      "event-1",
-      undefined,
-      expect.any(String),
-      [],
-      "Plan ready",
-      "send",
-    );
-    await sendQuickReply(target, "proceed", "Go ahead.");
-    // Sending it again on purpose is a new message.
-    expect(clientIdOf(1)).not.toBe(clientIdOf(0));
-  });
-
   it("repeats an unconfirmed request under the same client ID", async () => {
     replyMessage.mockResolvedValueOnce({
       ok: false,

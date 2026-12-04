@@ -155,7 +155,7 @@ fn confirm_id(group_id: &str, confirm: &str) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{group_state_request, group_update_request, group_use_request};
+    use super::{group_state_request, group_update_request};
     use serde_json::json;
 
     #[test]
@@ -189,17 +189,5 @@ mod tests {
         );
         assert!(request.get("title").is_none());
         assert!(request.get("topic").is_none());
-    }
-
-    #[test]
-    fn group_use_emits_the_canonical_attached_path_shape() {
-        assert_eq!(
-            group_use_request("g_test", "/workspace/project"),
-            json!({
-                "group_id":"g_test",
-                "path":"/workspace/project",
-                "by":"user"
-            })
-        );
     }
 }

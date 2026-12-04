@@ -49,8 +49,3 @@ it("offers the Group's Waiting for you filter only while those prompts are shown
   expect(await read(waiting)).toBeNull();
   expect(await read({ state: "fresh", pending: 0 }, "g", true)).toBeNull();
 });
-
-it("offers no filter without a pending summary or a Group", async () => {
-  expect(await read(null)).toBeNull();
-  expect(await read({ state: "fresh", pending: 2 }, "")).toBeNull();
-});

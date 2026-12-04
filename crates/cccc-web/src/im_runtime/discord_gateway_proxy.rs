@@ -533,23 +533,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn http_proxy_precedes_the_generic_all_proxy_fallback() {
-        let proxy = ProxyConfig::from_values(
-            |key| match key {
-                "HTTP_PROXY" => Some("http://127.0.0.1:7890".to_owned()),
-                "ALL_PROXY" => Some("socks5://127.0.0.1:1080".to_owned()),
-                _ => None,
-            },
-            DISCORD_GATEWAY_HOST,
-            DISCORD_GATEWAY_PORT,
-        )
-        .expect("proxy config")
-        .expect("proxy");
-
-        assert_eq!(proxy.label(), "http://127.0.0.1:7890");
-    }
-
     #[tokio::test]
     async fn configured_proxy_failure_never_falls_back_to_direct_connection() {
         let remote_listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))

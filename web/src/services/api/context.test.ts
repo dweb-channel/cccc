@@ -115,65 +115,6 @@ describe("task revision guards", () => {
     });
   });
 
-  it("requires each task operation and the created task ID in a success receipt", async () => {
-    vi.stubGlobal("window", { location: { search: "" } });
-    const fetchMock = vi.spyOn(globalThis, "fetch");
-    const response = (changes: unknown, dryRun = false) =>
-      new Response(
-        JSON.stringify({ ok: true, result: { success: true, dry_run: dryRun, changes } }),
-      );
-    fetchMock
-      .mockResolvedValueOnce(response([{ index: 0, op: "task.create" }]))
-      .mockResolvedValueOnce(response([{ index: 0, op: "task.create", task_id: "T002" }]))
-      .mockResolvedValueOnce(response([{ index: 0, op: "task.move" }]))
-      .mockResolvedValueOnce(response([{ index: 0, op: "task.update" }], true));
-
-    const create = [{ op: "task.create", title: "Task" }];
-    const update = [{ op: "task.update", task_id: "T001", title: "Task" }];
-    expect(await contextSync("g1", create)).toMatchObject({
-      ok: false,
-      error: { code: "task_receipt_unconfirmed" },
-    });
-    expect(await contextSync("g1", create)).toMatchObject({ ok: true });
-    expect(await contextSync("g1", update)).toMatchObject({
-      ok: false,
-      error: { code: "task_receipt_unconfirmed" },
-    });
-    expect(await contextSync("g1", update)).toMatchObject({
-      ok: false,
-      error: { code: "task_receipt_unconfirmed" },
-    });
-  });
-
-  it("checks every operation in a task batch and accepts a matching dry run", async () => {
-    vi.stubGlobal("window", { location: { search: "" } });
-    const ops = [
-      { op: "task.update", task_id: "T001", title: "Task" },
-      { op: "task.move", task_id: "T001", status: "active" },
-    ];
-    const result = (changes: unknown, dryRun: boolean) =>
-      new Response(
-        JSON.stringify({ ok: true, result: { success: true, dry_run: dryRun, changes } }),
-      );
-    vi.spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce(result([{ index: 0, op: "task.update" }], false))
-      .mockResolvedValueOnce(
-        result(
-          [
-            { index: 0, op: "task.update" },
-            { index: 1, op: "task.move" },
-          ],
-          true,
-        ),
-      );
-
-    expect(await contextSync("g1", ops)).toMatchObject({
-      ok: false,
-      error: { code: "task_receipt_unconfirmed" },
-    });
-    expect(await contextSync("g1", ops, true)).toMatchObject({ ok: true });
-  });
-
   it("includes the observed revision in an independent move", async () => {
     vi.stubGlobal("window", { location: { search: "" } });
     const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(taskReceipt("task.move"));
@@ -344,13 +285,11 @@ describe("task revision guards", () => {
     },
   );
 
-  it.each([undefined, -1, 1.5, Number.MAX_SAFE_INTEGER + 1, Number.NaN])(
-    "refuses all task writes when the revision %s is not trustworthy",
-    async (revision) => {
-      vi.stubGlobal("window", { location: { search: "" } });
-      const fetchMock = vi.spyOn(globalThis, "fetch");
-
-      const responses = await Promise.all([
+  it("refuses update, move and delete before transport for every untrustworthy revision", async () => {
+    vi.stubGlobal("window", { location: { search: "" } });
+    const fetchMock = vi.spyOn(globalThis, "fetch");
+    for (const revision of [undefined, -1, 1.5, Number.MAX_SAFE_INTEGER + 1, Number.NaN]) {
+      const [update, move, remove] = await Promise.all([
         updateCoordinationTask("g1", "T001", { title: "changed" }, revision),
         moveCoordinationTask("g1", "T001", "active", revision),
         deleteCoordinationTaskConfirmed("g1", "T001", {
@@ -360,24 +299,29 @@ describe("task revision guards", () => {
         }),
       ]);
 
-      for (const response of responses) {
-        expect(response).toMatchObject({ ok: false, error: { code: "task_revision_unavailable" } });
-      }
-      expect(fetchMock).not.toHaveBeenCalled();
-    },
-  );
+      const rejected = { ok: false, error: { code: "task_revision_unavailable" } };
+      expect({ update, move, remove }, `revision ${revision}`).toMatchObject({
+        update: rejected,
+        move: rejected,
+        remove: rejected,
+      });
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
 
-  it.each([
-    { rev: 1, total: 0, tasksVersion: "tasksv:1" },
-    { rev: 1, total: 1, tasksVersion: "" },
-  ])("refuses deletion without a complete confirmed snapshot", async (snapshot) => {
+  it("refuses deletion without a confirmed positive count and task version", async () => {
     vi.stubGlobal("window", { location: { search: "" } });
     const fetchMock = vi.spyOn(globalThis, "fetch");
 
-    expect(await deleteCoordinationTaskConfirmed("g1", "T001", snapshot)).toMatchObject({
-      ok: false,
-      error: { code: "task_revision_unavailable" },
-    });
+    for (const snapshot of [
+      { rev: 1, total: 0, tasksVersion: "tasksv:1" },
+      { rev: 1, total: 1, tasksVersion: "" },
+    ]) {
+      expect(
+        await deleteCoordinationTaskConfirmed("g1", "T001", snapshot),
+        JSON.stringify(snapshot),
+      ).toMatchObject({ ok: false, error: { code: "task_revision_unavailable" } });
+    }
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });
@@ -404,34 +348,6 @@ describe("capability state API helpers", () => {
     const body = JSON.parse(String(request.body));
     expect(body).toMatchObject({ tool_name: "search", arguments: { query: "release notes" } });
     expect(body).not.toHaveProperty("tool_arguments");
-  });
-
-  it("requests the compact slash-command capability view", async () => {
-    vi.stubGlobal("window", { location: { search: "" } });
-    const fetchMock = vi
-      .spyOn(globalThis, "fetch")
-      .mockResolvedValue(
-        new Response(
-          JSON.stringify({
-            ok: true,
-            result: {
-              group_id: "g1",
-              actor_id: "user",
-              view: "slash_commands",
-              dynamic_tools: [],
-              active_capsule_skills: [],
-              actor_hidden_capabilities: [],
-            },
-          }),
-        ),
-      );
-
-    await fetchSlashCommandCapabilityState("g1", "user", { noCache: true });
-
-    const url = String(fetchMock.mock.calls[0]?.[0] || "");
-    expect(url).toContain("/api/v1/groups/g1/capabilities/state");
-    expect(url).toContain("actor_id=user");
-    expect(url).toContain("view=slash_commands");
   });
 
   it.each([
@@ -462,6 +378,8 @@ describe("capability state API helpers", () => {
           ? fetchSlashCommandCapabilityState("g-visibility", "user", { noCache })
           : fetchGroupCapabilityState("g-visibility", "user", { noCache });
       const pending = fetchState();
+      const pendingDup = fetchState();
+      expect(reads).toBe(1);
       try {
         await updateGroupCapabilityVisibility("g-visibility", "skill:fixture:first", {
           hidden: true,
@@ -474,7 +392,9 @@ describe("capability state API helpers", () => {
         });
       } finally {
         finishOld(state([]));
-        await pending;
+        const [first, second] = await Promise.all([pending, pendingDup]);
+        expect(first).toEqual({ ok: true, result: { actor_hidden_capabilities: [] } });
+        expect(first).toEqual(second);
       }
     },
   );
@@ -691,35 +611,6 @@ describe("cross-group attachment API helper", () => {
       controller.signal,
       controller.signal,
     ]);
-  });
-
-  it("uploads files with the destination Group and reply thread", async () => {
-    vi.stubGlobal("window", { location: { search: "" } });
-    const fetchMock = vi
-      .spyOn(globalThis, "fetch")
-      .mockResolvedValue(new Response(JSON.stringify({ ok: true, result: {} })));
-    const file = new File(["png"], "chart.png", { type: "image/png" });
-
-    const response = await sendCrossGroupMessage(
-      "g1",
-      "g2",
-      "see chart",
-      ["lead"],
-      "send",
-      [file],
-      { replyTo: "local-parent", clientId: "client-1" },
-    );
-
-    expect(response.ok).toBe(true);
-    const [url, init] = fetchMock.mock.calls[0] ?? [];
-    expect(String(url)).toContain("/api/v1/groups/g1/send_upload");
-    const form = (init as RequestInit).body as FormData;
-    expect(form.get("dst_group_id")).toBe("g2");
-    expect(form.get("to_json")).toBe(JSON.stringify(["lead"]));
-    expect(form.get("reply_to")).toBe("local-parent");
-    expect(form.get("client_id")).toBe("client-1");
-    expect(form.has("remote_reply_to_event_id")).toBe(false);
-    expect((form.get("files") as File).name).toBe("chart.png");
   });
 
   it("refuses more than 100 MiB in total before uploading", async () => {

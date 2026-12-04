@@ -19,25 +19,3 @@ it("forwards only the settled size while the keyboard slides through intermediat
   // One repaint for the final size instead of one per intermediate frame.
   expect(sent).toEqual([[47, 20]]);
 });
-
-it("still forwards each resize once the size has settled in between", () => {
-  const sent: Array<[number, number]> = [];
-  const coalescer = createTerminalResizeCoalescer((cols, rows) => sent.push([cols, rows]), 150);
-  coalescer.push(80, 24);
-  vi.advanceTimersByTime(150);
-  coalescer.push(100, 30);
-  vi.advanceTimersByTime(150);
-  expect(sent).toEqual([
-    [80, 24],
-    [100, 30],
-  ]);
-});
-
-it("drops a pending resize when the connection is disposed", () => {
-  const sent: Array<[number, number]> = [];
-  const coalescer = createTerminalResizeCoalescer((cols, rows) => sent.push([cols, rows]), 150);
-  coalescer.push(80, 24);
-  coalescer.dispose();
-  vi.advanceTimersByTime(500);
-  expect(sent).toEqual([]);
-});

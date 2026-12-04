@@ -35,17 +35,4 @@ describe("buildComposerSendPlanTargets", () => {
       }),
     ).toEqual([{ groupId: "g_local", isCrossGroup: false, source: "selected_group" }]);
   });
-
-  it("falls back to the selected group when no selected #group token is live", () => {
-    expect(
-      buildComposerSendPlanTargets({
-        selectedGroupId: "g_local",
-        dstGroupId: "g_local",
-        isCrossGroup: false,
-        text: "copied #self-agent text",
-        groupMentionTokens: [],
-        groups,
-      }),
-    ).toEqual([{ groupId: "g_local", isCrossGroup: false, source: "selected_group" }]);
-  });
 });

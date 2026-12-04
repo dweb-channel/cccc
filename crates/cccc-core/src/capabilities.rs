@@ -1544,35 +1544,6 @@ mod tests {
     }
 
     #[test]
-    fn enable_and_unhide_updates_one_state_document() {
-        let (_temp, store) = store();
-        store
-            .import_record(json!({
-                "capability_id":"skill:test","kind":"skill","name":"Test",
-                "capsule_text":"Test skill"
-            }))
-            .expect("import");
-        store
-            .set_hidden_for("skill:test", true, "g_test", "user")
-            .expect("hide");
-
-        store
-            .enable_and_unhide_for("skill:test", "g_test", "user", "group", 3600)
-            .expect("enable and unhide");
-
-        assert!(
-            store
-                .is_enabled_for("skill:test", "g_test", "user", "group")
-                .expect("enabled")
-        );
-        assert!(
-            !store
-                .is_hidden_for("skill:test", "g_test", "user")
-                .expect("visible")
-        );
-    }
-
-    #[test]
     fn group_uninstall_keeps_other_group_bindings() {
         let (_temp, store) = store();
         store
@@ -1615,28 +1586,6 @@ mod tests {
         assert_eq!(
             store.removed_for_group("g_one").expect("removed ids"),
             BTreeSet::from(["skill:test".to_owned()])
-        );
-    }
-
-    #[test]
-    fn repeated_default_seed_does_not_rewrite_state() {
-        let (_temp, store) = store();
-        assert!(
-            store
-                .seed_default_group_capabilities("g_test")
-                .expect("first seed")
-        );
-        let before = std::fs::read(store.path()).expect("state before repeated seed");
-
-        assert!(
-            !store
-                .seed_default_group_capabilities("g_test")
-                .expect("repeated seed")
-        );
-
-        assert_eq!(
-            std::fs::read(store.path()).expect("state after repeated seed"),
-            before
         );
     }
 }

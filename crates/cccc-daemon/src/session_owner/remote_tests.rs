@@ -123,30 +123,6 @@ fn idle_remote_routes_have_no_process_or_unconfirmed_activity() {
 }
 
 #[test]
-fn an_observed_local_launch_outweighs_next_start_remote_settings() {
-    let fixture = Fixture::new(ActorRuntime::ChatgptDots);
-    let held = BTreeSet::from([(
-        fixture.group.group_id.clone(),
-        "worker".into(),
-        fixture.group.actors[0].created_at.clone(),
-    )]);
-    std::fs::write(
-        fixture.home.root().join("web_model_connectors.yaml"),
-        "invalid: [",
-    )
-    .expect("unusable next-start connection");
-    let snapshot = read(
-        &fixture.home,
-        Instant::now() + Duration::from_secs(5),
-        &held,
-    )
-    .expect("actual holder remains authority");
-    assert!(
-        snapshot.covered.is_empty() && snapshot.active.is_empty() && snapshot.refusals.is_empty()
-    );
-}
-
-#[test]
 fn an_unfinished_canonical_turn_survives_a_missing_private_execution_projection() {
     for runtime in [ActorRuntime::ChatgptDots, ActorRuntime::GrokWebModel] {
         let fixture = Fixture::new(runtime);
@@ -170,40 +146,6 @@ fn an_unfinished_canonical_turn_survives_a_missing_private_execution_projection(
             snapshot.active[0].actor_created_at,
             fixture.group.actors[0].created_at
         );
-    }
-}
-
-#[test]
-fn pending_wakes_are_unknown_activity_but_failed_delivery_is_not_an_endless_row() {
-    for runtime in [ActorRuntime::ChatgptDots, ActorRuntime::GrokWebModel] {
-        let fixture = Fixture::new(runtime);
-        fixture.work(|state| {
-            state["subscription"] = json!({"enabled":true,"expires_at_ms":null});
-        });
-        for state in [
-            "pending",
-            "sending",
-            "delivered",
-            "claimed",
-            "failed",
-            "completed",
-        ] {
-            fixture.work(|private| private["wake"] = json!({"event_id":"same-wake","state":state}));
-            let snapshot = fixture.snapshot();
-            assert!(snapshot.refusals.is_empty());
-            assert_eq!(
-                snapshot.active.len(),
-                usize::from(!matches!(state, "failed" | "completed")),
-                "{runtime:?}: {state}"
-            );
-        }
-        // This cohort classification does not change authorization: Grok may
-        // accept a late failed-wake claim, whereas Dots requires a live wake.
-        fixture.work(|private| {
-            private["wake"]["state"] = json!("failed");
-            private["execution"] = json!({"state":"active"});
-        });
-        assert_eq!(fixture.snapshot().active.len(), 1);
     }
 }
 

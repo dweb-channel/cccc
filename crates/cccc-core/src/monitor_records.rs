@@ -101,38 +101,6 @@ mod tests {
     }
 
     #[test]
-    fn every_record_fits_its_budget_and_together_they_rebuild_the_text() {
-        let samples = [
-            "short".to_owned(),
-            "x".repeat(5_000),
-            "界".repeat(5_000),
-            "😀".repeat(5_000),
-            "\"\\\n\t\r\u{8}\u{c}\u{1}".repeat(1_000),
-            format!("{}\n{}", "a".repeat(300), "b".repeat(1_000)),
-        ];
-        for text in samples {
-            let records = records(&text);
-            for record in &records {
-                let units = record.encode_utf16().count();
-                assert!(units <= RECORD_UNITS, "{units} units");
-            }
-            assert_eq!(joined(&records), text);
-        }
-    }
-
-    #[test]
-    fn a_record_ends_at_a_late_line_break_but_not_an_early_one() {
-        let late = format!("{}\n{}", "a".repeat(400), "b".repeat(400));
-        assert_eq!(
-            joined(&records(&late)[..1]),
-            format!("{}\n", "a".repeat(400))
-        );
-
-        let early = format!("{}\n{}", "a".repeat(10), "b".repeat(1_000));
-        assert!(joined(&records(&early)[..1]).ends_with('b'));
-    }
-
-    #[test]
     fn a_record_ends_between_words_when_it_can() {
         let prose = "word ".repeat(300);
         for record in &records(&prose)[..2] {

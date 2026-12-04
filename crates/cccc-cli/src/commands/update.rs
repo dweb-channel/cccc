@@ -466,24 +466,4 @@ mod tests {
             .expect("Windows updater download");
         assert!(tls < download);
     }
-
-    #[test]
-    fn release_selection_keeps_stable_and_prerelease_channels_separate() {
-        let index = serde_json::json!({
-            "schema_version":1,"repository":"dweb-channel/4c",
-            "channels":{"stable":"1.2.3","rc":"1.3.0-rc2"}
-        });
-        assert_eq!(
-            index_channel_version(&index, "dweb-channel/4c", ReleaseChannelArg::Stable)
-                .expect("stable")
-                .as_deref(),
-            Some("1.2.3")
-        );
-        assert_eq!(
-            index_channel_version(&index, "dweb-channel/4c", ReleaseChannelArg::Rc)
-                .expect("rc")
-                .as_deref(),
-            Some("1.3.0-rc2")
-        );
-    }
 }

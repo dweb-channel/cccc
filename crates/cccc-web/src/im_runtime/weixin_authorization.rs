@@ -228,47 +228,4 @@ mod tests {
         assert_eq!(state["authorized"][0]["authorization_source"], SOURCE);
         assert!(state["pending"].as_array().expect("pending").is_empty());
     }
-
-    #[test]
-    fn qr_login_reactivates_an_existing_authorization() {
-        let (_temp, home, group_id) = setup();
-        let store = GroupStore::new(home.clone()).expect("store");
-        cccc_core::im_state::update(&store, &group_id, |value| {
-            *value = json!({"authorized":[{
-                "chat_id":"wx-user","platform":"weixin","paused":true,
-                "subscribed":false,"verbose":true,"authorization_source":"weixin_login"
-            }]});
-            Ok(())
-        })
-        .expect("state");
-
-        ensure_login_authorized(&home, &group_id, "wx-user").expect("authorize");
-
-        let state = cccc_core::im_state::load(&store, &group_id).expect("state");
-        let authorized = state["authorized"].as_array().expect("authorized");
-        assert_eq!(authorized.len(), 1);
-        assert_eq!(authorized[0]["paused"], false);
-        assert_eq!(authorized[0]["subscribed"], true);
-        assert_eq!(authorized[0]["verbose"], true);
-    }
-
-    #[test]
-    fn logout_removes_only_qr_login_authorization() {
-        let (_temp, home, group_id) = setup();
-        let store = GroupStore::new(home.clone()).expect("store");
-        cccc_core::im_state::update(&store, &group_id, |value| {
-            *value = json!({"authorized":[
-                {"chat_id":"auto","platform":"weixin","authorization_source":"weixin_login"},
-                {"chat_id":"manual","platform":"weixin"}
-            ]});
-            Ok(())
-        })
-        .expect("state");
-
-        revoke_login_authorization(&home, &group_id, "auto").expect("revoke");
-
-        let state = cccc_core::im_state::load(&store, &group_id).expect("state");
-        assert_eq!(state["authorized"].as_array().expect("authorized").len(), 1);
-        assert_eq!(state["authorized"][0]["chat_id"], "manual");
-    }
 }

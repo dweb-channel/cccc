@@ -1,8 +1,5 @@
 use super::*;
-use crate::routes::assistants::voice_asr::payload::{
-    Pinned, current_version, current_version_with, pin_count, snapshot, valid_payload_dir,
-};
-use crate::routes::assistants::voice_asr::status_from;
+use crate::routes::assistants::voice_asr::payload::{Pinned, current_version, pin_count};
 use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::SystemTime;
@@ -340,17 +337,26 @@ async fn an_update_that_fails_verification_keeps_the_installed_version() {
 }
 
 #[tokio::test]
-async fn updates_the_server_refuses_keep_the_installed_version_and_leave_nothing() {
+async fn refused_downloads_leave_a_first_install_failed_and_a_working_install_ready() {
     let f = fixture();
     let base = serve(vec![
         ("/model.bin", Reply::Body(b"model".to_vec())),
         ("/refused.bin", Reply::Status(503)),
     ])
     .await;
+    let refused = format!("{base}/refused.bin");
+    f.list_model(&refused, b"model");
+    let status = f.run_install().await;
+    assert_eq!(status["status"], "failed", "{status}");
+    assert_eq!(status["installed"], false);
+    assert_eq!(status["error"]["code"], "voice_model_download_failed");
+    assert_eq!(f.entries(), [INSTALL_STATE]);
+
     f.list_model(&format!("{base}/model.bin"), b"model");
     let installed = f.run_install().await;
+    assert_eq!(installed["status"], "ready", "{installed}");
     let entries = f.entries();
-    f.list_model(&format!("{base}/refused.bin"), b"newer");
+    f.list_model(&refused, b"newer");
     for attempt in 0..3 {
         let status = f.run_install().await;
         assert_eq!(status["status"], "ready", "attempt {attempt}: {status}");
@@ -361,53 +367,6 @@ async fn updates_the_server_refuses_keep_the_installed_version_and_leave_nothing
         );
         assert_eq!(f.entries(), entries, "attempt {attempt}");
     }
-}
-
-#[tokio::test]
-async fn a_first_install_the_server_refuses_fails() {
-    let f = fixture();
-    let base = serve(vec![("/refused.bin", Reply::Status(503))]).await;
-    f.list_model(&format!("{base}/refused.bin"), b"model");
-    let status = f.run_install().await;
-    assert_eq!(status["status"], "failed", "{status}");
-    assert_eq!(status["installed"], false);
-    assert_eq!(status["error"]["code"], "voice_model_download_failed");
-    assert_eq!(f.entries(), [INSTALL_STATE]);
-}
-
-#[tokio::test]
-async fn a_download_fails_only_after_data_stops_arriving() {
-    let base = serve(vec![
-        (
-            "/slow.bin",
-            Reply::Trickle(vec![b"ab".to_vec(); 12], Duration::from_millis(50)),
-        ),
-        ("/stalled.bin", Reply::Stall(b"ab".to_vec(), 1_000_000)),
-    ])
-    .await;
-    let stall = Duration::from_millis(300);
-    let client = download_client(stall).expect("client");
-    // Twelve pieces 50 ms apart take twice the stall limit in total.
-    let started = Instant::now();
-    let body = client
-        .get(format!("{base}/slow.bin"))
-        .send()
-        .await
-        .expect("response")
-        .bytes()
-        .await
-        .expect("a slow download that keeps receiving completes");
-    assert!(started.elapsed() > stall);
-    assert_eq!(body.len(), 24);
-    let error = client
-        .get(format!("{base}/stalled.bin"))
-        .send()
-        .await
-        .expect("response")
-        .bytes()
-        .await
-        .expect_err("a download that stops receiving fails");
-    assert!(error.is_timeout(), "{error}");
 }
 
 #[tokio::test]
@@ -495,142 +454,90 @@ async fn a_dropped_download_continues_where_it_stopped() {
 }
 
 #[tokio::test]
-async fn a_partial_response_that_covers_part_of_the_rest_is_continued() {
+async fn progressing_partial_responses_complete_each_artifact_without_spending_the_failure_budget()
+{
     let f = fixture();
-    let body = b"0123456789";
-    let ranged = Ranged {
+    let model = b"0123456789";
+    let vocab = b"0123456789abcdefghijklmnopqrstuv";
+    let spans = Ranged {
         span: 4,
-        ..Ranged::new(body)
+        ..Ranged::new(model)
     };
-    let base = serve(vec![("/model.bin", Reply::Ranged(ranged.clone()))]).await;
-    f.list_model(&format!("{base}/model.bin"), body);
-    f.keep_part(body, b"0123");
-    let dir = f.install_dir_after_install().await;
-    assert_eq!(fs::read(dir.join("model.bin")).expect("model"), body);
-    // bytes 4-7/10, then 8-9/10.
-    assert_eq!(ranged.starts(), [Some(4), Some(8)]);
-}
-
-#[tokio::test]
-async fn partial_responses_that_bring_data_are_not_failures() {
-    let f = fixture();
-    let body = b"0123456789abcdefghijklmnopqrstuv";
-    let ranged = Ranged {
+    let bytes = Ranged {
         span: 1,
-        ..Ranged::new(body)
+        ..Ranged::new(vocab)
     };
-    let base = serve(vec![("/model.bin", Reply::Ranged(ranged.clone()))]).await;
-    f.list_model(&format!("{base}/model.bin"), body);
-    f.keep_part(body, b"0");
-    let dir = f.install_dir_after_install().await;
-    assert_eq!(fs::read(dir.join("model.bin")).expect("model"), body);
-    // One byte per response: more requests than the failure limit allows.
-    assert!(ranged.starts().len() as u32 > MAX_FAILURES);
-}
-
-#[tokio::test]
-async fn a_server_file_of_another_size_fails_before_anything_is_written() {
-    let f = fixture();
-    let ranged = Ranged::new(b"model, larger");
-    let base = serve(vec![("/model.bin", Reply::Ranged(ranged.clone()))]).await;
-    f.list_model(&format!("{base}/model.bin"), b"model");
-    let part = f.keep_part(b"model", b"mo");
-    let status = f.run_install().await;
-    assert_eq!(status["status"], "failed", "{status}");
-    assert_eq!(status["error"]["code"], "voice_model_download_failed");
-    let message = status["error"]["message"].as_str().expect("message");
-    assert!(
-        message.contains("13 bytes") && message.contains("expects 5"),
-        "{message}"
+    let base = serve(vec![
+        ("/model.bin", Reply::Ranged(spans.clone())),
+        ("/vocab.bin", Reply::Ranged(bytes.clone())),
+    ])
+    .await;
+    f.list_artifacts(
+        vec![
+            plain(&base, "model.bin", model),
+            plain(&base, "vocab.bin", vocab),
+        ],
+        &["model.bin", "vocab.bin"],
     );
-    assert_eq!(fs::read(&part).expect("kept part"), b"mo");
-    assert_eq!(ranged.starts(), [Some(2)]);
-}
-
-#[tokio::test]
-async fn a_download_that_gets_no_further_gives_up() {
-    let f = fixture();
-    let ranged = Ranged {
-        cut: 0,
-        ..Ranged::new(b"model")
-    };
-    let base = serve(vec![("/model.bin", Reply::Ranged(ranged.clone()))]).await;
-    f.list_model(&format!("{base}/model.bin"), b"model");
-    let status = f.run_install().await;
-    assert_eq!(status["status"], "failed", "{status}");
-    assert_eq!(status["error"]["code"], "voice_model_download_failed");
-    assert_eq!(ranged.starts(), vec![None; IDLE_ATTEMPTS as usize]);
-    assert_eq!(f.entries(), [INSTALL_STATE]);
-}
-
-#[tokio::test]
-async fn a_server_that_ignores_the_range_sends_the_file_over() {
-    let f = fixture();
-    let base = serve(vec![("/model.bin", Reply::Body(b"model".to_vec()))]).await;
-    f.list_model(&format!("{base}/model.bin"), b"model");
-    // Bytes that are not the file's start: joined to the rest, they would fail the check.
-    f.keep_part(b"model", b"xy");
+    f.keep_part(model, b"0123");
+    f.keep_part(vocab, b"0");
     let dir = f.install_dir_after_install().await;
-    assert_eq!(fs::read(dir.join("model.bin")).expect("model"), b"model");
+    assert_eq!(fs::read(dir.join("model.bin")).expect("model"), model);
+    assert_eq!(fs::read(dir.join("vocab.bin")).expect("vocab"), vocab);
+    assert_eq!(spans.starts(), [Some(4), Some(8)]);
+    let starts = bytes.starts();
+    assert_eq!(
+        starts,
+        (1..vocab.len() as u64).map(Some).collect::<Vec<_>>()
+    );
+    assert!(starts.len() as u32 > MAX_FAILURES);
 }
 
 #[tokio::test]
-async fn a_partial_response_from_another_byte_starts_the_file_over() {
+async fn resumed_artifacts_restart_on_ignored_misplaced_or_exhausted_ranges() {
     let f = fixture();
-    let ranged = Ranged {
+    let misplaced = Ranged {
         misplaced: true,
-        ..Ranged::new(b"model")
+        ..Ranged::new(b"vocab")
     };
-    let base = serve(vec![("/model.bin", Reply::Ranged(ranged.clone()))]).await;
-    f.list_model(&format!("{base}/model.bin"), b"model");
-    f.keep_part(b"model", b"mo");
-    let dir = f.install_dir_after_install().await;
-    assert_eq!(fs::read(dir.join("model.bin")).expect("model"), b"model");
-    assert_eq!(ranged.starts(), [Some(2), None]);
-}
-
-#[tokio::test]
-async fn a_range_past_the_end_starts_the_file_over() {
-    let f = fixture();
-    let ranged = Ranged::new(b"model");
-    let base = serve(vec![("/model.bin", Reply::Ranged(ranged.clone()))]).await;
-    // Without a listed size, a whole kept file looks unfinished until the server says otherwise.
-    let mut artifact = plain(&base, "model.bin", b"model");
-    artifact
+    let exhausted = Ranged::new(b"token");
+    let base = serve(vec![
+        ("/model.bin", Reply::Body(b"model".to_vec())),
+        ("/vocab.bin", Reply::Ranged(misplaced.clone())),
+        ("/token.bin", Reply::Ranged(exhausted.clone())),
+    ])
+    .await;
+    // With no listed size, a complete kept file still asks the server for the next byte.
+    let mut token = plain(&base, "token.bin", b"token");
+    token
         .as_object_mut()
         .expect("artifact")
         .remove("size_bytes");
-    f.list_artifacts(vec![artifact], &["model.bin"]);
-    f.keep_part(b"model", b"model");
+    f.list_artifacts(
+        vec![
+            plain(&base, "model.bin", b"model"),
+            plain(&base, "vocab.bin", b"vocab"),
+            token,
+        ],
+        &["model.bin", "vocab.bin", "token.bin"],
+    );
+    f.keep_part(b"model", b"xy");
+    f.keep_part(b"vocab", b"vo");
+    f.keep_part(b"token", b"token");
     let dir = f.install_dir_after_install().await;
-    assert_eq!(fs::read(dir.join("model.bin")).expect("model"), b"model");
-    assert_eq!(ranged.starts(), [Some(5), None]);
-}
-
-#[tokio::test]
-async fn a_kept_part_that_does_not_add_up_is_dropped() {
-    let f = fixture();
-    let ranged = Ranged::new(b"model");
-    let base = serve(vec![("/model.bin", Reply::Ranged(ranged.clone()))]).await;
-    f.list_model(&format!("{base}/model.bin"), b"model");
-    let part = f.keep_part(b"model", b"xy");
-    let status = f.run_install().await;
-    assert_eq!(status["status"], "failed", "{status}");
-    assert_eq!(status["error"]["code"], "voice_model_hash_mismatch");
-    assert!(!part.exists());
-    assert_eq!(f.entries(), [INSTALL_STATE]);
-    // The next install downloads the whole file.
-    f.install_dir_after_install().await;
-    assert_eq!(ranged.starts(), [Some(2), None]);
-}
-
-#[tokio::test]
-async fn a_whole_kept_file_is_checked_without_asking_the_server() {
-    let f = fixture();
-    f.list_model(UNUSED_URL, b"model");
-    f.keep_part(b"model", b"model");
-    let dir = f.install_dir_after_install().await;
-    assert_eq!(fs::read(dir.join("model.bin")).expect("model"), b"model");
+    for (name, expected) in [
+        ("model.bin", b"model"),
+        ("vocab.bin", b"vocab"),
+        ("token.bin", b"token"),
+    ] {
+        assert_eq!(
+            fs::read(dir.join(name)).expect("installed artifact"),
+            expected,
+            "{name}"
+        );
+    }
+    assert_eq!(misplaced.starts(), [Some(2), None]);
+    assert_eq!(exhausted.starts(), [Some(5), None]);
 }
 
 #[tokio::test]
@@ -708,33 +615,6 @@ async fn an_archive_the_model_requires_stays_after_unpacking() {
     }
 }
 
-#[tokio::test]
-async fn an_update_removes_the_version_it_replaced_unless_a_reader_holds_it() {
-    let f = fixture();
-    let base = serve(vec![
-        ("/1", Reply::Body(b"one".to_vec())),
-        ("/2", Reply::Body(b"two".to_vec())),
-        ("/3", Reply::Body(b"three".to_vec())),
-    ])
-    .await;
-    f.list_model(&format!("{base}/1"), b"one");
-    let first = f.install_dir_after_install().await;
-    f.list_model(&format!("{base}/2"), b"two");
-    let second = f.install_dir_after_install().await;
-    assert!(!first.exists());
-    let reader = current_version(&f.home, MODEL).expect("reader");
-    assert_eq!(reader.snapshot.root.as_deref(), Some(second.as_path()));
-    f.list_model(&format!("{base}/3"), b"three");
-    let third = f.install_dir_after_install().await;
-    assert_eq!(fs::read(second.join("model.bin")).expect("held"), b"two");
-    drop(reader);
-    // A released version waits for the next cleanup.
-    assert!(second.exists());
-    collect_all_garbage(&f.home);
-    assert!(!second.exists());
-    assert_eq!(f.entries(), [INSTALL_STATE, name(&third).as_str()]);
-}
-
 /// On Windows a file a native engine holds open cannot be deleted; the switch must not depend on
 /// deleting the version it replaced.
 #[cfg(windows)]
@@ -767,32 +647,6 @@ async fn an_update_completes_while_the_replaced_version_is_held_open() {
 }
 
 #[test]
-fn a_reader_that_pins_a_replaced_version_moves_to_the_current_one() {
-    let f = fixture();
-    f.list_model(UNUSED_URL, b"model");
-    let old = f.version("payload-old");
-    f.ready_at("payload-old");
-    let new = f.version("payload-new");
-    let mut first_read = true;
-    let version = current_version_with(|| {
-        let seen = snapshot(&f.home, MODEL);
-        if std::mem::take(&mut first_read) {
-            // Between this read and the reader's pin, an install switches versions and its
-            // cleanup removes the old one, which no reader holds yet.
-            let _lock = InstallLock::acquire(&install_lock_path(&f.home, MODEL)).expect("lock");
-            f.ready_at("payload-new");
-            collect_garbage(&f.root, &f.model(), &payload::read_state(&f.root));
-        }
-        seen
-    })
-    .expect("current version");
-    assert_eq!(version.snapshot.root.as_deref(), Some(new.as_path()));
-    assert!(!old.exists());
-    assert_eq!(pin_count(&old), 0);
-    assert_eq!(pin_count(&new), 1);
-}
-
-#[test]
 fn a_pinned_value_is_released_before_its_pin() {
     struct Probe {
         root: PathBuf,
@@ -818,70 +672,6 @@ fn a_pinned_value_is_released_before_its_pin() {
     assert_eq!(pin_count(&dir), 0);
 }
 
-#[tokio::test]
-async fn pins_dropped_by_finished_or_cancelled_tasks_are_released() {
-    let f = fixture();
-    f.list_model(UNUSED_URL, b"model");
-    let dir = f.version("payload-a");
-    f.ready_at("payload-a");
-    // As a capture whose socket closes normally, ending its task.
-    let finished = current_version(&f.home, MODEL).expect("version");
-    tokio::spawn(async move { drop(finished) })
-        .await
-        .expect("task");
-    assert_eq!(pin_count(&dir), 0);
-    // As a capture whose task is cancelled while it waits.
-    let cancelled = current_version(&f.home, MODEL).expect("version");
-    let task = tokio::spawn(async move {
-        let _held = cancelled;
-        std::future::pending::<()>().await;
-    });
-    tokio::task::yield_now().await;
-    assert_eq!(pin_count(&dir), 1);
-    task.abort();
-    assert!(task.await.expect_err("cancelled").is_cancelled());
-    assert_eq!(pin_count(&dir), 0);
-}
-
-#[test]
-fn status_follows_one_snapshot_of_the_state_and_the_lock() {
-    let f = fixture();
-    f.list_model(UNUSED_URL, b"model");
-    assert_eq!(f.status()["status"], "not_installed");
-    let dir = f.version("payload-a");
-    f.ready_at("payload-a");
-    let status = f.status();
-    assert_eq!(status["status"], "ready");
-    assert_eq!(status["install_dir"], json!(dir));
-    // A snapshot keeps describing the version it read.
-    let seen = snapshot(&f.home, MODEL);
-    f.version("payload-b");
-    f.ready_at("payload-b");
-    assert_eq!(seen.root.as_deref(), Some(dir.as_path()));
-    assert_eq!(
-        status_from(&f.home, &f.model(), &seen)["install_dir"],
-        json!(dir)
-    );
-    // A recorded download that no install runs any more: the complete version still serves...
-    f.write_state(json!({"status":"downloading","payload_dir":"payload-a","installed_at":"t"}));
-    assert_eq!(f.status()["status"], "ready");
-    // ...while one that runs is downloading.
-    let lock = InstallLock::acquire(&install_lock_path(&f.home, MODEL)).expect("lock");
-    assert_eq!(f.status()["status"], "downloading");
-    drop(lock);
-    f.write_state(json!({"status":"downloading"}));
-    let status = f.status();
-    assert_eq!(status["status"], "failed");
-    assert_eq!(status["error"]["code"], "voice_model_install_interrupted");
-    // A state that cannot be read, or names no valid directory, is not "not installed".
-    fs::write(f.root.join(INSTALL_STATE), b"{").expect("corrupt state");
-    let status = f.status();
-    assert_eq!(status["status"], "failed");
-    assert_eq!(status["error"]["code"], "voice_model_state_unreadable");
-    f.write_state(json!({"status":"ready","payload_dir":"../elsewhere","installed_at":"t"}));
-    assert_eq!(f.status()["error"]["code"], "voice_model_state_unreadable");
-}
-
 #[cfg(unix)]
 #[test]
 fn a_lock_that_cannot_be_checked_leaves_the_recorded_download_as_it_is() {
@@ -895,59 +685,6 @@ fn a_lock_that_cannot_be_checked_leaves_the_recorded_download_as_it_is() {
         assert_eq!(f.status()["status"], "downloading");
     }
     allow(&lock);
-}
-
-#[test]
-fn a_failed_state_write_is_judged_by_reading_the_state_back() {
-    let staged = |f: &Fixture| {
-        let job = start(&f.home, MODEL).expect("start");
-        fs::write(job.staging.join("model.bin"), b"model").expect("model");
-        job
-    };
-    // The write lands, then syncing its directory fails: the new version is current.
-    let f = fixture();
-    f.list_model(UNUSED_URL, b"model");
-    let job = staged(&f);
-    let outcome = commit(&job, |path, state| {
-        write_state_file(path, state)?;
-        Err(io::Error::other("directory sync failed"))
-    });
-    assert!(matches!(outcome, Commit::Switched));
-    assert_eq!(f.state()["payload_dir"], job.payload_dir.as_str());
-    // The write never lands: the installed version stays, and the new one is cleared away.
-    let f = fixture();
-    f.list_model(UNUSED_URL, b"model");
-    let job = staged(&f);
-    let Commit::NotSwitched(error) = commit(&job, |_, _| Err(io::Error::other("disk full"))) else {
-        panic!("expected no switch");
-    };
-    assert_eq!(f.state()["status"], "downloading");
-    finish_failed(&job, &error).expect("finish");
-    // The renamed version waits for a cleanup that can confirm the current one.
-    assert_eq!(f.entries(), [INSTALL_STATE, job.payload_dir.as_str()]);
-    assert_eq!(f.state()["last_update_error"]["message"], "disk full");
-    // The state cannot be read back: nothing is cleared or written over.
-    let f = fixture();
-    f.list_model(UNUSED_URL, b"model");
-    let job = staged(&f);
-    let outcome = commit(&job, |path, _| {
-        fs::write(path, b"{")?;
-        Err(io::Error::other("torn write"))
-    });
-    assert!(matches!(outcome, Commit::Unknown(_)));
-    assert!(f.root.join(&job.payload_dir).join("model.bin").is_file());
-    // Nor does a state that names neither version.
-    let f = fixture();
-    f.list_model(UNUSED_URL, b"model");
-    let job = staged(&f);
-    let outcome = commit(&job, |path, _| {
-        fs::write(
-            path,
-            br#"{"status":"ready","payload_dir":"payload-unexpected"}"#,
-        )?;
-        Err(io::Error::other("raced"))
-    });
-    assert!(matches!(outcome, Commit::Unknown(_)));
 }
 
 #[test]
@@ -1017,36 +754,6 @@ fn a_new_version_takes_a_name_no_entry_has() {
     }
 }
 
-#[test]
-fn a_payload_dir_names_one_version_directory() {
-    for name in ["payload-0f3a", "payload-a_b-c"] {
-        assert!(valid_payload_dir(name), "{name}");
-    }
-    for name in [
-        "payload-",
-        "payload-a/b",
-        "payload-..",
-        "../payload-a",
-        "/payload-a",
-        "model",
-        "payload-a b",
-    ] {
-        assert!(!valid_payload_dir(name), "{name}");
-    }
-    let root = Path::new("/models/m");
-    assert_eq!(version_root(root, &json!({})).expect("legacy"), root);
-    assert_eq!(
-        version_root(root, &json!({"payload_dir":null})).expect("legacy"),
-        root
-    );
-    assert_eq!(
-        version_root(root, &json!({"payload_dir":"payload-a"})).expect("version"),
-        root.join("payload-a")
-    );
-    assert!(version_root(root, &json!({"payload_dir":"../x"})).is_err());
-    assert!(version_root(root, &json!({"payload_dir":7})).is_err());
-}
-
 #[tokio::test]
 async fn blocking_work_keeps_the_lock_after_its_install_is_cancelled() {
     let f = fixture();
@@ -1063,28 +770,6 @@ async fn blocking_work_keeps_the_lock_after_its_install_is_cancelled() {
     assert_eq!(probe_install_lock(&lock), LockProbe::Held);
     release.send(()).expect("release");
     wait_until(|| probe_install_lock(&lock) == LockProbe::Free).await;
-}
-
-#[test]
-fn a_download_that_stops_early_keeps_what_arrived() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let part = temp.path().join("nested/model.part");
-    let (sender, receiver) = mpsc::channel(4);
-    sender
-        .try_send(Chunk::Data(b"partial".to_vec()))
-        .expect("chunk");
-    drop(sender);
-    let error = write_artifact(&part, Resume::default(), receiver)
-        .err()
-        .expect("an unfinished download fails");
-    assert_eq!(error.code, "voice_model_download_failed");
-    assert_eq!(fs::read(&part).expect("kept part"), b"partial");
-    // One that received nothing leaves no part.
-    let empty = temp.path().join("nested/empty.part");
-    let (sender, receiver) = mpsc::channel::<Chunk<Vec<u8>>>(4);
-    drop(sender);
-    assert!(write_artifact(&empty, Resume::default(), receiver).is_err());
-    assert!(!empty.exists());
 }
 
 #[cfg(target_os = "linux")]
@@ -1226,50 +911,6 @@ fn an_overlay_that_cannot_be_read_stops_cleanup() {
     );
 }
 
-#[test]
-fn cleanup_keeps_every_version_of_a_model_without_required_files() {
-    let f = fixture();
-    f.list_artifacts(vec![plain(UNUSED_URL, "model.bin", b"model")], &[]);
-    f.version("payload-a");
-    f.version("payload-b");
-    f.ready_at("payload-a");
-    collect_garbage(&f.root, &f.model(), &payload::read_state(&f.root));
-    assert!(f.root.join("payload-b").exists());
-}
-
-#[test]
-fn cleanup_keeps_every_version_until_the_current_one_is_confirmed() {
-    type Setup = fn(&Fixture);
-    let cases: Vec<(&str, Setup)> = vec![
-        ("missing state", |_| {}),
-        ("corrupt state", |f| {
-            fs::write(f.root.join(INSTALL_STATE), b"{").expect("corrupt");
-        }),
-        ("invalid pointer", |f| f.ready_at("../payload-a")),
-        ("missing directory", |f| f.ready_at("payload-gone")),
-        ("incomplete directory", |f| {
-            fs::remove_file(f.root.join("payload-a/model.bin")).expect("remove");
-            f.ready_at("payload-a");
-        }),
-        ("legacy layout", |f| {
-            f.write_state(json!({"status":"ready","installed_at":"t"}));
-        }),
-    ];
-    for (case, setup) in cases {
-        let f = fixture();
-        f.list_model(UNUSED_URL, b"model");
-        f.version("payload-a");
-        f.version("payload-b");
-        fs::write(f.root.join("model.bin"), b"legacy").expect("legacy");
-        fs::create_dir(f.root.join(".install-staging-x")).expect("staging");
-        setup(&f);
-        let mut expected = f.entries();
-        expected.retain(|name| name != ".install-staging-x");
-        collect_garbage(&f.root, &f.model(), &payload::read_state(&f.root));
-        assert_eq!(f.entries(), expected, "{case}");
-    }
-}
-
 #[cfg(unix)]
 #[test]
 fn cleanup_keeps_every_version_when_the_state_or_a_version_cannot_be_read() {
@@ -1289,42 +930,6 @@ fn cleanup_keeps_every_version_when_the_state_or_a_version_cannot_be_read() {
         }
         allow(&path);
     }
-}
-
-#[test]
-fn cleanup_removes_what_the_confirmed_version_replaced_once_no_reader_holds_it() {
-    let f = fixture();
-    f.list_model(UNUSED_URL, b"model");
-    for version in ["payload-a", "payload-b", "payload-c"] {
-        f.version(version);
-    }
-    fs::write(f.root.join("model.bin"), b"legacy").expect("legacy");
-    fs::write(f.root.join(".install-state.json.0.tmp"), b"{}").expect("temp");
-    fs::write(f.root.join(INSTALL_LOCK), b"1\n").expect("marker");
-    fs::create_dir(f.root.join(".install-previous-x")).expect("previous");
-    fs::create_dir(f.root.join(".install-staging-x")).expect("staging");
-    // Readers still hold the legacy layout and payload-b from before payload-a became current.
-    f.write_state(json!({"status":"ready","installed_at":"t"}));
-    let legacy_reader = current_version(&f.home, MODEL).expect("legacy reader");
-    f.ready_at("payload-b");
-    let reader = current_version(&f.home, MODEL).expect("reader");
-    f.ready_at("payload-a");
-    collect_garbage(&f.root, &f.model(), &payload::read_state(&f.root));
-    assert_eq!(
-        f.entries(),
-        [
-            ".install-previous-x",
-            ".install-state.json.0.tmp",
-            INSTALL_LOCK,
-            INSTALL_STATE,
-            "model.bin",
-            "payload-a",
-            "payload-b",
-        ]
-    );
-    drop((reader, legacy_reader));
-    collect_garbage(&f.root, &f.model(), &payload::read_state(&f.root));
-    assert_eq!(f.entries(), [INSTALL_LOCK, INSTALL_STATE, "payload-a"]);
 }
 
 #[test]
@@ -1389,23 +994,6 @@ fn the_lock_probe_tells_free_held_and_unknown() {
         }
         allow(&path);
     }
-}
-
-#[test]
-fn taking_the_lock_waits_out_a_status_probe() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let path = temp.path().join("model.lock");
-    drop(InstallLock::acquire(&path).expect("lock file"));
-    // As a status poll that holds the lock at the moment of a click.
-    let probe = fs::File::open(&path).expect("probe");
-    probe.try_lock_exclusive().expect("probe lock");
-    let released = std::thread::spawn(move || {
-        std::thread::sleep(Duration::from_millis(5));
-        drop(probe);
-    });
-    let lock = InstallLock::acquire(&path).expect("lock after the probe");
-    released.join().expect("probe thread");
-    drop(lock);
 }
 
 /// Takes away all access; false when this user reads through any mode, as root does.

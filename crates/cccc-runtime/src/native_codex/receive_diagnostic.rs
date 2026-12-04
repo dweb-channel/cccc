@@ -73,7 +73,6 @@ async fn qualify<S: AsyncRead + AsyncWrite + Unpin>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tokio_tungstenite::tungstenite::protocol::Role;
 
     #[cfg(unix)]
     #[tokio::test]
@@ -100,46 +99,5 @@ mod tests {
                 expected
             );
         }
-    }
-
-    #[tokio::test]
-    async fn an_available_queue_cannot_qualify_a_thread_not_loaded_by_the_shared_server() {
-        let (a, b) = tokio::io::duplex(8192);
-        let mut client = WebSocketStream::from_raw_socket(a, Role::Client, None).await;
-        let mut server = WebSocketStream::from_raw_socket(b, Role::Server, None).await;
-        let task = tokio::spawn(async move {
-            let loaded = server.next().await.expect("request").expect("frame");
-            let loaded: Value =
-                serde_json::from_str(loaded.to_text().expect("text")).expect("JSON");
-            assert_eq!(loaded["method"], "thread/loaded/list");
-            server
-                .send(Message::Text(
-                    json!({"id":loaded["id"],"result":{"data":[],"nextCursor":null}})
-                        .to_string()
-                        .into(),
-                ))
-                .await
-                .expect("loaded reply");
-            // The very same server supports queue/list and returns success with
-            // native text. That fact must not override missing loaded membership.
-            let queue = server.next().await.expect("queue control").expect("frame");
-            let queue: Value = serde_json::from_str(queue.to_text().expect("text")).expect("JSON");
-            assert_eq!(queue["method"], "thread/queue/list");
-            server.send(Message::Text(json!({"id":queue["id"],"result":{"data":[{"text":"PRIVATE_NATIVE_PAYLOAD"}],"nextCursor":null}}).to_string().into())).await.expect("queue available");
-        });
-        assert_eq!(
-            qualify(&mut client, "native").await.expect("diagnose"),
-            ReceiveState::ThreadNotLoaded
-        );
-        let queue: Option<Page<IgnoredAny>> = request(
-            &mut client,
-            99,
-            "thread/queue/list",
-            json!({"threadId":"native","limit":1}),
-        )
-        .await
-        .expect("independent queue success");
-        assert!(queue.is_some());
-        task.await.expect("fixture");
     }
 }

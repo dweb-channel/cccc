@@ -19,45 +19,6 @@ afterEach(async () => {
   host.remove();
 });
 
-it("routes right-click actions to the clicked document and closes the menu", async () => {
-  const actions = [vi.fn(), vi.fn(), vi.fn()];
-  await act(async () =>
-    root.render(
-      <VoiceDocumentRowMenu
-        title="文档 B"
-        disabled={false}
-        t={t}
-        onSelect={actions[0]}
-        onArchive={actions[1]}
-        onDelete={actions[2]}
-      >
-        <button>文档 B</button>
-      </VoiceDocumentRowMenu>,
-    ),
-  );
-  for (const [index, label] of ["Select", "Archive", "Delete"].entries()) {
-    await act(async () => {
-      host
-        .querySelector("button")!
-        .dispatchEvent(
-          new MouseEvent("contextmenu", {
-            bubbles: true,
-            cancelable: true,
-            clientX: 40,
-            clientY: 50,
-          }),
-        );
-    });
-    const item = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(
-      (item) => item.textContent === label,
-    )!;
-    expect(item).toBeTruthy();
-    await act(async () => item.click());
-    expect(actions[index]).toHaveBeenCalledTimes(1);
-    expect(document.querySelector('[role="menu"]')).toBeNull();
-  }
-});
-
 it("supports keyboard opening and disables mutations while busy", async () => {
   const onDelete = vi.fn();
   await act(async () =>

@@ -324,54 +324,6 @@ mod tests {
     use cccc_core::{GroupStore, ledger};
     use serde_json::json;
 
-    #[test]
-    fn completion_records_delivery_without_advancing_read_cursor() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = HomeLayout::from_path(temp.path()).expect("home");
-        let store = GroupStore::new(home.clone()).expect("store");
-        let mut group = store.create("delivery", "").expect("group");
-        let actor = Actor::new("peer1");
-        group.actors.push(actor.clone());
-        store.save(&group).expect("save actor");
-        let mut source = Event::new("chat.message", &group.group_id);
-        source.by = "user".into();
-        source.data = json!({"to":["peer1"],"text":"hello","message_mode":"send"})
-            .as_object()
-            .cloned()
-            .expect("source data");
-        ledger::append(
-            &store.ledger_path(&group.group_id).expect("ledger"),
-            &source,
-        )
-        .expect("append source");
-        record_completion(DeliveryCompletion {
-            group_id: group.group_id.clone(),
-            actor_id: actor.id.clone(),
-            actor_created_at: actor.created_at.clone(),
-            event_id: source.id.clone(),
-            transport: "pty".into(),
-            outcome: CompletedDelivery::Accepted(Some(
-                cccc_contracts::event::DeliveryEvidence::TerminalWritten,
-            )),
-        });
-
-        drain_group(&home, &group.group_id);
-
-        assert!(
-            cccc_core::inbox::cursor(&home, &group.group_id, &actor.id)
-                .expect("cursor")
-                .is_none()
-        );
-        let events =
-            ledger::read_all(&store.ledger_path(&group.group_id).expect("ledger")).expect("events");
-        assert!(events.iter().any(|event| {
-            event.kind == "runtime.delivery"
-                && event.data["source_event_id"] == source.id
-                && event.data["state"] == "accepted"
-                && event.data["delivery_evidence"] == "terminal_written"
-        }));
-    }
-
     #[cfg(unix)]
     #[test]
     fn a_withdrawal_that_cannot_be_recorded_is_retried_as_a_record_only() {

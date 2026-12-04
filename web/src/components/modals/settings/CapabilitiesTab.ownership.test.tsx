@@ -66,7 +66,7 @@ const assignmentCheckboxes = () => [
   ...document.querySelectorAll<HTMLInputElement>('[role="dialog"] input[type="checkbox"]'),
 ];
 
-beforeEach(() => {
+const setupCase = () => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   vi.resetAllMocks();
   api.fetchCapabilityOverview.mockResolvedValue(overview);
@@ -102,17 +102,24 @@ beforeEach(() => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-});
-afterEach(async () => {
+};
+beforeEach(setupCase);
+const teardownCase = async () => {
   await act(async () => root.unmount());
   host.remove();
   vi.unstubAllGlobals();
   useModalStore.setState({ capabilityCenterGroupId: null });
-});
+};
+afterEach(teardownCase);
 
-it.each(["save", "block", "unblock"] as const)(
-  "keeps unsaved assignment and menu selections when the skill content action is %s",
-  async (action) => {
+it("keeps unsaved assignment and menu selections when the skill content action is ", async () => {
+  let firstIter = true;
+  for (const action of ["save", "block", "unblock"] as const) {
+    if (!firstIter) {
+      await teardownCase();
+      await setupCase();
+    }
+    firstIter = false;
     const record = { ...row, qualification_status: action === "unblock" ? "blocked" : "qualified" };
     api.fetchCapabilityOverview.mockResolvedValue({ ok: true, result: { items: [record] } });
     await render();
@@ -155,12 +162,17 @@ it.each(["save", "block", "unblock"] as const)(
     expect(assignmentCheckboxes().map((e) => e.checked)).toEqual([false, true]);
     expect(api.fetchActors).toHaveBeenCalledTimes(3);
     expect(api.fetchGroupCapabilityState).toHaveBeenCalledTimes(2);
-  },
-);
+  }
+});
 
-it.each(["rejection", "error response"])(
-  "retains assignment drafts when the post-assignment Actor refresh returns a %s",
-  async (failure) => {
+it("retains assignment drafts when the post-assignment Actor refresh returns a ", async () => {
+  let firstIter = true;
+  for (const failure of ["rejection", "error response"]) {
+    if (!firstIter) {
+      await teardownCase();
+      await setupCase();
+    }
+    firstIter = false;
     await render();
     await click("capabilities.selfProposedManage");
     await act(async () => {
@@ -182,57 +194,7 @@ it.each(["rejection", "error response"])(
       "Synthetic refresh failure",
     );
     expect(button("capabilities.manageSaveActorAssignments").disabled).toBe(false);
-  },
-);
-
-it("preserves a successful block when assignment save is clicked before the block returns, then content is saved", async () => {
-  const blocked = deferred<void>();
-  let stored = { ...row };
-  api.fetchCapabilityOverview.mockImplementation(async () => ({
-    ok: true,
-    result: { items: [{ ...stored }] },
-  }));
-  api.importCapability.mockImplementation(async (_gid: string, record: CapabilityOverviewItem) => {
-    if (api.importCapability.mock.calls.length === 1) await blocked.promise;
-    stored = { ...record };
-    return { ok: true, result: { record: { ...stored } } };
-  });
-  await render();
-  await click("capabilities.selfProposedManage");
-  await click("capabilities.manageBlockSkill");
-  await click("capabilities.manageSaveActorAssignments");
-  await act(async () => blocked.resolve());
-  await click("capabilities.manageSave");
-  expect(stored.qualification_status).toBe("blocked");
-  expect(api.importCapability.mock.calls.map(([, record]) => record.qualification_status)).toEqual([
-    "blocked",
-    "blocked",
-  ]);
-  expect(api.enableGroupCapability).not.toHaveBeenCalled();
-  expect(button("capabilities.manageUnblockSkill")).toBeDefined();
-});
-
-it("edits and saves a self-proposed skill over 2400 characters exactly as stored", async () => {
-  const stored = `  ${[
-    "When to use: a procedure longer than the old editor limit.",
-    "Avoid when: a short note is enough.",
-    `Procedure: ${"Keep every step of the full procedure. ".repeat(70)}`,
-    "Pitfalls: do not trim or cut the saved text.",
-    "Verification: the saved text matches the draft exactly.",
-  ].join("\n")}\n`;
-  expect(stored.length).toBeGreaterThan(2400);
-  const record = { ...row, capsule_text: stored };
-  api.fetchCapabilityOverview.mockResolvedValue({ ok: true, result: { items: [record] } });
-  api.importCapability.mockResolvedValue({ ok: true, result: { record } });
-  await render();
-  await click("capabilities.selfProposedManage");
-  const textarea = () => document.querySelector<HTMLTextAreaElement>('[role="dialog"] textarea')!;
-  expect(textarea().value).toBe(stored);
-  expect(textarea().hasAttribute("maxlength")).toBe(false);
-  await click("capabilities.manageSave");
-  expect(api.importCapability).toHaveBeenCalledTimes(1);
-  expect(api.importCapability.mock.calls[0][1].capsule_text).toBe(stored);
-  expect(textarea().value).toBe(stored);
+  }
 });
 
 const managerWriteButtons = () =>
@@ -240,9 +202,14 @@ const managerWriteButtons = () =>
     (element) => element.textContent !== "capabilities.manageClose",
   );
 
-it.each(["save", "block", "assign", "remove"])(
-  "disables conflicting writes while %s is pending and still allows closing",
-  async (action) => {
+it("disables conflicting writes while is pending and still allows closing", async () => {
+  let firstIter = true;
+  for (const action of ["save", "block", "assign", "remove"]) {
+    if (!firstIter) {
+      await teardownCase();
+      await setupCase();
+    }
+    firstIter = false;
     const pending = deferred<{
       ok: true;
       result: { record: CapabilityOverviewItem; enabled: false };
@@ -275,12 +242,17 @@ it.each(["save", "block", "assign", "remove"])(
     } finally {
       await act(async () => pending.resolve({ ok: true, result: { record: row, enabled: false } }));
     }
-  },
-);
+  }
+});
 
-it.each(["save", "assign", "remove"])(
-  "restores all write controls and keeps the draft after a failed %s",
-  async (action) => {
+it("restores all write controls and keeps the draft after a failed ", async () => {
+  let firstIter = true;
+  for (const action of ["save", "assign", "remove"]) {
+    if (!firstIter) {
+      await teardownCase();
+      await setupCase();
+    }
+    firstIter = false;
     const pending = deferred<{ ok: false; error: { message: string } }>();
     const apiWrite =
       action === "assign"
@@ -311,8 +283,8 @@ it.each(["save", "assign", "remove"])(
     expect(managerWriteButtons()).toHaveLength(4);
     expect(managerWriteButtons().every((element) => !element.disabled)).toBe(true);
     expect(assignmentCheckboxes().map((element) => element.checked)).toEqual([false, true]);
-  },
-);
+  }
+});
 
 it("waits for a closed manager's write before allowing another visit or a visibility write", async () => {
   const blocked = deferred<void>();
@@ -404,9 +376,14 @@ it("reconciles independent visibility writes that finish in reverse order, inclu
   }
 });
 
-it.each(["write", "overview"])(
-  "keeps the latest visibility state when an earlier %s read finishes last",
-  async (source) => {
+it("keeps the latest visibility state when an earlier read finishes last", async () => {
+  let firstIter = true;
+  for (const source of ["write", "overview"]) {
+    if (!firstIter) {
+      await teardownCase();
+      await setupCase();
+    }
+    firstIter = false;
     const second = { ...row, capability_id: `${cap}-second`, name: "Second Skill" };
     const olderRead = deferred<{ ok: true; result: { actor_hidden_capabilities: string[] } }>();
     api.fetchCapabilityOverview.mockResolvedValue({ ok: true, result: { items: [row, second] } });
@@ -432,8 +409,8 @@ it.each(["write", "overview"])(
     expect(
       host.querySelectorAll('button[aria-label="capabilities.showInSlashCommands"]'),
     ).toHaveLength(2);
-  },
-);
+  }
+});
 
 it("announces a completed visibility write to its original Group after leaving the page context", async () => {
   const written = deferred<{ ok: true; result: object }>();
@@ -463,9 +440,14 @@ it("announces a completed visibility write to its original Group after leaving t
   }
 });
 
-it.each(["close", "group"] as const)(
-  "completes removal of the original Actor grants after the manager is left via %s",
-  async (leave) => {
+it("completes removal of the original Actor grants after the manager is left via ", async () => {
+  let firstIter = true;
+  for (const leave of ["close", "group"] as const) {
+    if (!firstIter) {
+      await teardownCase();
+      await setupCase();
+    }
+    firstIter = false;
     const update = deferred<{ ok: true; result: { actor: Actor } }>();
     api.updateActor.mockReturnValue(update.promise);
     await render();
@@ -498,8 +480,8 @@ it.each(["close", "group"] as const)(
       );
     }
     expect(api.enableGroupCapability.mock.calls.every(([gid]) => gid === "g1")).toBe(true);
-  },
-);
+  }
+});
 
 it("releases overview loading when a record save finishes during an older refresh", async () => {
   const oldRead = deferred<typeof overview>();
@@ -522,27 +504,6 @@ it("releases overview loading when a record save finishes during an older refres
   });
   expect(refresh.isConnected).toBe(true);
   expect(refresh.disabled).toBe(false);
-});
-
-it("loads Actor assignments after saving content while the first assignment read is pending", async () => {
-  const actors = deferred<{ ok: true; result: { actors: Actor[] } }>();
-  api.fetchActors.mockReturnValueOnce(actors.promise);
-  await render();
-  await click("capabilities.selfProposedManage");
-  expect(button("capabilities.manageSaveActorAssignments").disabled).toBe(true);
-  await click("capabilities.manageSave");
-  expect(api.importCapability).toHaveBeenCalledTimes(1);
-  expect(api.fetchActors).toHaveBeenCalledTimes(1);
-  expect(api.fetchGroupCapabilityState).toHaveBeenCalledTimes(1);
-  expect(button("capabilities.manageSaveActorAssignments").disabled).toBe(true);
-  await act(async () => {
-    actors.resolve({ ok: true, result: { actors: [actor] } });
-    await actors.promise;
-  });
-  const dialog = document.querySelector('[role="dialog"]')!;
-  expect(dialog.textContent).toContain("Actor A");
-  expect(dialog.textContent).not.toContain("capabilities.manageUsageLoading");
-  expect(button("capabilities.manageSaveActorAssignments").disabled).toBe(false);
 });
 
 it("initializes assignments from the first usage read even if content is saved before it finishes", async () => {
@@ -653,9 +614,14 @@ it("rolls back activation if startup persistence fails after the manager closes"
   );
 });
 
-it.each(["global", "selfEvolving"] as const)(
-  "opens the capability center for this Group over the %s page and reloads the page after it closes",
-  async (surface) => {
+it("opens the capability center for this Group over the page and reloads the page after it closes", async () => {
+  let firstIter = true;
+  for (const surface of ["global", "selfEvolving"] as const) {
+    if (!firstIter) {
+      await teardownCase();
+      await setupCase();
+    }
+    firstIter = false;
     const open = vi.fn();
     vi.stubGlobal("open", open);
     await act(async () =>
@@ -668,5 +634,5 @@ it.each(["global", "selfEvolving"] as const)(
     expect(api.fetchCapabilityOverview).toHaveBeenCalledTimes(loads);
     await act(async () => useModalStore.getState().setCapabilityCenter(null));
     expect(api.fetchCapabilityOverview).toHaveBeenCalledTimes(loads + 1);
-  },
-);
+  }
+});

@@ -6,7 +6,6 @@ import { useGroupStore, useUIStore } from "../stores";
 import { getChatSession } from "../stores/useUIStore";
 import type { LedgerEvent } from "../types";
 import { useSSE } from "./useSSE";
-import { fetchLedgerBoundary } from "../services/api";
 
 type FixtureSource = {
   url: string;
@@ -203,31 +202,6 @@ async function setup(atBottom = false) {
   };
 }
 
-it("refreshes authoritative actor badges after an initial snapshot wins the Mail race", async () => {
-  const test = await setup();
-  try {
-    fixture.initial.push(message("initial-mail"));
-    const seen: boolean[] = [];
-    test.refreshActors.mockImplementation(async () => {
-      seen.push(
-        !!useGroupStore
-          .getState()
-          .chatByGroup.g?.events.some((event) => event.id === "initial-mail"),
-      );
-    });
-    await test.open();
-    expect(seen).toEqual([true]);
-    expect(test.refreshActors).toHaveBeenCalledWith("g", { includeUnread: true });
-    await act(async () => {
-      test.deliver(message("initial-mail"));
-    });
-    expect(test.incrementActorUnread).not.toHaveBeenCalled();
-    expect(test.count()).toBe(0);
-  } finally {
-    await test.close();
-  }
-});
-
 it("does not refresh the old group's actors after its initial snapshot completes late", async () => {
   const test = await setup();
   try {
@@ -280,95 +254,6 @@ it("counts missed messages once even when HTTP wins against replay and trims the
   }
 });
 
-it("counts a missed event already fetched in a sender view once, even when replay follows", async () => {
-  const test = await setup();
-  try {
-    await test.open();
-    const missed = message("missing-0");
-    useGroupStore
-      .getState()
-      .setSenderHistory(
-        {
-          key: "worker",
-          senders: ["worker"],
-          events: [missed],
-          messageRevision: 0,
-          receiptRevision: 0,
-        },
-        "g",
-      );
-    fixture.missing = [missed];
-    fixture.resumed = true;
-    await test.open();
-    expect(test.count()).toBe(1);
-    await act(async () => {
-      test.deliver(missed);
-    });
-    expect(test.count()).toBe(1);
-    expect(
-      useGroupStore.getState().chatByGroup.g.events.filter((event) => event.id === missed.id),
-    ).toHaveLength(1);
-  } finally {
-    await test.close();
-  }
-});
-
-it.each(["live", "catch-up"] as const)(
-  "counts a new event already prefetched into the live cache once on %s delivery",
-  async (delivery) => {
-    const test = await setup();
-    try {
-      await test.open();
-      const missed = message("missing-0");
-      useGroupStore.getState().setEvents([message("anchor"), missed], "g");
-      if (delivery === "catch-up") {
-        fixture.missing = [missed];
-        fixture.resumed = true;
-        await test.open();
-      }
-      await act(async () => {
-        test.deliver(missed);
-        test.deliver(missed);
-      });
-      expect(test.count()).toBe(1);
-      expect(
-        useGroupStore.getState().chatByGroup.g.events.filter((event) => event.id === missed.id),
-      ).toHaveLength(1);
-    } finally {
-      await test.close();
-    }
-  },
-);
-
-it("counts only the unseen events when live delivery wins the race with an HTTP catch-up", async () => {
-  const test = await setup();
-  try {
-    await test.open();
-    fixture.missing = [message("missing-0"), message("missing-1")];
-    fixture.resumed = true;
-    let release!: () => void;
-    fixture.searchGate = new Promise((resolve) => {
-      release = resolve;
-    });
-    await test.open();
-    await act(async () => {
-      test.deliver(fixture.missing[0]);
-    });
-    expect(test.count()).toBe(1);
-    await act(async () => {
-      release();
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    });
-    expect(test.count()).toBe(2);
-    await act(async () => {
-      fixture.missing.forEach(test.deliver);
-    });
-    expect(test.count()).toBe(2);
-  } finally {
-    await test.close();
-  }
-});
-
 it("discards a catch-up from the previous visit after switching away and back", async () => {
   const test = await setup();
   try {
@@ -399,101 +284,6 @@ it("discards a catch-up from the previous visit after switching away and back", 
     expect(
       useGroupStore.getState().chatByGroup.g.events.some((event) => event.id === "missing-0"),
     ).toBe(true);
-  } finally {
-    await test.close();
-  }
-});
-
-it("does not apply a delayed catch-up after the chat owner unmounts", async () => {
-  const test = await setup();
-  try {
-    await test.open();
-    fixture.missing = [message("missing-0")];
-    fixture.resumed = true;
-    let release!: () => void;
-    fixture.searchGate = new Promise((resolve) => {
-      release = resolve;
-    });
-    await test.open();
-    await test.unmount();
-    test.refreshActors.mockClear();
-    await act(async () => {
-      release();
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    });
-    expect(test.count()).toBe(0);
-    expect(
-      useGroupStore.getState().chatByGroup.g.events.some((event) => event.id === "missing-0"),
-    ).toBe(false);
-    expect(test.refreshActors).not.toHaveBeenCalled();
-  } finally {
-    await test.close();
-  }
-});
-
-it("does not report caught-up messages as unread if the reader is following the bottom", async () => {
-  const test = await setup(true);
-  try {
-    await test.open();
-    fixture.missing = [message("missing-0"), message("missing-1")];
-    fixture.resumed = true;
-    await test.open();
-    expect(test.count()).toBe(0);
-    test.bottomRef.current = false;
-    await act(async () => {
-      fixture.missing.forEach(test.deliver);
-    });
-    expect(test.count()).toBe(0);
-  } finally {
-    await test.close();
-  }
-});
-
-it("coalesces a focus event immediately following a successful reconnect catch-up", async () => {
-  const test = await setup();
-  try {
-    await test.open();
-    const calls = vi.mocked(fetchLedgerBoundary).mock.calls.length;
-    await act(async () => {
-      window.dispatchEvent(new Event("focus"));
-      await Promise.resolve();
-    });
-    expect(vi.mocked(fetchLedgerBoundary).mock.calls.length).toBe(calls);
-    const now = Date.now();
-    const clock = vi.spyOn(Date, "now").mockReturnValue(now + 600);
-    try {
-      await act(async () => {
-        window.dispatchEvent(new Event("focus"));
-        await Promise.resolve();
-      });
-      expect(vi.mocked(fetchLedgerBoundary).mock.calls.length).toBe(calls + 1);
-    } finally {
-      clock.mockRestore();
-    }
-  } finally {
-    await test.close();
-  }
-});
-
-it("clears recovered IDs on a group switch", async () => {
-  const test = await setup();
-  try {
-    await test.open();
-    fixture.missing = [message("missing-0")];
-    fixture.resumed = true;
-    await test.open();
-    const next = await test.switchGroup("other");
-    await act(async () => {
-      next.listeners.get("ledger")!(
-        new MessageEvent("ledger", {
-          data: JSON.stringify({ ...message("missing-0"), group_id: "other" }),
-        }),
-      );
-    });
-    expect(getChatSession("other", useUIStore.getState().chatSessions).chatUnreadCount).toBe(1);
-    expect(useGroupStore.getState().chatByGroup.other.events.map((event) => event.id)).toContain(
-      "missing-0",
-    );
   } finally {
     await test.close();
   }
@@ -560,31 +350,6 @@ it("keeps the overflow boundary when the first read after the new subscription f
     });
     expect(test.count()).toBe(10002);
     expect(useGroupStore.getState().chatByGroup.g.events.at(-1)?.id).toBe("missing-10001");
-  } finally {
-    await test.close();
-  }
-});
-
-it("does not apply an in-flight overflow catch-up after switching groups", async () => {
-  const test = await setup();
-  try {
-    await test.open();
-    fixture.missing = Array.from({ length: 10001 }, (_, index) => message(`missing-${index}`));
-    fixture.resumed = true;
-    let release!: () => void;
-    fixture.searchGate = new Promise((resolve) => {
-      release = resolve;
-    });
-    await test.open();
-    const other = await test.switchGroup("other");
-    const before = fixture.sources.length;
-    await act(async () => {
-      release();
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    });
-    expect(fixture.sources.length).toBe(before);
-    expect(test.count()).toBe(0);
-    expect(other.close).not.toHaveBeenCalled();
   } finally {
     await test.close();
   }

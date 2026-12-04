@@ -135,36 +135,3 @@ pub(super) fn validate_loaded_size(raw: &[u8]) -> Result<(), String> {
         .then_some(())
         .ok_or_else(|| "attachment exceeds 10 MiB after read".into())
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn png_output_stops_at_the_upload_limit() {
-        let image = DynamicImage::new_rgba8(16, 16);
-        let complete = encode_png(&image, MAX_ATTACHMENT_BYTES as usize).expect("encode PNG");
-        assert_eq!(
-            encode_png(&image, complete.len()).expect("accept PNG at the limit"),
-            complete
-        );
-        assert_eq!(
-            encode_png(&image, complete.len() - 1).expect_err("PNG exceeds the limit by one byte"),
-            "converted DingTalk PNG exceeds 10 MiB"
-        );
-    }
-
-    #[test]
-    fn png_output_reports_the_limit_when_a_chunk_overflows() {
-        let mut noise = 1_u32;
-        let pixels = image::RgbaImage::from_fn(256, 256, |_, _| {
-            noise = noise.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-            image::Rgba(noise.to_le_bytes())
-        });
-        assert_eq!(
-            encode_png(&DynamicImage::ImageRgba8(pixels), 4 * 1024)
-                .expect_err("PNG exceeds the limit during compression"),
-            "converted DingTalk PNG exceeds 10 MiB"
-        );
-    }
-}

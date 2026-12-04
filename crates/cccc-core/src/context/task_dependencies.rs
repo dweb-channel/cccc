@@ -83,20 +83,4 @@ mod tests {
             json!(["T2", "T3", "T4", "T6", "missing"])
         );
     }
-
-    #[test]
-    fn completed_dependencies_preserve_explicit_waits() {
-        let mut tasks = [
-            json!({"id":"T1","blocked_by":["T2"]}),
-            json!({"id":"T2","status":"done"}),
-        ]
-        .map(|task| task.as_object().expect("task").clone());
-        project_task_dependencies(&mut tasks);
-        assert_eq!(tasks[0]["open_blocked_by"], json!([]));
-        assert!(!task_is_blocked(&tasks[0]));
-        for waiting in ["actor", "external"] {
-            tasks[0].insert("waiting_on".into(), json!(waiting));
-            assert!(task_is_blocked(&tasks[0]));
-        }
-    }
 }

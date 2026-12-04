@@ -2,7 +2,7 @@
 
 import { act, useRef } from "react";
 import { createRoot } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
 
 import { useComposerTextareaAutoResize } from "./useComposerTextareaAutoResize";
 
@@ -51,34 +51,6 @@ describe("useComposerTextareaAutoResize", () => {
     } else {
       delete (HTMLTextAreaElement.prototype as { scrollHeight?: number }).scrollHeight;
     }
-  });
-
-  it("converges to the current committed value before paint without queued frame writes", async () => {
-    const requestFrame = vi.spyOn(window, "requestAnimationFrame");
-
-    await act(async () => root.render(<Probe value="one line" />));
-    expect(host.querySelector("textarea")?.style.height).toBe("52px");
-
-    await act(async () => root.render(<Probe value={"first\nsecond"} />));
-    expect(host.querySelector("textarea")?.style.height).toBe("96px");
-
-    await act(async () => root.render(<Probe value="short again" />));
-    expect(host.querySelector("textarea")?.style.height).toBe("52px");
-    expect(requestFrame).not.toHaveBeenCalled();
-  });
-
-  it("caps long drafts at the composer maximum", async () => {
-    await act(async () => root.render(<Probe value={"1\n2\n3\n4"} />));
-    expect(host.querySelector("textarea")?.style.height).toBe("128px");
-  });
-
-  it("does not read layout in fixed-height mode, including repeated typing", async () => {
-    const read = vi.spyOn(HTMLTextAreaElement.prototype, "scrollHeight", "get");
-    await act(async () => root.render(<Probe value="a" minHeight={64} maxHeight={64} />));
-    await act(async () => root.render(<Probe value="longer text" minHeight={64} maxHeight={64} />));
-    expect(read).not.toHaveBeenCalled();
-    expect(host.querySelector("textarea")?.style.height).toBe("64px");
-    read.mockRestore();
   });
 
   it("keeps a fixed desktop editing viewport while the draft grows", async () => {

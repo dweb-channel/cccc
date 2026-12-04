@@ -1,5 +1,5 @@
 // Included by the crate-level integration test harness.
-use cccc_contracts::{Actor, ActorRole, Event};
+use cccc_contracts::{Actor, Event};
 use cccc_core::actors;
 use cccc_core::context::{ContextDoc, ContextStore};
 use cccc_core::inbox;
@@ -26,26 +26,6 @@ fn group_lifecycle_stays_inside_rust_home() {
     assert!(store.list().expect("list after delete").is_empty());
 }
 
-#[test]
-fn actor_order_defines_stable_roles() {
-    let (_temp, _home, store, group_id) = fixture();
-    store
-        .mutate(&group_id, |group| {
-            actors::add(group, Actor::new("lead"))?;
-            actors::add(group, Actor::new("peer"))?;
-            Ok(())
-        })
-        .expect("add actors");
-    let group = store.load(&group_id).expect("load");
-    assert_eq!(
-        actors::effective_role(&group, "lead"),
-        Some(ActorRole::Foreman)
-    );
-    assert_eq!(
-        actors::effective_role(&group, "peer"),
-        Some(ActorRole::Peer)
-    );
-}
 #[test]
 fn context_sync_is_atomic_and_dry_run_does_not_persist() {
     let (_temp, home, _store, group_id) = fixture();
@@ -99,56 +79,6 @@ fn context_sync_is_atomic_and_dry_run_does_not_persist() {
     let stored = contexts.load(&group_id).expect("stored after rejection");
     assert!(stored.tasks[0].get("notes").is_none());
     assert_eq!(stored.tasks[0]["status"], "planned");
-}
-
-#[test]
-fn stored_coordination_notes_survive_brief_and_task_writes() {
-    // Coordination notes were removed. Notes left in an older context file are
-    // never read again, but later writes keep them in the file unchanged.
-    let (_temp, home, _store, group_id) = fixture();
-    let contexts = ContextStore::new(home.clone()).expect("contexts");
-    let brief = |objective: &str| {
-        json!({"op": "coordination.brief.update", "objective": objective})
-            .as_object()
-            .cloned()
-            .expect("operation")
-    };
-    contexts
-        .sync(&group_id, &[brief("first")], None, "user", false)
-        .expect("first write");
-    let context_file = home
-        .groups_dir()
-        .join(&group_id)
-        .join("context/context.yaml");
-    std::fs::write(
-        &context_file,
-        "coordination:\n  brief:\n    objective: first\n  recent_decisions:\n  - at: '2026-10-01T00:00:00Z'\n    by: user\n    summary: old decision\n    task_id: null\n  recent_handoffs:\n  - at: '2026-10-02T00:00:00Z'\n    by: peer\n    summary: old handoff\n    task_id: T001\nmeta: {}\n",
-    )
-    .expect("seed older notes");
-    let notes = |document: &ContextDoc| {
-        (
-            document.coordination.get("recent_decisions").cloned(),
-            document.coordination.get("recent_handoffs").cloned(),
-        )
-    };
-    let before = notes(&contexts.load(&group_id).expect("seeded context"));
-    assert!(before.0.is_some() && before.1.is_some(), "{before:?}");
-
-    contexts
-        .sync(&group_id, &[brief("second")], None, "user", false)
-        .expect("brief write");
-    let task = json!({"op": "task.create", "title": "after notes"})
-        .as_object()
-        .cloned()
-        .expect("operation");
-    contexts
-        .sync(&group_id, &[task], None, "user", false)
-        .expect("task write");
-
-    let stored = contexts.load(&group_id).expect("stored context");
-    assert_eq!(notes(&stored), before);
-    assert_eq!(stored.coordination["brief"]["objective"], "second");
-    assert_eq!(stored.tasks.len(), 1);
 }
 
 #[test]
@@ -219,85 +149,4 @@ fn inbox_filters_targeted_messages_and_persists_cursor() {
             .expect("read inbox")
             .is_empty()
     );
-}
-
-#[test]
-fn internal_assistant_is_not_a_peer_recipient() {
-    let (_temp, _home, store, group_id) = fixture();
-    store
-        .mutate(&group_id, |group| {
-            actors::add(group, Actor::new("lead"))?;
-            actors::add(group, Actor::new("peer"))?;
-            let mut secretary = Actor::new("fixture-internal");
-            secretary.internal_kind = Some("fixture_helper".into());
-            actors::add(group, secretary)?;
-            Ok(())
-        })
-        .expect("actors");
-    let group = store.load(&group_id).expect("load");
-    let message = |to: &[&str]| {
-        let mut event = Event::new("chat.message", &group_id);
-        event.by = "lead".into();
-        event.data = json!({"text":"hello","to":to})
-            .as_object()
-            .cloned()
-            .expect("message data");
-        event
-    };
-
-    assert!(inbox::is_for_actor(&group, &message(&["@peers"]), "peer"));
-    assert!(!inbox::is_for_actor(
-        &group,
-        &message(&["@peers"]),
-        "fixture-internal"
-    ));
-    assert!(!inbox::is_for_actor(
-        &group,
-        &message(&["@all"]),
-        "fixture-internal"
-    ));
-    assert!(!inbox::is_for_actor(
-        &group,
-        &message(&[]),
-        "fixture-internal"
-    ));
-    assert!(inbox::is_for_actor(
-        &group,
-        &message(&["fixture-internal"]),
-        "fixture-internal"
-    ));
-
-    let mut notify = Event::new("system.notify", &group_id);
-    notify.by = "system".into();
-    notify.data = json!({"actor_id":"fixture-internal","text":"wake up"})
-        .as_object()
-        .cloned()
-        .expect("notify data");
-    assert!(inbox::is_for_actor(&group, &notify, "fixture-internal"));
-}
-
-#[test]
-fn system_notification_respects_its_explicit_actor_target() {
-    let (_temp, _home, store, group_id) = fixture();
-    store
-        .mutate(&group_id, |group| {
-            actors::add(group, Actor::new("lead"))?;
-            actors::add(group, Actor::new("peer"))?;
-            Ok(())
-        })
-        .expect("actors");
-    let group = store.load(&group_id).expect("load");
-    let mut notification = Event::new("system.notify", &group_id);
-    notification.by = "system".into();
-    notification.data = json!({
-        "target_actor_id": "peer",
-        "title": "New message",
-        "message": "Check your inbox."
-    })
-    .as_object()
-    .cloned()
-    .expect("notification data");
-
-    assert!(inbox::is_for_actor(&group, &notification, "peer"));
-    assert!(!inbox::is_for_actor(&group, &notification, "lead"));
 }

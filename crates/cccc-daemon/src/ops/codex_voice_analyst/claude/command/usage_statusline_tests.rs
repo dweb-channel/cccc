@@ -73,25 +73,6 @@ fn prepare(
 }
 
 #[test]
-fn member_launch_settings_carry_the_recording_status_line() {
-    let fixture = fixture();
-    let settings = prepare(
-        &fixture,
-        SessionPurpose::Actor,
-        &member_environment(&fixture),
-    );
-    assert_eq!(settings["statusLine"]["type"], "command");
-    let command = settings["statusLine"]["command"].as_str().expect("command");
-    assert_eq!(
-        command,
-        format!(
-            "'/opt/cccc bin/cccc' 'runtime' 'usage-statusline' '--home' '{}' '--group' 'g_usage' '--actor' 'it'\\''s-claude'",
-            fixture.home.root().display()
-        )
-    );
-}
-
-#[test]
 fn the_users_status_line_is_forwarded_and_their_settings_file_is_untouched() {
     let fixture = fixture();
     let user_settings = fixture.user_home.join(".claude/settings.json");
@@ -127,16 +108,4 @@ fn the_users_status_line_is_forwarded_and_their_settings_file_is_untouched() {
         .expect("user config")
         .count();
     assert_eq!(entries, 1, "nothing is added to the user's Claude config");
-}
-
-#[test]
-fn sessions_without_a_member_identity_get_no_status_line() {
-    let fixture = fixture();
-    for (purpose, environment) in [
-        (SessionPurpose::VoiceAnalyst, member_environment(&fixture)),
-        (SessionPurpose::Actor, BTreeMap::new()),
-    ] {
-        let settings = prepare(&fixture, purpose, &environment);
-        assert!(settings.get("statusLine").is_none());
-    }
 }

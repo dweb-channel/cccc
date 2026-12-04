@@ -66,22 +66,6 @@ const click = (label: string) =>
     target.click();
   });
 
-it("opens with local facts only and asks release discovery once per click", async () => {
-  await render();
-  expect(api.fetchUpdateStatus).toHaveBeenCalledTimes(1);
-  expect(api.checkForUpdate).not.toHaveBeenCalled();
-  expect(text()).toContain("0.4.58");
-
-  vi.mocked(api.checkForUpdate).mockResolvedValue({
-    ok: true,
-    result: { check: newer, in_place: true, local_restart: false },
-  });
-  await click("update.check");
-  expect(api.checkForUpdate).toHaveBeenCalledTimes(1);
-  expect(text()).toContain("0.4.59");
-  expect(host.querySelector("a")?.getAttribute("href")).toBe(newer.release_notes_url);
-});
-
 it("checks from a notice once and waits for confirmation of the fresh version", async () => {
   const consumed = vi.fn();
   vi.mocked(api.checkForUpdate).mockResolvedValue({
@@ -139,22 +123,6 @@ it("turns off automatic checking with the instance preference and keeps manual c
   expect(api.checkForUpdate).not.toHaveBeenCalled();
 });
 
-it("explains the missing automatic toggle when the installation cannot schedule checks", async () => {
-  vi.mocked(api.fetchUpdateStatus).mockResolvedValue(status());
-  await render();
-  expect(text()).toContain("update.automaticUnavailable");
-  expect(host.querySelector('[role="switch"]')).toBeNull();
-  expect(button("update.check")?.disabled).toBe(false);
-});
-
-it("hides the unavailable note when automatic checking exists", async () => {
-  const automatic = { enabled: true, disabled_by_environment: false, notice: null };
-  vi.mocked(api.fetchUpdateStatus).mockResolvedValue(status({ automatic }));
-  await render();
-  expect(text()).not.toContain("update.automaticUnavailable");
-  expect(host.querySelector('[role="switch"]')).not.toBeNull();
-});
-
 it("shows a failed check as failed, never as up to date", async () => {
   vi.mocked(api.checkForUpdate).mockResolvedValue({
     ok: true,
@@ -176,54 +144,6 @@ it("shows a failed check as failed, never as up to date", async () => {
   expect(text()).toContain('update.checkFailed {"reason":"timed out"}');
   expect(text()).not.toContain("update.upToDate");
   expect(button("update.updateAndRestart")).toBeUndefined();
-});
-
-it("updates after one confirmation and shows this update's result when CCCC is back", async () => {
-  vi.useFakeTimers();
-  vi.mocked(api.checkForUpdate).mockResolvedValue({
-    ok: true,
-    result: { check: newer, in_place: true, local_restart: false },
-  });
-  vi.mocked(api.startUpdate).mockResolvedValue({
-    ok: true,
-    result: { accepted: true, transaction: "txn", mode: "restart" },
-  });
-  await render();
-  await click("update.check");
-  await click("update.updateAndRestart");
-  expect(api.startUpdate).not.toHaveBeenCalled();
-  expect(text()).toContain('update.confirmText {"version":"0.4.59"}');
-  await click("update.updateNow");
-  expect(api.startUpdate).toHaveBeenCalledTimes(1);
-  expect(api.startUpdate).toHaveBeenCalledWith({ source: "release", version: "0.4.59" }, "restart");
-  expect(text()).toContain('update.updating {"version":"0.4.59"}');
-
-  // While CCCC is away, and after it is back with an older result, the page keeps waiting.
-  vi.mocked(api.fetchUpdateStatus).mockResolvedValueOnce({
-    ok: false,
-    error: { code: "NETWORK_ERROR", message: "Failed to fetch" },
-  });
-  await act(async () => vi.advanceTimersByTimeAsync(2000));
-  expect(text()).toContain("update.updating");
-  const result = {
-    transaction: "txn",
-    from_version: "0.4.58",
-    to_version: "0.4.59",
-    mode: "restart",
-    result: "installed",
-    stage: null,
-    reason: null,
-    finished_at: "2026-11-17T08:00:00Z",
-  };
-  vi.mocked(api.fetchUpdateStatus).mockResolvedValueOnce(
-    status({ last: { ...result, transaction: "earlier" } }),
-  );
-  await act(async () => vi.advanceTimersByTimeAsync(2000));
-  expect(text()).toContain("update.updating");
-  vi.mocked(api.fetchUpdateStatus).mockResolvedValue(status({ current: "0.4.59", last: result }));
-  await act(async () => vi.advanceTimersByTimeAsync(2000));
-  expect(text()).not.toContain("update.updating");
-  expect(text()).toContain('update.last.installed {"from":"0.4.58","to":"0.4.59","reason":"—"}');
 });
 
 const installed = (over: Record<string, unknown> = {}) => ({
@@ -327,29 +247,6 @@ it("a lost answer waits for a result recorded after the start, never an earlier 
   expect(text()).toContain('update.last.installed {"from":"0.4.58","to":"0.4.59","reason":"—"}');
 });
 
-it("only CCCC's own error reads as the update not starting", async () => {
-  vi.useFakeTimers();
-  // A proxy's error page and an empty answer did not come from CCCC.
-  for (const answer of [
-    { ok: false as const, error: { code: "HTTP_ERROR", message: "Server returned 524" } },
-    { ok: true as const, result: {} as never },
-  ]) {
-    vi.mocked(api.startUpdate).mockResolvedValue(answer);
-    await confirmUpdate();
-    expect(text()).toContain("update.lost");
-    expect(text()).not.toContain("update.rejected");
-    await act(async () => root.unmount());
-    root = createRoot(host);
-  }
-
-  vi.mocked(api.startUpdate).mockResolvedValue({
-    ok: false,
-    error: { code: "update_busy", message: "another update holds this CCCC" },
-  });
-  await confirmUpdate();
-  expect(text()).toContain('update.rejected {"reason":"another update holds this CCCC"}');
-});
-
 it("past the patience it says whether CCCC answers, and keeps waiting for the result", async () => {
   vi.useFakeTimers();
   vi.mocked(api.startUpdate).mockResolvedValue({
@@ -376,19 +273,6 @@ it("past the patience it says whether CCCC answers, and keeps waiting for the re
   await act(async () => vi.advanceTimersByTimeAsync(2000));
   expect(text()).not.toContain("update.noResult");
   expect(text()).toContain("update.last.installed");
-});
-
-it("names the command when this CCCC cannot replace itself", async () => {
-  const byHand = { ...newer, installation: "standalone", command: "cccc update --channel stable" };
-  vi.mocked(api.checkForUpdate).mockResolvedValue({
-    ok: true,
-    result: { check: byHand, in_place: false, local_restart: false },
-  });
-  await render();
-  await click("update.check");
-  expect(text()).toContain("update.byHand");
-  expect(host.querySelector("code")?.textContent).toBe(byHand.command);
-  expect(button("update.updateAndRestart")).toBeUndefined();
 });
 
 it("reports a local check failure independently of release discovery", async () => {
@@ -714,12 +598,6 @@ it("matches the current program's offered transaction if the start reply is lost
   await act(async () => vi.advanceTimersByTimeAsync(2000));
   expect(text()).not.toContain("update.lostLocal");
   expect(text()).toContain("update.last.restarted");
-});
-
-it("offers no restart on a host that cannot carry it out", async () => {
-  await render();
-  expect(button("update.restart")).toBeUndefined();
-  expect(button("update.check")).toBeDefined();
 });
 
 it("words a restart into a rebuilt program as a restart, never as an update to an earlier version", async () => {

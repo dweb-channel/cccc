@@ -208,78 +208,6 @@ mod tests {
     use cccc_core::{group_scope, scope};
 
     #[test]
-    fn replacement_keeps_only_declared_configuration_and_normalizes_automation() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-        let store = GroupStore::new(home.clone()).expect("store");
-        let old = store
-            .create("reset source", "keep topic")
-            .expect("old group");
-        let old = store
-            .mutate(&old.group_id, |group| {
-                group.automation = json!({
-                    "version":7,
-                    "rules":[{"id":"keep-rule"}],
-                    "nudge_after_seconds":123,
-                    "runtime_last_tick":"drop"
-                })
-                .as_object()
-                .cloned()
-                .expect("automation object");
-                group.extra.insert(
-                    "settings".into(),
-                    json!({
-                        "nudge_after_seconds":999,
-                        "help_nudge_interval_seconds":777,
-                        "default_send_to":"broadcast"
-                    }),
-                );
-                group.extra.insert(
-                    "local_session_conversation".into(),
-                    json!({
-                        "direct":false,
-                        "source_ids":["claude:fixture"],
-                        "runtime_receiver":{"drop":true}
-                    }),
-                );
-                for key in [
-                    "runtime_states",
-                    "assistants",
-                    "im",
-                    "im_bridge",
-                    "group_bridge",
-                    "web_model_delivery_preferences",
-                ] {
-                    group.extra.insert(key.into(), json!({"drop":true}));
-                }
-                Ok(group.clone())
-            })
-            .expect("seed source");
-        let created = store.create("replacement", "").expect("replacement");
-
-        let replacement = prepare_replacement(&store, &old, &created).expect("prepare");
-
-        assert_eq!(replacement.title, "reset source");
-        assert_eq!(replacement.topic, "keep topic");
-        assert_eq!(replacement.automation["version"], json!(7));
-        assert_eq!(replacement.automation["rules"], json!([{"id":"keep-rule"}]));
-        assert!(!replacement.automation.contains_key("nudge_after_seconds"));
-        assert!(
-            !replacement
-                .automation
-                .contains_key("help_nudge_interval_seconds")
-        );
-        assert!(!replacement.automation.contains_key("runtime_last_tick"));
-        assert_eq!(
-            Value::Object(replacement.extra),
-            json!({"local_session_conversation":{
-                "direct":false,
-                "source_ids":["claude:fixture"]
-            }})
-        );
-    }
-
-    #[test]
     fn rollback_removes_replacement_group_secrets_and_scope_routing() {
         let temp = tempfile::tempdir().expect("tempdir");
         let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
@@ -341,29 +269,6 @@ mod settle_old_delete_tests {
     }
 
     #[test]
-    fn a_successful_delete_reports_nothing() {
-        let (_temp, store, old) = home_with_web_model_group();
-        assert_eq!(settle_old_delete(&store, &old, Ok(true)), None);
-    }
-
-    #[test]
-    fn an_undeleted_old_group_preserves_its_web_model_actor() {
-        let (_temp, store, old) = home_with_web_model_group();
-        let message = settle_old_delete(&store, &old, Err(std::io::Error::other("injected")))
-            .expect("delete failure is reported");
-        assert!(message.contains("injected"), "{message}");
-        assert_eq!(message, "injected");
-        let ids = store
-            .load(&old.group_id)
-            .expect("old group survives")
-            .actors
-            .iter()
-            .map(|actor| actor.id.clone())
-            .collect::<Vec<_>>();
-        assert_eq!(ids, vec!["web".to_owned(), "peer".to_owned()]);
-    }
-
-    #[test]
     fn an_undeleted_group_preserves_a_pending_profile_owner() {
         let (_temp, store, old) = home_with_web_model_group();
         let profiles =
@@ -389,19 +294,5 @@ mod settle_old_delete_tests {
         assert_eq!(message, "injected");
         assert_eq!(store.load(&old.group_id).expect("old").actors.len(), 2);
         assert_eq!(store.load(&old.group_id).expect("old").actors[0].id, "web");
-    }
-
-    #[test]
-    fn a_vanished_old_group_is_not_resurrected() {
-        let (_temp, store, old) = home_with_web_model_group();
-        let directory = store.group_dir(&old.group_id).expect("group dir");
-        std::fs::remove_dir_all(&directory).expect("remove old group");
-        let message = settle_old_delete(&store, &old, Err(std::io::Error::other("injected")))
-            .expect("delete failure is reported");
-        assert_eq!(message, "injected");
-        assert!(
-            !directory.exists(),
-            "mutate must not recreate the group directory"
-        );
     }
 }

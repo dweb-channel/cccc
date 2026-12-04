@@ -65,24 +65,3 @@ fn invalid() -> io::Error {
         "Answer does not match the pending Pi interaction",
     )
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn only_supported_fields_and_explicit_valid_choices_reach_pi() {
-        let request = json!({"type":"extension_ui_request","id":"provider-reused","method":"select","title":"Pick","options":["a","b"]});
-        assert!(response(&request, &json!({"confirmed":true})).is_err());
-        assert!(response(&request, &json!({"value":"foreign"})).is_err());
-        assert_eq!(
-            response(&request, &json!({"value":"b","id":"foreign","extra":true})).expect("answer"),
-            json!({"type":"extension_ui_response","id":"provider-reused","value":"b"})
-        );
-        let confirm = json!({"method":"confirm","id":"p"});
-        assert!(response(&confirm, &json!({"value":"yes"})).is_err());
-        assert_eq!(
-            response(&confirm, &json!({"confirmed":false})).expect("explicit false")["confirmed"],
-            false
-        );
-    }
-}

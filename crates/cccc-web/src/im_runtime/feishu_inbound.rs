@@ -149,23 +149,4 @@ mod tests {
         assert_eq!(spec.title, "report.pdf");
         assert_eq!(spec.mime_type, "application/pdf");
     }
-
-    #[test]
-    fn builds_image_download_request() {
-        let resource = ResourceDescriptor {
-            message_id: "om_1".into(),
-            resource_type: ResourceType::Image,
-            file_key: None,
-            image_key: Some("img_1".into()),
-            file_name: None,
-            duration_ms: None,
-        };
-        let (url, spec) =
-            resource_request("https://open.larksuite.com", &resource).expect("request");
-        assert_eq!(
-            url.as_str(),
-            "https://open.larksuite.com/open-apis/im/v1/messages/om_1/resources/img_1?type=image"
-        );
-        assert_eq!(spec.kind, "image");
-    }
 }

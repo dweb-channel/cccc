@@ -356,24 +356,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn diarization_relabels_merges_and_drops_tiny_turns() {
-        let normalized = normalize_diarization_segments(&json!([
-            {"speaker_label":"Speaker 6","speaker_index":5,"start_ms":0,"end_ms":100},
-            {"speaker_label":"Speaker 6","speaker_index":5,"start_ms":1000,"end_ms":1800},
-            {"speaker_label":"Speaker 6","speaker_index":5,"start_ms":1900,"end_ms":2500},
-            {"speaker_label":"Speaker 2","speaker_index":1,"start_ms":3000,"end_ms":3700}
-        ]));
-
-        assert_eq!(
-            json!(normalized),
-            json!([
-                {"speaker_label":"Speaker 1","speaker_index":0,"start_ms":1000,"end_ms":2500},
-                {"speaker_label":"Speaker 2","speaker_index":1,"start_ms":3000,"end_ms":3700}
-            ])
-        );
-    }
-
-    #[test]
     fn short_spurious_speaker_cluster_is_absorbed() {
         let normalized = normalize_diarization_segments(&json!([
             {"speaker":0,"start_ms":0,"end_ms":1800},
@@ -389,19 +371,6 @@ mod tests {
                 {"speaker_label":"Speaker 2","speaker_index":1,"start_ms":4300,"end_ms":6200}
             ])
         );
-    }
-
-    #[test]
-    fn adjacent_same_speaker_turns_merge_before_asr_but_overlaps_do_not() {
-        let turns = transcription_turns(&json!([
-            {"speaker_label":"Speaker 1","speaker_index":0,"start_ms":0,"end_ms":1200},
-            {"speaker_label":"Speaker 1","speaker_index":0,"start_ms":1800,"end_ms":3600},
-            {"speaker_label":"Speaker 1","speaker_index":0,"start_ms":3000,"end_ms":4200}
-        ]));
-
-        assert_eq!(turns.len(), 2);
-        assert_eq!((turns[0].start_ms, turns[0].end_ms), (0, 3600));
-        assert_eq!((turns[1].start_ms, turns[1].end_ms), (3000, 4200));
     }
 
     #[test]

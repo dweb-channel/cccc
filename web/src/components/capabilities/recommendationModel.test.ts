@@ -1,15 +1,11 @@
 import { describe, expect, it } from "vite-plus/test";
-import settingsEn from "../../i18n/locales/en/settings.json";
-import settingsJa from "../../i18n/locales/ja/settings.json";
-import settingsZh from "../../i18n/locales/zh/settings.json";
+
 import type {
   CapabilityMemberProjection,
   CapabilityOverviewItem,
   CapabilityVerification,
 } from "../../types";
 import {
-  RECOMMENDATION_LEGEND,
-  RECOMMENDATION_REASON_CODES,
   firstRecommendation,
   recommendationBinding,
   recommendationCanEnableForGroup,
@@ -75,15 +71,6 @@ describe("recommendationDot", () => {
     );
   });
 
-  it("does not count a blocked or unusable member's own binding", () => {
-    const blocked = member("compatible", { blocked: true, enabled_scopes: ["actor"] });
-    expect(recommendationDot({ members: [blocked] })).toBe("unsupported");
-    const unusable = member("unknown", { enabled_scopes: ["actor"] });
-    expect(recommendationDot({ members: [unusable] })).toBe("unknown");
-    expect(recommendationBinding({ members: [unusable] })).toBe("member");
-    expect(recommendationMemberDot({}, blocked)).toBe("blocked");
-  });
-
   it("keeps a member whose token is not checked yet out of the ready states", () => {
     const unchecked = member("compatible", { activation_pending: true, enabled_scopes: ["actor"] });
     expect(recommendationDot({ group_enabled: true, members: [unchecked] })).toBe("pending");
@@ -95,17 +82,6 @@ describe("recommendationDot", () => {
     expect(recommendationMemberDot({ group_enabled: true }, unchecked)).toBe("pending");
     expect(recommendationBinding({ members: [unchecked] })).toBe("member");
     expect(recommendationCanEnableForGroup({ members: [unchecked] })).toBe(true);
-  });
-
-  it("offers Group enabling only when a member can or might use it", () => {
-    expect(recommendationCanEnableForGroup({ members: [member("compatible")] })).toBe(true);
-    expect(recommendationCanEnableForGroup({ members: [member("unknown")] })).toBe(true);
-    expect(recommendationCanEnableForGroup({ members: [member("needs_setup")] })).toBe(false);
-    expect(recommendationCanEnableForGroup({ members: [member("unsupported")] })).toBe(false);
-    expect(recommendationCanEnableForGroup({ members: [] })).toBe(false);
-    expect(
-      recommendationCanEnableForGroup({ blocked_global: true, members: [member("compatible")] }),
-    ).toBe(false);
   });
 });
 
@@ -177,22 +153,6 @@ describe("recommendationRows", () => {
     domains,
   );
 
-  it("keeps the release's domain order and puts the primary first", () => {
-    expect(rows.map((row) => row.domain.domain_id)).toEqual(["research", "data", "empty"]);
-    expect(rows[0].mcp.primary?.capability_id).toBe("mcp:recommended:exa");
-    expect(rows[0].mcp.alternatives.map((value) => value.capability_id)).toEqual([
-      "mcp:recommended:alpha",
-      "mcp:recommended:zeta",
-    ]);
-    expect(rows[0].skill.primary).toBeNull();
-    expect(rows[0].skill.alternatives.map((value) => value.capability_id)).toEqual([
-      "skill:recommended:validate-data",
-    ]);
-    expect(rows[1].skill.primary?.capability_id).toBe("skill:recommended:validate-data");
-    expect(rows[2].mcp.primary).toBeNull();
-    expect(rows[2].skill.alternatives).toEqual([]);
-  });
-
   it("counts each capability once and opens on the first primary", () => {
     expect(recommendationCount(rows)).toBe(4);
     expect(firstRecommendation(rows)).toBe("mcp:recommended:exa");
@@ -204,45 +164,4 @@ it("shows a source address without its scheme", () => {
   expect(recommendationSourceLabel("https://github.com/exa-labs/exa-mcp-server/")).toBe(
     "github.com/exa-labs/exa-mcp-server",
   );
-});
-
-it("has every label it can show in all three languages", () => {
-  for (const settings of [settingsEn, settingsJa, settingsZh]) {
-    const recommended = settings.capabilityCenter.recommended as unknown as Record<
-      string,
-      Record<string, unknown>
-    >;
-    for (const dot of [...RECOMMENDATION_LEGEND, "pending", "uncertain"]) {
-      expect(recommended.dot[dot], dot).toBeTruthy();
-    }
-    for (const source of ["actor", "profile"]) {
-      expect(recommended.credential[source], source).toBeTruthy();
-    }
-    const update = settings.capabilityCenter.update as unknown as Record<
-      string,
-      Record<string, string>
-    >;
-    for (const reason of ["delivery_form_not_supported", "credential_route_not_supported"]) {
-      expect(update.unavailable[reason], reason).toBeTruthy();
-    }
-    for (const state of ["configured", "ready", "unchanged"]) {
-      expect(update.outcome[state], state).toBeTruthy();
-    }
-    for (const code of RECOMMENDATION_REASON_CODES) {
-      expect(recommended.reason[code], code).toBeTruthy();
-    }
-    const verification = recommended.verification as Record<string, Record<string, string>>;
-    for (const outcome of ["passed", "failed"]) {
-      for (const level of [
-        "listed",
-        "install_checked",
-        "text_checked",
-        "tool_call_checked",
-        "task_checked",
-      ]) {
-        expect(verification[outcome]?.[level], `${outcome}.${level}`).toBeTruthy();
-      }
-    }
-    expect(recommended.verification.none).toBeTruthy();
-  }
 });

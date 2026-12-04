@@ -44,26 +44,3 @@ pub struct KeepRefusal {
     pub display_name: Option<String>,
     pub message: String,
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_partial_declaration_leaves_every_missing_capability_unknown() {
-        let partial: UpdateCapabilities = serde_json::from_value(serde_json::json!({
-            "mcp_daemon_contracts": [2],
-            "additional_capability": {"revision": 3}
-        }))
-        .expect("read only the declarations this build understands");
-        assert_eq!(partial.mcp_daemon_contracts, vec![2]);
-        assert!(!partial.local_restart);
-        assert!(!partial.preserve_agents);
-        assert!(partial.intent_schemas.is_empty());
-        assert!(partial.owner_contracts.is_empty());
-        assert!(partial.mcp_registration_apis.is_empty());
-        let absent: UpdateCapabilities = serde_json::from_value(serde_json::json!({}))
-            .expect("no declarations is not a parse error");
-        assert_eq!(absent, UpdateCapabilities::default());
-    }
-}

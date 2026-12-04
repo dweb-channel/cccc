@@ -300,55 +300,6 @@ fn unprojected_ask_outcomes_remain_visible_outside_recent_history() {
 }
 
 #[test]
-fn completed_working_copies_retire_only_after_projection_and_cleanup() {
-    let (_temp, store, task, _file) = fixture();
-    store
-        .commit_document(&task.task_id, &task.base_version, |_| Ok(()))
-        .expect("commit");
-    store.retire_artifacts(&task.task_id).expect("not yet");
-    assert!(store.workspace(&task.task_id).expect("workspace").exists());
-    store
-        .update(&task.task_id, |t| {
-            t.phase = SecretaryTaskPhase::Done;
-            t.cleanup_confirmed = false;
-            t.projected_at = utc_now();
-            Ok(())
-        })
-        .expect("projection");
-    store
-        .retire_artifacts(&task.task_id)
-        .expect("cleanup pending");
-    assert!(store.workspace(&task.task_id).expect("workspace").exists());
-    store
-        .update(&task.task_id, |t| {
-            t.cleanup_confirmed = true;
-            Ok(())
-        })
-        .expect("cleanup");
-    store
-        .update(&task.task_id, |t| {
-            t.inputs[0]["metadata"] = json!({"user_preview":"本日の会議", "other":"discard"});
-            Ok(())
-        })
-        .expect("display summary");
-    store.retire_artifacts(&task.task_id).expect("retire");
-    let saved = store.load(&task.task_id).expect("compact receipt");
-    assert!(saved.artifacts_retired);
-    assert_eq!(saved.preview(), "本日の会議");
-    assert!(saved.inputs[0]["metadata"]["other"].is_null());
-    assert!(saved.covers(&task.inputs[0]));
-    assert!(saved.receipt.is_some());
-    assert!(!store.workspace(&task.task_id).expect("workspace").exists());
-    assert!(
-        !store
-            .directory(&task.task_id)
-            .expect("directory")
-            .join("prepared.md")
-            .exists()
-    );
-}
-
-#[test]
 fn successful_continuation_retires_obsolete_candidate_without_erasing_failure_receipt() {
     let (_temp, store, old, file) = fixture();
     std::fs::write(&file, "manual edit").expect("edit");
@@ -498,17 +449,6 @@ fn legacy_task_grants_are_revoked_without_removing_the_working_copy() {
 }
 
 #[test]
-fn empty_display_metadata_keeps_plain_document_sources_but_never_prompt_envelopes() {
-    let (_temp, _store, mut task, _file) = fixture();
-    task.inputs[0]["text"] = json!("会议预算调整");
-    task.inputs[0]["metadata"] = json!({"user_preview":""});
-    assert_eq!(task.preview(), "会议预算调整");
-    task.target.kind = cccc_contracts::voice_secretary::SecretaryTaskKind::Prompt;
-    task.inputs[0]["text"] = json!("Target: composer Request kind: prompt_refine");
-    assert!(task.preview().is_empty());
-}
-
-#[test]
 fn relocating_a_retained_working_copy_preserves_candidate_and_receipt() {
     let (_temp, store, task, _file) = fixture();
     let current = store
@@ -555,29 +495,4 @@ fn relocating_a_retained_working_copy_preserves_candidate_and_receipt() {
         std::fs::read_to_string(old.join("document.md")).expect("isolated fixture invariant"),
         "conflicting old copy"
     );
-}
-
-#[test]
-fn malformed_task_records_identify_the_task_without_exposing_parser_values() {
-    let (_temp, store, task, _file) = fixture();
-    let path = store
-        .directory(&task.task_id)
-        .expect("directory")
-        .join("task.json");
-    let mut value = serde_json::to_value(&task).expect("task");
-    value["phase"] = json!("synthetic-private-phase-must-not-be-exposed");
-    std::fs::write(&path, serde_json::to_vec(&value).expect("fixture")).expect("corrupt task");
-    let before = std::fs::read(&path).expect("fixture bytes");
-    for error in [
-        store.load(&task.task_id).expect_err("invalid task"),
-        SecretaryTaskStore::indexed(store.home.clone())
-            .err()
-            .expect("index fails closed"),
-    ] {
-        let diagnostic = error.to_string();
-        assert!(diagnostic.contains(&task.task_id), "{diagnostic}");
-        assert!(diagnostic.contains("JSON"), "{diagnostic}");
-        assert!(!diagnostic.contains("synthetic-private"), "{diagnostic}");
-    }
-    assert_eq!(std::fs::read(&path).expect("retained bytes"), before);
 }

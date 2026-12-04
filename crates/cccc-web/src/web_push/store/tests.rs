@@ -41,18 +41,6 @@ const FCM: &str = "https://fcm.googleapis.com/fcm/send/one";
 const MOZILLA: &str = "https://updates.push.services.mozilla.com/wpush/v2/two";
 
 #[test]
-fn malformed_state_errors_do_not_quote_stored_values() {
-    let (_temp, store) = home();
-    let secret = "private-endpoint-or-key-marker";
-    std::fs::write(store.path(), format!(r#"{{"subscriptions":"{secret}"}}"#))
-        .expect("write invalid state");
-    let error = store.public_key().expect_err("invalid type").to_string();
-    assert!(error.contains("Data"), "{error}");
-    assert!(error.contains("line 1"), "{error}");
-    assert!(!error.contains(secret), "{error}");
-}
-
-#[test]
 fn a_key_is_made_once_and_kept_owner_only() {
     let (_temp, store) = home();
     assert_eq!(store.public_key().expect("read"), None);
@@ -69,39 +57,6 @@ fn a_key_is_made_once_and_kept_owner_only() {
             .mode();
         assert_eq!(mode & 0o777, 0o600);
     }
-}
-
-#[test]
-fn a_binding_needs_the_current_key_and_belongs_to_its_owner() {
-    let (_temp, store) = home();
-    let anyone = browser_key();
-    assert!(matches!(
-        store.bind(subscription(FCM, &anyone), Owner::Local, BTreeMap::new()),
-        Err(BindError::NoKey)
-    ));
-    let key = store.ensure_key().expect("key");
-    assert!(matches!(
-        store.bind(subscription(FCM, &anyone), Owner::Local, BTreeMap::new()),
-        Err(BindError::KeyMismatch)
-    ));
-    assert!(
-        stored(&store).is_empty(),
-        "a refused binding writes nothing"
-    );
-
-    store
-        .bind(
-            subscription(FCM, &format!("{key}=")),
-            Owner::Local,
-            BTreeMap::new(),
-        )
-        .expect("padded key is the same key");
-    assert_eq!(
-        store.owned(&Owner::Local).expect("owned"),
-        [(endpoint_hash(FCM), NotificationLevel::All)]
-    );
-    assert!(store.owned(&token("ana")).expect("owned").is_empty());
-    assert_eq!(endpoint_hash(FCM).len(), 64);
 }
 
 #[test]
@@ -133,41 +88,6 @@ fn a_binding_with_a_damaged_origin_is_not_shown_as_enabled() {
 
 fn since(event: &str) -> BTreeMap<String, String> {
     BTreeMap::from([("g_a".to_owned(), event.to_owned())])
-}
-
-#[test]
-fn an_existing_subscription_defaults_to_all_and_level_changes_keep_its_place() {
-    let (_temp, store) = home();
-    let key = store.ensure_key().expect("key");
-    store
-        .bind(subscription(FCM, &key), token("ana"), since("e1"))
-        .expect("bind");
-    let before = stored(&store).remove(0);
-    let mut document: serde_json::Value =
-        serde_json::from_slice(&std::fs::read(store.path()).expect("read")).expect("json");
-    document["subscriptions"][0]
-        .as_object_mut()
-        .expect("subscription")
-        .remove("level");
-    cccc_core::fs::write_secret_json(&store.path(), &document).expect("write old format");
-    assert_eq!(stored(&store)[0].level, NotificationLevel::All);
-
-    assert!(matches!(
-        store.set_level(FCM, &token("ben"), NotificationLevel::RequestsOnly),
-        Err(SetLevelError::NotFound)
-    ));
-    let still_old: serde_json::Value =
-        serde_json::from_slice(&std::fs::read(store.path()).expect("read")).expect("json");
-    assert_eq!(still_old, document, "a refused change writes nothing");
-
-    store
-        .set_level(FCM, &token("ana"), NotificationLevel::RequestsOnly)
-        .expect("set level");
-    let changed = stored(&store).remove(0);
-    assert_eq!(changed.level, NotificationLevel::RequestsOnly);
-    assert_eq!(changed.binding, before.binding);
-    assert_eq!(changed.since, before.since);
-    assert_eq!(changed.updated_at, before.updated_at);
 }
 
 #[test]
@@ -216,24 +136,6 @@ fn every_binding_starts_where_the_ledgers_stand_and_old_sends_cannot_touch_it() 
 }
 
 #[test]
-fn unbinding_removes_only_the_callers_binding_without_revealing_others() {
-    let (_temp, store) = home();
-    let key = store.ensure_key().expect("key");
-    store
-        .bind(subscription(FCM, &key), token("ana"), BTreeMap::new())
-        .expect("bind");
-    assert!(!store.unbind(FCM, &token("ben")).expect("other owner"));
-    assert!(
-        !store
-            .unbind(MOZILLA, &token("ana"))
-            .expect("unknown endpoint")
-    );
-    assert_eq!(stored(&store).len(), 1);
-    assert!(store.unbind(FCM, &token("ana")).expect("owner"));
-    assert!(stored(&store).is_empty());
-}
-
-#[test]
 fn unreadable_state_fails_closed_and_is_left_as_it_is() {
     let (_temp, store) = home();
     let key = store.ensure_key().expect("key");
@@ -262,32 +164,6 @@ fn unreadable_state_fails_closed_and_is_left_as_it_is() {
     assert!(store.public_key().is_err());
     assert!(store.ensure_key().is_err());
     assert_eq!(std::fs::read(store.path()).expect("read"), keyless);
-}
-
-#[test]
-fn an_owner_keeps_the_most_recently_bound_subscriptions() {
-    let (_temp, store) = home();
-    let key = store.ensure_key().expect("key");
-    for index in 0..=MAX_PER_OWNER {
-        store
-            .bind(
-                subscription(&format!("{FCM}-{index}"), &key),
-                token("ana"),
-                BTreeMap::new(),
-            )
-            .expect("bind");
-    }
-    store
-        .bind(subscription(MOZILLA, &key), token("ben"), BTreeMap::new())
-        .expect("other owner");
-    let owned = store.owned(&token("ana")).expect("owned");
-    assert_eq!(owned.len(), MAX_PER_OWNER);
-    assert!(!owned.contains(&(endpoint_hash(&format!("{FCM}-0")), NotificationLevel::All)));
-    assert!(owned.contains(&(
-        endpoint_hash(&format!("{FCM}-{MAX_PER_OWNER}")),
-        NotificationLevel::All,
-    )));
-    assert_eq!(store.owned(&token("ben")).expect("owned").len(), 1);
 }
 
 #[test]

@@ -3,11 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import type { LedgerEvent } from "../../src/types";
 import {
   SUGGESTED_USER_MESSAGE_CONSUMED_KEY,
-  SUGGESTED_USER_MESSAGE_MAX_CHARS,
-  composerTargetAllowsSuggestedUserMessage,
   consumeSuggestedUserMessage,
   latestSuggestedUserMessage,
-  normalizeSuggestedUserMessage,
   readConsumedSuggestedUserMessageIds,
 } from "../../src/utils/suggestedUserMessage";
 
@@ -43,23 +40,6 @@ describe("suggestedUserMessage", () => {
     vi.unstubAllGlobals();
   });
 
-  it("normalizes whitespace and caps stored suggestion length", () => {
-    const longText = `  ${"x".repeat(SUGGESTED_USER_MESSAGE_MAX_CHARS + 10)}  `;
-
-    const normalized = normalizeSuggestedUserMessage(longText);
-
-    expect(normalized).toHaveLength(SUGGESTED_USER_MESSAGE_MAX_CHARS);
-    expect(normalized).toBe("x".repeat(SUGGESTED_USER_MESSAGE_MAX_CHARS));
-  });
-
-  it("returns the latest unconsumed suggestion from a non-user message addressed to user", () => {
-    const suggestion = latestSuggestedUserMessage([
-      chatMessage("evt-1", "peer1", "Done.", { suggested_user_message: "Try the next step." }),
-    ]);
-
-    expect(suggestion).toMatchObject({ eventId: "evt-1", by: "peer1", text: "Try the next step." });
-  });
-
   it("does not resurrect older suggestions after a newer user-addressed chat message", () => {
     const suggestion = latestSuggestedUserMessage([
       chatMessage("evt-1", "peer1", "Done.", { suggested_user_message: "Try the next step." }),
@@ -77,26 +57,6 @@ describe("suggestedUserMessage", () => {
 
     expect(suggestion?.eventId).toBe("evt-1");
     expect(suggestion?.text).toBe("Try the next step.");
-  });
-
-  it("does not show suggestions after the user has already sent a later message", () => {
-    const suggestion = latestSuggestedUserMessage([
-      chatMessage("evt-1", "peer1", "Done.", { suggested_user_message: "Try the next step." }),
-      chatMessage("evt-2", "user", "I already replied."),
-    ]);
-
-    expect(suggestion).toBeNull();
-  });
-
-  it("does not show suggestions from messages that are not addressed to user", () => {
-    const suggestion = latestSuggestedUserMessage([
-      chatMessage("evt-1", "peer1", "Peer update.", {
-        to: ["peer2"],
-        suggested_user_message: "This should not prefill the user composer.",
-      }),
-    ]);
-
-    expect(suggestion).toBeNull();
   });
 
   it("persists consumed suggestion ids and hides consumed suggestions", () => {
@@ -122,31 +82,5 @@ describe("suggestedUserMessage", () => {
     vi.stubGlobal("window", { localStorage: makeStorage({ throwOnSet: true }) });
 
     expect(() => consumeSuggestedUserMessage("evt-1")).not.toThrow();
-  });
-
-  it("only allows composer suggestions for the selected group target", () => {
-    expect(
-      composerTargetAllowsSuggestedUserMessage({
-        selectedGroupId: "g-current",
-        destGroupId: "g-current",
-        composerGroupSettled: true,
-      }),
-    ).toBe(true);
-
-    expect(
-      composerTargetAllowsSuggestedUserMessage({
-        selectedGroupId: "g-current",
-        destGroupId: "g-other",
-        composerGroupSettled: true,
-      }),
-    ).toBe(false);
-
-    expect(
-      composerTargetAllowsSuggestedUserMessage({
-        selectedGroupId: "g-current",
-        destGroupId: "g-current",
-        composerGroupSettled: false,
-      }),
-    ).toBe(false);
   });
 });

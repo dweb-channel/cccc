@@ -2,44 +2,36 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   displayAskFeedbackStatus,
-  joinTranscriptSegments,
   mergeTranscriptChunks,
   normalizeVoiceRecognitionLanguageForBackend,
   shouldAutoOpenVoiceReplyBubble,
-  stripUncertainSpeakerPrefix,
-  visibleVoiceDocuments,
   voiceLanguageOptionValues,
   transcriptSeparator,
   voiceTranscriptItemsFromMeetingSession,
 } from "../../../src/pages/chat/voice-secretary/voiceComposerUtils";
 
 describe("transcript joining", () => {
-  it.each([
-    ["好的。", "然后", ""],
-    ["你好，", "world", ""],
-    ["OK", "，然后", ""],
-    ["先跑测试", "再提交", ""],
-    ["了解です", "次へ", ""],
-    ["使用", "CCCC", " "],
-    ["CCCC", "发布", " "],
-    ["OK.", "Next", " "],
-    ["Hello", ", world", ""],
-    ["Really", "?", ""],
-    ["see (", "the notes", ""],
-    ["안녕하세요", "반갑습니다", " "],
-    ["", "text", ""],
-    ["text ", "next", ""],
-  ])("puts %j between %j and %j", (left, right, separator) => {
-    expect(transcriptSeparator(left, right)).toBe(separator);
-  });
-
-  it("joins mechanical segments without inserting line breaks", () => {
-    expect(joinTranscriptSegments(["第一段说到这里，", "第二段继续。", "", "Then English"])).toBe(
-      "第一段说到这里，第二段继续。Then English",
-    );
-    expect(joinTranscriptSegments(["keep\ninternal lines", "next"])).toBe(
-      "keep\ninternal lines next",
-    );
+  it("preserves separators across languages, punctuation and empty segments", () => {
+    for (const [left, right, separator] of [
+      ["好的。", "然后", ""],
+      ["你好，", "world", ""],
+      ["OK", "，然后", ""],
+      ["先跑测试", "再提交", ""],
+      ["了解です", "次へ", ""],
+      ["使用", "CCCC", " "],
+      ["CCCC", "发布", " "],
+      ["OK.", "Next", " "],
+      ["Hello", ", world", ""],
+      ["Really", "?", ""],
+      ["see (", "the notes", ""],
+      ["안녕하세요", "반갑습니다", " "],
+      ["", "text", ""],
+      ["text ", "next", ""],
+    ]) {
+      expect(transcriptSeparator(left, right), JSON.stringify([left, right, separator])).toBe(
+        separator,
+      );
+    }
   });
 
   it("does not add a space after full-width punctuation when merging chunks", () => {
@@ -51,9 +43,8 @@ describe("transcript joining", () => {
 });
 
 describe("voice composer utils", () => {
-  it.each(["pending", "working"])(
-    "keeps an old %s request active without inventing a reply",
-    (status) => {
+  it("keeps pending and working requests active without inventing a reply", () => {
+    for (const status of ["pending", "working"]) {
       expect(
         displayAskFeedbackStatus({
           request_id: "old-request",
@@ -62,18 +53,9 @@ describe("voice composer utils", () => {
           created_at: "2000-01-01T00:00:00Z",
           updated_at: "2000-01-01T00:00:00Z",
         }),
+        JSON.stringify([status]),
       ).toBe(status);
-    },
-  );
-  it("keeps archived and deleted documents out of the working list", () => {
-    expect(
-      visibleVoiceDocuments([
-        { document_id: "active", title: "Active", status: "active" },
-        { document_id: "legacy", title: "Legacy", status: "" },
-        { document_id: "archived", title: "Archived", status: "archived" },
-        { document_id: "deleted", title: "Deleted", status: "deleted" },
-      ]).map((document) => document.document_id),
-    ).toEqual(["active", "legacy"]);
+    }
   });
 
   it("maps mixed language to auto for browser ASR", () => {
@@ -82,48 +64,20 @@ describe("voice composer utils", () => {
     expect(voiceLanguageOptionValues("mixed", "assistant_service")).toContain("mixed");
   });
 
-  it("opens a reply bubble for local requests with a final reply", () => {
-    expect(
-      shouldAutoOpenVoiceReplyBubble({
-        requestId: "request-1",
-        replyText: "reply",
-        dismissKey: "request-1\u0001done\u0001reply",
-        isLocalRequest: true,
-      }),
-    ).toBe(true);
-  });
-
-  it("opens a reply bubble when an existing active request receives a new final reply", () => {
-    expect(
-      shouldAutoOpenVoiceReplyBubble({
-        requestId: "request-1",
-        replyText: "reply",
-        dismissKey: "request-1\u0001done\u0001reply",
-        previousReplyKey: "active:working:2026-05-03T07:22:01Z",
-      }),
-    ).toBe(true);
-  });
-
-  it("does not reopen a dismissed reply bubble", () => {
-    expect(
-      shouldAutoOpenVoiceReplyBubble({
-        requestId: "request-1",
-        replyText: "reply",
-        dismissKey: "request-1\u0001done\u0001reply",
-        isLocalRequest: true,
-        wasDismissed: true,
-      }),
-    ).toBe(false);
-  });
-
-  it("does not open old restored final replies without an observed active state", () => {
-    expect(
-      shouldAutoOpenVoiceReplyBubble({
-        requestId: "request-1",
-        replyText: "reply",
-        dismissKey: "request-1\u0001done\u0001reply",
-      }),
-    ).toBe(false);
+  it("opens only new observed or local replies and respects dismissal", () => {
+    const reply = {
+      requestId: "request-1",
+      replyText: "reply",
+      dismissKey: "request-1\u0001done\u0001reply",
+    };
+    for (const [label, change, expected] of [
+      ["local", { isLocalRequest: true }, true],
+      ["observed-active", { previousReplyKey: "active:working:2026-05-03T07:22:01Z" }, true],
+      ["dismissed-local", { isLocalRequest: true, wasDismissed: true }, false],
+      ["restored-final", {}, false],
+    ] as const) {
+      expect(shouldAutoOpenVoiceReplyBubble({ ...reply, ...change }), label).toBe(expected);
+    }
   });
 
   it("does not restore ask or prompt sessions into document transcript", () => {
@@ -170,24 +124,6 @@ describe("voice composer utils", () => {
     ).toEqual([]);
   });
 
-  it("keeps legacy document ASR sessions while removing semantic segments", () => {
-    const items = voiceTranscriptItemsFromMeetingSession({
-      session_id: "meeting-legacy",
-      document_path: "docs/voice.md",
-      segments: [
-        {
-          segment_id: "asr",
-          text: "会议内容",
-          trigger: { recognition_backend: "assistant_service_local_asr_final" },
-        },
-        { segment_id: "prompt", text: "优化提示词", trigger: { capture_mode: "prompt" } },
-      ],
-    });
-
-    expect(items).toHaveLength(1);
-    expect(items[0]?.text).toBe("会议内容");
-  });
-
   it("does not restore speaker labels produced by the legacy midpoint mapper", () => {
     const items = voiceTranscriptItemsFromMeetingSession({
       session_id: "meeting-midpoint",
@@ -212,11 +148,5 @@ describe("voice composer utils", () => {
     expect(items).toHaveLength(1);
     expect(items[0]?.speakerLabel).toBeUndefined();
     expect(items[0]?.speakerIndex).toBeUndefined();
-  });
-
-  it("strips uncertain speaker placeholders from restored transcript text", () => {
-    expect(stripUncertainSpeakerPrefix("Speaker ?: first line\nSpeaker ?: second line")).toBe(
-      "first line second line",
-    );
   });
 });

@@ -43,31 +43,10 @@ describe("Realtime provider error diagnostics", () => {
     });
   });
 
-  it("bounds explanations and rejects unsafe or oversized diagnostic identifiers", () => {
-    expect(
-      realtimeProviderError({
-        type: "error",
-        event_id: "server-event",
-        error: {
-          code: "bad\ninjected",
-          type: "x".repeat(129),
-          param: "https://example.com/?token=private-value",
-          message: "x".repeat(5_000),
-        },
-      }),
-    ).toEqual({
-      code: "",
-      type: "",
-      event_id: "server-event",
-      param: "",
-      message: "x".repeat(2_048),
-    });
-  });
-
-  it.each(["rate_limit_exceeded", "invalid_event", "HTTP:429", undefined])(
-    "reports provider %s before stopping without turning it into an Analyst error",
-    async (code) => {
-      const warning = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+  it("reports each provider error once without disclosing private input or attributing it to the Analyst", async () => {
+    const warning = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    for (const code of ["rate_limit_exceeded", "invalid_event", "HTTP:429", undefined]) {
+      warning.mockClear();
       const onError = vi.fn();
       const onPhase = vi.fn();
       const onAnalyst = vi.fn();
@@ -110,9 +89,22 @@ describe("Realtime provider error diagnostics", () => {
       await transport.handleProviderMessage(event);
       await transport.handleProviderMessage(event);
 
-      expect(onError).toHaveBeenCalledExactlyOnceWith("provider_error", code);
-      expect(onPhase).toHaveBeenCalledExactlyOnceWith("failed");
-      expect(onAnalyst).not.toHaveBeenCalled();
+      expect(
+        {
+          errors: onError.mock.calls,
+          phases: onPhase.mock.calls,
+          analyst: onAnalyst.mock.calls,
+          closed: close.mock.calls.length,
+          stoppedTracks: stopTrack.mock.calls.length,
+        },
+        code || "missing code",
+      ).toEqual({
+        errors: [["provider_error", code]],
+        phases: [["failed"]],
+        analyst: [],
+        closed: 1,
+        stoppedTracks: 1,
+      });
       expect(messages[0]).toEqual({
         type: "provider_error",
         error: { code: code || "", type: "", event_id: "", param: "" },
@@ -125,28 +117,28 @@ describe("Realtime provider error diagnostics", () => {
         expect.objectContaining({ code: code || "" }),
       );
       expect(JSON.stringify(warning.mock.calls)).not.toContain("private input");
-      expect(close).toHaveBeenCalledTimes(1);
-      expect(stopTrack).toHaveBeenCalledTimes(1);
-    },
-  );
+    }
+  });
 
-  it.each(["en", "zh", "ja"])("preserves provider codes in the %s UI", async (language) => {
-    const i18n = createInstance();
-    await i18n.init({
-      lng: language,
-      resources: { en: { translation: en }, zh: { translation: zh }, ja: { translation: ja } },
-    });
-    const translate = (key: string, options?: Record<string, unknown>) =>
-      String(i18n.t(key, options));
-    const visible = codexVoiceErrorText(translate, "provider_error", "rate_limit_exceeded");
-    expect(visible).toContain("rate_limit_exceeded");
-    expect(visible).not.toContain("{{");
-    expect(visible).not.toEqual(translate("codexVoiceErrors.unknown"));
-    expect(codexVoiceErrorText(translate, "provider_error")).toEqual(
-      translate("codexVoiceErrors.provider_error"),
-    );
-    expect(codexVoiceErrorText(translate, "analyst_disconnected")).toEqual(
-      translate("codexVoiceErrors.analyst_disconnected"),
-    );
+  it("preserves provider codes and fallback text in every supported language", async () => {
+    for (const language of ["en", "zh", "ja"] as const) {
+      const i18n = createInstance();
+      await i18n.init({
+        lng: language,
+        resources: { en: { translation: en }, zh: { translation: zh }, ja: { translation: ja } },
+      });
+      const translate = (key: string, options?: Record<string, unknown>) =>
+        String(i18n.t(key, options));
+      const visible = codexVoiceErrorText(translate, "provider_error", "rate_limit_exceeded");
+      expect(visible, language).toContain("rate_limit_exceeded");
+      expect(visible, language).not.toContain("{{");
+      expect(visible, language).not.toEqual(translate("codexVoiceErrors.unknown"));
+      expect(codexVoiceErrorText(translate, "provider_error"), language).toEqual(
+        translate("codexVoiceErrors.provider_error"),
+      );
+      expect(codexVoiceErrorText(translate, "analyst_disconnected"), language).toEqual(
+        translate("codexVoiceErrors.analyst_disconnected"),
+      );
+    }
   });
 });

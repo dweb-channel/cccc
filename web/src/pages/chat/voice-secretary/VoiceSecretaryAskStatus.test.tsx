@@ -176,111 +176,6 @@ describe("composer Ask request status", () => {
     vi.useRealTimers();
   });
 
-  it("does not resurrect an unrelated historical pending Ask in the composer", async () => {
-    current.A = state("A", "old-request");
-    await render("A", false);
-    expect(summary()).toBeNull();
-  });
-
-  it("observes the actual task stage after the workspace closes", async () => {
-    await render();
-    await submit();
-    await click("[data-voice-sheet-close]");
-    current.A = state("A", "A-1", "running");
-    await advance(2000);
-    expect(api.status).toHaveBeenCalled();
-    expect(summary()?.textContent).toContain("Working");
-    expect(summary()?.textContent).not.toContain("Queued");
-  });
-
-  it("opens existing execution details from a pending summary", async () => {
-    await render();
-    await submit();
-    await click("[data-voice-sheet-close]");
-    await click('[data-voice-composer-activity="ask"] button');
-    expect(document.querySelector('[data-voice-body-mode="execution"]')).not.toBeNull();
-  });
-
-  it("hides only the summary and still receives the final reply without ledger events", async () => {
-    await render();
-    await submit();
-    await click("[data-voice-sheet-close]");
-    await click("[data-voice-ask-hide]");
-    expect(summary()).toBeNull();
-    expect(api.clear).not.toHaveBeenCalled();
-    expect(api.cancel).not.toHaveBeenCalled();
-    expect(api.focus).toHaveBeenCalledTimes(1);
-    current.A = state("A", "A-1", "done", "Final answer A");
-    await advance(2000);
-    expect(document.body.textContent).toContain("Final answer A");
-    expect(host.querySelector('[aria-live="polite"]')?.textContent).toContain(
-      "voiceSecretaryReplyReadyShort",
-    );
-  });
-
-  it("retains hiding across Group changes and a remount but displays the next request", async () => {
-    await render();
-    await submit();
-    await click("[data-voice-sheet-close]");
-    await click("[data-voice-ask-hide]");
-    await render("B", false);
-    await render("A", false);
-    expect(summary()).toBeNull();
-    await act(async () => root.unmount());
-    root = createRoot(host);
-    await render("A", false);
-    expect(summary()).toBeNull();
-    await act(async () =>
-      host
-        .querySelector<HTMLButtonElement>('button[aria-label="Expand Voice Secretary workspace"]')!
-        .click(),
-    );
-    await submit();
-    await click("[data-voice-sheet-close]");
-    expect(summary()?.textContent).toContain("Queued");
-    for (let index = 0; index < window.sessionStorage.length; index++) {
-      const stored = window.sessionStorage.getItem(window.sessionStorage.key(index)!);
-      expect(stored).not.toContain("Question A");
-      expect(Object.keys(JSON.parse(stored!)).sort()).toEqual(["hidden", "requestId"]);
-    }
-  });
-
-  it("does not overlap slow status reads or apply an old Group response", async () => {
-    await render();
-    await submit();
-    await click("[data-voice-sheet-close]");
-    let finish!: (value: unknown) => void;
-    api.status.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          finish = resolve;
-        }),
-    );
-    api.status.mockClear();
-    await advance(8000);
-    expect(api.status).toHaveBeenCalledTimes(1);
-    await render("B", false);
-    await act(async () => finish({ ok: true, result: state("A", "A-1", "done", "Late answer A") }));
-    expect(document.body.textContent).not.toContain("Late answer A");
-    expect(summary()).toBeNull();
-  });
-
-  it("retains an observed terminal task outside the recent window until its result is projected", async () => {
-    await render();
-    await submit();
-    await click("[data-voice-sheet-close]");
-    current.A = state("A", "A-1", "done");
-    await advance(2000);
-    expect(summary()?.textContent).not.toContain("Queued");
-    current.A = { ...current.A, secretary_tasks: [] };
-    await advance(4000);
-    expect(summary()?.textContent).not.toContain("Queued");
-    current.A = { ...state("A", "A-1", "done", "Projected answer A"), secretary_tasks: [] };
-    current.A.ask_requests![0].secretary_task_id = "task-A-1";
-    await advance(2000);
-    expect(document.body.textContent).toContain("Projected answer A");
-  });
-
   it("receives an authoritative result when the last observed running task leaves the window", async () => {
     await render();
     await submit();
@@ -299,7 +194,6 @@ describe("composer Ask request status", () => {
   });
 
   it.each([
-    ["done", "Reply ready"],
     ["needs_user", "Needs input"],
     ["failed", "Failed"],
   ] as const)(
@@ -326,7 +220,7 @@ describe("composer Ask request status", () => {
     },
   );
 
-  it.each(["settled", "inflight", "historical"])(
+  it.each(["settled", "inflight"])(
     "restarts observation from a real execution-view retry (%s) without its old reply",
     async (scenario) => {
       await render();

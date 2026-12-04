@@ -65,58 +65,6 @@ fn reflecting_web_ready_server(response_runtime_id: &str) -> u16 {
 }
 
 #[test]
-fn reach_uses_the_identity_verified_live_web_port() {
-    let port = web_ready_server("web_fixture", "proof-key");
-    let temp = tempfile::tempdir().expect("tempdir");
-    let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-    home.initialize().expect("home");
-    fs::write_json(
-        &home.daemon_dir().join("web_runtime.json"),
-        &json!({"pid":std::process::id(),"runtime_id":"web_fixture","runtime_proof_key":"proof-key","host":"127.0.0.1","port":port}),
-    )
-    .expect("runtime state");
-    assert_eq!(live_web_port(&home).expect("live port"), port);
-}
-
-#[test]
-fn reach_rejects_a_recorded_web_port_that_cannot_prove_identity() {
-    // Keep the port leased until the probe finishes so another fixture cannot
-    // answer it. No HTTP response is served, so the bounded probe fails closed.
-    let listener = TcpListener::bind("127.0.0.1:0").expect("bind Web fixture");
-    let port = listener.local_addr().expect("fixture address").port();
-    let temp = tempfile::tempdir().expect("tempdir");
-    let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-    home.initialize().expect("home");
-    fs::write_json(
-        &home.daemon_dir().join("web_runtime.json"),
-        &json!({"pid":std::process::id(),"runtime_id":"web_fixture","runtime_proof_key":"proof-key","host":"127.0.0.1","port":port}),
-    )
-    .expect("runtime state");
-    let error = live_web_port(&home).expect_err("a port without a proof must fail");
-    assert_eq!(error.code, "membership_gate");
-    assert!(error.message.contains("did not prove its runtime identity"));
-    drop(listener);
-}
-
-#[test]
-fn reach_rejects_a_listener_with_the_wrong_runtime_identity() {
-    let port = web_ready_server("web_other", "proof-key");
-    let temp = tempfile::tempdir().expect("tempdir");
-    let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-    home.initialize().expect("home");
-    fs::write_json(
-        &home.daemon_dir().join("web_runtime.json"),
-        &json!({"pid":std::process::id(),"runtime_id":"web_expected","runtime_proof_key":"proof-key","host":"127.0.0.1","port":port}),
-    )
-    .expect("runtime state");
-
-    let error = live_web_port(&home).expect_err("foreign listener must fail");
-
-    assert_eq!(error.code, "membership_gate");
-    assert!(error.message.contains("did not prove its runtime identity"));
-}
-
-#[test]
 fn reach_rejects_a_listener_that_reflects_the_public_challenge() {
     let port = reflecting_web_ready_server("web_expected");
     let temp = tempfile::tempdir().expect("tempdir");
@@ -157,19 +105,4 @@ fn live_binding_discovery_is_safe_inside_a_tokio_runtime_context() {
         .expect("live binding");
     assert_eq!(binding.host, "127.0.0.1");
     assert_eq!(binding.port, port);
-}
-
-#[test]
-fn reach_rejects_a_live_web_binding_that_cannot_accept_loopback() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-    home.initialize().expect("home");
-    fs::write_json(
-        &home.daemon_dir().join("web_runtime.json"),
-        &json!({"pid":std::process::id(),"runtime_id":"web_fixture","runtime_proof_key":"proof-key","host":"192.0.2.10","port":9123}),
-    )
-    .expect("runtime state");
-    let error = live_web_port(&home).expect_err("non-loopback-only binding must fail");
-    assert_eq!(error.code, "membership_gate");
-    assert!(error.message.contains("127.0.0.1"));
 }

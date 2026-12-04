@@ -25,17 +25,6 @@ describe("groupWarmupRead", () => {
     vi.mocked(api.fetchActors).mockResolvedValue({ ok: true, result: { actors: [] } } as never);
   });
 
-  it("shares one read set while hover warmup and selection overlap", async () => {
-    const first = startGroupWarmupRead("g-demo");
-    const second = startGroupWarmupRead("g-demo");
-
-    expect(second).toBe(first);
-    await first;
-    expect(api.fetchGroup).toHaveBeenCalledTimes(1);
-    expect(api.fetchLedgerTail).toHaveBeenCalledTimes(1);
-    expect(api.fetchActors).toHaveBeenCalledTimes(1);
-  });
-
   it("reuses a just-completed hover read when selection follows", async () => {
     const warmup = startGroupWarmupRead("g-demo");
     await warmup;

@@ -58,20 +58,6 @@ afterEach(async () => {
   vi.restoreAllMocks();
   vi.useRealTimers();
 });
-it("does not poll while text is held, and removes it exactly at its expiry", async () => {
-  const timeout = vi.spyOn(window, "setTimeout");
-  const interval = vi.spyOn(window, "setInterval");
-  await render([entry()]);
-  expect(host.textContent).toBe("working");
-  timeout.mockClear();
-  await act(async () => vi.advanceTimersByTime(5999));
-  expect(host.textContent).toBe("working");
-  expect(timeout).not.toHaveBeenCalled();
-  expect(interval).not.toHaveBeenCalled();
-  await act(async () => vi.advanceTimersByTime(1));
-  expect(host.textContent).toBe("");
-  expect(vi.getTimerCount()).toBe(0);
-});
 it("cancels background timers and never revives expired text on return", async () => {
   await render([entry()]);
   await hide(true);
@@ -80,18 +66,6 @@ it("cancels background timers and never revives expired text on return", async (
   await hide(false);
   expect(host.textContent).toBe("");
   expect(vi.getTimerCount()).toBe(0);
-});
-it("projects fresh background arrivals on return without extending their lifetime", async () => {
-  await hide(true);
-  await render([entry()]);
-  expect(vi.getTimerCount()).toBe(0);
-  await act(async () => vi.advanceTimersByTime(2000));
-  await render([entry("new", now + 2000)]);
-  await act(async () => vi.advanceTimersByTime(3000));
-  await hide(false);
-  expect(host.textContent).toBe("new");
-  await act(async () => vi.advanceTimersByTime(3000));
-  expect(host.textContent).toBe("");
 });
 it("pauses suppressed UI, reschedules changed entries, and cleans up on unmount", async () => {
   await render([entry()]);

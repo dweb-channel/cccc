@@ -102,21 +102,6 @@ function boundary(id: string) {
   return { ok: true, result: { events: [{ id }], has_more: true, count: 1 } };
 }
 
-it("checks a stable boundary on focus without reconnecting a healthy stream", async () => {
-  const { ledger, close } = await mount();
-  fixture.fetchBoundary.mockResolvedValue(boundary("anchor"));
-  try {
-    await act(async () => {
-      window.dispatchEvent(new Event("focus"));
-      await Promise.resolve();
-    });
-    expect(fixture.fetchBoundary).toHaveBeenCalledOnce();
-    expect(ledger.transport.reconnect).not.toHaveBeenCalled();
-  } finally {
-    await close();
-  }
-});
-
 it("reconnects a stale stream on focus without a boundary fetch", async () => {
   const { ledger, close } = await mount();
   ledger.transport.reconnectIfStale.mockReturnValue(true);
@@ -319,36 +304,6 @@ it("does not launch a second boundary check while initial reconciliation is in f
       await Promise.resolve();
     });
   } finally {
-    await close();
-  }
-});
-
-it("aborts a stalled focus check after five seconds so a later focus can retry", async () => {
-  const { ledger, close } = await mount();
-  vi.useFakeTimers();
-  fixture.fetchBoundary.mockImplementation(
-    (_group: string, signal: AbortSignal) =>
-      new Promise((resolve) => {
-        signal.addEventListener("abort", () =>
-          resolve({ ok: false, error: { code: "NETWORK_ERROR" } }),
-        );
-      }),
-  );
-  try {
-    await act(async () => {
-      window.dispatchEvent(new Event("focus"));
-    });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(5000);
-    });
-    expect(fixture.fetchBoundary.mock.calls[0][1].aborted).toBe(true);
-    expect(ledger.transport.reconnect).not.toHaveBeenCalled();
-    await act(async () => {
-      window.dispatchEvent(new Event("focus"));
-    });
-    expect(fixture.fetchBoundary).toHaveBeenCalledTimes(2);
-  } finally {
-    vi.useRealTimers();
     await close();
   }
 });

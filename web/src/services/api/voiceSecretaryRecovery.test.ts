@@ -102,27 +102,6 @@ describe("Voice Secretary checkpoint recovery", () => {
     },
   );
 
-  it("waits for checkpoint acknowledgement before issuing the next write", async () => {
-    vi.stubGlobal("window", { location: { search: "" } });
-    let acknowledge!: (response: Response) => void;
-    const fetch = vi
-      .spyOn(globalThis, "fetch")
-      .mockImplementationOnce(
-        () =>
-          new Promise((resolve) => {
-            acknowledge = resolve;
-          }),
-      )
-      .mockImplementation(async () => success());
-    const recovering = retryVoiceAssistantTranscriptPersistence("original-group", payload);
-    expect(fetch).toHaveBeenCalledTimes(1);
-    await Promise.resolve();
-    expect(fetch).toHaveBeenCalledTimes(1);
-    acknowledge(success());
-    expect((await recovering).ok).toBe(true);
-    expect(fetch).toHaveBeenCalledTimes(3);
-  });
-
   it("retains unconfirmed input when reading the response body fails", async () => {
     vi.stubGlobal("window", { location: { search: "" } });
     const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(

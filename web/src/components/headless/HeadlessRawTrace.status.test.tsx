@@ -22,23 +22,32 @@ vi.mock("react-i18next", async () => {
 });
 
 describe("HeadlessRawTrace lifecycle status", () => {
-  it.each([
-    ["headless.turn.started", "active", true],
-    ["headless.turn.cancelled", "inactive", false],
-    ["headless.control.queued", "attention", false],
-    ["headless.control.stalled", "attention", false],
-    ["headless.turn.completed", "neutral", false],
-  ] as const)("renders %s without a misleading running label", (type, dot, running) => {
-    const html = renderToStaticMarkup(
-      <HeadlessRawTrace
-        events={[{ type, actor_id: "coder", data: { turn_id: "turn-1" } }]}
-        emptyLabel="empty"
-        isDark={false}
-      />,
-    );
+  it("renders the lifecycle dot and running label for each turn and control status", () => {
+    const statuses = [
+      ["headless.turn.started", "active", true],
+      ["headless.turn.cancelled", "inactive", false],
+      ["headless.control.queued", "attention", false],
+      ["headless.control.stalled", "attention", false],
+      ["headless.turn.completed", "neutral", false],
+    ] as const;
+    const rows = statuses.map(([type, dot]) => {
+      const html = renderToStaticMarkup(
+        <HeadlessRawTrace
+          events={[{ type, actor_id: "coder", data: { turn_id: "turn-1" } }]}
+          emptyLabel="empty"
+          isDark={false}
+        />,
+      );
 
-    expect(html).toContain(`data-status-dot="${dot}"`);
-    expect(html.includes(">running<")).toBe(running);
+      return {
+        type,
+        matchedDot: html.includes(`data-status-dot="${dot}"`),
+        running: html.includes(">running<"),
+      };
+    });
+    expect(rows).toEqual(
+      statuses.map(([type, , running]) => ({ type, matchedDot: true, running })),
+    );
   });
 
   it("names a paused sign-in by its status, not as an exited session", () => {

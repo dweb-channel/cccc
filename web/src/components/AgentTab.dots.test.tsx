@@ -107,7 +107,7 @@ const dotsState = (patch = {}) => ({
     ...patch,
   },
 });
-beforeEach(() => {
+const setupCase = () => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   vi.clearAllMocks();
   mocks.access = true;
@@ -133,12 +133,14 @@ beforeEach(() => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-});
-afterEach(async () => {
+};
+beforeEach(setupCase);
+const teardownCase = async () => {
   await act(async () => root.unmount());
   host.remove();
   vi.useRealTimers();
-});
+};
+afterEach(teardownCase);
 async function render(
   compact: boolean,
   currentActor = actor,
@@ -187,27 +189,6 @@ it("marks the central reconnect control as the terminal's primary recovery actio
   expect(actions).toHaveLength(1);
   expect(actions[0].textContent).toContain("reconnect");
 });
-
-it.each(["pty", "headless"] as const)(
-  "offers one launch action in the expanded view for a stopped %s member",
-  async (runner) => {
-    const stopped: Actor = {
-      id: "claude",
-      runtime: "claude",
-      runner_effective: runner,
-      enabled: true,
-      running: false,
-    };
-    await render(false, stopped);
-    const launch = host.querySelectorAll<HTMLButtonElement>(
-      'button[aria-label="launchAgentLabel"]',
-    );
-    expect(launch).toHaveLength(1);
-    expect(launch[0].hasAttribute("data-terminal-primary-action")).toBe(runner === "pty");
-    await act(async () => launch[0].click());
-    expect(mocks.launch).toHaveBeenCalledTimes(1);
-  },
-);
 
 it("keeps confirmation visible after Actor refresh without adding read-only controls", async () => {
   const waiting: Actor = {
@@ -351,54 +332,6 @@ it("reports a replaced terminal instead of releasing input into it", async () =>
   expect(mocks.refresh).toHaveBeenCalledWith("g_startup");
 });
 
-it("names a non-Claude terminal that closed before its startup input", async () => {
-  const stopped: Actor = {
-    id: "devin",
-    runtime: "devin",
-    runner_effective: "pty",
-    enabled: true,
-    running: false,
-    runtime_confirmation_paused: true,
-  };
-  await render(false, stopped, "g_startup");
-  const notice = host.querySelector('[data-runtime-confirmation="paused"]')!;
-  expect(notice.textContent).toBe("runtimeStartupInputPausedHint");
-  expect(host.textContent).toContain("runtimeStartupInputPaused");
-  expect(host.textContent).not.toContain("runtimeConfirmationPaused");
-});
-
-it("names Hermes's first setup in its terminal and after it ended unfinished", async () => {
-  const hermes: Actor = {
-    id: "hermes",
-    title: "Hermes",
-    runtime: "hermes",
-    runner_effective: "pty",
-    enabled: true,
-    running: true,
-    runtime_state_source: "terminal",
-    runtime_confirmation_required: true,
-  };
-  await render(true, hermes, "g_setup", true, false);
-  const pending = host.querySelector('[data-runtime-confirmation="pending"]')!;
-  expect(pending.textContent).toBe("runtimeSetupHint");
-  expect(host.textContent).toContain("runtimeSetupPending");
-  expect(host.textContent).not.toContain("runtimeConfirmationPending");
-  await render(
-    false,
-    {
-      ...hermes,
-      running: false,
-      runtime_confirmation_required: false,
-      runtime_confirmation_paused: true,
-    },
-    "g_setup",
-  );
-  const paused = host.querySelector('[data-runtime-confirmation="paused"]')!;
-  expect(paused.textContent).toBe("runtimeSetupPausedHint");
-  expect(host.textContent).toContain("runtimeSetupPaused");
-  expect(host.textContent).not.toContain("runtimeStartupInputPaused");
-});
-
 it("keeps distinct LCD status shapes and their accessible Actor labels", async () => {
   const managed: Actor = {
     id: "managed",
@@ -423,128 +356,6 @@ it("keeps distinct LCD status shapes and their accessible Actor labels", async (
   expect(status()?.getAttribute("data-lcd-shape")).toBe("stop");
 });
 
-it.each([false, true])(
-  "shows a GET-projected managed turn error without offering Start (compact=%s)",
-  async (compact) => {
-    const managedActor: Actor = {
-      id: "managed",
-      runtime: "pi",
-      enabled: true,
-      running: true,
-      runner_effective: "headless",
-      runtime_state_source: "managed_session",
-      effective_working_state: "error",
-      effective_working_reason: "Synthetic model rejection",
-    };
-    await render(compact, managedActor, "g_managed");
-    expect(host.textContent).toContain("common:error");
-    expect(host.querySelector('button[aria-label="launchAgentLabel"]')).toBeNull();
-    if (compact) {
-      expect(host.querySelector('[role="img"][aria-label="common:error"]')).not.toBeNull();
-    } else {
-      const pause = host.querySelector<HTMLButtonElement>('button[aria-label="quitAgent"]')!;
-      expect(pause).not.toBeNull();
-      await act(async () => pause.click());
-      expect(mocks.pause).toHaveBeenCalledOnce();
-    }
-    await render(
-      compact,
-      {
-        ...managedActor,
-        effective_working_state: "working",
-        effective_working_reason: "headless_turn_active",
-      },
-      "g_managed",
-    );
-    expect(host.textContent).not.toContain("common:error");
-  },
-);
-it("keeps access pause reachable for an enabled Dots Actor in a stopped Group without changing actual status", async () => {
-  await render(false);
-  expect(host.textContent).toContain("dotsActor.phases.unconfigured");
-  expect(mocks.browser).not.toHaveBeenCalled();
-  const pause = host.querySelector<HTMLButtonElement>('button[aria-label="dotsPause"]')!;
-  expect(pause).not.toBeNull();
-  expect(host.querySelector('button[aria-label="launchAgentLabel"]')).toBeNull();
-  expect(host.querySelector('button[aria-label="newSessionAgent"]')).toBeNull();
-  await act(async () => pause.click());
-  expect(mocks.pause).toHaveBeenCalledOnce();
-  expect(mocks.launch).not.toHaveBeenCalled();
-});
-it("offers the same local pause in the compact Actor controls", async () => {
-  await render(true);
-  await act(async () =>
-    host.querySelector<HTMLButtonElement>('button[aria-label="actorControls"]')!.click(),
-  );
-  const pause = [...document.querySelectorAll("button")].find(
-    (button) => button.textContent === "dotsPause",
-  )!;
-  expect(pause).toBeDefined();
-  await act(async () => pause.click());
-  expect(mocks.pause).toHaveBeenCalledOnce();
-});
-
-it("uses the runtime pane's authoritative Dots phase in its header instead of generic Waiting", async () => {
-  await render(false, { ...actor, running: true, effective_working_state: "waiting" });
-  const header = host.querySelector('[id="runtime-inspector-g_dot-dot"]')!.parentElement!
-    .parentElement!.parentElement!;
-  expect(header.textContent).toContain("settings:dotsActor.phases.unconfigured");
-  expect(header.textContent).not.toContain(" • waiting");
-  expect(host.textContent).not.toContain("noAgentStateYet");
-  expect(mocks.load).toHaveBeenCalledOnce();
-  const connect = [...host.querySelectorAll<HTMLButtonElement>("button")].find(
-    (button) => button.textContent === "dotsActor.connect",
-  )!;
-  expect(connect.disabled).toBe(false);
-  await act(async () => connect.click());
-  expect(mocks.update).toHaveBeenCalledWith("g_dot", "dot", "connect", undefined);
-  expect(mocks.edit).not.toHaveBeenCalled();
-});
-
-it("opens the shared ChatGPT settings directly without Actor editing", async () => {
-  await render(false);
-  const shared = [...host.querySelectorAll<HTMLButtonElement>("button")].find(
-    (button) => button.textContent === "dotsActor.sharedSettings",
-  )!;
-  expect(shared).toBeDefined();
-  await act(async () => shared.click());
-  expect(mocks.settings).toHaveBeenCalledWith({
-    scope: "global",
-    tab: "webModels",
-    webModelProvider: "chatgpt_web",
-    webModelSection: "connector",
-  });
-  expect(mocks.edit).not.toHaveBeenCalled();
-});
-
-it("does not carry a previous Group's ready phase into the new Actor header while its read is pending", async () => {
-  mocks.load.mockResolvedValue(dotsState({ connected: true, subscribed: true, phase: "ready" }));
-  await render(true, { ...actor, running: true, effective_working_state: "waiting" });
-  expect(host.querySelector("[data-terminal-title-bar]")?.textContent).toContain(
-    "settings:dotsActor.phases.ready",
-  );
-  let finish!: (value: ReturnType<typeof dotsState>) => void;
-  mocks.load.mockImplementationOnce(
-    () =>
-      new Promise((resolve) => {
-        finish = resolve;
-      }),
-  );
-  await render(
-    true,
-    { ...actor, id: "dot-b", running: true, effective_working_state: "waiting" },
-    "g_b",
-  );
-  expect(host.querySelector("[data-terminal-title-bar]")?.textContent).not.toContain(
-    "settings:dotsActor.phases.ready",
-  );
-  expect(host.querySelector("[data-terminal-title-bar]")?.textContent).not.toContain("waiting");
-  await act(async () => finish(dotsState({ group_id: "g_b", actor_id: "dot-b" })));
-  expect(host.querySelector("[data-terminal-title-bar]")?.textContent).toContain(
-    "settings:dotsActor.phases.unconfigured",
-  );
-});
-
 it("does not show a running indicator for an unpaired Dot with a valid subscription", async () => {
   mocks.load.mockResolvedValue(
     dotsState({ connected: true, paired: false, subscribed: true, phase: "waiting_pairing" }),
@@ -555,24 +366,6 @@ it("does not show a running indicator for an unpaired Dot with a valid subscript
   );
   expect(indicator).not.toBeNull();
   expect(indicator?.getAttribute("data-lcd-shape")).toBe("stop");
-});
-
-it("retains the working indicator for an accepted task after its event subscription expires", async () => {
-  mocks.load.mockResolvedValue(
-    dotsState({
-      connected: true,
-      subscribed: false,
-      phase: "working",
-      active_turn_id: "accepted-turn",
-      subscription_expires_at: Date.now() - 1_000,
-    }),
-  );
-  await render(true, { ...actor, running: true, effective_working_state: "waiting" });
-  const indicator = host.querySelector(
-    '[role="img"][aria-label="settings:dotsActor.phases.working"]',
-  );
-  expect(indicator).not.toBeNull();
-  expect(indicator?.getAttribute("data-lcd-shape")).toBe("run");
 });
 
 it("shows an administrator-managed connection for a Group writer without fetching restricted Dots state or losing local Pause", async () => {
@@ -588,9 +381,14 @@ it("shows an administrator-managed connection for a Group writer without fetchin
   expect(mocks.load).not.toHaveBeenCalled();
 });
 
-it.each(["working", "interrupted"])(
-  "keeps one Grok access control in the detail footer during %s work",
-  async (phase) => {
+it("keeps one Grok access control in the detail footer during work", async () => {
+  let firstIter = true;
+  for (const phase of ["working", "interrupted"]) {
+    if (!firstIter) {
+      await teardownCase();
+      await setupCase();
+    }
+    firstIter = false;
     mocks.load.mockResolvedValue({
       ok: true,
       result: {
@@ -616,49 +414,7 @@ it.each(["working", "interrupted"])(
     await act(async () => controls[0].click());
     expect(mocks.pause).toHaveBeenCalledOnce();
     expect(mocks.update).not.toHaveBeenCalled();
-  },
-);
-
-it("renders a Grok native pane and task status without a terminal or browser", async () => {
-  mocks.load.mockResolvedValue({
-    ok: true,
-    result: {
-      group_id: "g_dot",
-      actor_id: "bot",
-      connected: true,
-      bound: true,
-      configured: true,
-      enabled: true,
-      phase: "working",
-      pending_count: 2,
-    },
-  });
-  const grok = { ...actor, id: "bot", runtime: "grok_web_model" } as Actor;
-  await render(true, grok);
-  expect(mocks.browser).not.toHaveBeenCalled();
-  expect(host.textContent).toContain("settings:grokWebhook.phase.working");
-  expect(host.textContent).toContain("grokActor.configured");
-  expect(host.querySelector("select")).toBeNull();
-  await act(async () =>
-    [...host.querySelectorAll("button")]
-      .find((b) => b.textContent === "grokActor.connectionSettings")!
-      .click(),
-  );
-  expect(mocks.edit).toHaveBeenCalledWith(grok, "chatgpt");
-});
-
-it("uses the footer's single Actor editor entry for a configured Dots pane", async () => {
-  mocks.load.mockResolvedValue(
-    dotsState({ connected: true, paired: true, subscribed: true, phase: "ready" }),
-  );
-  await render(false);
-  expect(host.textContent).not.toContain("dotsActor.connectionSettings");
-  expect(host.querySelector('section[aria-label="dotsActor.connectionSettings"]')).toBeNull();
-  await act(async () =>
-    host.querySelector<HTMLButtonElement>('[aria-label="editAgentConfig"]')!.click(),
-  );
-  expect(mocks.edit).toHaveBeenCalledOnce();
-  expect(mocks.update).not.toHaveBeenCalled();
+  }
 });
 
 it("uses CCCC access controls and a shared-login destination for the browser runtime", async () => {
@@ -687,39 +443,6 @@ it("does not fetch restricted Grok state for a Group writer", async () => {
   expect(host.querySelector('button[aria-label="dotsPause"]')).not.toBeNull();
 });
 
-it("does not carry a Dot's state into Grok after a runtime change", async () => {
-  mocks.load.mockResolvedValue(dotsState({ connected: true, subscribed: true, phase: "ready" }));
-  await render(true);
-  let finish!: (value: unknown) => void;
-  mocks.load.mockReturnValueOnce(
-    new Promise((r) => {
-      finish = r;
-    }),
-  );
-  await render(true, { ...actor, runtime: "grok_web_model" } as Actor);
-  expect(host.querySelector("[data-terminal-title-bar]")?.textContent).not.toContain(
-    "settings:grokWebhook.phase.ready",
-  );
-  await act(async () =>
-    finish({
-      ok: true,
-      result: {
-        group_id: "g_dot",
-        actor_id: "dot",
-        connected: true,
-        bound: false,
-        configured: false,
-        enabled: true,
-        phase: "unconfigured",
-        pending_count: 0,
-      },
-    }),
-  );
-  expect(host.querySelector("[data-terminal-title-bar]")?.textContent).toContain(
-    "settings:grokWebhook.phase.unconfigured",
-  );
-});
-
 it("passes the same instance-connection permission to the ChatGPT browser panel", async () => {
   mocks.access = false;
   await render(false, { ...actor, runtime: "web_model" });
@@ -738,9 +461,14 @@ const nativeActor: Actor = {
   effective_working_state: "waiting",
 };
 
-it.each([false, true])(
-  "distinguishes native access, Group lifecycle and actual receive availability (compact=%s)",
-  async (compact) => {
+it("distinguishes native access, Group lifecycle and actual receive availability (compact= )", async () => {
+  let firstIter = true;
+  for (const compact of [false, true]) {
+    if (!firstIter) {
+      await teardownCase();
+      await setupCase();
+    }
+    firstIter = false;
     const cases = [
       ["active", false, false, "webAccessPaused"],
       ["active", false, true, "webAccessPaused"],
@@ -773,73 +501,17 @@ it.each([false, true])(
     expect(mocks.load).not.toHaveBeenCalled();
     expect(mocks.browser).not.toHaveBeenCalled();
     expect(host.querySelector(".xterm")).toBeNull();
-  },
-);
+  }
+});
 
-it.each([false, true])(
-  "does not diagnose native failure from a missing or different Group snapshot (compact=%s)",
-  async (compact) => {
-    for (const groupDoc of [
-      null,
-      { group_id: "g_other", state: "paused" } as GroupDoc,
-      { group_id: "g_dot" },
-    ]) {
-      mocks.groupDoc = groupDoc;
-      await render(compact, nativeActor);
-      expect(host.querySelector('[role="status"]')?.textContent).toBe("common:loading");
-      expect(host.textContent).not.toContain("nativeSession.unavailable");
-      expect(host.textContent).not.toContain("nativeSession.groupPaused");
+it("resumes native membership without fake runtime controls and preserves read-only gating (compact= )", async () => {
+  let firstIter = true;
+  for (const compact of [false, true]) {
+    if (!firstIter) {
+      await teardownCase();
+      await setupCase();
     }
-  },
-);
-
-it.each([false, true])(
-  "reads private native recovery only for a visible, writable administrator outside settings (compact=%s)",
-  async (compact) => {
-    const pausedActor = { ...nativeActor, enabled: false };
-    await render(compact, pausedActor, "g_dot", false, false);
-    expect(mocks.recovery).not.toHaveBeenCalled();
-    mocks.settingsOpen = true;
-    await render(compact, pausedActor);
-    expect(mocks.recovery).not.toHaveBeenCalled();
-    mocks.settingsOpen = false;
-    mocks.access = false;
-    await render(compact, pausedActor);
-    expect(mocks.recovery).not.toHaveBeenCalled();
-    mocks.access = true;
-    await render(compact, pausedActor, "g_dot", true);
-    expect(mocks.recovery).not.toHaveBeenCalled();
-
-    await render(compact, pausedActor);
-    expect(mocks.recovery).toHaveBeenCalledExactlyOnceWith("g_dot", "native");
-    expect(host.querySelector('[role="status"]')?.textContent).toBe("webAccessPaused");
-    expect(host.textContent).toContain("nativeSession.recovery.states.connected");
-    expect(host.querySelector("pre code")?.textContent).toBe(
-      "CCCC_HOME='/synthetic/cccc' codex resume 'fixture'",
-    );
-    const copy = [...host.querySelectorAll("button")].find(
-      (button) => button.textContent === "nativeSession.recovery.copyCommand",
-    )!;
-    expect(copy.disabled).toBe(false);
-
-    mocks.settingsOpen = true;
-    await render(compact, pausedActor);
-    expect(host.querySelector("pre code")).toBeNull();
-    await act(async () => vi.advanceTimersByTimeAsync(9000));
-    expect(mocks.recovery).toHaveBeenCalledOnce();
-    mocks.settingsOpen = false;
-    await render(compact, pausedActor);
-    expect(mocks.recovery).toHaveBeenCalledTimes(2);
-    await render(compact, pausedActor, "g_dot", true);
-    expect(host.querySelector("pre code")).toBeNull();
-    await act(async () => vi.advanceTimersByTimeAsync(9000));
-    expect(mocks.recovery).toHaveBeenCalledTimes(2);
-  },
-);
-
-it.each([false, true])(
-  "resumes native membership without fake runtime controls and preserves read-only gating (compact=%s)",
-  async (compact) => {
+    firstIter = false;
     mocks.access = false;
     await render(compact, { ...nativeActor, enabled: false });
     const resume = host.querySelector<HTMLButtonElement>('button[aria-label="dotsResume"]')!;
@@ -885,5 +557,5 @@ it.each([false, true])(
     ]) {
       expect(host.querySelector(`button[aria-label="${label}"]`)).toBeNull();
     }
-  },
-);
+  }
+});

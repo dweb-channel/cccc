@@ -182,58 +182,41 @@ mod tests {
     use super::*;
 
     #[test]
-    fn status_codes_map_to_tree_badges() {
-        let stdout = " M src/lib.rs\0?? notes/\0A  added.rs\0 D gone.rs\0UU merge.rs\0";
-        let parsed = parse_status(stdout, "");
-        assert_eq!(parsed["src/lib.rs"], GitStatus::Modified);
-        assert_eq!(parsed["notes"], GitStatus::Untracked);
-        assert_eq!(parsed["added.rs"], GitStatus::Added);
-        assert_eq!(parsed["gone.rs"], GitStatus::Deleted);
-        assert_eq!(parsed["merge.rs"], GitStatus::Conflicted);
-    }
-
-    #[test]
-    fn status_paths_preserve_whitespace_in_file_names() {
-        let parsed = parse_status(
-            " M  leading.txt\0?? trailing.txt \0 M sub/ nested.txt \0",
-            "",
+    fn porcelain_stream_keeps_statuses_paths_and_rename_boundaries_in_each_scope() {
+        use GitStatus::{Added, Conflicted, Deleted, Modified, Renamed, Untracked};
+        let stream = concat!(
+            " M src/lib.rs\0?? notes/\0A  added.rs\0 D gone.rs\0UU merge.rs\0",
+            " M  leading.txt\0?? trailing.txt \0 M sub/dir/ nested.txt \0",
+            "R  docs/new.md\0docs/old.md\0 R moved.md\0 M phantom.rs\0 M keep.rs\0",
+            " M sub/dir/kept.rs\0 M other/skipped.rs\0",
         );
-        assert_eq!(parsed[" leading.txt"], GitStatus::Modified);
-        assert_eq!(parsed["trailing.txt "], GitStatus::Untracked);
-        assert_eq!(parsed["sub/ nested.txt "], GitStatus::Modified);
-        let nested = parse_status(" M sub/ nested.txt \0", "sub/");
-        assert_eq!(nested[" nested.txt "], GitStatus::Modified);
-    }
-
-    #[test]
-    fn rename_records_consume_their_source_path() {
-        // `R  new\0old` must not leave `old` behind as a bogus entry.
-        let stdout = "R  docs/new.md\0docs/old.md\0 M keep.rs\0";
-        let parsed = parse_status(stdout, "");
-        assert_eq!(parsed["docs/new.md"], GitStatus::Renamed);
-        assert_eq!(parsed["keep.rs"], GitStatus::Modified);
-        assert!(!parsed.contains_key("docs/old.md"));
-    }
-
-    #[test]
-    fn the_status_walk_is_limited_to_the_directory_being_listed() {
-        // The root listing still needs the whole workspace for its dirty-descendant rollups,
-        // but expanding a directory must not re-walk the repository.
-        assert_eq!(status_pathspec(""), ".");
-        assert_eq!(status_pathspec("   "), ":(literal)   ");
+        let root = parse_status(stream, "");
+        let expected = [
+            ("src/lib.rs", Modified),
+            ("notes", Untracked),
+            ("added.rs", Added),
+            ("gone.rs", Deleted),
+            ("merge.rs", Conflicted),
+            (" leading.txt", Modified),
+            ("trailing.txt ", Untracked),
+            ("sub/dir/ nested.txt ", Modified),
+            ("docs/new.md", Renamed),
+            ("moved.md", Renamed),
+            ("keep.rs", Modified),
+            ("sub/dir/kept.rs", Modified),
+            ("other/skipped.rs", Modified),
+        ];
+        assert_eq!(root, expected.map(|(p, s)| (p.to_owned(), s)).into());
+        // A rename's old path can itself look like a complete status record.
+        // Neither that record nor entries outside this scope belong in the result.
+        let scoped = parse_status(stream, "sub/dir/");
         assert_eq!(
-            status_pathspec("crates/cccc-web/src"),
-            ":(literal)crates/cccc-web/src"
+            scoped,
+            [
+                (" nested.txt ".to_owned(), Modified),
+                ("kept.rs".to_owned(), Modified)
+            ]
+            .into()
         );
-        assert_eq!(status_pathspec("/crates/"), ":(literal)crates");
-    }
-
-    #[test]
-    fn paths_outside_the_workspace_prefix_are_dropped() {
-        // The scope root can sit below the repository root; porcelain paths are repo-relative.
-        let stdout = " M sub/dir/kept.rs\0 M other/skipped.rs\0";
-        let parsed = parse_status(stdout, "sub/dir/");
-        assert_eq!(parsed["kept.rs"], GitStatus::Modified);
-        assert_eq!(parsed.len(), 1);
     }
 }

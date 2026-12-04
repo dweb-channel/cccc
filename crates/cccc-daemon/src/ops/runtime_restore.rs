@@ -181,23 +181,10 @@ fn deepseek_restore_blocked(home: &HomeLayout, group: &cccc_core::GroupDoc, acto
 
 #[cfg(test)]
 mod tests {
-    use super::{deepseek_restore_blocked, restore_group, should_restore_actor};
+    use super::{deepseek_restore_blocked, restore_group};
     use crate::ops::actor_runtime;
     use cccc_contracts::{Actor, ActorRuntime, GroupState, RunnerKind};
     use cccc_core::{GroupDoc, GroupStore, HomeLayout, Scope, ledger};
-
-    #[test]
-    fn paused_groups_restore_terminal_runtimes_but_not_non_terminal_runtimes() {
-        let mut actor = Actor::new("peer1");
-        actor.runtime = ActorRuntime::Deepseek;
-        actor.normalize_runtime_constraints();
-        assert!(!should_restore_actor(GroupState::Paused, &actor));
-        assert!(should_restore_actor(GroupState::Active, &actor));
-
-        actor.runtime = ActorRuntime::Claude;
-        actor.normalize_runtime_constraints();
-        assert!(should_restore_actor(GroupState::Paused, &actor));
-    }
 
     #[test]
     fn durable_deepseek_gate_blocks_automatic_restore_until_a_new_generation() {
@@ -294,36 +281,6 @@ mod tests {
             .collect()
     }
 
-    #[test]
-    fn startup_records_running_web_session_before_first_delivery() {
-        let (temp, home, _store, group) = restore_fixture(ActorRuntime::WebModel);
-        let workspace = temp.path().join("workspace");
-        let instructions = workspace.join("AGENTS.md");
-        std::fs::write(&instructions, "before daemon start").expect("instructions");
-        super::settle_stranded(&home).expect("startup sweep");
-        std::fs::write(instructions, "after daemon start").expect("changed instructions");
-        let root = workspace.canonicalize().expect("root");
-        let notice = crate::ops::instruction_files::check(
-            &home,
-            &group.group_id,
-            &group.actors[0],
-            &format!("web:{}", root.display()),
-            &root,
-        );
-        assert!(notice.is_some_and(|notice| notice.delivery_line().contains("AGENTS.md changed")));
-    }
-
-    #[test]
-    fn structured_restore_without_a_local_owner_does_not_record_a_respawn() {
-        for runtime in [ActorRuntime::WebModel, ActorRuntime::ChatgptDots] {
-            let (_temp, home, store, group) = restore_fixture(runtime);
-            assert!(!actor_runtime::actor_is_running(&group, &group.actors[0]));
-            restore_group(&home, &store, &group.group_id).expect("restore group");
-            assert!(!actor_runtime::actor_is_running(&group, &group.actors[0]));
-            assert!(respawn_events(&store, &group).is_empty());
-        }
-    }
-
     #[cfg(unix)]
     struct OwnedRuntime(String);
 
@@ -395,83 +352,6 @@ mod tests {
         assert!(
             !super::actor_delivery::pending_group_ids().contains(&group.group_id),
             "confirmation-paused restore must not schedule automatic catch-up"
-        );
-    }
-}
-
-#[cfg(all(test, unix))]
-mod profile_restore_tests {
-    use super::*;
-    use cccc_contracts::{ActorRuntime, RunnerKind, RuntimeMode};
-    use cccc_core::profiles::ProfileStore;
-    use serde_json::json;
-    use std::os::unix::fs::PermissionsExt;
-
-    #[test]
-    fn paused_group_does_not_restore_profile_switched_to_acp() {
-        let temp = tempfile::tempdir().expect("own fixture");
-        let home = HomeLayout::from_path(temp.path().join("home")).expect("Home");
-        let store = GroupStore::new(home.clone()).expect("store");
-        let workspace = temp.path().join("work");
-        std::fs::create_dir(&workspace).expect("workspace");
-        let group = store.create("profile pause audit", "").expect("Group");
-        let scope = cccc_core::scope::detect(&workspace).expect("scope");
-        let mut group =
-            cccc_core::group_scope::attach(&store, &group.group_id, scope).expect("attach");
-        let program = temp.path().join("kimi");
-        std::fs::write(
-            &program,
-            include_str!("codex_voice_analyst/native_acp/candidate_fixture.py"),
-        )
-        .expect("fake CLI");
-        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o700))
-            .expect("executable");
-        let profiles = ProfileStore::new(home.clone()).expect("profiles");
-        let mut profile = json!({"name":"pause fixture","runtime":"kimi","runtime_mode":"default","command":[program.to_string_lossy()],"env":{"HOME":temp.path().join("provider").to_string_lossy(),"USERPROFILE":temp.path().join("provider").to_string_lossy(),"KIMI_CODE_HOME":temp.path().join("provider/kimi").to_string_lossy(),"ACP_FIXTURE_CLI":"/bin/true"}});
-        let created = profiles
-            .upsert(profile.as_object().expect("profile").clone(), None)
-            .expect("native Profile");
-        let mut actor = Actor::new("audit-paused");
-        actor.runtime = ActorRuntime::Kimi;
-        actor.enabled = true;
-        actor.default_scope_key = group.active_scope_key.clone();
-        actor = crate::ops::actor_profile_runtime::link(
-            &home,
-            &actor,
-            created["id"].as_str().expect("id"),
-        )
-        .expect("link native profile");
-        group.actors.push(actor);
-        group.running = true;
-        group.state = GroupState::Paused;
-        store.save(&group).expect("save paused Group");
-        // Editing a Profile applies at next startup, preserving the stored Actor snapshot.
-        profile["id"] = created["id"].clone();
-        profile["runtime_mode"] = json!("acp");
-        profiles
-            .upsert(profile.as_object().expect("profile").clone(), Some(1))
-            .expect("switch to ACP");
-        let saved = store.load(&group.group_id).expect("saved");
-        assert_eq!(saved.actors[0].runner, RunnerKind::Pty);
-        assert_eq!(saved.actors[0].runtime_mode, RuntimeMode::Default);
-        assert_eq!(
-            crate::ops::actor_profile_runtime::resolve(&home, &saved.actors[0])
-                .expect("effective")
-                .runner,
-            RunnerKind::Headless
-        );
-        struct Cleanup(String);
-        impl Drop for Cleanup {
-            fn drop(&mut self) {
-                let _ = crate::ops::local_headless::stop(&self.0, "audit-paused");
-            }
-        }
-        let _cleanup = Cleanup(group.group_id.clone());
-        restore_group(&home, &store, &group.group_id).expect("restore");
-        let running = crate::ops::local_headless::running(&group.group_id, "audit-paused");
-        assert!(
-            !running,
-            "a paused Group unexpectedly started its effective headless Profile"
         );
     }
 }

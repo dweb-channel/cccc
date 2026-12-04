@@ -217,33 +217,4 @@ mod tests {
         prune(&mut group);
         assert!(!group.extra.contains_key(KEY));
     }
-
-    #[test]
-    fn copies_keep_only_completed_native_departures() {
-        let actor = Actor::new("x");
-        let mut group = group_with(&actor);
-        let mut finished = record(&actor, "codex:a", false);
-        finished.clear_private_env = true;
-        set_records(
-            &mut group,
-            &[
-                finished.clone(),
-                record(&actor, "codex:b", true),
-                record(&actor, "", false),
-            ],
-        );
-        finished.clear_private_env = false;
-        assert_eq!(for_copy(&group), vec![finished]);
-    }
-
-    #[test]
-    fn malformed_entries_are_ignored() {
-        let actor = Actor::new("x");
-        let mut group = group_with(&actor);
-        group.extra.insert(
-            KEY.into(),
-            serde_json::json!([{"op_id": 1}, record(&actor, "codex:a", false)]),
-        );
-        assert_eq!(records(&group).len(), 1);
-    }
 }

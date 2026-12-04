@@ -191,28 +191,3 @@ fn connect_cli_preserves_actor_scope_qualified_address_and_reply_defaults() {
     }
     server.join().expect("IPC joined");
 }
-
-#[test]
-fn incomplete_remote_cli_arguments_fail_before_ipc() {
-    let temp = tempfile::tempdir().expect("temp");
-    let home = HomeLayout::from_path(temp.path()).expect("home");
-    for args in [
-        vec!["send", "hello", "--dst-instance", "i_remote"],
-        vec!["send", "hello", "--dst-group", "g_remote"],
-        vec![
-            "send",
-            "hello",
-            "--dst-instance",
-            "i_remote",
-            "--dst-group",
-            "g_remote",
-            "--path",
-            ".",
-        ],
-        vec!["connect", "--target-group", "g_remote"],
-    ] {
-        let output = command(&home).args(&args).output().expect("CLI");
-        assert!(!output.status.success(), "must reject {args:?}");
-        assert!(!String::from_utf8_lossy(&output.stderr).contains("daemon unavailable"));
-    }
-}

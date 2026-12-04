@@ -27,66 +27,53 @@ async function translator(language: string, ns: "modals" | "settings") {
 }
 
 describe("Voice restart and cleanup errors", () => {
-  it.each(["en", "zh", "ja"])("has its own %s text for each gate code", async (language) => {
-    const t = await translator(language, "modals");
-    const unknown = t("codexVoiceErrors.unknown");
-    const texts = [
-      "codex_voice_restarting",
-      "codex_voice_recovery_pending",
-      "codex_voice_reset_recovery_pending",
-      "codex_voice_settings_recovery_pending",
-    ].map((code) => codexVoiceErrorText(t, code));
-    expect(new Set(texts).size).toBe(4);
-    for (const text of texts) {
-      expect(text).not.toEqual(unknown);
-      expect(text).not.toContain("codexVoiceErrors.");
-    }
-  });
-
-  it.each(["en", "zh", "ja"])(
-    "names the gate codes in %s Analyst settings and keeps host detail otherwise",
-    async (language) => {
+  it("names the gate codes in each input Analyst settings and keeps host detail otherwise", async () => {
+    for (const language of ["en", "zh", "ja"] as const) {
       const t = await translator(language, "modals");
-      expect(codexVoiceSettingsErrorText(t, "codex_voice_recovery_pending", "raw")).toEqual(
-        codexVoiceErrorText(t, "codex_voice_recovery_pending"),
-      );
+      expect(
+        codexVoiceSettingsErrorText(t, "codex_voice_recovery_pending", "raw"),
+        language,
+      ).toEqual(codexVoiceErrorText(t, "codex_voice_recovery_pending"));
       expect(
         codexVoiceSettingsErrorText(t, "codex_voice_recovery_pending", "raw", { retryable: true }),
+        language,
       ).toEqual(codexVoiceErrorText(t, "codex_voice_recovery_pending"));
       // After the replacement began, the saved settings may already have changed.
       expect(
         codexVoiceSettingsErrorText(t, "codex_voice_recovery_pending", "raw", { retryable: false }),
+        language,
       ).toEqual(codexVoiceErrorText(t, "codex_voice_settings_recovery_pending"));
-      expect(codexVoiceSettingsErrorText(t, "codex_voice_restarting", "raw")).toEqual(
+      expect(codexVoiceSettingsErrorText(t, "codex_voice_restarting", "raw"), language).toEqual(
         codexVoiceErrorText(t, "codex_voice_restarting"),
       );
-      expect(codexVoiceSettingsErrorText(t, "something_else", "host detail")).toBe("host detail");
-    },
-  );
+      expect(codexVoiceSettingsErrorText(t, "something_else", "host detail"), language).toBe(
+        "host detail",
+      );
+    }
+  });
 
-  it.each(["en", "zh", "ja"])(
-    "tells %s users that Apply left the Web binding unchanged",
-    async (language) => {
+  it("tells each input users that Apply left the Web binding unchanged", async () => {
+    for (const language of ["en", "zh", "ja"] as const) {
       const t = await translator(language, "settings");
       const pending = webApplyErrorText(t, {
         code: "codex_voice_recovery_pending",
         message: "Previous Voice resources have not been confirmed cleaned up.",
       });
       const busy = webApplyErrorText(t, { code: "codex_voice_restarting", message: "restarting" });
-      expect(pending).toBe(t("webAccess.applyVoiceCleanupPending"));
-      expect(busy).toBe(t("webAccess.applyVoiceBusy"));
-      expect(pending).not.toContain("webAccess.");
-      expect(busy).not.toContain("webAccess.");
-      expect(webApplyErrorText(t, { code: "web_apply_failed", message: "host detail" })).toBe(
-        "host detail",
-      );
-      expect(webApplyErrorText(t, null)).toBe(t("webAccess.applyFailed"));
-    },
-  );
+      expect(pending, language).toBe(t("webAccess.applyVoiceCleanupPending"));
+      expect(busy, language).toBe(t("webAccess.applyVoiceBusy"));
+      expect(pending, language).not.toContain("webAccess.");
+      expect(busy, language).not.toContain("webAccess.");
+      expect(
+        webApplyErrorText(t, { code: "web_apply_failed", message: "host detail" }),
+        language,
+      ).toBe("host detail");
+      expect(webApplyErrorText(t, null), language).toBe(t("webAccess.applyFailed"));
+    }
+  });
 
-  it.each(["en", "zh", "ja"])(
-    "distinguishes stopped Chet from a credential refusal in %s",
-    async (language) => {
+  it("distinguishes stopped Chet from a credential refusal in each input", async () => {
+    for (const language of ["en", "zh", "ja"] as const) {
       const translate = await translator(language, "modals");
       const guidance = "Vibe credentials guidance";
       const t = (key: string, options?: Record<string, unknown>) =>
@@ -94,15 +81,17 @@ describe("Voice restart and cleanup errors", () => {
           ? guidance
           : translate(key, options);
       const code = "vibe_credentials_required";
-      expect(codexVoiceSettingsErrorText(t, code, "raw")).toBe(guidance);
+      expect(codexVoiceSettingsErrorText(t, code, "raw"), language).toBe(guidance);
       const stopped = codexVoiceSettingsErrorText(t, code, "raw", {
         previous_runtime_stopped: true,
       });
-      expect(stopped).toEqual(t("codexVoiceAnalystSettingsPreviousStopped", { guidance }));
-      expect(stopped).toContain(guidance);
-      expect(stopped).not.toBe(guidance);
-    },
-  );
+      expect(stopped, language).toEqual(
+        t("codexVoiceAnalystSettingsPreviousStopped", { guidance }),
+      );
+      expect(stopped, language).toContain(guidance);
+      expect(stopped, language).not.toBe(guidance);
+    }
+  });
 });
 
 describe("Voice start blocked by process records", () => {

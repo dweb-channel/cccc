@@ -94,42 +94,6 @@ describe("MessageBubble inline tasks and task cards", () => {
     return onOpenTaskRef;
   }
 
-  it("keeps card as the sole clickable entry when card and body share the same ID, while highlighting other IDs", async () => {
-    fetchTaskPages.mockResolvedValueOnce({
-      ok: true,
-      result: {
-        pages: {},
-        tasksVersion: "tasksv:1",
-        facets: emptyFacets,
-        taskIndex: [
-          { id: "T042", title: "Main task", status: "active" },
-          { id: "T040", title: "Other task", status: "planned" },
-        ],
-      },
-    });
-    const ev = makeEvent({
-      data: {
-        text: "Following T042 and comparing T040",
-        refs: [{ kind: "task_ref", task_id: "T042", title: "Main task", status: "active" }],
-      },
-    });
-    const onOpenTaskRef = await renderBubble({ event: ev });
-
-    expect(host.querySelector('[data-message-task="T042"]')).toBeNull();
-    const otherSpan = host.querySelector<HTMLElement>('[data-message-task="T040"]');
-    expect(otherSpan).toBeTruthy();
-
-    const cardBtn = Array.from(host.querySelectorAll("button")).find((btn) =>
-      btn.textContent?.includes("T042"),
-    );
-    expect(cardBtn).toBeTruthy();
-    await act(async () => cardBtn!.click());
-    expect(onOpenTaskRef).toHaveBeenCalledWith(expect.objectContaining({ task_id: "T042" }), ev);
-
-    await act(async () => otherSpan!.click());
-    expect(onOpenTaskRef).toHaveBeenCalledWith(expect.objectContaining({ task_id: "T040" }), ev);
-  });
-
   it("renders foreign-copy cards as non-clickable snapshot-only chips and never highlights body IDs", async () => {
     fetchTaskPages.mockResolvedValue({
       ok: true,

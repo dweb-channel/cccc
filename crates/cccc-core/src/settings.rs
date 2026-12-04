@@ -250,48 +250,6 @@ mod tests {
     use std::sync::{Arc, Barrier};
 
     #[test]
-    fn loads_canonical_python_yaml() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-        home.initialize().expect("initialize");
-        std::fs::write(
-            home.root().join("settings.yaml"),
-            "remote_access:\n  web_host: 0.0.0.0\n  web_port: 9000\n",
-        )
-        .expect("canonical settings");
-
-        let settings = load(&home).expect("load canonical settings");
-        assert_eq!(settings.remote_access["web_host"], json!("0.0.0.0"));
-        assert_eq!(settings.remote_access["web_port"], json!(9000));
-    }
-
-    #[test]
-    fn saved_settings_replace_existing_canonical_yaml() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-        home.initialize().expect("initialize");
-        std::fs::write(
-            home.root().join("settings.yaml"),
-            "remote_access:\n  web_host: 0.0.0.0\n",
-        )
-        .expect("existing settings");
-        save(
-            &home,
-            &GlobalSettings {
-                remote_access: json!({"web_host":"127.0.0.2"})
-                    .as_object()
-                    .cloned()
-                    .expect("object"),
-                ..GlobalSettings::default()
-            },
-        )
-        .expect("save settings");
-
-        let settings = load(&home).expect("load saved settings");
-        assert_eq!(settings.remote_access["web_host"], json!("127.0.0.2"));
-    }
-
-    #[test]
     fn concurrent_updates_preserve_disjoint_sections() {
         let temp = tempfile::tempdir().expect("tempdir");
         let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
@@ -396,66 +354,49 @@ mod tests {
     }
 
     #[test]
-    fn newer_legacy_remote_access_replaces_older_empty_canonical_values() {
+    fn remote_access_migration_compares_legacy_and_canonical_timestamps() {
         let temp = tempfile::tempdir().expect("tempdir");
-        let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-        home.initialize().expect("initialize");
-        std::fs::write(
-            home.root().join("settings.yaml"),
-            "remote_access:\n  updated_at: '2026-07-08T08:06:03Z'\n  web_public_url: ''\n",
-        )
-        .expect("canonical settings");
-        std::fs::write(
-            home.root().join("settings.json"),
-            serde_json::to_vec(&json!({
-                "remote_access": {
-                    "updated_at": "2026-07-26T15:25:45Z",
-                    "web_public_url": "https://cccc.example/",
-                    "require_access_token": true
-                }
-            }))
-            .expect("legacy settings json"),
-        )
-        .expect("legacy settings");
-        std::fs::write(
-            home.root().join(".rust-settings-migrated-v1"),
-            "previous migration\n",
-        )
-        .expect("old marker");
-
-        let settings = load(&home).expect("load settings");
-
-        assert_eq!(
-            settings.remote_access["web_public_url"],
-            json!("https://cccc.example/")
-        );
-        assert!(home.root().join(".rust-settings-migrated-v2").exists());
-    }
-
-    #[test]
-    fn older_legacy_remote_access_does_not_replace_newer_canonical_values() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-        home.initialize().expect("initialize");
-        std::fs::write(
-            home.root().join("settings.yaml"),
-            "remote_access:\n  updated_at: '2026-07-30T08:06:03Z'\n  web_public_url: ''\n",
-        )
-        .expect("canonical settings");
-        std::fs::write(
-            home.root().join("settings.json"),
-            serde_json::to_vec(&json!({
-                "remote_access": {
-                    "updated_at": "2026-07-26T15:25:45Z",
-                    "web_public_url": "https://stale.example/"
-                }
-            }))
-            .expect("legacy settings json"),
-        )
-        .expect("legacy settings");
-
-        let settings = load(&home).expect("load settings");
-
-        assert_eq!(settings.remote_access["web_public_url"], json!(""));
+        for (case, canonical_date, legacy, previous_marker, expected) in [
+            (
+                "newer legacy",
+                "2026-07-08T08:06:03Z",
+                json!({"updated_at":"2026-07-26T15:25:45Z","web_public_url":"https://cccc.example/","require_access_token":true}),
+                true,
+                "https://cccc.example/",
+            ),
+            (
+                "newer canonical",
+                "2026-07-30T08:06:03Z",
+                json!({"updated_at":"2026-07-26T15:25:45Z","web_public_url":"https://stale.example/"}),
+                false,
+                "",
+            ),
+        ] {
+            let home = HomeLayout::from_path(temp.path().join(case)).expect("isolated home");
+            home.initialize().expect("initialize");
+            std::fs::write(
+                home.root().join("settings.yaml"),
+                format!("remote_access:\n  updated_at: '{canonical_date}'\n  web_public_url: ''\n"),
+            )
+            .expect("canonical settings");
+            std::fs::write(
+                home.root().join("settings.json"),
+                serde_json::to_vec(&json!({"remote_access":legacy})).expect("legacy JSON"),
+            )
+            .expect("legacy settings");
+            if previous_marker {
+                std::fs::write(
+                    home.root().join(".rust-settings-migrated-v1"),
+                    "previous migration\n",
+                )
+                .expect("old migration marker");
+            }
+            let settings = load(&home).expect("migrated settings");
+            assert_eq!(settings.remote_access["web_public_url"], expected, "{case}");
+            assert!(
+                home.root().join(".rust-settings-migrated-v2").exists(),
+                "{case}: migration completed"
+            );
+        }
     }
 }

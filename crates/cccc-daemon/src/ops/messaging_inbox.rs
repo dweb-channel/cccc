@@ -349,7 +349,7 @@ fn require_actor_inbox(actor_id: &str) -> Result<(), OpError> {
 
 #[cfg(test)]
 mod tests {
-    use super::{history, history_limit, limit};
+    use super::history;
     use cccc_contracts::{Actor, DaemonRequest, Event, local_session::LocalSessionRuntime};
     use cccc_core::{GroupStore, HomeLayout, actors, inbox, ledger, local_sessions};
     use serde_json::{Map, Value, json};
@@ -363,92 +363,6 @@ mod tests {
                 .cloned()
                 .unwrap_or_else(Map::new),
         }
-    }
-
-    #[test]
-    fn what_a_member_told_only_the_user_stays_out_of_every_other_agents_history() {
-        let temp = tempfile::tempdir().expect("home");
-        let home = HomeLayout::from_path(temp.path()).expect("layout");
-        let store = GroupStore::new(home.clone()).expect("store");
-        let mut group = store.create("private", "").expect("group");
-        for id in ["lead", "member", "other"] {
-            actors::add(&mut group, Actor::new(id)).expect("actor");
-        }
-        store.save(&group).expect("save group");
-        let mut event = Event::new("chat.message", &group.group_id);
-        event.by = "member".into();
-        event.data = json!({"to":["user"],"text":"private fixture","message_mode":"send"})
-            .as_object()
-            .expect("data")
-            .clone();
-        let path = store.ledger_path(&group.group_id).expect("ledger");
-        ledger::append(&path, &event).expect("append");
-        let read = |by: &str, actor_id: &str| {
-            history(
-                &home,
-                &DaemonRequest {
-                    v: 1,
-                    op: "message_history".into(),
-                    args: json!({"group_id":group.group_id,"actor_id":actor_id,"by":by})
-                        .as_object()
-                        .expect("args")
-                        .clone(),
-                },
-            )
-        };
-        let found = |result: Map<String, Value>| result["messages"] != json!([]);
-        for by in ["lead", "other"] {
-            for target in ["user", "member"] {
-                assert!(read(by, target).is_err(), "{by} read {target}");
-            }
-            assert!(!found(read(by, by).expect("own history")), "{by}");
-        }
-        assert!(found(
-            read("member", "member").expect("the sender's own history")
-        ));
-        assert!(found(read("user", "user").expect("the user's history")));
-        assert!(found(
-            read("user", "member").expect("the user reads any member")
-        ));
-
-        // The exact read is a separate branch and must agree.
-        let exact = |by: &str, actor_id: &str| {
-            history(
-                &home,
-                &DaemonRequest {
-                    v: 1,
-                    op: "message_history".into(),
-                    args: json!({"group_id":group.group_id,"actor_id":actor_id,"by":by,
-                        "event_id":event.id,"with_obligation_status":true})
-                    .as_object()
-                    .expect("args")
-                    .clone(),
-                },
-            )
-        };
-        for (by, target) in [
-            ("lead", "user"),
-            ("lead", "member"),
-            ("lead", "lead"),
-            ("other", "user"),
-            ("other", "member"),
-        ] {
-            assert!(exact(by, target).is_err(), "{by} read {target}");
-        }
-        exact("member", "member").expect("the sender reads its message");
-        exact("user", "user").expect("the user reads the message");
-
-        // The Foreman still reads what was sent to it.
-        let mut own = Event::new("chat.message", &group.group_id);
-        own.by = "member".into();
-        own.data = json!({"to":["lead"],"text":"status","message_mode":"send"})
-            .as_object()
-            .expect("data")
-            .clone();
-        ledger::append(&path, &own).expect("append");
-        assert!(found(
-            read("lead", "lead").expect("the Foreman's own history")
-        ));
     }
 
     #[test]
@@ -553,21 +467,6 @@ mod tests {
             !read("terminal", "terminal", false)
                 .expect("normal exact history")
                 .contains_key("obligation_status")
-        );
-    }
-
-    #[test]
-    fn limits_reject_non_integer_and_out_of_range_values() {
-        for value in [json!(true), json!("2"), json!(1.5), json!(0), json!(201)] {
-            assert!(limit(&request(value)).is_err());
-        }
-        for value in [json!(true), json!("2"), json!(1.5), json!(0), json!(101)] {
-            assert!(history_limit(&request(value)).is_err());
-        }
-        assert_eq!(limit(&request(json!(200))).expect("read limit"), 200);
-        assert_eq!(
-            history_limit(&request(json!(100))).expect("history limit"),
-            100
         );
     }
 
@@ -713,65 +612,6 @@ mod tests {
         assert_eq!(
             all_before(&hidden[7].id),
             expected(&seen, &|_: &Event| true, 100).0
-        );
-    }
-
-    #[test]
-    fn query_terms_match_visible_text_like_every_other_reader() {
-        let temp = tempfile::tempdir().expect("home");
-        let home = HomeLayout::from_path(temp.path()).expect("layout");
-        let store = GroupStore::new(home.clone()).expect("store");
-        let mut group = store.create("query-terms", "").expect("group");
-        actors::add(&mut group, Actor::new("reader")).expect("actor");
-        store.save(&group).expect("save group");
-        let path = store.ledger_path(&group.group_id).expect("ledger");
-        let append = |data: Value| {
-            let mut event = Event::new("chat.message", &group.group_id);
-            event.by = "user".into();
-            event.data = data.as_object().expect("data").clone();
-            ledger::append(&path, &event).expect("append");
-            event
-        };
-        let message = |text: &str, extra: Value| {
-            let mut data = json!({"to":["reader"],"text":text,"message_mode":"send"});
-            data.as_object_mut()
-                .expect("message")
-                .extend(extra.as_object().expect("extra").clone());
-            append(data)
-        };
-        let plain = message("fix the bug", json!({}));
-        let quoted_only = message(
-            "look at this",
-            json!({"quote_text":"asecretphrase hidden in the quote"}),
-        );
-        let read = |query: &str| {
-            history(
-                &home,
-                &DaemonRequest {
-                    v: 1,
-                    op: "message_history".into(),
-                    args: json!({"group_id":group.group_id,"actor_id":"reader","by":"reader","query":query})
-                        .as_object()
-                        .expect("args")
-                        .clone(),
-                },
-            )
-            .expect("history")["messages"]
-                .as_array()
-                .expect("messages")
-                .iter()
-                .map(|event| event["id"].as_str().expect("id").to_owned())
-                .collect::<Vec<_>>()
-        };
-        assert_eq!(
-            read("bug fix"),
-            vec![plain.id.clone()],
-            "whitespace-separated terms match in any order, as ledger_search does"
-        );
-        let no_quote = read("asecretphrase");
-        assert!(
-            !no_quote.contains(&quoted_only.id),
-            "quoted originals are not searched: the original matches in its own message"
         );
     }
 

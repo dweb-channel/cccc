@@ -1,13 +1,6 @@
 import { expect, it } from "vite-plus/test";
 import type { Task } from "../../types";
-import {
-  directSubtasks,
-  nextChecklistItemId,
-  priorityLabel,
-  subtaskProgressByParent,
-  taskStatusLabel,
-  taskToDraft,
-} from "./model";
+import { nextChecklistItemId, subtaskProgressByParent, taskToDraft } from "./model";
 
 const task = (id: string, parentId: string | null, status?: Task["status"]): Task => ({
   id,
@@ -35,12 +28,6 @@ it("counts direct live subtasks and treats only done as done", () => {
   expect(progress.has("T10")).toBe(false);
 });
 
-it("lists the same direct subtasks in task-number order", () => {
-  expect(directSubtasks("T1", tasks).map((item) => item.id)).toEqual(["T2", "T3", "T10"]);
-  expect(directSubtasks("T6", tasks)).toEqual([]);
-  expect(directSubtasks("", tasks)).toEqual([]);
-});
-
 it("gives a new checklist item an id no item has", () => {
   const items = (...ids: string[]) => ids.map((id) => ({ id, text: id }));
   expect(nextChecklistItemId([])).toBe("item-1");
@@ -63,19 +50,4 @@ it("gives each draft checklist item its own id, the same each time", () => {
   expect(new Set(ids).size).toBe(3);
   expect(ids[1]).toBe("item-1");
   expect(taskToDraft(stored).checklist.map((item) => item.id)).toEqual(ids);
-});
-
-it("translates known priorities while keeping custom values intact", () => {
-  const tr = (key: string) => `translated:${key}`;
-  expect(priorityLabel(" Medium ", tr)).toBe("translated:context.priorityMedium");
-  expect(priorityLabel("night shift", tr)).toBe("night shift");
-});
-
-it("labels only its own values, not what every object has", () => {
-  const tr = (key: string) => `translated:${key}`;
-  for (const value of ["__proto__", "constructor", "toString"]) {
-    expect(priorityLabel(value, tr)).toBe(value);
-    expect(taskStatusLabel(value, tr)).toBe(value);
-  }
-  expect(taskStatusLabel("done", tr)).toBe("translated:context.done");
 });

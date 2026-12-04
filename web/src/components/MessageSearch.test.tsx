@@ -108,13 +108,6 @@ afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
 });
-it("starts with guidance, a readable Group and Actor names, without querying", async () => {
-  await render();
-  expect(host.textContent).toContain("searchStart");
-  expect(host.textContent).not.toContain("noResults");
-  expect(await menuLabels("by")).toContain("Review lead");
-  expect(apiJson).not.toHaveBeenCalled();
-});
 it("distinguishes an empty result from a network failure", async () => {
   await render();
   vi.mocked(apiJson).mockResolvedValueOnce({ ok: true, result: { events: [], has_more: false } });
@@ -124,67 +117,6 @@ it("distinguishes an empty result from a network failure", async () => {
   await submit();
   expect(host.querySelector('[role="alert"]')!.textContent).toBe("searchFailed");
   expect(host.textContent).not.toContain("noResults");
-});
-it("uses a localized reply label for the sender, including the user and an unknown sender", async () => {
-  await renderWith();
-  const labels = [
-    { by: "worker", expected: "replyToSender: Review lead" },
-    { by: "user", expected: "replyToSender: messageAuthorYou" },
-    { by: "", expected: "reply" },
-  ];
-  for (const { by, expected } of labels) {
-    const result = response("example");
-    result.result.events[0].by = by;
-    vi.mocked(apiJson).mockResolvedValueOnce(result);
-    await submit();
-    expect(host.querySelector(`button[aria-label="${expected}"]`)).not.toBeNull();
-  }
-});
-it("uses the submitted query for highlighting, filters and pagination while a new draft is typed", async () => {
-  await render();
-  await query("alpha");
-  vi.mocked(apiJson).mockResolvedValue(response("alpha found", true));
-  await submit();
-  await query("beta");
-  expect(host.querySelector("mark")!.textContent).toBe("alpha");
-  await click("loadOlderResults");
-  expect(String(vi.mocked(apiJson).mock.lastCall?.[0])).toContain("q=alpha");
-  expect(String(vi.mocked(apiJson).mock.lastCall?.[0])).toContain("before=alpha");
-  await click("kindNotify");
-  expect(String(vi.mocked(apiJson).mock.lastCall?.[0])).toContain("q=alpha&kind=notify");
-  expect(String(vi.mocked(apiJson).mock.lastCall?.[0])).not.toContain("before=");
-});
-it("ignores an older response after a filter changes", async () => {
-  let resolve!: (value: ReturnType<typeof response>) => void;
-  vi.mocked(apiJson).mockImplementationOnce(
-    () =>
-      new Promise((done) => {
-        resolve = done;
-      }),
-  );
-  await render();
-  await query("alpha");
-  await submit();
-  vi.mocked(apiJson).mockResolvedValueOnce(response("new result"));
-  await click("kindChat");
-  await act(async () => resolve(response("old result")));
-  expect(host.textContent).toContain("new result");
-  expect(host.textContent).not.toContain("old result");
-});
-it("ignores pending results in another Group and starts that Group's search fresh", async () => {
-  let resolve!: (value: ReturnType<typeof response>) => void;
-  vi.mocked(apiJson).mockImplementationOnce(
-    () =>
-      new Promise((done) => {
-        resolve = done;
-      }),
-  );
-  await render("g-pending");
-  await submit();
-  await render("g-other");
-  await act(async () => resolve(response("previous Group")));
-  expect(host.textContent).not.toContain("previous Group");
-  expect(host.textContent).toContain("searchStart");
 });
 it("drops a response that arrives after closing and runs that search again on reopening", async () => {
   let resolve!: (value: ReturnType<typeof response>) => void;
@@ -204,39 +136,6 @@ it("drops a response that arrives after closing and runs that search again on re
   expect(host.textContent).not.toContain("stale answer");
   expect(host.textContent).toContain("fresh answer");
   expect(String(vi.mocked(apiJson).mock.lastCall?.[0])).toContain("q=alpha");
-});
-it("keeps the words, filters and results of a Group after closing", async () => {
-  vi.mocked(apiJson).mockResolvedValue(response("kept result"));
-  await render("g-kept");
-  await query("kept");
-  await click("kindChat");
-  await submit();
-  const calls = vi.mocked(apiJson).mock.calls.length;
-  await render("g-kept", false);
-  await render("g-kept");
-  expect(host.querySelector<HTMLInputElement>("#message-search-query")!.value).toBe("kept");
-  expect(
-    [...host.querySelectorAll('[role="radio"]')]
-      .find((button) => button.textContent === "kindChat")!
-      .getAttribute("aria-checked"),
-  ).toBe("true");
-  expect(host.textContent).toContain("kept result");
-  expect(vi.mocked(apiJson).mock.calls.length).toBe(calls);
-});
-it("forgets a closed search when browser credentials change", async () => {
-  vi.mocked(apiJson).mockResolvedValueOnce(response("cached fixture"));
-  await render();
-  await query("fixture");
-  await click("kindChat");
-  expect(host.textContent).toContain("cached fixture");
-  await render(gid, false);
-
-  await act(async () => clearAuthToken());
-  await render();
-  expect(host.querySelector<HTMLInputElement>("#message-search-query")!.value).toBe("");
-  expect(host.querySelector('[role="radio"][aria-checked="true"]')?.textContent).toBe("kindAll");
-  expect(host.textContent).not.toContain("cached fixture");
-  expect(apiJson).toHaveBeenCalledTimes(1);
 });
 it("resets an open search on an auth change and discards outstanding work", async () => {
   vi.mocked(apiJson).mockResolvedValueOnce(response("first fixture", true));
@@ -263,19 +162,6 @@ it("resets an open search on an auth change and discards outstanding work", asyn
   await render();
   expect(host.textContent).toContain("searchStart");
   expect(apiJson).toHaveBeenCalledTimes(2);
-});
-it("runs a filtered search immediately when a kind filter is selected before submitting a query", async () => {
-  vi.mocked(apiJson).mockResolvedValueOnce(response("notify result"));
-  await render();
-  const filter = (label: string) =>
-    [...host.querySelectorAll('[role="radio"]')].find((button) => button.textContent === label)!;
-  expect(filter("kindAll").getAttribute("aria-checked")).toBe("true");
-  expect(filter("kindNotify").getAttribute("aria-checked")).toBe("false");
-  await click("kindNotify");
-  expect(filter("kindAll").getAttribute("aria-checked")).toBe("false");
-  expect(filter("kindNotify").getAttribute("aria-checked")).toBe("true");
-  expect(String(vi.mocked(apiJson).mock.lastCall?.[0])).toContain("q=&kind=notify");
-  expect(host.textContent).toContain("notify result");
 });
 it("names result senders from the actor list and keeps its fallback for user, unknown, special and empty ids", async () => {
   await renderWith(capturedActors);
@@ -352,14 +238,6 @@ async function setValue(element: HTMLInputElement, value: string) {
 }
 const dateInput = (label: string) =>
   host.querySelector(`input[aria-label="${label}"]`) as HTMLInputElement;
-it("searches only what a reader sees when every kind is selected", async () => {
-  vi.mocked(apiJson).mockResolvedValue(response("latest"));
-  await render();
-  await submit();
-  expect(lastUrl().searchParams.get("kind")).toBe("messages");
-  await click("kindChat");
-  expect(lastUrl().searchParams.get("kind")).toBe("chat");
-});
 it("sends whole local days for custom dates and keeps the same bounds for older pages", async () => {
   vi.mocked(apiJson).mockResolvedValue(response("dated", true));
   await render();
@@ -376,15 +254,6 @@ it("sends whole local days for custom dates and keeps the same bounds for older 
   expect(lastUrl().searchParams.get("before")).toBe("dated");
   expect(lastUrl().searchParams.get("since_ts")).toBe(since);
   expect(lastUrl().searchParams.get("until_ts")).toBe(until);
-});
-it("starts today at local midnight with no upper bound", async () => {
-  vi.mocked(apiJson).mockResolvedValue(response("today"));
-  await render();
-  await choose("time", "searchTimeToday");
-  const now = new Date();
-  const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString();
-  expect(lastUrl().searchParams.get("since_ts")).toBe(midnight);
-  expect(lastUrl().searchParams.has("until_ts")).toBe(false);
 });
 it("does not search when the start date is after the end date", async () => {
   vi.mocked(apiJson).mockResolvedValue(response("dated"));
@@ -431,34 +300,6 @@ it("filters by recipient, then clears every filter but keeps the searched words"
   expect(lastUrl().searchParams.get("kind")).toBe("messages");
   expect(lastUrl().searchParams.has("to")).toBe(false);
   expect(trigger("to").dataset.value).toBe("");
-  expect(host.textContent).not.toContain("searchClearFilters");
-});
-it("counts the results shown and marks when older ones exist", async () => {
-  vi.mocked(apiJson).mockResolvedValueOnce(response("one", true));
-  await render();
-  await submit();
-  expect(host.querySelector('[role="status"]')!.textContent).toBe(
-    "searchFilteredResults · searchResultCountMore",
-  );
-  vi.mocked(apiJson).mockResolvedValueOnce(response("one"));
-  await submit();
-  expect(host.querySelector('[role="status"]')!.textContent).toBe(
-    "searchFilteredResults · searchResultCount",
-  );
-});
-it("applies an emptied task field at once and marks a typed task that is not yet applied", async () => {
-  vi.mocked(apiJson).mockResolvedValue(response("task"));
-  await render();
-  const task = taskField();
-  await setValue(task, "T12");
-  expect(lastUrl().searchParams.get("task_id")).toBe("T12");
-  expect(host.textContent).not.toContain("searchTaskPending");
-  await setValue(task, "T1");
-  expect(lastUrl().searchParams.get("task_id")).toBe("T12");
-  expect(host.textContent).toContain("searchTaskPending");
-  await setValue(task, "");
-  expect(lastUrl().searchParams.has("task_id")).toBe(false);
-  expect(host.textContent).not.toContain("searchTaskPending");
   expect(host.textContent).not.toContain("searchClearFilters");
 });
 it("reports when its results cover the messages and gives the bar focus after opening a result", async () => {

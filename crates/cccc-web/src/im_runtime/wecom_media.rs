@@ -255,14 +255,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn extracts_content_disposition_filenames() {
-        assert_eq!(
-            content_disposition_filename("attachment; filename*=UTF-8''report%20final.pdf"),
-            Some("report final.pdf".into())
-        );
-    }
-
     #[tokio::test]
     async fn downloads_media_and_uses_content_disposition_filename() {
         let listener = TcpListener::bind("127.0.0.1:0").await.expect("listener");

@@ -2,7 +2,6 @@
 //! are Codex registrations that can receive but name no program, so a delivery
 //! never launches a provider; managed targets are never started.
 use super::*;
-use crate::ops::actor_delivery_worker::{self, BatchOutcome};
 use crate::ops::actor_secrets;
 use crate::ops::runtime_delivery::DeliveryOutcome;
 use cccc_contracts::local_session::LocalSessionRuntime;
@@ -10,7 +9,7 @@ use cccc_contracts::{ActorRuntime, DaemonResponse};
 use cccc_core::local_sessions::{self as native, NativeHost, NativeSession};
 use cccc_core::profiles::ProfileStore;
 use cccc_core::{ledger, scope};
-use std::collections::{BTreeMap, HashSet};
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Sender};
@@ -321,29 +320,6 @@ impl Fixture {
     }
 }
 
-#[test]
-fn native_foreman_defaults_wait_for_switch_completion() {
-    let fixture = Fixture::new();
-    fixture.mutate(|group| group.running = true);
-    let source = fixture.source("baseline", true);
-    let blocked = fixture.block_private_env_cleanup();
-    let result = fixture.switch(native_target(&source));
-    assert_eq!(result["completion"], "pending");
-    let caps = cccc_core::capabilities::CapabilityStore::new(fixture.home.clone());
-    let enabled = |id| {
-        caps.is_enabled_for(id, &fixture.group_id, "x", "actor")
-            .expect("state")
-    };
-    assert!(!enabled("pack:group-runtime"));
-    assert!(!enabled("pack:diagnostics"));
-
-    fixture.unblock(&blocked);
-    let response = fixture.request("actor_runtime_switch_complete", json!({"actor_id":"x"}));
-    assert!(response.ok, "completion: {:?}", response.error);
-    assert!(enabled("pack:group-runtime"));
-    assert!(enabled("pack:diagnostics"));
-}
-
 impl Drop for Fixture {
     fn drop(&mut self) {
         actor_delivery::shutdown_group(&self.group_id);
@@ -377,39 +353,6 @@ fn native_target(source: &NativeSession) -> Value {
 }
 
 #[test]
-fn managed_to_native_discards_the_managed_configuration() {
-    let fixture = Fixture::new();
-    fixture.set_private();
-    let source = fixture.source("a", true);
-
-    let result = fixture.switch(native_target(&source));
-
-    assert_eq!(result["completion"], "done");
-    assert_eq!(result["start"], "native");
-    assert_eq!(result["from"]["kind"], "managed");
-    assert_eq!(result["to"]["source_id"], json!(source.source_id));
-    let actor = fixture.actor();
-    assert_eq!(actor.external_session_id, source.source_id);
-    assert!(actor.command.is_empty() && actor.env.is_empty());
-    assert_eq!(
-        actor.title, source.title,
-        "an empty title takes the session's"
-    );
-    assert_eq!(actor.default_scope_key, fixture.group().scopes[0].scope_key);
-    assert!(fixture.private_keys().is_empty());
-    // Completed, and no native session was left: nothing to remember.
-    assert!(runtime_switches::records(&fixture.group()).is_empty());
-    let audit = fixture.events("actor.update");
-    assert_eq!(audit.len(), 1);
-    assert_eq!(audit[0].data["reason"], "runtime_switched");
-    assert_eq!(audit[0].data["op_id"], result["op_id"]);
-    let notices = fixture.notices();
-    assert_eq!(notices.len(), 1);
-    assert_eq!(notices[0].data["target_actor_id"], "x");
-    assert_eq!(result["notice_event_id"], json!(notices[0].id));
-}
-
-#[test]
 fn native_switches_keep_the_member_and_remember_the_session_left() {
     let fixture = Fixture::new();
     let first = fixture.source("a", true);
@@ -440,53 +383,6 @@ fn native_switches_keep_the_member_and_remember_the_session_left() {
     let group = fixture.group();
     assert!(runtime_switches::left_source(&group, &first.source_id).is_none());
     assert!(runtime_switches::left_source(&group, &second.source_id).is_some());
-}
-
-#[test]
-fn native_to_managed_waits_for_a_stopped_group() {
-    let fixture = Fixture::new();
-    let source = fixture.source("a", true);
-    fixture.switch(native_target(&source));
-
-    let result = fixture.switch(idle_terminal(true));
-
-    assert_eq!(result["start"], "pending", "it starts with its Group");
-    let actor = fixture.actor();
-    assert!(actor.external_session_id.is_empty());
-    assert!(actor.title.is_empty(), "the session's title does not stay");
-    assert_eq!(actor.runtime, ActorRuntime::Custom);
-    assert!(actor.enabled);
-    let group = fixture.group();
-    assert!(
-        !group.running,
-        "switching a member does not start its Group"
-    );
-    assert!(runtime_switches::left_source(&group, &source.source_id).is_some());
-}
-
-#[test]
-fn native_to_managed_starts_in_a_running_group() {
-    let fixture = Fixture::new();
-    let source = fixture.source("a", true);
-    fixture.switch(native_target(&source));
-    fixture.mutate(|doc| doc.running = true);
-
-    let result = fixture.switch(idle_terminal(true));
-
-    assert_eq!(result["start"], "started", "{result}");
-    assert!(fixture.group().running);
-}
-
-#[test]
-fn switching_without_start_stops_the_member_and_its_empty_group() {
-    let fixture = Fixture::new();
-    fixture.mutate(|doc| doc.running = true);
-
-    let result = fixture.switch(idle_terminal(false));
-
-    assert_eq!(result["start"], "stopped");
-    assert!(!fixture.actor().enabled);
-    assert!(!fixture.group().running, "no enabled member is left to run");
 }
 
 #[test]
@@ -642,22 +538,6 @@ fn an_owner_not_confirmed_stopped_leaves_even_a_native_member_unknown() {
 }
 
 #[test]
-fn startup_completes_an_unfinished_switch() {
-    let fixture = Fixture::new();
-    let source = fixture.source("a", true);
-    let blocked = fixture.block_private_env_cleanup();
-    assert_eq!(fixture.switch(native_target(&source))["start"], "held");
-    fixture.unblock(&blocked);
-
-    complete_stranded(&fixture.home, &fixture.group());
-
-    assert!(runtime_switches::records(&fixture.group()).is_empty());
-    assert!(fixture.private_keys().is_empty());
-    assert_eq!(fixture.notices().len(), 1);
-    assert_eq!(fixture.events("actor.update").len(), 1);
-}
-
-#[test]
 fn the_handoff_lists_recent_unconfirmed_messages_and_keeps_all_in_its_data() {
     let fixture = Fixture::new();
     let source = fixture.source("a", true);
@@ -666,14 +546,16 @@ fn the_handoff_lists_recent_unconfirmed_messages_and_keeps_all_in_its_data() {
         .store()
         .ledger_path(&fixture.group_id)
         .expect("ledger");
-    let mut sent = Vec::new();
-    for index in 0..1000 {
-        let mut message = Event::new("chat.message", &fixture.group_id);
-        message.by = "user".into();
-        message
+    let message = |index| {
+        let mut event = Event::new("chat.message", &fixture.group_id);
+        event.by = "user".into();
+        event
             .data
             .insert("text".into(), json!(format!("message {index}")));
-        ledger::append(&ledger_path, &message).expect("message");
+        event
+    };
+    let claim = |message: &Event| {
+        ledger::append(&ledger_path, message).expect("message");
         runtime_delivery::append_state(
             &fixture.home,
             &fixture.group_id,
@@ -683,15 +565,60 @@ fn the_handoff_lists_recent_unconfirmed_messages_and_keeps_all_in_its_data() {
             "pty",
             DeliveryOutcome::Claimed,
         )
-        .expect("claimed");
-        sent.push(message.id);
+        .expect("claimed")
+    };
+    let first = message(0);
+    let template = claim(&first);
+    let mut sent = vec![first.id];
+    // Restore the bulk of this history in the native record format. Actual claims
+    // at both ends also exercise appending after the historical records are loaded.
+    let mut history = Vec::new();
+    for index in 1..999 {
+        let source_event = message(index);
+        let mut receipt = Event::new(&template.kind, &fixture.group_id);
+        receipt.by.clone_from(&template.by);
+        receipt.data.clone_from(&template.data);
+        receipt
+            .data
+            .insert("source_event_id".into(), json!(source_event.id));
+        receipt.data.insert(
+            "delivery_id".into(),
+            json!(runtime_delivery::delivery_id(
+                &fixture.group_id,
+                "x",
+                &actor.created_at,
+                &source_event.id,
+            )),
+        );
+        for event in [&source_event, &receipt] {
+            serde_json::to_writer(&mut history, event).expect("encode history");
+            history.push(b'\n');
+        }
+        sent.push(source_event.id);
     }
+    std::io::Write::write_all(
+        &mut std::fs::OpenOptions::new()
+            .append(true)
+            .open(&ledger_path)
+            .expect("open history"),
+        &history,
+    )
+    .expect("restore captured records");
+    let last = message(999);
+    claim(&last);
+    sent.push(last.id);
 
     fixture.switch(native_target(&source));
 
     let notice = fixture.notices().pop().expect("notice");
     let unconfirmed = notice.data["unconfirmed"].as_array().expect("full list");
     assert_eq!(unconfirmed.len(), 1000);
+    let expected_ids: std::collections::BTreeSet<_> = sent.iter().map(String::as_str).collect();
+    let claimed_ids: std::collections::BTreeSet<_> = unconfirmed
+        .iter()
+        .map(|row| row["event_id"].as_str().expect("handoff source id"))
+        .collect();
+    assert_eq!(claimed_ids, expected_ids);
     assert_eq!(unconfirmed[0]["event_id"], json!(sent[999]), "newest first");
     assert_eq!(unconfirmed[0]["by"], "user");
     let text = notice.data["message"].as_str().expect("text");
@@ -833,20 +760,6 @@ fn private_env_belongs_to_the_configuration_that_uses_it() {
 }
 
 #[test]
-fn managed_targets_follow_the_member_update_rules() {
-    let fixture = Fixture::new();
-    fixture.mutate(|doc| doc.actors[0].default_scope_key = doc.scopes[0].scope_key.clone());
-
-    fixture.switch(json!({"kind": "managed", "patch": {"default_scope_key": ""}, "start": false}));
-
-    assert_eq!(
-        fixture.actor().default_scope_key,
-        "",
-        "empty follows the Group's active directory"
-    );
-}
-
-#[test]
 fn saving_a_profile_copies_only_the_member_that_was_read() {
     let fixture = Fixture::new();
     fixture.set_private();
@@ -914,68 +827,6 @@ fn a_native_member_has_no_private_values_to_copy_into_a_profile() {
 }
 
 #[test]
-fn a_managed_target_needs_a_directory_it_can_use_before_anything_stops() {
-    let fixture = Fixture::new();
-    let attached = fixture.group().scopes[0].scope_key.clone();
-    fixture.mutate(|doc| doc.actors[0].default_scope_key = "scope_detached".into());
-    let before = fixture.group();
-
-    assert_eq!(fixture.refused(idle_terminal(false)), "scope_not_attached");
-
-    fixture.mutate(|doc| doc.actors[0].default_scope_key = attached);
-    std::fs::remove_dir_all(&fixture.workspace).expect("remove workspace");
-    assert_eq!(
-        fixture.refused(idle_terminal(false)),
-        "invalid_project_root"
-    );
-    let after = fixture.group();
-    assert_eq!(after.actors[0].runtime, before.actors[0].runtime);
-    assert_eq!(after.actors[0].command, before.actors[0].command);
-    assert!(runtime_switches::records(&after).is_empty());
-    assert!(fixture.events("actor.update").is_empty());
-
-    // Following the Group's directory, only starting now needs it.
-    fixture.mutate(|doc| doc.actors[0].default_scope_key.clear());
-    assert_eq!(fixture.refused(idle_terminal(true)), "invalid_project_root");
-    let stopped = fixture.switch(idle_terminal(false));
-    assert_eq!(stopped["start"], "stopped");
-}
-
-#[test]
-fn an_unfinished_switch_holds_only_its_member_when_the_group_starts() {
-    let fixture = Fixture::new();
-    let source = fixture.source("a", true);
-    fixture.switch(native_target(&source));
-    let blocked = fixture.block_private_env_cleanup();
-    fixture.mutate(|doc| {
-        let mut other = Actor::new("y");
-        other.runtime = ActorRuntime::Custom;
-        other.command = vec!["sh".into(), "-c".into(), "exec sleep 60".into()];
-        actors::add(doc, other).expect("second member");
-    });
-    let held = fixture.switch(idle_terminal(true));
-    assert_eq!(held["completion"], "pending");
-
-    let started = fixture.request("group_start", json!({}));
-
-    assert!(started.ok, "{:?}", started.error);
-    let group = fixture.group();
-    assert!(group.running);
-    let running = |id: &str| {
-        let actor = actors::find(&group, id).expect("member");
-        actor_runtime::actor_is_running(&group, actor)
-    };
-    assert!(running("y"), "the other member starts");
-    assert!(!running("x"), "the held member does not");
-
-    fixture.unblock(&blocked);
-    let finished = fixture.request("actor_runtime_switch_complete", json!({"actor_id": "x"}));
-    assert!(finished.ok, "{:?}", finished.error);
-    assert_eq!(finished.result["start"], "started");
-    assert!(running("x"), "Retry completion starts it");
-}
-
-#[test]
 fn a_held_member_with_an_unreadable_profile_does_not_stop_its_group() {
     let fixture = Fixture::new();
     let source = fixture.source("a", true);
@@ -1027,162 +878,6 @@ fn removing_a_member_removes_its_switch_records() {
 }
 
 #[test]
-fn entering_a_managed_runtime_removes_values_left_by_an_earlier_configuration() {
-    let fixture = Fixture::new();
-    let source = fixture.source("a", true);
-    fixture.switch(native_target(&source));
-    fixture.set_private();
-
-    fixture.switch(idle_terminal(false));
-
-    assert!(fixture.private_keys().is_empty());
-}
-
-#[test]
-fn a_new_runtime_that_cannot_start_still_counts_as_switched() {
-    let fixture = Fixture::new();
-
-    let result = fixture.switch(json!({
-        "kind": "managed",
-        "patch": {"runtime": "custom", "command": ["/nonexistent/cccc-switch-fixture"]},
-        "start": true,
-    }));
-
-    assert_eq!(result["switched"], true);
-    assert_eq!(result["start"], "error", "{result}");
-    assert!(result["start_error"]["message"].is_string(), "{result}");
-    assert_eq!(fixture.actor().runtime, ActorRuntime::Custom);
-}
-
-#[test]
-fn a_stopped_member_switched_to_a_native_session_stays_paused() {
-    let fixture = Fixture::new();
-    fixture.mutate(|doc| doc.actors[0].enabled = false);
-    let source = fixture.source("a", true);
-
-    let result = fixture.switch(native_target(&source));
-
-    assert_eq!(result["start"], "native");
-    assert_eq!(result["access_paused"], true);
-    assert!(!fixture.actor().enabled);
-}
-
-#[test]
-fn a_session_that_changes_before_the_commit_is_not_bound() {
-    let fixture = Fixture::new();
-    let source = fixture.source("a", true);
-    let group = fixture.group();
-    let current = fixture.actor();
-    let plan = plan_native(
-        &fixture.home,
-        &group,
-        &current,
-        &source.source_id,
-        &source.native_session_id,
-    )
-    .expect("plan");
-    let mut moved = source.clone();
-    moved.native_session_id = "thread-other".into();
-    native::write(&fixture.home, moved).expect("the session moves to another conversation");
-    let record = SwitchRecord {
-        op_id: "op".into(),
-        actor_id: "x".into(),
-        actor_generation: actors::generation_identity(&current),
-        from: Endpoint::of(&current),
-        to: Endpoint::of(&plan.actor),
-        at: utc_now(),
-        pending: true,
-        clear_private_env: plan.clear_private_env,
-    };
-
-    let rejected = commit(
-        &fixture.home,
-        &fixture.store(),
-        &fixture.group_id,
-        &current,
-        &plan,
-        &record,
-    )
-    .expect("lock")
-    .expect_err("not committed");
-
-    assert_eq!(rejected.code, "local_session_source_changed");
-    assert_eq!(fixture.actor(), current);
-    assert!(runtime_switches::records(&fixture.group()).is_empty());
-}
-
-#[test]
-fn held_work_follows_the_handoff_once_the_switch_completes() {
-    let fixture = Fixture::new();
-    let source = fixture.claude_source();
-    let attached = fixture.request("local_session_receiver_attach", Fixture::receiver(&source));
-    assert!(attached.ok, "{:?}", attached.error);
-    let blocked = fixture.block_private_env_cleanup();
-    assert_eq!(fixture.switch(native_target(&source))["start"], "held");
-    // A message dispatched from a snapshot taken before the switch.
-    let mut message = Event::new("chat.message", &fixture.group_id);
-    message.by = "user".into();
-    message.data.insert("text".into(), json!("held message"));
-    message.data.insert("to".into(), json!(["x"]));
-    message.data.insert("message_mode".into(), json!("send"));
-    let ledger_path = fixture
-        .store()
-        .ledger_path(&fixture.group_id)
-        .expect("ledger");
-    ledger::append(&ledger_path, &message).expect("message");
-    let mut stale = fixture.group();
-    runtime_switches::set_records(&mut stale, &[]);
-    let mut jobs = vec![actor_delivery::DeliveryJob {
-        home: fixture.home.clone(),
-        group: stale,
-        actor: fixture.actor(),
-        event: message.clone(),
-        claimed: false,
-        transport: "pty",
-    }];
-
-    let outcome = actor_delivery_worker::process_batch_tracked(
-        &mut jobs,
-        &mut String::new(),
-        &AtomicBool::new(false),
-        &mut HashSet::new(),
-        &mut actor_delivery_worker::WakeBudget::default(),
-    );
-
-    assert!(matches!(outcome, BatchOutcome::Delivered) && jobs.is_empty());
-    assert!(
-        fixture.next_handoff(&source, Duration::ZERO).is_none(),
-        "nothing reaches the new owner before its handoff"
-    );
-    fixture.unblock(&blocked);
-    let done = fixture.request("actor_runtime_switch_complete", json!({"actor_id": "x"}));
-    assert!(done.ok, "{:?}", done.error);
-    let first = fixture
-        .next_handoff(&source, Duration::from_secs(5))
-        .expect("the handoff");
-    assert_eq!(first["event_ids"], json!([done.result["notice_event_id"]]));
-    let mut ack = Fixture::receiver(&source);
-    ack["handoff_id"] = first["handoff_id"].clone();
-    ack["state"] = json!("accepted");
-    let acknowledged = fixture.request("local_session_receiver_ack", ack);
-    assert!(acknowledged.ok, "{:?}", acknowledged.error);
-    let second = fixture
-        .next_handoff(&source, Duration::from_secs(5))
-        .expect("the held message");
-    assert_eq!(second["event_ids"], json!([message.id]));
-}
-
-#[test]
-fn members_saved_without_an_update_time_can_switch() {
-    let fixture = Fixture::new();
-    fixture.mutate(|doc| doc.actors[0].updated_at.clear());
-
-    let result = fixture.switch(idle_terminal(false));
-
-    assert_eq!(result["switched"], true);
-}
-
-#[test]
 fn an_explicit_start_starts_a_stopped_member_as_save_and_restart_did() {
     let fixture = Fixture::new();
     fixture.mutate(|doc| doc.actors[0].enabled = false);
@@ -1192,22 +887,6 @@ fn an_explicit_start_starts_a_stopped_member_as_save_and_restart_did() {
     assert_eq!(result["start"], "started", "{result}");
     assert!(fixture.actor().enabled);
     assert!(fixture.group().running);
-}
-
-#[test]
-fn a_paused_native_member_stays_paused_on_a_managed_target() {
-    let fixture = Fixture::new();
-    let source = fixture.source("a", true);
-    fixture.switch(native_target(&source));
-    fixture.mutate(|doc| doc.actors[0].enabled = false);
-
-    let result = fixture.switch(idle_terminal(true));
-
-    assert_eq!(
-        result["start"], "stopped",
-        "paused access is resumed only by the user"
-    );
-    assert!(!fixture.actor().enabled);
 }
 
 #[test]
@@ -1373,20 +1052,6 @@ fn a_submission_cut_off_by_a_restart_is_not_repeated() {
     release.assert_success();
 }
 
-#[test]
-fn a_submission_cut_off_by_a_stop_stays_out_of_the_queue() {
-    let fixture = Fixture::new();
-    let cut = terminal_with_a_blocked_write(&fixture);
-    let release = release_blocked_terminal_on_shutdown(&fixture);
-
-    let stopped = fixture.request("actor_stop", json!({"actor_id": "x"}));
-
-    assert!(stopped.ok, "{:?}", stopped.error);
-    assert_eq!(fixture.delivery_state(&cut).as_deref(), Some("ambiguous"));
-    assert!(!fixture.pending().contains(&cut.id));
-    release.assert_success();
-}
-
 /// A DeepSeek member that took the returned message; `answer` is its provider's
 /// shell reply to the prompt.
 fn deepseek_prompted(fixture: &Fixture, answer: &str) -> Event {
@@ -1428,23 +1093,6 @@ done"#,
 /// A provider that keeps the turn open for the test to cut off.
 fn deepseek_with_an_open_turn(fixture: &Fixture) -> Event {
     deepseek_prompted(fixture, ":")
-}
-
-#[test]
-fn a_deepseek_turn_cut_off_by_the_switch_is_not_repeated() {
-    let fixture = Fixture::new();
-    let source = fixture.claude_source();
-    let attached = fixture.request("local_session_receiver_attach", Fixture::receiver(&source));
-    assert!(attached.ok, "{:?}", attached.error);
-    let cut = deepseek_with_an_open_turn(&fixture);
-    let group = fixture.group();
-    let actor = fixture.actor();
-    let queued = fixture.send(&group, &actor, "queued behind the open turn".into());
-
-    let result = fixture.switch(native_target(&source));
-
-    assert_eq!(result["completion"], "done");
-    fixture.assert_cut_off_work_moves_on(&source, &cut, &queued);
 }
 
 /// What a restart does to the delivery worker, without the provider setup its

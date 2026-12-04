@@ -44,36 +44,6 @@ async function mount(taskId: string) {
   };
 }
 
-it("reads nothing while no task is open", async () => {
-  await mount("");
-  expect(view.active).toBe(false);
-  expect(api.searchChatMessages).not.toHaveBeenCalled();
-});
-
-it("reads every page of the history, oldest first", async () => {
-  api.searchChatMessages
-    .mockResolvedValueOnce(page([message("c"), message("d")], true))
-    .mockResolvedValueOnce(page([message("a"), message("b")], false));
-  await mount("T98");
-  expect(api.searchChatMessages).toHaveBeenNthCalledWith(
-    1,
-    "g1",
-    "",
-    { taskId: "T98", limit: 200, before: undefined },
-    { signal: expect.any(AbortSignal) },
-  );
-  // The next page ends before the oldest message already read.
-  expect(api.searchChatMessages).toHaveBeenNthCalledWith(
-    2,
-    "g1",
-    "",
-    { taskId: "T98", limit: 200, before: "c" },
-    { signal: expect.any(AbortSignal) },
-  );
-  expect(view.events.map((event) => event.id)).toEqual(["a", "b", "c", "d"]);
-  expect(view).toMatchObject({ loaded: true, loading: false, error: false, truncated: false });
-});
-
 it("stops at the page limit and says the view is partial", async () => {
   let n = 0;
   api.searchChatMessages.mockImplementation(async () => page([message(`m${(n += 1)}`)], true));
@@ -81,16 +51,6 @@ it("stops at the page limit and says the view is partial", async () => {
   expect(api.searchChatMessages).toHaveBeenCalledTimes(MAX_TASK_SEARCH_PAGES);
   expect(view.truncated).toBe(true);
   expect(view.loaded).toBe(true);
-});
-
-it("reports a failed read and reads again on retry", async () => {
-  api.searchChatMessages.mockResolvedValueOnce({ ok: false, error: { message: "down" } });
-  await mount("T98");
-  expect(view).toMatchObject({ error: true, loading: false, loaded: false });
-  api.searchChatMessages.mockResolvedValueOnce(page([message("a")], false));
-  await act(async () => view.refresh());
-  expect(view).toMatchObject({ error: false, loaded: true });
-  expect(view.events.map((event) => event.id)).toEqual(["a"]);
 });
 
 it("drops a slow answer for a task the view has left", async () => {

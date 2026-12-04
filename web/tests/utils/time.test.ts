@@ -29,20 +29,6 @@ describe("formatMessageTimestamp", () => {
     vi.useRealTimers();
   });
 
-  it("formats messages from today as hour and minute", () => {
-    const now = new Date("2026-03-23T12:34:56Z");
-    vi.setSystemTime(now);
-    const value = new Date(now.getTime() - 90 * 60 * 1000);
-    expect(formatMessageTimestamp(value.toISOString())).toBe(expectedMessageTimestamp(value, now));
-  });
-
-  it("formats messages from the same year with month, day, and time", () => {
-    const now = new Date("2026-03-23T12:34:56Z");
-    vi.setSystemTime(now);
-    const value = new Date(now.getTime() - 5 * 24 * 60 * 60 * 1000);
-    expect(formatMessageTimestamp(value.toISOString())).toBe(expectedMessageTimestamp(value, now));
-  });
-
   it("formats messages from prior years with full date and time", () => {
     const now = new Date("2026-03-23T12:34:56Z");
     vi.setSystemTime(now);

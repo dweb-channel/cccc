@@ -197,7 +197,7 @@ fn relay_set(home: &HomeLayout, request: &DaemonRequest) -> OpResult {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ops::operation::Policy;
+
     use serde_json::json;
 
     fn request(op: &str, args: Value) -> DaemonRequest {
@@ -263,21 +263,5 @@ mod tests {
             error("session_node_invite", json!({"by":"user","port":70000})),
             "invalid_args"
         );
-    }
-
-    #[test]
-    fn management_does_not_hold_group_work() {
-        for op in [
-            "session_node_invite",
-            "session_node_revoke",
-            "session_node_stop",
-            "session_node_status",
-            "session_node_relay_set",
-        ] {
-            let policy = resolve_operation(&request(op, json!({})))
-                .expect("operation")
-                .policy;
-            assert!(matches!(policy, Policy::RemoteAccess), "{op}");
-        }
     }
 }

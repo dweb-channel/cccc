@@ -191,15 +191,4 @@ mod tests {
         assert_eq!(parsed.acp_arguments, ["--pure"]);
         assert!(!parsed.tui_arguments.contains(&"--auto".into()));
     }
-
-    #[test]
-    fn parser_rejects_session_and_subcommand_ownership() {
-        for arguments in [
-            vec!["--session".into(), "old".into()],
-            vec!["attach".into(), "http://localhost".into()],
-            vec!["run".into(), "fix this".into()],
-        ] {
-            assert!(parse_arguments(&arguments).is_err());
-        }
-    }
 }

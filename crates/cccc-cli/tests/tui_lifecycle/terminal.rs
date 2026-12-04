@@ -240,31 +240,10 @@ impl Terminal {
         }
     }
 
-    pub(super) fn confirm_then(&mut self, open: &[u8], confirmation: &str, keys: &[u8]) {
-        let before = self.mark();
-        if cfg!(windows) {
-            // ConPTY can coalesce an intermediate repaint: actually observe it before dismissal.
-            self.send(open);
-            self.until_screen_after(confirmation, before);
-            self.send(keys);
-        } else {
-            self.send(&[open, keys].concat());
-            self.until_screen_after(confirmation, before);
-        }
-    }
-
     pub(super) fn send(&mut self, bytes: &[u8]) {
         let writer = self.writer.as_mut().expect("input after host exit");
         writer.write_all(bytes).expect("terminal input");
         writer.flush().expect("flush");
-    }
-
-    pub(super) fn resize(&self, size: PtySize) {
-        self.master
-            .as_ref()
-            .expect("terminal already closed")
-            .resize(size)
-            .expect("resize terminal");
     }
 
     pub(super) fn finish_output(&mut self) -> ExitStatus {

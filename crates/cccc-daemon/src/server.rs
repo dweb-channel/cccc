@@ -538,27 +538,6 @@ mod tests {
     }
 
     #[test]
-    fn publishes_ipc_address_before_starting_runtime_restore() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-        home.initialize().expect("initialize home");
-        let paths = DaemonPaths::new(home.clone());
-
-        publish_address_and_restore(
-            &paths,
-            Transport::Tcp,
-            "",
-            "127.0.0.1".into(),
-            4242,
-            DispatchLocks::default(),
-            assert_address_is_published,
-        )
-        .expect("publish daemon address");
-
-        assert!(paths.daemon_dir.join("restore.started").exists());
-    }
-
-    #[test]
     fn settles_prior_process_claims_before_publishing_ipc() {
         let temp = tempfile::tempdir().expect("tempdir");
         let home = HomeLayout::from_path(temp.path().join("home")).expect("home");

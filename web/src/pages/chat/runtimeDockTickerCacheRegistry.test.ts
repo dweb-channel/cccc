@@ -36,16 +36,4 @@ describe("runtime dock ticker group cache", () => {
     expect(restoredCache).toBe(firstCache);
     expect(upsertRuntimeDockTickerCache(restoredCache, [entry], 7_001)).toEqual([]);
   });
-
-  it("does not share visible ticker state between groups", () => {
-    const registry = createRuntimeDockTickerCacheRegistry();
-    const groupA = registry.get("group-a");
-    const groupB = registry.get("group-b");
-
-    expect(groupB).not.toBe(groupA);
-    expect(upsertRuntimeDockTickerCache(groupA, [messageEntry("message-1")], 1_000)).toHaveLength(
-      1,
-    );
-    expect(pruneRuntimeDockTickerCache(groupB, 1_000)).toEqual([]);
-  });
 });

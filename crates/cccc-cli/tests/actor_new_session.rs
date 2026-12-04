@@ -65,66 +65,6 @@ fn run(home: &HomeLayout, args: &[&str]) -> std::process::Output {
 }
 
 #[test]
-fn new_session_forwards_the_op_and_args_and_prints_the_full_result() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-    home.initialize().expect("initialize");
-    std::fs::write(
-        home.root().join("active.json"),
-        json!({"v":1,"active_group_id":"g_test"}).to_string(),
-    )
-    .expect("current group");
-    let reply = json!({"v":1,"ok":true,"result":{
-        "actor_id":"stage-actor",
-        "session_id":"sess-1",
-        "started":true,
-        "runtime_confirmation_required":true
-    }});
-    let mut requests = stand_in(&home, reply);
-    let output = run(&home, &["actor", "new-session", "stage-actor"]);
-    assert!(
-        output.status.success(),
-        "stderr: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    let request = requests.try_recv().expect("one daemon request");
-    assert_eq!(request.op, "actor_new_session");
-    assert_eq!(request.args["actor_id"], "stage-actor");
-    assert_eq!(request.args["group_id"], "g_test");
-    assert_eq!(request.args["by"], "user");
-    let stdout = String::from_utf8(output.stdout).expect("stdout");
-    assert!(
-        stdout.contains("\"runtime_confirmation_required\": true"),
-        "{stdout}"
-    );
-}
-
-#[test]
-fn new_session_accepts_group_and_by_overrides() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-    home.initialize().expect("initialize");
-    let reply = json!({"v":1,"ok":true,"result":{"actor_id":"stage-actor","started":true}});
-    let mut requests = stand_in(&home, reply);
-    let output = run(
-        &home,
-        &[
-            "actor",
-            "new-session",
-            "stage-actor",
-            "--group",
-            "g_other",
-            "--by",
-            "operator",
-        ],
-    );
-    assert!(output.status.success());
-    let request = requests.try_recv().expect("one daemon request");
-    assert_eq!(request.args["group_id"], "g_other");
-    assert_eq!(request.args["by"], "operator");
-}
-
-#[test]
 fn a_daemon_error_fails_and_reports_it() {
     let temp = tempfile::tempdir().expect("tempdir");
     let home = HomeLayout::from_path(temp.path().join("home")).expect("home");

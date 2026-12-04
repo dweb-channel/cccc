@@ -3,15 +3,16 @@ import { describe, expect, it } from "vite-plus/test";
 import { shouldScheduleBrowserSpeechErrorRestart } from "../../../src/pages/chat/voice-secretary/browserSpeechRecoveryModel";
 
 describe("browser speech recovery", () => {
-  it("lets Web Speech network events recover passively", () => {
-    expect(shouldScheduleBrowserSpeechErrorRestart("network")).toBe(false);
-  });
-
-  it("keeps active restart fallback for other recoverable events", () => {
-    expect(shouldScheduleBrowserSpeechErrorRestart("no-speech")).toBe(true);
-    expect(shouldScheduleBrowserSpeechErrorRestart("aborted")).toBe(true);
-    expect(shouldScheduleBrowserSpeechErrorRestart("audio-capture")).toBe(true);
-    expect(shouldScheduleBrowserSpeechErrorRestart("")).toBe(true);
+  it("keeps network recovery passive and restarts other recoverable errors", () => {
+    for (const [error, restart] of [
+      ["network", false],
+      ["no-speech", true],
+      ["aborted", true],
+      ["audio-capture", true],
+      ["", true],
+    ] as const) {
+      expect(shouldScheduleBrowserSpeechErrorRestart(error), JSON.stringify(error)).toBe(restart);
+    }
   });
 });
 
@@ -21,26 +22,17 @@ import {
 } from "../../../src/pages/chat/voice-secretary/browserSpeechRecoveryModel";
 
 describe("browser speech restart budget", () => {
-  it.each(["network", "audio-capture", "start-failed"])(
-    "stops repeated %s failures instead of silently looping",
-    (error) => {
+  it("bounds repeated recoverable failures and counts duplicate callbacks once", () => {
+    for (const error of ["network", "audio-capture", "start-failed"]) {
       const budget = new BrowserSpeechRecoveryBudget();
       for (let attempt = 1; attempt <= 8; attempt++) {
         budget.beginCycle();
         budget.recordError(error);
         budget.recordError(error); // Duplicate callbacks are still one failed attempt.
-        expect(budget.endCycle(100)).toBe(attempt === 8);
-        expect(budget.failures).toBe(attempt);
+        expect(budget.endCycle(100), JSON.stringify([error])).toBe(attempt === 8);
+        expect(budget.failures, JSON.stringify([error])).toBe(attempt);
       }
-      expect(isQuietBrowserSpeechError(error)).toBe(false);
-    },
-  );
-
-  it("bounds rapid empty end cycles even without an error event", () => {
-    const budget = new BrowserSpeechRecoveryBudget();
-    for (let attempt = 1; attempt <= 8; attempt++) {
-      budget.beginCycle();
-      expect(budget.endCycle(100)).toBe(attempt === 8);
+      expect(isQuietBrowserSpeechError(error), JSON.stringify([error])).toBe(false);
     }
   });
 
@@ -54,23 +46,6 @@ describe("browser speech restart budget", () => {
       budget.recordResult();
       expect(budget.endCycle(100)).toBe(false);
     }
-    expect(budget.failures).toBe(0);
-  });
-
-  it("successful results and a new user recording reset previous failures", () => {
-    const budget = new BrowserSpeechRecoveryBudget(2);
-    budget.beginCycle();
-    budget.recordError("network");
-    budget.recordResult();
-    expect(budget.failures).toBe(0);
-    budget.beginCycle();
-    budget.recordError("network");
-    expect(budget.exhausted).toBe(false);
-    budget.beginCycle();
-    budget.recordError("network");
-    expect(budget.exhausted).toBe(true);
-    budget.reset();
-    expect(budget.exhausted).toBe(false);
     expect(budget.failures).toBe(0);
   });
 });

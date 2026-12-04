@@ -66,8 +66,8 @@ const THEMES = {
 };
 
 describe("a selected diff line", () => {
-  for (const [theme, tokens] of Object.entries(THEMES)) {
-    it(`keeps its text readable in the ${theme} theme`, () => {
+  it("keeps the gutter and code readable in every shipped theme", () => {
+    for (const [theme, tokens] of Object.entries(THEMES)) {
       const background = hex(variable(tokens, "--color-bg-primary")!);
       const text = hex(variable(tokens, "--color-text-primary")!);
       for (const part of ["gutter", "code"]) {
@@ -76,6 +76,6 @@ describe("a selected diff line", () => {
         // WCAG AA for body text.
         expect(contrast(painted, text), `${part} in ${theme}`).toBeGreaterThanOrEqual(4.5);
       }
-    });
-  }
+    }
+  });
 });

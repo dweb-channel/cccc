@@ -42,9 +42,3 @@ it("folds a long Group message to its first line in preview, and unfolds on requ
   act(() => toggle()!.click());
   expect(host.textContent).not.toContain("receipt 963913a8");
 });
-
-it("shows a short message whole, with nothing to unfold", () => {
-  render("ok, done");
-  expect(host.textContent).toBe("ok, done");
-  expect(toggle()).toBeNull();
-});

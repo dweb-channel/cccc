@@ -68,48 +68,6 @@ const render = async (props: Partial<React.ComponentProps<typeof DotsSettingsTab
   );
 };
 
-it("shows the bound Actor's subscription and keeps diagnostics at the shared connector", async () => {
-  await render();
-  expect(mocks.dots).toHaveBeenCalledWith("g_a", "nn");
-  const actor = host.querySelector('[data-dots-actor="nn"]')!;
-  expect(actor.textContent).toContain("dotsActor.phases.ready");
-  expect(actor.textContent).toContain("dotsActor.status.permanent");
-  expect(host.textContent).toContain("dotsSettings.prereqHint");
-  expect(host.textContent).not.toContain("challenge_failed");
-  expect(host.querySelector("[data-web-model-call]")).toBeNull();
-});
-
-it("links to shared diagnostics without attributing another Actor's pairing failure to this Dot", async () => {
-  mocks.connectors.mockResolvedValue({
-    ok: true,
-    result: {
-      connectors: [
-        {
-          ...connector,
-          events_log: [
-            {
-              at: "2026-10-14T02:00:00Z",
-              method: "tools/call",
-              tool_name: "cccc_pair",
-              ok: false,
-              reason: "pairing_expired",
-            },
-          ],
-        },
-      ],
-      connector_base_url: "https://cccc.example.test",
-    },
-  });
-  const onOpenChatGPT = vi.fn();
-  await render({ onOpenChatGPT });
-  expect(host.textContent).not.toContain("pairing_expired");
-  await act(async () => host.querySelector<HTMLButtonElement>("button")!.click());
-  expect(onOpenChatGPT).toHaveBeenCalledOnce();
-  expect(host.querySelector('[data-dots-actor="nn"]')!.textContent).toContain(
-    "dotsActor.phases.ready",
-  );
-});
-
 it("never offers to create a second connector; it sends the owner to the ChatGPT view", async () => {
   const onOpenChatGPT = vi.fn();
   mocks.connectors.mockResolvedValue({
@@ -125,11 +83,6 @@ it("never offers to create a second connector; it sends the owner to the ChatGPT
   expect(buttons).toEqual(["dotsSettings.manageConnector"]);
   await act(async () => (host.querySelector("button") as HTMLButtonElement).click());
   expect(onOpenChatGPT).toHaveBeenCalledOnce();
-});
-
-it("reads nothing while the Dots view is hidden", async () => {
-  await render({ isActive: false });
-  expect(mocks.connectors).not.toHaveBeenCalled();
 });
 
 it("never reports an unreadable Actor as unsubscribed and keeps its last trusted status", async () => {

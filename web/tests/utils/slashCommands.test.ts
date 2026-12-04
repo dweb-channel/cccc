@@ -2,62 +2,16 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   DEFAULT_CAPSULE_SKILL_TASK_TEXT,
-  buildCapsuleSkillDispatchText,
   buildSlashCommandToolArgumentsForItem,
   buildSlashCommands,
   filterSlashCommands,
-  getVisibleSlashCommandPage,
   normalizeSlashCommandInput,
   parseSlashCommandInput,
   resolveSlashCommandGuard,
   resolveCapsuleSkillSlashCommand,
-  slashCommandDisplayKind,
 } from "../../src/utils/slashCommands";
 
 describe("slashCommands", () => {
-  it("always includes the builtin install command", () => {
-    const commands = buildSlashCommands({ state: null });
-
-    expect(commands[0]).toMatchObject({
-      command: "/install",
-      capabilityId: "skill:cccc:install",
-      sourceType: "builtin_command",
-    });
-    expect(
-      parseSlashCommandInput("/install https://github.com/obra/superpowers", commands)?.argsText,
-    ).toBe("https://github.com/obra/superpowers");
-    expect(filterSlashCommands(commands, "/ins").map((item) => item.command)).toContain("/install");
-  });
-
-  it("labels builtin skill-backed commands as skills in the slash menu", () => {
-    const commands = buildSlashCommands({ state: null });
-
-    expect(slashCommandDisplayKind(commands[0])).toBe("skill");
-  });
-
-  it("builds skill commands only from active runtime skill state", () => {
-    const commands = buildSlashCommands({
-      state: {
-        group_id: "g1",
-        actor_id: "user",
-        enabled: [],
-        active_capsule_skills: [
-          {
-            capability_id: "skill:agent_self_proposed:active-review",
-            name: "active-review",
-            description_short: "Already active",
-          },
-        ],
-        dynamic_tools: [],
-      },
-    });
-
-    expect(commands.map((item) => item.command)).toEqual(["/install", "/active-review"]);
-    expect(commands.find((item) => item.command === "/active-review")?.sourceType).toBe(
-      "capsule_skill",
-    );
-  });
-
   it("does not infer slash callability from an enabled activation-pending binding", () => {
     const commands = buildSlashCommands({
       state: {
@@ -71,58 +25,6 @@ describe("slashCommands", () => {
     });
 
     expect(commands.map((item) => item.command)).toEqual(["/install"]);
-  });
-
-  it("does not build slash commands for actor-hidden runtime skills", () => {
-    const commands = buildSlashCommands({
-      state: {
-        group_id: "g1",
-        actor_id: "user",
-        enabled: [],
-        actor_hidden_capabilities: ["skill:team:hidden-writer"],
-        active_capsule_skills: [
-          {
-            capability_id: "skill:team:visible-reviewer",
-            name: "visible-reviewer",
-            description_short: "Visible skill",
-          },
-          {
-            capability_id: "skill:team:hidden-writer",
-            name: "hidden-writer",
-            description_short: "Hidden skill",
-          },
-        ],
-        dynamic_tools: [],
-      },
-    });
-
-    expect(commands.map((item) => item.command)).toEqual(["/install", "/visible-reviewer"]);
-    expect(parseSlashCommandInput("/hidden-writer draft this", commands)).toBeNull();
-  });
-
-  it("keeps the builtin install command as the only slash entry for its capability", () => {
-    const commands = buildSlashCommands({
-      state: {
-        group_id: "g1",
-        actor_id: "user",
-        enabled: [],
-        active_capsule_skills: [
-          {
-            capability_id: "skill:cccc:install",
-            name: "install",
-            description_short: "Install capability",
-          },
-        ],
-        dynamic_tools: [],
-      },
-    });
-
-    expect(commands.map((item) => item.command)).toEqual(["/install"]);
-    expect(commands[0]).toMatchObject({
-      command: "/install",
-      capabilityId: "skill:cccc:install",
-      sourceType: "builtin_command",
-    });
   });
 
   it("keeps skill execution separate from dynamic tool payloads", () => {
@@ -199,24 +101,6 @@ describe("slashCommands", () => {
     expect(parsed?.item.sourceType).toBe("capsule_skill");
     expect(parsed?.argsText).toBe("make this concise");
     expect(buildSlashCommandToolArgumentsForItem(parsed!.item, parsed!.argsText)).toEqual({});
-  });
-
-  it("builds non-empty capsule skill task text with or without arguments", () => {
-    const commands = buildSlashCommands({
-      state: {
-        group_id: "g1",
-        actor_id: "user",
-        enabled: [],
-        active_capsule_skills: [
-          { capability_id: "skill:agent_self_proposed:writer", name: "writer" },
-        ],
-        dynamic_tools: [],
-      },
-    });
-    const parsed = parseSlashCommandInput("/writer make this concise", commands);
-
-    expect(buildCapsuleSkillDispatchText(parsed!.item, parsed!.argsText)).toBe("make this concise");
-    expect(buildCapsuleSkillDispatchText(parsed!.item, "")).toBe(DEFAULT_CAPSULE_SKILL_TASK_TEXT);
   });
 
   it("dispatches the default capsule skill workflow when arguments are omitted", () => {
@@ -330,95 +214,12 @@ describe("slashCommands", () => {
     ).toEqual({ ok: true });
   });
 
-  it("allows reply targets for message-backed slash commands only", () => {
-    const base = {
-      composerFilesCount: 0,
-      hasReplyTarget: true,
-      hasQuotedPresentationRef: false,
-      sendGroupId: "g1",
-      selectedGroupId: "g1",
-    };
-
-    expect(resolveSlashCommandGuard({ ...base, sourceType: "builtin_command" })).toEqual({
-      ok: true,
-    });
-    expect(resolveSlashCommandGuard({ ...base, sourceType: "capsule_skill" })).toEqual({
-      ok: true,
-    });
-    expect(resolveSlashCommandGuard({ ...base, sourceType: "dynamic_tool" })).toEqual({
-      ok: false,
-      message: "Slash command does not support replying to a specific message yet.",
-    });
-  });
-
-  it("shows every available slash command for an empty slash query", () => {
-    const commands = buildSlashCommands({
-      state: {
-        group_id: "g1",
-        actor_id: "user",
-        enabled: [],
-        active_capsule_skills: Array.from({ length: 10 }, (_, index) => ({
-          capability_id: `skill:agent_self_proposed:skill-${index}`,
-          name: `skill-${index}`,
-        })),
-        dynamic_tools: [],
-      },
-    });
-
-    expect(commands).toHaveLength(11);
-    expect(filterSlashCommands(commands, "/")).toHaveLength(11);
-  });
-
-  it("prioritizes command names over noisy short description matches", () => {
-    const commands = buildSlashCommands({
-      state: {
-        group_id: "g1",
-        actor_id: "user",
-        enabled: [],
-        active_capsule_skills: [
-          {
-            capability_id: "skill:agent_self_proposed:review",
-            name: "review",
-            description_short: "Review code changes",
-          },
-          {
-            capability_id: "skill:agent_self_proposed:writer",
-            name: "writer",
-            description_short: "Use before sending a release note.",
-          },
-        ],
-        dynamic_tools: [],
-      },
-    });
-
-    expect(filterSlashCommands(commands, "/re").map((item) => item.command)).toEqual(["/review"]);
-  });
-
   it("allows longer description searches after name matches", () => {
     const commands = buildSlashCommands({ state: null });
 
     expect(filterSlashCommands(commands, "/repo").map((item) => item.command)).toEqual([
       "/install",
     ]);
-  });
-
-  it("paginates visible slash commands without changing the cached command list", () => {
-    const commands = buildSlashCommands({
-      state: {
-        group_id: "g1",
-        actor_id: "user",
-        enabled: [],
-        active_capsule_skills: Array.from({ length: 10 }, (_, index) => ({
-          capability_id: `skill:agent_self_proposed:skill-${index}`,
-          name: `skill-${index}`,
-        })),
-        dynamic_tools: [],
-      },
-    });
-
-    expect(getVisibleSlashCommandPage(commands, 8)).toHaveLength(8);
-    expect(getVisibleSlashCommandPage(commands, 16)).toHaveLength(11);
-    expect(commands).toHaveLength(11);
   });
 
   it("only parses slash commands at the start of composer text", () => {

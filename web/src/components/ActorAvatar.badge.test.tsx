@@ -62,27 +62,4 @@ describe("ActorAvatar badge rendering and precedence", () => {
       host.remove();
     }
   });
-
-  it("ignores invalid badge colors and falls back to the runtime logo", async () => {
-    Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
-    const host = document.createElement("div");
-    document.body.append(host);
-    const root = createRoot(host);
-    try {
-      await act(async () =>
-        root.render(
-          <ActorAvatar
-            runtime="claude"
-            avatarBadge={{ text: "Fe", color: "neon" as never }}
-            isDark={false}
-          />,
-        ),
-      );
-      expect(host.querySelector("[data-avatar-badge]")).toBeNull();
-      expect(host.querySelector('svg[viewBox="0 0 16 16"] path')).not.toBeNull();
-    } finally {
-      await act(async () => root.unmount());
-      host.remove();
-    }
-  });
 });

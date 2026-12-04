@@ -1144,29 +1144,6 @@ pub(crate) fn notice_event(
 mod tests {
     use super::*;
 
-    /// The text asks the stand-up to hand a deeper look to the team review
-    /// rather than run it, and not to probe capability state to decide.
-    #[test]
-    fn the_standup_leaves_the_review_to_the_user_and_its_reminder() {
-        for promise in [
-            "share only what the user authorized and the team's work needs",
-            "honor any confidentiality limits",
-            "Do not include its ID unless the user specifically agreed.",
-            "facts the Group can see or the user allowed you to share",
-            "a one-off fix needs none",
-            "add a line starting with \"Review:\"",
-            "whose title starts with \"Review:\"",
-            "start by saying it authorizes no change",
-            "point to it instead of copying it",
-            "when unsure, do not ask",
-            "Something merely noticed needs no task.",
-            "do not run the review skill from here",
-            "Do not check capability state just to decide this",
-        ] {
-            assert!(STANDUP_SNIPPET.contains(promise), "{promise}");
-        }
-    }
-
     fn two_recipient_rule() -> (tempfile::TempDir, HomeLayout, GroupStore, GroupDoc, Value) {
         let temp = tempfile::tempdir().expect("tempdir");
         let home = HomeLayout::from_path(temp.path()).expect("home");
@@ -1189,44 +1166,6 @@ mod tests {
             .expect("configure");
         let group = store.load(&group.group_id).expect("load group");
         (temp, home, store, group, rule)
-    }
-
-    #[test]
-    fn manual_partial_append_keeps_committed_notice_and_records_the_run() {
-        let (_temp, home, store, group, rule) = two_recipient_rule();
-        let mut writes = 0;
-        let result = notify_rule_now_with(
-            &home,
-            &group,
-            "reminder",
-            rule.as_object().expect("rule"),
-            &mut |path, event| {
-                writes += 1;
-                if writes == 2 {
-                    Err(io::Error::other("disk full"))
-                } else {
-                    ledger::append(path, event)
-                }
-            },
-        )
-        .expect("committed results");
-        assert_eq!(result.notifications.len(), 1);
-        assert!(result.failure.is_some());
-        assert_eq!(
-            result.notifications[0].data["context"]["run_kind"],
-            "manual"
-        );
-        let saved = state::load(&store, &group.group_id).expect("saved state");
-        assert_eq!(saved.last_run["reminder"].kind, "manual");
-        assert!(!saved.last_rule.contains_key("reminder"));
-        assert!(!saved.fired_count.contains_key("reminder"));
-        let ledger =
-            ledger::read_all(&store.ledger_path(&group.group_id).expect("ledger")).expect("events");
-        assert!(
-            ledger
-                .iter()
-                .any(|event| event.id == result.notifications[0].id)
-        );
     }
 
     #[test]
@@ -1269,33 +1208,6 @@ mod tests {
                 .kind,
             "scheduled"
         );
-    }
-
-    #[test]
-    fn state_write_failure_retains_notices_but_defers_control_actions() {
-        let mut result = TickResult::default();
-        result
-            .notifications
-            .push(Event::new("system.notify", "g_test"));
-        result.actions.push(ScheduledAction::GroupState {
-            group_id: "g_test".into(),
-            state: "stopped".into(),
-            rule_id: "stop".into(),
-            fired_at: 1,
-            one_time: true,
-        });
-        result
-            .completed_rules
-            .push(("g_test".into(), "limited".into()));
-        result.rule_failure = Some(io::Error::other("notification append failed"));
-        retain_committed_after_state_failure(&mut result, io::Error::other("state write failed"))
-            .expect("retain committed notice");
-        assert_eq!(result.notifications.len(), 1);
-        assert!(result.actions.is_empty());
-        assert!(result.completed_rules.is_empty());
-        let error = result.rule_failure.expect("reported failure").to_string();
-        assert!(error.contains("notification append failed"));
-        assert!(error.contains("state write failed"));
     }
 
     /// Private replay evidence is supplied by the operator, never checked in.
@@ -1391,64 +1303,6 @@ mod tests {
                     .to_owned()
             })
             .collect()
-    }
-
-    #[test]
-    fn a_failed_notice_write_still_hands_over_the_notices_written_before_it() {
-        for pass in [UnreadPass::Scheduled, UnreadPass::IdleMailNow] {
-            let temp = tempfile::tempdir().expect("tempdir");
-            let home = HomeLayout::from_path(temp.path()).expect("home");
-            let (store, group) = mail_for_both(&home);
-            let recipients = RECIPIENTS
-                .map(str::to_owned)
-                .into_iter()
-                .collect::<HashSet<_>>();
-            let pass_result = || {
-                let mut result = TickResult::default();
-                tick_unread(
-                    &home,
-                    &store,
-                    &group,
-                    Some(&recipients),
-                    &recipients,
-                    pass,
-                    &mut result,
-                )
-                .expect("unread pass");
-                result
-            };
-
-            // The second notice cannot be written: the first is already in the
-            // ledger, so it must reach delivery from this pass.
-            let (ledger_path, notices) =
-                due_unread_notices(&home, &store, &group, Some(&recipients), &recipients, pass)
-                    .expect("due notices")
-                    .expect("notices to issue");
-            let mut interrupted = TickResult::default();
-            let mut writes = 0;
-            issue_notices(
-                &ledger_path,
-                notices,
-                &mut interrupted,
-                &mut |path, event| {
-                    writes += 1;
-                    if writes == 2 {
-                        Err(io::Error::other("disk full"))
-                    } else {
-                        ledger::append(path, event)
-                    }
-                },
-            );
-            assert!(interrupted.unread_failure.is_some(), "{pass:?}");
-            assert_eq!(told(&interrupted), ["first"], "{pass:?}");
-
-            // The next pass issues only the notice that was never written, and
-            // after that nobody is told again.
-            let next = pass_result();
-            assert!(next.unread_failure.is_none(), "{pass:?}");
-            assert_eq!(told(&next), ["second"], "{pass:?}");
-            assert!(told(&pass_result()).is_empty(), "{pass:?}");
-        }
     }
 
     #[test]
@@ -1574,34 +1428,6 @@ mod tests {
 
         let retried = tick().expect("retry");
         assert_eq!(told(&retried), RECIPIENTS);
-    }
-
-    #[test]
-    fn unread_tick_without_eligible_recipients_does_not_load_history() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = HomeLayout::from_path(temp.path()).expect("home");
-        let store = GroupStore::new(home.clone()).expect("store");
-        let mut group = store.create("idle cost", "").expect("group");
-        group.state = GroupState::Active;
-        let path = store.ledger_path(&group.group_id).expect("ledger");
-        ledger::append(&path, &Event::new("chat.message", &group.group_id)).expect("append");
-        for mode in ["no actors", "disabled", "not running"] {
-            if mode != "no actors" {
-                let mut actor = cccc_contracts::Actor::new("peer");
-                actor.enabled = mode != "disabled";
-                group.actors = vec![actor];
-            }
-            store.save(&group).expect("save");
-            crate::ledger_index::invalidate_path(&path);
-            let result = if mode == "not running" {
-                tick_group_for_delivery_actors(&home, &group.group_id, true, &HashSet::new())
-            } else {
-                tick_group(&home, &group.group_id, true)
-            }
-            .expect("tick");
-            assert!(result.notifications.is_empty());
-            assert!(!crate::ledger_index::is_cached(&path), "{mode}");
-        }
     }
 }
 

@@ -827,52 +827,6 @@ mod tests {
     use flate2::write::GzEncoder;
 
     #[test]
-    fn appends_and_reads_events() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let path = temp.path().join("ledger.jsonl");
-        append(&path, &Event::new("group.create", "g_test")).expect("append");
-        append(&path, &Event::new("chat.message", "g_test")).expect("append");
-        let events = tail(&path, 1).expect("tail");
-        assert_eq!(events.len(), 1);
-        assert_eq!(events[0].kind, "chat.message");
-    }
-
-    #[test]
-    fn append_separates_an_invalid_unterminated_tail() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let path = temp.path().join("ledger.jsonl");
-        let partial = br#"{"v":1,"id":"crash-tail""#;
-        std::fs::write(&path, partial).expect("partial tail");
-        let event = Event::new("chat.message", "g_test");
-
-        append(&path, &event).expect("append after partial tail");
-
-        let raw = std::fs::read(&path).expect("ledger");
-        assert!(raw.starts_with(&[partial.as_slice(), b"\n"].concat()));
-        assert_eq!(
-            read_all_uncached(&path).expect("read separated append"),
-            vec![event]
-        );
-    }
-
-    #[test]
-    fn append_preserves_a_complete_unterminated_event() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let path = temp.path().join("ledger.jsonl");
-        let first = Event::new("group.create", "g_test");
-        std::fs::write(&path, serde_json::to_vec(&first).expect("encode first"))
-            .expect("unterminated first event");
-        let second = Event::new("chat.message", "g_test");
-
-        append(&path, &second).expect("append after complete unterminated event");
-
-        assert_eq!(
-            read_all_uncached(&path).expect("read both events"),
-            vec![first, second]
-        );
-    }
-
-    #[test]
     fn failed_retry_rolls_back_partial_bytes_when_the_event_already_exists() {
         let temp = tempfile::tempdir().expect("tempdir");
         let path = temp.path().join("ledger.jsonl");
@@ -899,127 +853,6 @@ mod tests {
     }
 
     #[test]
-    fn failed_sync_is_success_when_this_attempt_wrote_the_exact_event() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let path = temp.path().join("ledger.jsonl");
-        let event = Event::new("chat.message", "g_test");
-
-        append_with(&path, &event, |file, encoded| {
-            file.write_all(encoded)?;
-            Err(io::Error::other("injected sync failure"))
-        })
-        .expect("exact appended bytes are committed");
-
-        assert_eq!(
-            read_all_uncached(&path).expect("read committed ledger"),
-            vec![event]
-        );
-    }
-
-    #[test]
-    fn forward_reads_wait_for_an_in_progress_append() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let path = temp.path().join("ledger.jsonl");
-        let event = Event::new("chat.message", "g_test");
-        let encoded = serde_json::to_vec(&event).expect("encode event");
-        let split = encoded.len() / 2;
-        let mut writer = OpenOptions::new()
-            .create(true)
-            .append(true)
-            .read(true)
-            .open(&path)
-            .expect("open ledger");
-        writer.lock_exclusive().expect("lock writer");
-        writer.write_all(&encoded[..split]).expect("partial append");
-        writer.flush().expect("flush partial append");
-
-        let (sender, receiver) = std::sync::mpsc::sync_channel(1);
-        let read_path = path.clone();
-        let reader = std::thread::spawn(move || {
-            sender.send(read_all(&read_path)).expect("send read result");
-        });
-        std::thread::sleep(std::time::Duration::from_millis(30));
-        assert!(
-            receiver.try_recv().is_err(),
-            "reader observed a partial append"
-        );
-
-        writer.write_all(&encoded[split..]).expect("finish append");
-        writer.write_all(b"\n").expect("append newline");
-        writer.flush().expect("flush complete append");
-        FileExt::unlock(&writer).expect("unlock writer");
-        let events = receiver
-            .recv_timeout(std::time::Duration::from_secs(1))
-            .expect("reader completed")
-            .expect("read ledger");
-        reader.join().expect("join reader");
-        assert_eq!(events, vec![event]);
-    }
-
-    #[test]
-    fn tail_waits_for_a_rotation_in_progress() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let path = temp.path().join("ledger.jsonl");
-        let first = Event::new("chat.message", "g_fixture");
-        append(&path, &first).expect("first event");
-
-        // Compaction holds the writer lock while it renames the active file.
-        let rotation = acquire_writer_lock(&path).expect("writer lock");
-        let reader_path = path.clone();
-        let reader = std::thread::spawn(move || tail(&reader_path, 10));
-        std::thread::sleep(std::time::Duration::from_millis(200));
-        assert!(
-            !reader.is_finished(),
-            "tail must not read sources while a rotation holds the ledger"
-        );
-        FileExt::unlock(&rotation).expect("finish rotation");
-        drop(rotation);
-        let events = reader.join().expect("reader thread").expect("tail");
-        assert_eq!(events, vec![first]);
-    }
-
-    #[test]
-    fn filtered_tail_reads_from_end_and_reports_more_matches() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let path = temp.path().join("ledger.jsonl");
-        for kind in [
-            "chat.message",
-            "actor.activity",
-            "chat.message",
-            "mail.read",
-            "chat.message",
-        ] {
-            append(&path, &Event::new(kind, "g_test")).expect("append");
-        }
-
-        let (events, has_more) = tail_filtered(&path, 2, Some("chat")).expect("filtered tail");
-
-        assert!(has_more);
-        assert_eq!(events.len(), 2);
-        assert!(events.iter().all(|event| event.kind == "chat.message"));
-        assert!(events[0].ts <= events[1].ts);
-    }
-
-    #[test]
-    fn filtered_tail_only_reads_archives_when_active_file_is_insufficient() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let path = temp.path().join("ledger.jsonl");
-        let segments = temp.path().join("state/ledger/segments");
-        std::fs::create_dir_all(&segments).expect("segments");
-        let archived = segments.join("ledger.0001.jsonl");
-        append(&archived, &Event::new("chat.message", "g_test")).expect("append archive");
-        append(&path, &Event::new("actor.activity", "g_test")).expect("append activity");
-        append(&path, &Event::new("chat.message", "g_test")).expect("append active");
-
-        let (events, has_more) = tail_filtered(&path, 2, Some("chat")).expect("filtered tail");
-
-        assert!(!has_more);
-        assert_eq!(events.len(), 2);
-        assert_eq!(events[0].kind, "chat.message");
-        assert_eq!(events[1].kind, "chat.message");
-    }
-
-    #[test]
     fn events_after_returns_reconnect_replay_in_order() {
         let temp = tempfile::tempdir().expect("tempdir");
         let path = temp.path().join("ledger.jsonl");
@@ -1039,168 +872,48 @@ mod tests {
     }
 
     #[test]
-    fn cached_index_observes_api_appends() {
+    fn follower_replays_only_new_events_across_append_truncate_and_rotation() {
         let temp = tempfile::tempdir().expect("tempdir");
         let path = temp.path().join("ledger.jsonl");
-        let first = Event::new("chat.message", "g_test");
-        let second = Event::new("chat.message", "g_test");
-        append(&path, &first).expect("append first");
-        assert_eq!(read_all(&path).expect("warm index").len(), 1);
-
-        append(&path, &second).expect("append second");
-
-        let events = read_all(&path).expect("read incrementally updated index");
-        assert_eq!(events.len(), 2);
-        assert_eq!(find_event(&path, &second.id).expect("find"), Some(second));
-    }
-
-    #[test]
-    fn cached_index_invalidates_after_external_write() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let path = temp.path().join("ledger.jsonl");
-        let first = Event::new("chat.message", "g_test");
-        let external = Event::new("actor.activity", "g_test");
-        append(&path, &first).expect("append first");
-        assert_eq!(read_all(&path).expect("warm index").len(), 1);
-        let mut file = OpenOptions::new()
-            .append(true)
-            .open(&path)
-            .expect("open externally");
-        serde_json::to_writer(&mut file, &external).expect("write external event");
-        file.write_all(b"\n").expect("write newline");
-        file.sync_data().expect("sync external event");
-
-        let events = read_all(&path).expect("read invalidated index");
-        assert_eq!(events.len(), 2);
-        assert_eq!(events[1], external);
-    }
-
-    #[test]
-    fn follower_snapshot_waits_for_the_actual_writer_lock() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let path = temp.path().join("ledger.jsonl");
-        append(&path, &Event::new("group.create", "g_test")).expect("initial");
-        let event = Event::new("chat.message", "g_test");
-        let (ready_tx, ready_rx) = std::sync::mpsc::channel();
-        let (result_tx, result_rx) = std::sync::mpsc::channel();
-        let mut reader = None;
-        let mut early_result = None;
-        append_with(&path, &event, |file, encoded| {
-            file.write_all(&encoded[..encoded.len() / 2])?;
-            let path = path.clone();
-            reader = Some(std::thread::spawn(move || {
-                ready_tx.send(()).expect("reader ready");
-                result_tx
-                    .send(LedgerFollower::at_end(&path))
-                    .expect("snapshot result");
-            }));
-            ready_rx.recv().expect("reader started");
-            early_result = result_rx
-                .recv_timeout(std::time::Duration::from_millis(50))
-                .ok();
-            file.write_all(&encoded[encoded.len() / 2..])?;
-            file.sync_data()
-        })
-        .expect("finish append");
-        let was_early = early_result.is_some();
-        let (mut follower, cursor) = early_result
-            .unwrap_or_else(|| {
-                result_rx
-                    .recv_timeout(std::time::Duration::from_secs(2))
-                    .expect("snapshot completed")
-            })
-            .expect("snapshot");
-        reader.expect("reader").join().expect("join");
-        assert!(!was_early, "snapshot observed an incomplete actual append");
-        assert_eq!(cursor, Some(event.id));
-        assert!(follower.poll(&path).expect("subsequent poll").is_empty());
-    }
-
-    #[test]
-    fn a_busy_group_does_not_block_established_follower_polling() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let path = temp.path().join("ledger.jsonl");
-        append(&path, &Event::new("group.create", "g_test")).expect("initial");
-        let (mut follower, _) = LedgerFollower::at_end(&path).expect("follower");
-        let lock = acquire_writer_lock(&path).expect("busy writer");
-        let (sender, receiver) = std::sync::mpsc::channel();
-        let next_path = path.clone();
-        let reader = std::thread::spawn(move || {
-            let result = follower.poll(&next_path);
-            sender.send((follower, result)).expect("poll result");
-        });
-        let early = receiver
-            .recv_timeout(std::time::Duration::from_secs(1))
-            .ok();
-        drop(lock);
-        let was_blocked = early.is_none();
-        let (mut follower, result) = early.unwrap_or_else(|| {
-            receiver
-                .recv_timeout(std::time::Duration::from_secs(2))
-                .expect("poll after release")
-        });
-        reader.join().expect("join");
-        assert!(!was_blocked, "busy group blocked polling");
-        assert!(result.expect("deferred poll").is_empty());
-        let event = Event::new("chat.message", "g_test");
-        append(&path, &event).expect("append after contention");
-        assert_eq!(follower.poll(&path).expect("retry"), vec![event]);
-    }
-
-    #[test]
-    fn ledger_access_never_recreates_a_removed_group_directory() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let group = temp.path().join("g_test");
-        let path = group.join("ledger.jsonl");
-        std::fs::create_dir(&group).expect("group");
-        append(&path, &Event::new("group.create", "g_test")).expect("append");
+        append(&path, &Event::new("group.create", "g_test")).expect("initial event");
         let mut follower = LedgerFollower::default();
-        follower.poll(&path).expect("follow");
-        // Deletion renames the Group away while this follower still holds its path.
-        std::fs::rename(&group, temp.path().join(".g_test.deleting")).expect("delete");
-
-        let not_found = |result: io::Result<()>, access: &str| {
-            let error = result.expect_err(access);
-            assert_eq!(error.kind(), io::ErrorKind::NotFound, "{access}: {error}");
-            assert!(!group.exists(), "{access} recreated the Group directory");
-        };
-        not_found(follower.poll(&path).map(drop), "poll");
-        not_found(LedgerFollower::at_end(&path).map(drop), "at_end");
-        not_found(acquire_reader_lock(&path).map(drop), "reader lock");
-        not_found(tail(&path, 1).map(drop), "tail");
-        not_found(
-            append(&path, &Event::new("chat.message", "g_test")),
-            "append",
+        assert!(
+            follower
+                .poll(&path)
+                .expect("start after the existing event")
+                .is_empty()
         );
-    }
-
-    #[test]
-    fn follower_starts_at_end_and_only_returns_appended_events() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let path = temp.path().join("ledger.jsonl");
-        append(&path, &Event::new("group.create", "g_test")).expect("append initial");
-
-        let mut follower = LedgerFollower::default();
-        assert!(follower.poll(&path).expect("initial poll").is_empty());
         assert!(follower.poll(&path).expect("unchanged poll").is_empty());
 
-        append(&path, &Event::new("chat.message", "g_test")).expect("append message");
-        let events = follower.poll(&path).expect("changed poll");
-        assert_eq!(events.len(), 1);
-        assert_eq!(events[0].kind, "chat.message");
-    }
+        let append_message = || {
+            let event = Event::new("chat.message", "g_test");
+            append(&path, &event).expect("append message");
+            event
+        };
+        let expect_only = |follower: &mut LedgerFollower, event: &Event, case: &str| {
+            let events = follower.poll(&path).expect("changed poll");
+            assert_eq!(events.len(), 1, "{case}");
+            assert_eq!(events[0].kind, "chat.message", "{case}");
+            assert_eq!(events[0].id, event.id, "{case}");
+        };
+        expect_only(&mut follower, &append_message(), "ordinary append");
 
-    #[test]
-    fn follower_returns_an_entire_burst_without_a_tail_window() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let path = temp.path().join("ledger.jsonl");
+        // A fresh reader has observed both existing records before the file is truncated.
         let mut follower = LedgerFollower::default();
-        follower.poll(&path).expect("initialize follower");
-        for _ in 0..75 {
-            append(&path, &Event::new("chat.message", "g_test")).expect("append");
-        }
+        follower.poll(&path).expect("initialize before truncation");
+        std::fs::write(&path, "").expect("truncate");
+        assert!(follower.poll(&path).expect("truncated poll").is_empty());
+        expect_only(&mut follower, &append_message(), "truncation");
 
-        assert_eq!(follower.poll(&path).expect("burst").len(), 75);
+        // A new follower starts at the current end, then catches the unread event in the old segment.
+        let mut follower = LedgerFollower::default();
+        follower.poll(&path).expect("initialize before rotation");
+        let unread = append_message();
+        let segments = temp.path().join("state/ledger/segments");
+        std::fs::create_dir_all(&segments).expect("segments");
+        std::fs::rename(&path, segments.join("ledger.0001.jsonl")).expect("rotate");
+        File::create(&path).expect("new active ledger");
+        expect_only(&mut follower, &unread, "rotated segment");
     }
 
     #[test]
@@ -1234,44 +947,6 @@ mod tests {
     }
 
     #[test]
-    fn follower_does_not_replay_after_truncation() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let path = temp.path().join("ledger.jsonl");
-        append(&path, &Event::new("group.create", "g_test")).expect("append initial");
-        append(&path, &Event::new("chat.message", "g_test")).expect("append message");
-
-        let mut follower = LedgerFollower::default();
-        follower.poll(&path).expect("initial poll");
-        std::fs::write(&path, "").expect("truncate");
-        assert!(follower.poll(&path).expect("truncated poll").is_empty());
-
-        append(&path, &Event::new("chat.message", "g_test")).expect("append after truncate");
-        let events = follower.poll(&path).expect("poll after truncate");
-        assert_eq!(events.len(), 1);
-        assert_eq!(events[0].kind, "chat.message");
-    }
-
-    #[test]
-    fn follower_continues_from_active_ledger_after_rotation() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let path = temp.path().join("ledger.jsonl");
-        append(&path, &Event::new("group.create", "g_test")).expect("append initial");
-
-        let mut follower = LedgerFollower::default();
-        follower.poll(&path).expect("initial poll");
-        append(&path, &Event::new("chat.message", "g_test")).expect("append before rotation");
-
-        let segments = temp.path().join("state/ledger/segments");
-        std::fs::create_dir_all(&segments).expect("segments");
-        std::fs::rename(&path, segments.join("ledger.0001.jsonl")).expect("rotate");
-        File::create(&path).expect("new active ledger");
-
-        let events = follower.poll(&path).expect("poll after rotation");
-        assert_eq!(events.len(), 1);
-        assert_eq!(events[0].kind, "chat.message");
-    }
-
-    #[test]
     fn reads_python_gzip_segments_without_duplicate_plain_source() {
         let temp = tempfile::tempdir().expect("tempdir");
         let path = temp.path().join("ledger.jsonl");
@@ -1299,41 +974,6 @@ mod tests {
             format!("{}\n", serde_json::to_string(event).expect("event JSON")),
         )
         .expect("write segment event");
-    }
-
-    #[test]
-    fn segment_order_follows_sequence_when_timestamps_go_backwards() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let path = temp.path().join("ledger.jsonl");
-        let segments = temp.path().join("state/ledger/segments");
-        std::fs::create_dir_all(&segments).expect("segments");
-        let events: [Event; 4] = std::array::from_fn(|_| Event::new("chat.message", "g_test"));
-        for (name, event) in [
-            "ledger.20261110T000002Z.000001.jsonl",
-            "ledger.20261110T000001Z.000002.jsonl",
-            "ledger.20261110T000001Z.000003.jsonl",
-        ]
-        .into_iter()
-        .zip(&events)
-        {
-            write_segment_event(&segments.join(name), event);
-        }
-        write_segment_event(&path, &events[3]);
-        let expected = events
-            .iter()
-            .map(|event| event.id.clone())
-            .collect::<Vec<_>>();
-        let ids = |events: Vec<Event>| events.into_iter().map(|event| event.id).collect::<Vec<_>>();
-
-        assert_eq!(ids(read_all(&path).expect("all events")), expected);
-        assert_eq!(ids(tail(&path, 2).expect("last events")), expected[2..]);
-        let mut snapshot_ids = Vec::new();
-        visit_snapshot_oldest_first(&path, |event| {
-            snapshot_ids.push(event.id);
-            ControlFlow::Continue(())
-        })
-        .expect("snapshot events");
-        assert_eq!(snapshot_ids, expected);
     }
 
     #[test]

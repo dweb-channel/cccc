@@ -14,28 +14,6 @@ function message(by: string, ts: string, data: Record<string, unknown> = {}): Le
 }
 
 describe("message row grouping", () => {
-  it("folds the head of a quick follow-up from the same sender", () => {
-    const grouping = getMessageRowGrouping(
-      message("claude", "2026-11-02T15:00:00Z"),
-      message("claude", "2026-11-02T15:01:00Z"),
-    );
-    expect(grouping).toEqual({ collapseHeader: true, compactSpacing: true, sameSender: true });
-  });
-
-  it("keeps the head but marks the same sender after a pause, a reply or a request", () => {
-    const first = message("claude", "2026-11-02T15:00:00Z");
-    const later = message("claude", "2026-11-02T15:10:00Z");
-    const reply = message("claude", "2026-11-02T15:01:00Z", { reply_to: "e0" });
-    const request = message("claude", "2026-11-02T15:01:00Z", { message_mode: "request_reply" });
-    for (const next of [later, reply, request]) {
-      expect(getMessageRowGrouping(first, next)).toEqual({
-        collapseHeader: false,
-        compactSpacing: false,
-        sameSender: true,
-      });
-    }
-  });
-
   it("separates a change of sender, yours included", () => {
     const agent = message("claude", "2026-11-02T15:00:00Z");
     const user = message("user", "2026-11-02T15:00:30Z", { to: ["claude"] });

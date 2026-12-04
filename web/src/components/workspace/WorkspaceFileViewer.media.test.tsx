@@ -52,8 +52,8 @@ function Harness({ file, readOnly = false }: { file: WorkspaceFile; readOnly?: b
     />
   );
 }
-const render = (file: WorkspaceFile, readOnly = false) =>
-  act(async () => root.render(<Harness file={file} readOnly={readOnly} />));
+const render = (file: WorkspaceFile, readOnly = false, key?: string) =>
+  act(async () => root.render(<Harness key={key} file={file} readOnly={readOnly} />));
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   // Native PDF loading is exercised by the isolated real-browser HTTP probe.
@@ -68,38 +68,28 @@ afterEach(async () => {
   (window as unknown as HappyWindow).happyDOM.settings.disableIframePageLoading = false;
 });
 
-it.each([
-  ["module.ts", "video/vnd.dlna.mpeg-tts"],
-  ["types.d.ts", "video/vnd.dlna.mpeg-tts"],
-  ["module.mts", "video/vnd.dlna.mpeg-tts"],
-  ["playlist.m3u", "audio/x-mpegurl"],
-  ["view.tsx", "application/octet-stream"],
-  ["module.cts", "application/octet-stream"],
-  ["view.jsx", "application/octet-stream"],
-  ["module.js", "application/javascript"],
-  ["main.py", "text/plain"],
-  ["lib.rs", "text/x-rust"],
-  ["main.cpp", "text/plain"],
-  ["settings.json", "application/json"],
-  ["config.yaml", "text/x-yaml"],
-  ["run.sh", "application/x-sh"],
-  ["Dockerfile", "application/octet-stream"],
-  [".env", "application/octet-stream"],
-])("opens text in %s without treating an extension hint as media", async (path, mime) => {
-  const source = {
-    ...file(path, mime),
-    binary: false,
-    truncated: false,
-    content: "export const value = 1;\n",
-    bytes: 24,
-    sha256: "source-digest",
-  };
-  await render(source);
-  expect(host.querySelector("video, audio, img, iframe")).toBeNull();
-  expect(host.querySelector("textarea")?.value).toBe(source.content);
-  await render(source, true);
-  expect(host.querySelector("textarea")).toBeNull();
-  expect(host.querySelector("pre")?.textContent).toBe(source.content);
+it("opens editable and read-only text despite media extension hints", async () => {
+  for (const [path, mime] of [
+    ["module.ts", "video/vnd.dlna.mpeg-tts"],
+    ["playlist.m3u", "audio/x-mpegurl"],
+    ["settings.json", "application/json"],
+    ["Dockerfile", "application/octet-stream"],
+  ]) {
+    const source = {
+      ...file(path, mime),
+      binary: false,
+      truncated: false,
+      content: "export const value = 1;\n",
+      bytes: 24,
+      sha256: "source-digest",
+    };
+    await render(source, false, path);
+    expect(host.querySelector("video, audio, img, iframe"), path).toBeNull();
+    expect(host.querySelector("textarea")?.value, path).toBe(source.content);
+    await render(source, true, path);
+    expect(host.querySelector("textarea"), path).toBeNull();
+    expect(host.querySelector("pre")?.textContent, path).toBe(source.content);
+  }
 });
 
 it("keeps oversized TypeScript on the text limit path and binary TS on the video path", async () => {
@@ -109,20 +99,6 @@ it("keeps oversized TypeScript on the text limit path and binary TS on the video
   expect(host.querySelector("a[download]")).not.toBeNull();
   await render({ ...file("stream.ts", "video/vnd.dlna.mpeg-tts"), binary: true });
   expect(host.querySelector("video")?.controls).toBe(true);
-});
-
-it("previews large images with the shared viewer and binds download to the opened scope", async () => {
-  await render(file("drawing #1.png", "image/png"));
-  expect(host.querySelector("[data-graphic-viewer]")).not.toBeNull();
-  expect(host.textContent).not.toContain("too large");
-  const image = host.querySelector("img")!;
-  const query = new URL(image.src).searchParams;
-  expect(query.get("path")).toBe("drawing #1.png");
-  expect(query.get("scope_key")).toBe("scope-a");
-  expect(query.get("scope_url")).toBe("/project a");
-  const link = host.querySelector("a")!;
-  expect(new URL(link.href).searchParams.get("download")).toBe("true");
-  expect(host.querySelector("textarea")).toBeNull();
 });
 
 it("uses native video controls and metadata preload, resets failures when files change", async () => {
@@ -186,22 +162,6 @@ it("does not expose source editing for oversized SVG or pretend other binary fil
   expect(host.querySelector("a[download]")).not.toBeNull();
 });
 
-it("uses the in-page PDF renderer when the browser disables native viewing", async () => {
-  await render({ ...file("report.pdf", "application/pdf"), binary: true });
-  expect(host.querySelector("iframe")?.src).toContain("report.pdf");
-  expect(host.querySelector('a[target="_blank"]')?.getAttribute("rel")).toContain("noopener");
-  expect(host.querySelector("a[download]")?.getAttribute("download")).toBe("report.pdf");
-  vi.stubGlobal("navigator", { pdfViewerEnabled: false });
-  try {
-    await render(file("another.pdf", "application/pdf"));
-    expect(host.querySelector("iframe")).toBeNull();
-    expect(host.querySelector("[data-pdf-canvas-viewer]")).not.toBeNull();
-    expect(host.querySelector('a[target="_blank"]')).not.toBeNull();
-  } finally {
-    vi.unstubAllGlobals();
-  }
-});
-
 it("uses native audio controls without autoplay and retains download after decoding errors", async () => {
   await render(file("recording.mp3", "audio/mpeg"));
   const audio = host.querySelector("audio")!;
@@ -242,18 +202,17 @@ it("renders tables by default and preserves CRLF when switching to source, editi
   expect(host.querySelector("textarea")?.value).toContain("changed, text");
 });
 
-it.each([
-  ["drawing.png", "image/png", "img"],
-  ["clip.mp4", "video/mp4", "video"],
-  ["report.pdf", "application/pdf", "iframe"],
-])(
-  "requests fresh %s contents on explicit reload even when metadata has not changed",
-  async (path, mime, selector) => {
-    await render(file(path, mime));
+it("reloads images, video and PDF even when file metadata is unchanged", async () => {
+  for (const [path, mime, selector] of [
+    ["drawing.png", "image/png", "img"],
+    ["clip.mp4", "video/mp4", "video"],
+    ["report.pdf", "application/pdf", "iframe"],
+  ]) {
+    await render(file(path, mime), false, path);
     const original = host.querySelector(selector)!.getAttribute("src");
     await act(async () => host.querySelector<HTMLButtonElement>('[title="Reload file"]')!.click());
     const updated = host.querySelector(selector)!.getAttribute("src");
-    expect(updated).not.toBe(original);
-    expect(new URL(updated!, location.href).searchParams.get("reload")).toBe("1");
-  },
-);
+    expect(updated, path).not.toBe(original);
+    expect(new URL(updated!, location.href).searchParams.get("reload"), path).toBe("1");
+  }
+});

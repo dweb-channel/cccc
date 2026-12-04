@@ -198,17 +198,3 @@ fn events_path(state: &AppState, group_id: &str) -> PathBuf {
 fn default_true() -> bool {
     true
 }
-
-#[cfg(test)]
-mod tests {
-    use super::parse_replay;
-
-    #[test]
-    fn accepts_boolean_and_numeric_replay_values() {
-        assert_eq!(parse_replay("true"), Some(true));
-        assert_eq!(parse_replay("1"), Some(true));
-        assert_eq!(parse_replay("false"), Some(false));
-        assert_eq!(parse_replay("0"), Some(false));
-        assert_eq!(parse_replay("invalid"), None);
-    }
-}

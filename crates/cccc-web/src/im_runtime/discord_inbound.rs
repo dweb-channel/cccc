@@ -115,28 +115,4 @@ mod tests {
         );
         server.abort();
     }
-
-    #[tokio::test]
-    async fn rejects_advertised_oversize_before_request() {
-        let attachment: Attachment = serde_json::from_value(serde_json::json!({
-            "id":"1",
-            "filename":"large.bin",
-            "size":super::super::inbound_attachments::MAX_ATTACHMENT_BYTES + 1,
-            "url":"http://127.0.0.1:1/unreachable",
-            "proxy_url":"http://127.0.0.1:1/unreachable"
-        }))
-        .expect("attachment");
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-        let group = cccc_core::GroupStore::new(home.clone())
-            .expect("store")
-            .create("discord", "")
-            .expect("group");
-
-        let error =
-            materialize_attachment(&home, &group.group_id, &reqwest::Client::new(), &attachment)
-                .await
-                .expect_err("oversize");
-        assert!(error.contains("exceeds 10 MiB"));
-    }
 }

@@ -12,30 +12,26 @@ function initialOwnership(): VoiceAssistantLoadingOwnership {
 }
 
 describe("voice assistant loading ownership", () => {
-  it("lets the original visible refresh clear loading after a quiet refresh resolves first", () => {
-    let ownership = initialOwnership();
-    const visible = beginVoiceAssistantRefresh(ownership, { quiet: false });
-    ownership = visible.next;
-    const quiet = beginVoiceAssistantRefresh(ownership, { quiet: true });
-    ownership = quiet.next;
-
-    expect(shouldApplyVoiceAssistantRefresh(ownership, quiet.request, true)).toBe(true);
-    expect(shouldFinishVoiceAssistantVisibleLoading(ownership, quiet.request, true)).toBe(false);
-    expect(shouldApplyVoiceAssistantRefresh(ownership, visible.request, true)).toBe(false);
-    expect(shouldFinishVoiceAssistantVisibleLoading(ownership, visible.request, true)).toBe(true);
-  });
-
-  it("lets the original visible refresh clear loading after a quiet refresh resolves later", () => {
-    let ownership = initialOwnership();
-    const visible = beginVoiceAssistantRefresh(ownership, { quiet: false });
-    ownership = visible.next;
-    const quiet = beginVoiceAssistantRefresh(ownership, { quiet: true });
-    ownership = quiet.next;
-
-    expect(shouldApplyVoiceAssistantRefresh(ownership, visible.request, true)).toBe(false);
-    expect(shouldFinishVoiceAssistantVisibleLoading(ownership, visible.request, true)).toBe(true);
-    expect(shouldApplyVoiceAssistantRefresh(ownership, quiet.request, true)).toBe(true);
-    expect(shouldFinishVoiceAssistantVisibleLoading(ownership, quiet.request, true)).toBe(false);
+  it("keeps data and visible-loading ownership separate in either completion order", () => {
+    const orders = [
+      ["quiet", "visible"],
+      ["visible", "quiet"],
+    ] as const;
+    for (const order of orders) {
+      const visible = beginVoiceAssistantRefresh(initialOwnership(), { quiet: false });
+      const quiet = beginVoiceAssistantRefresh(visible.next, { quiet: true });
+      const requests = { visible: visible.request, quiet: quiet.request };
+      for (const kind of order) {
+        const request = requests[kind];
+        const step = `${order.join(" then ")}: ${kind}`;
+        expect(shouldApplyVoiceAssistantRefresh(quiet.next, request, true), step).toBe(
+          kind === "quiet",
+        );
+        expect(shouldFinishVoiceAssistantVisibleLoading(quiet.next, request, true), step).toBe(
+          kind === "visible",
+        );
+      }
+    }
   });
 
   it("clears visible loading for ok:false or thrown visible refreshes", () => {

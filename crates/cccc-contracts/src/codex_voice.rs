@@ -189,33 +189,36 @@ mod tests {
     }
 
     #[test]
-    fn legacy_codex_fields_migrate_to_the_shared_command() {
-        let settings = serde_json::from_value::<AgentRuntimeSettings>(serde_json::json!({
-            "executable":"/opt/codex",
-            "profile":"voice",
-            "config_overrides":[{"key":"model_reasoning_effort","value":"\"high\""}]
-        }))
-        .expect("legacy settings");
-        assert_eq!(
-            settings.command,
-            [
-                "/opt/codex",
-                "--profile",
-                "voice",
-                "-c",
-                "model_reasoning_effort=\"high\""
-            ]
-        );
-    }
-
-    #[test]
-    fn blank_legacy_fields_migrate_to_the_codex_default() {
-        let settings = serde_json::from_value::<AgentRuntimeSettings>(serde_json::json!({
-            "executable":"  ",
-            "profile":"",
-            "config_overrides":[{"key":" ","value":""}]
-        }))
-        .expect("legacy settings");
-        assert_eq!(settings.command, ["codex"]);
+    fn legacy_codex_settings_migrate_to_the_shared_command() {
+        for (case, legacy, expected) in [
+            (
+                "custom profile and config override",
+                serde_json::json!({
+                    "executable":"/opt/codex",
+                    "profile":"voice",
+                    "config_overrides":[{"key":"model_reasoning_effort","value":"\"high\""}]
+                }),
+                &[
+                    "/opt/codex",
+                    "--profile",
+                    "voice",
+                    "-c",
+                    "model_reasoning_effort=\"high\"",
+                ][..],
+            ),
+            (
+                "blank legacy fields",
+                serde_json::json!({
+                    "executable":"  ",
+                    "profile":"",
+                    "config_overrides":[{"key":" ","value":""}]
+                }),
+                &["codex"][..],
+            ),
+        ] {
+            let settings =
+                serde_json::from_value::<AgentRuntimeSettings>(legacy).expect("legacy settings");
+            assert_eq!(settings.command, expected, "{case}");
+        }
     }
 }

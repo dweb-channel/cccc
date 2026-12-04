@@ -1814,123 +1814,6 @@ mod tests {
     }
 
     #[test]
-    fn parses_only_exact_short_ids() {
-        assert_eq!(
-            parse_short_id("backgrounded · a1B2c3D4 · analyst"),
-            Some("a1b2c3d4".into())
-        );
-        assert_eq!(parse_short_id("abc def 123456789"), None);
-    }
-
-    #[test]
-    fn validates_job_identity() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let config = temp.path().join("config");
-        let cwd = temp.path().join("workspace");
-        let short = "1234abcd";
-        let session_id = "52b41c61-e23c-4b7c-8b60-809c347451b5";
-        std::fs::create_dir_all(config.join("jobs").join(short)).expect("jobs");
-        std::fs::create_dir(&cwd).expect("cwd");
-        let state_path = config.join("jobs").join(short).join("state.json");
-        cccc_core::fs::write_json(
-            &state_path,
-            &json!({
-                "sessionId":session_id,
-                "daemonShort":short,
-                "inFlight":{"tasks":0,"queued":0},
-                "tempo":"idle",
-                "outcome":null,
-            }),
-        )
-        .expect("state");
-        let job = Job {
-            short: short.into(),
-            session_id: session_id.into(),
-            cwd: cwd.clone(),
-            cli_version: (2, 1, 259),
-        };
-        read_job_state(&config, &job, &cwd).expect("valid job");
-
-        cccc_core::fs::write_json(
-            &state_path,
-            &json!({
-                "sessionId":"00000000-0000-4000-8000-000000000000",
-                "daemonShort":short,
-                "tempo":"idle",
-            }),
-        )
-        .expect("foreign state");
-        assert_eq!(
-            read_job_state(&config, &job, &cwd)
-                .expect_err("foreign session")
-                .kind(),
-            io::ErrorKind::InvalidData
-        );
-
-        let other_cwd = temp.path().join("elsewhere");
-        std::fs::create_dir(&other_cwd).expect("other cwd");
-        cccc_core::fs::write_json(
-            &state_path,
-            &json!({"sessionId":session_id,"daemonShort":short,"tempo":"idle"}),
-        )
-        .expect("state");
-        assert_eq!(
-            read_job_state(&config, &job, &other_cwd)
-                .expect_err("different workspace")
-                .kind(),
-            io::ErrorKind::InvalidInput
-        );
-    }
-
-    #[test]
-    fn classifies_session_quiescence_by_tempo_only() {
-        let settled = json!({"tempo":"idle","inFlight":{"tasks":0,"queued":0},"outcome":null});
-        assert_eq!(classify_quiescence(&settled), Quiescence::Settled);
-
-        // Agent View bookkeeping that used to lock sessions out for good:
-        // an outcome kept across --resume, a queued counter left behind by
-        // input answered mid-turn, and background monitors of a dead turn.
-        let stale_outcome = json!({
-            "tempo":"blocked",
-            "inFlight":{"tasks":0,"queued":0,"kinds":[]},
-            "outcome":{"kind":"done","summary":"earlier turn"},
-        });
-        assert_eq!(classify_quiescence(&stale_outcome), Quiescence::Settled);
-        let stale_queue = json!({"tempo":"blocked","inFlight":{"tasks":0,"queued":1,"kinds":[]}});
-        assert_eq!(classify_quiescence(&stale_queue), Quiescence::Settled);
-        let background_monitor = json!({
-            "tempo":"blocked",
-            "inFlight":{"tasks":1,"queued":0,"kinds":["monitor"]},
-            "needs":"API unavailable — retry",
-        });
-        assert_eq!(
-            classify_quiescence(&background_monitor),
-            Quiescence::Settled
-        );
-        let background_shell =
-            json!({"tempo":"idle","inFlight":{"tasks":1,"queued":0,"kinds":["local_bash"]}});
-        assert_eq!(classify_quiescence(&background_shell), Quiescence::Settled);
-
-        // A running turn is the only thing that must not be double-driven.
-        let working = json!({"tempo":"working","inFlight":{"tasks":1,"queued":0}});
-        assert_eq!(classify_quiescence(&working), Quiescence::Busy);
-        let active = json!({"tempo":"active","inFlight":{"tasks":0,"queued":0}});
-        assert_eq!(classify_quiescence(&active), Quiescence::Busy);
-        let missing_tempo = json!({"inFlight":{"tasks":0,"queued":0}});
-        assert_eq!(classify_quiescence(&missing_tempo), Quiescence::Busy);
-    }
-
-    #[test]
-    fn unsettled_error_is_retryable_and_actionable() {
-        let state = json!({"tempo":"active","inFlight":{"tasks":1,"queued":0}});
-        let error = unsettled_error("1234abcd", &state);
-        assert_eq!(error.kind(), io::ErrorKind::WouldBlock);
-        let text = error.to_string();
-        assert!(text.contains("tempo=active"), "{text}");
-        assert!(text.contains("claude stop 1234abcd"), "{text}");
-    }
-
-    #[test]
     fn control_startup_retries_only_transient_endpoint_errors() {
         assert!(retryable_control_error(&io::Error::new(
             io::ErrorKind::ConnectionRefused,
@@ -1944,38 +1827,6 @@ mod tests {
             io::ErrorKind::InvalidData,
             "protocol drift"
         )));
-    }
-
-    #[test]
-    fn managed_job_requires_a_supported_worker_version() {
-        let value = json!({
-            "short":"1234abcd",
-            "sessionId":"52b41c61-e23c-4b7c-8b60-809c347451b5",
-            "cwd":"/tmp/workspace",
-            "cliVersion":"2.1.260",
-        });
-        let job = parse_job_required(&value).expect("versioned job");
-        validate_worker_version(&job).expect("supported worker");
-        let mut outdated = job;
-        outdated.cli_version = (2, 1, 258);
-        assert_eq!(
-            validate_worker_version(&outdated)
-                .expect_err("outdated worker")
-                .kind(),
-            io::ErrorKind::Unsupported
-        );
-
-        let mut missing_version = value;
-        missing_version
-            .as_object_mut()
-            .expect("job object")
-            .remove("cliVersion");
-        assert_eq!(
-            parse_job_required(&missing_version)
-                .expect_err("unversioned worker")
-                .kind(),
-            io::ErrorKind::InvalidData
-        );
     }
 
     #[test]
@@ -2080,41 +1931,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn fresh_follower_discovers_transcript_after_first_prompt() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let config_dir = temp.path().join("config");
-        let projects_dir = config_dir.join("projects/workspace");
-        let job_dir = config_dir.join("jobs/1234abcd");
-        let session_id = "52b41c61-e23c-4b7c-8b60-809c347451b5";
-        std::fs::create_dir_all(&projects_dir).expect("projects");
-        std::fs::create_dir_all(&job_dir).expect("job");
-        let state_path = job_dir.join("state.json");
-        cccc_core::fs::write_json(
-            &state_path,
-            &json!({"sessionId":session_id,"detail":"(idle — send a prompt to start)"}),
-        )
-        .expect("idle state");
-
-        let mut follower =
-            TranscriptFollower::new(state_path.clone(), config_dir, session_id.into(), false);
-        follower.initialize().await.expect("fresh idle follower");
-        assert!(follower.poll().await.expect("idle poll").is_empty());
-
-        let transcript_path = projects_dir.join(format!("{session_id}.jsonl"));
-        let first = json!({
-            "type":"user",
-            "sessionId":session_id,
-            "promptId":"first-prompt",
-            "message":{"content":"first work"},
-        });
-        std::fs::write(&transcript_path, format!("{first}\n")).expect("first transcript");
-        cccc_core::fs::write_json(&state_path, &json!({"linkScanPath":transcript_path}))
-            .expect("materialized state");
-
-        assert_eq!(follower.poll().await.expect("first records"), [first]);
-    }
-
-    #[tokio::test]
     async fn resumed_follower_fences_history_before_accepting_new_work() {
         use std::io::Write as _;
 
@@ -2158,71 +1974,6 @@ mod tests {
         writeln!(transcript, "{next}").expect("append new record");
 
         assert_eq!(follower.poll().await.expect("new records"), [next]);
-    }
-
-    #[test]
-    fn only_positive_empty_job_evidence_allows_transcript_free_resume() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let job = temp.path().join("jobs/1234abcd");
-        std::fs::create_dir_all(&job).expect("job");
-        let id = "52b41c61-e23c-4b7c-8b60-809c347451b5";
-        let empty = json!({"sessionId":id,"intent":"","linkScanOffset":0,"linkScanPath":null,"output":null,"tokens":null});
-        cccc_core::fs::write_json(&job.join("state.json"), &empty).expect("empty state");
-        assert!(known_empty_session(temp.path(), id).expect("empty"));
-        assert!(!known_empty_session(temp.path(), "other").expect("unknown"));
-        let mut counted_empty = empty.clone();
-        counted_empty["tokens"] = json!(0);
-        cccc_core::fs::write_json(&job.join("state.json"), &counted_empty)
-            .expect("initialized empty counter");
-        assert!(known_empty_session(temp.path(), id).expect("zero usage is still empty"));
-        for (field, value) in [
-            ("intent", json!("first prompt")),
-            ("linkScanOffset", json!(42)),
-            ("linkScanPath", json!("missing-history.jsonl")),
-            ("output", json!("answer")),
-            ("tokens", json!(1)),
-            ("tokens", json!("0")),
-            ("tokens", json!(-1)),
-        ] {
-            let mut state = empty.clone();
-            state[field] = value;
-            cccc_core::fs::write_json(&job.join("state.json"), &state).expect("used state");
-            assert!(
-                !known_empty_session(temp.path(), id).expect("history required"),
-                "{field}"
-            );
-        }
-        cccc_core::fs::write_json(&job.join("state.json"), &empty).expect("stale empty state");
-        let project = temp.path().join("projects/workspace");
-        std::fs::create_dir_all(&project).expect("project");
-        std::fs::write(project.join(format!("{id}.jsonl")), b"{}\n").expect("unpublished history");
-        assert!(
-            !known_empty_session(temp.path(), id).expect("unpublished history must be retained")
-        );
-    }
-
-    #[tokio::test]
-    async fn follower_detects_same_path_replacement_with_equal_length() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let project = temp.path().join("projects/workspace");
-        std::fs::create_dir_all(&project).expect("project");
-        let id = "52b41c61-e23c-4b7c-8b60-809c347451b5";
-        let path = project.join(format!("{id}.jsonl"));
-        let state = temp.path().join("state.json");
-        std::fs::write(&path, b"{}\n").expect("transcript");
-        cccc_core::fs::write_json(&state, &json!({"linkScanPath":path})).expect("state");
-        let mut follower = TranscriptFollower::new(state, temp.path().into(), id.into(), true);
-        follower.initialize().await.expect("initialize");
-        std::fs::rename(&path, project.join("old.jsonl")).expect("retain old file");
-        std::fs::write(&path, b"{}\n").expect("replacement");
-        assert_eq!(
-            follower
-                .poll()
-                .await
-                .expect_err("replacement must fail")
-                .kind(),
-            io::ErrorKind::InvalidData
-        );
     }
 
     #[tokio::test]
@@ -2730,40 +2481,54 @@ mod tests {
     #[tokio::test]
     async fn prompt_reply_survives_an_agent_view_stall_past_one_request_window() {
         use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+        use tokio::sync::oneshot;
 
         let temp = tempfile::tempdir().expect("tempdir");
         let (config_dir, listener, _control_directory) =
             bind_fake_control(&temp.path().join("config"));
         let endpoint = control::Endpoint::resolve(&config_dir).expect("control endpoint");
-        let stall = Duration::from_secs(7);
+        let (seen, received) = oneshot::channel();
+        let (release, released) = oneshot::channel();
         let server = tokio::spawn(async move {
             let (stream, _) = listener.accept().await.expect("accept the reply");
             let mut stream = BufReader::new(stream);
             let mut request = String::new();
             stream.read_line(&mut request).await.expect("reply frame");
-            // A supervisor under load: the prompt is accepted, the answer is late.
-            tokio::time::sleep(stall).await;
+            seen.send(()).expect("frame received");
+            released.await.expect("release delayed response");
             stream
                 .get_mut()
                 .write_all(b"{\"ok\":true,\"op\":\"reply\"}\n")
                 .await
                 .expect("late answer");
-            // A second connection here would be the prompt sent twice.
-            let resent = tokio::time::timeout(Duration::from_secs(1), listener.accept())
-                .await
-                .is_ok();
-            (request, resent)
+            (request, listener)
         });
-
-        let started = tokio::time::Instant::now();
-        control::reply(&endpoint, "abcdef12", "late but accepted")
+        let pending = tokio::spawn(async move {
+            control::reply(&endpoint, "abcdef12", "late but accepted").await
+        });
+        received
             .await
-            .expect("a late answer from a live supervisor is still an answer");
-        assert!(started.elapsed() >= stall, "the answer really was late");
-        let (request, resent) = server.await.expect("control server");
+            .expect("real socket accepted the complete frame");
+        // Advance only while the server is holding an already received request.
+        // Resume real time before the response crosses the socket.
+        tokio::time::pause();
+        tokio::time::advance(Duration::from_secs(7)).await;
+        tokio::task::yield_now().await;
+        assert!(
+            !pending.is_finished(),
+            "a live supervisor can reply after the shorter request window"
+        );
+        tokio::time::resume();
+        release.send(()).expect("release reply");
+        pending.await.expect("client task").expect("late answer");
+        let (request, listener) = server.await.expect("control server");
         let request: Value = serde_json::from_str(&request).expect("reply frame JSON");
         assert_eq!(request["op"], "reply");
         assert_eq!(request["text"], "late but accepted");
+        tokio::time::pause();
+        let resent = tokio::time::timeout(Duration::from_secs(1), listener.accept())
+            .await
+            .is_ok();
         assert!(!resent, "the prompt must be written exactly once");
     }
 

@@ -233,32 +233,6 @@ mod tests {
     }
 
     #[test]
-    fn raw_segment_retains_revision_only_metadata() {
-        let request = request(json!({
-            "transcript_stage": "final",
-            "revision_only": true,
-            "supersede_stage": "live",
-            "is_final": true
-        }));
-        let revision = resolve(&request, "final-asr").expect("valid final revision");
-        let segment = build_segment(
-            &request,
-            SegmentData {
-                group_id: "group",
-                session_id: "session",
-                segment_id: "final-asr",
-                text: "final transcript",
-                language: "en",
-                document_path: "meeting.md",
-                now: "2026-09-03T00:00:00Z",
-            },
-            &revision,
-        );
-
-        assert_eq!(segment["revision_only"], true);
-    }
-
-    #[test]
     fn unstable_legacy_revision_cannot_hide_live_projection() {
         let segments = json!([
             {

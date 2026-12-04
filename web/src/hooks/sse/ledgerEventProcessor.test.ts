@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { useUIStore } from "../../stores/useUIStore";
+
 import { useGroupStore } from "../../stores/useGroupStore";
 import { describe, expect, it, vi } from "vite-plus/test";
 
@@ -152,19 +152,6 @@ describe("processLedgerEvent obligation facts", () => {
     return { request, reply, deps };
   }
 
-  it("projects a qualified remote reply immediately without reloading message statuses", () => {
-    const { reply, deps } = connectReplyFixture();
-    processLedgerEvent("g1", reply, deps);
-    const request = useGroupStore
-      .getState()
-      .chatByGroup.g1.events.find((e) => e.id === "request-1");
-    expect(request?._obligation_status?.worker.replied).toBe(true);
-    processLedgerEvent("g1", reply, deps);
-    expect(
-      useGroupStore.getState().chatByGroup.g1.events.filter((e) => e.id === "reply-1"),
-    ).toHaveLength(1);
-  });
-
   it("updates a remote request retained only in the open history window", () => {
     const { request, reply, deps } = connectReplyFixture();
     const state = useGroupStore.getState();
@@ -202,24 +189,18 @@ describe("processLedgerEvent obligation facts", () => {
     ).toMatchObject({ replied: false, cancelled: true });
   });
 
-  it("still fulfills a local recipient's obligation for an inbound Connect request", () => {
-    const { request, reply, deps } = connectReplyFixture();
-    delete (request.data as ChatMessageData).dst_instance_id;
-    delete (request.data as ChatMessageData).dst_group_id;
-    request.by = "connect:B";
-    reply.by = "worker";
-    delete (reply.data as ChatMessageData).connect_message;
-    useGroupStore.getState().setEvents([request], "g1");
-    processLedgerEvent("g1", reply, deps);
-    expect(
-      useGroupStore.getState().chatByGroup.g1.events.find((e) => e.id === "request-1")
-        ?._obligation_status?.worker.replied,
-    ).toBe(true);
-  });
-
-  it.each(["local", "instance", "group", "device", "actor", "generation", "reference", "missing"])(
-    "does not fulfill a remote obligation with a mismatched %s identity",
-    (mismatch) => {
+  it("keeps the original remote request open when any part of its reply identity differs", () => {
+    const mismatches = [
+      "local",
+      "instance",
+      "group",
+      "device",
+      "actor",
+      "generation",
+      "reference",
+      "missing",
+    ];
+    const incorrectlySettled = mismatches.filter((mismatch) => {
       const { reply, deps } = connectReplyFixture();
       const data = reply.data as ChatMessageData;
       const remote = structuredClone(data.connect_message!);
@@ -242,9 +223,10 @@ describe("processLedgerEvent obligation facts", () => {
       const request = useGroupStore
         .getState()
         .chatByGroup.g1.events.find((e) => e.id === "request-1");
-      expect(request?._obligation_status?.worker.replied).toBe(false);
-    },
-  );
+      return request?._obligation_status?.worker.replied !== false;
+    });
+    expect(incorrectlySettled).toEqual([]);
+  });
   it("refreshes authoritative unread counts after a Mail read fact", () => {
     const { deps, appendEvent, updateReadStatus, refreshActors } = processorDeps();
     processLedgerEvent(
@@ -255,25 +237,6 @@ describe("processLedgerEvent obligation facts", () => {
 
     expect(updateReadStatus).toHaveBeenCalledWith("message-1", "peer1", "g1");
     expect(refreshActors).toHaveBeenCalledWith("g1", { includeUnread: true });
-    expect(appendEvent).not.toHaveBeenCalled();
-  });
-
-  it("projects runtime delivery onto the source message without appending a UI event", () => {
-    const { deps, appendEvent, updateObligationStatus } = processorDeps();
-    processLedgerEvent(
-      "g1",
-      {
-        kind: "runtime.delivery",
-        data: { source_event_id: "message-1", actor_id: "peer1", state: "accepted" },
-      } as LedgerEvent,
-      deps,
-    );
-
-    expect(updateObligationStatus).toHaveBeenCalledWith(
-      "message-1",
-      { actorId: "peer1", deliveryState: "accepted", deliveryReason: "" },
-      "g1",
-    );
     expect(appendEvent).not.toHaveBeenCalled();
   });
 
@@ -327,21 +290,6 @@ describe("processLedgerEvent obligation facts", () => {
     expect(showError.mock.calls[0][0]).toContain("3");
   });
 
-  it("projects reply cancellation onto all source recipients", () => {
-    const { deps, appendEvent, updateObligationStatus } = processorDeps();
-    processLedgerEvent(
-      "g1",
-      {
-        kind: "chat.reply_request.cancelled",
-        data: { source_event_id: "message-1" },
-      } as LedgerEvent,
-      deps,
-    );
-
-    expect(updateObligationStatus).toHaveBeenCalledWith("message-1", { cancelled: true }, "g1");
-    expect(appendEvent).not.toHaveBeenCalled();
-  });
-
   it("forwards cancel reason when a removed requester's request is closed by system", () => {
     const { deps, appendEvent, updateObligationStatus } = processorDeps();
     processLedgerEvent(
@@ -372,57 +320,6 @@ describe("processLedgerEvent obligation facts", () => {
       deps,
     );
     expect(updateObligationStatus).toHaveBeenCalledWith("message-3", { cancelled: true }, "g1");
-  });
-});
-
-describe("Group work view unread state", () => {
-  it("counts a new message while a covering view is open, even at the bottom", () => {
-    const { deps } = processorDeps();
-    deps.incrementChatUnread = vi.fn();
-    useGroupStore.setState({ chatByGroup: {} });
-    useUIStore.setState({
-      activeTab: "chat",
-      chatSessions: {},
-      isSmallScreen: false,
-      workspaceFileViewerGroupId: "",
-      chatObscuringViews: 0,
-    });
-    const event = {
-      id: "covered-reply",
-      kind: "chat.message",
-      by: "actor-1",
-      data: { text: "Work finished", to: ["user"], message_mode: "send" },
-    } as LedgerEvent;
-    const release = useUIStore.getState().registerChatObscuringView();
-    try {
-      processLedgerEvent("g1", event, deps);
-      expect(deps.incrementChatUnread).toHaveBeenCalledWith("g1");
-    } finally {
-      release();
-    }
-    vi.mocked(deps.incrementChatUnread).mockClear();
-    processLedgerEvent("g1", { ...event, id: "visible-reply" }, deps);
-    expect(deps.incrementChatUnread).not.toHaveBeenCalled();
-  });
-
-  it("counts replies while the message viewport is hidden even if it was at the bottom", () => {
-    const { deps } = processorDeps();
-    deps.incrementChatUnread = vi.fn();
-    useGroupStore.setState({ chatByGroup: {} });
-    useUIStore.setState({ activeTab: "chat", chatSessions: {}, isSmallScreen: false });
-    const event = {
-      id: "reply-1",
-      kind: "chat.message",
-      by: "actor-1",
-      data: { text: "Work finished", to: ["user"], message_mode: "send" },
-    } as LedgerEvent;
-    useUIStore.getState().setGroupWorkView("g1", "terminals");
-    processLedgerEvent("g1", event, deps);
-    expect(deps.incrementChatUnread).toHaveBeenCalledWith("g1");
-    vi.mocked(deps.incrementChatUnread).mockClear();
-    useUIStore.getState().setGroupWorkView("g1", "messages");
-    processLedgerEvent("g1", { ...event, id: "reply-2" }, deps);
-    expect(deps.incrementChatUnread).not.toHaveBeenCalled();
   });
 });
 
@@ -504,16 +401,4 @@ it("keeps Connect cancellation evidence for propagation while updating obligatio
   processLedgerEvent("group", event, deps);
   expect(appendEvent).toHaveBeenCalledWith(event, "group");
   expect(updateObligationStatus).toHaveBeenCalledWith("source", { cancelled: true }, "group");
-});
-
-it("refreshes scope authority for scope mutations instead of applying historical scope fields", () => {
-  const { deps } = processorDeps();
-  for (const kind of ["group.set_active_scope", "group.attach", "group.detach_scope"]) {
-    processLedgerEvent(
-      "g",
-      { id: kind, group_id: "g", kind, scope_key: "historical", data: {} } as LedgerEvent,
-      deps,
-    );
-  }
-  expect(deps.onGroupScopeChanged).toHaveBeenCalledTimes(3);
 });

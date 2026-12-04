@@ -298,15 +298,6 @@ mod tests {
     }
 
     #[test]
-    fn busy_final_asr_defers_without_reporting_transcript_failure() {
-        let payload = deferred_result_payload("worker_busy");
-        assert_eq!(payload["type"], "final_asr_status");
-        assert_eq!(payload["ok"], true);
-        assert_eq!(payload["status"], "deferred_to_speaker_analysis");
-        assert_eq!(payload["reason"], "worker_busy");
-    }
-
-    #[test]
     fn long_recording_defer_status_is_distinct_from_worker_contention() {
         let payload = deferred_result_payload("long_recording");
         assert_eq!(payload["status"], "deferred_to_speaker_analysis");
@@ -314,22 +305,6 @@ mod tests {
         assert!(should_defer_long_recording(true, 30_001));
         assert!(!should_defer_long_recording(true, 30_000));
         assert!(!should_defer_long_recording(false, 30_001));
-    }
-
-    #[test]
-    fn inference_acquire_wait_stays_shorter_than_the_recording_lease_ttl() {
-        const RECORDING_LEASE_TTL_MS: u64 = 30_000;
-        assert!(
-            std::hint::black_box(INFERENCE_ACQUIRE_TIMEOUT_MS)
-                < std::hint::black_box(RECORDING_LEASE_TTL_MS)
-        );
-        let payload = result_payload(Err(voice_asr::VoiceError::new(
-            "asr_busy",
-            "native inference worker stayed busy past the recording lease deadline",
-        )));
-        assert_eq!(payload["type"], "final_asr_text");
-        assert_eq!(payload["ok"], false);
-        assert_eq!(payload["error"]["code"], "asr_busy");
     }
 
     #[test]

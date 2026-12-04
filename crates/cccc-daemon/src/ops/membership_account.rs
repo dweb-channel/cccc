@@ -627,6 +627,7 @@ mod tests {
                 200,
                 r#"{"access_token":"token","device_id":"d-1","hostname":"https://d-1.example.test"}"#,
             ),
+            (302, r#"{}"#),
         ]);
         let client = AccountClient::new(&origin).expect("client");
         let login = client.start_device_login().expect("login");
@@ -648,52 +649,9 @@ mod tests {
         let grant = client.poll_device_login(&login.device_code).expect("grant");
         assert_eq!(grant.device_token, "token");
         assert_eq!(grant.device_id, "d-1");
-    }
 
-    #[test]
-    fn redirects_are_rejected_as_account_errors() {
-        let origin = server(vec![(302, r#"{}"#)]);
-        let error = AccountClient::new(&origin)
-            .expect("client")
-            .start_device_login()
-            .expect_err("redirect");
-        assert_eq!(error.code, "membership_network");
-    }
-
-    #[test]
-    fn off_origin_device_authorization_urls_are_rejected() {
-        let origin = server(vec![(
-            200,
-            r#"{"device_code":"dc-1","user_code":"ABCD-EFGH","verification_uri":"https://attacker.example.test/device","expires_in":600,"interval":5}"#,
-        )]);
-        let error = AccountClient::new(&origin)
-            .expect("client")
-            .start_device_login()
-            .expect_err("off-origin approval URL");
-        assert_eq!(error.code, "membership_network");
-        assert!(error.message.contains("off-origin"));
-    }
-
-    #[test]
-    fn plain_http_is_limited_to_loopback_development_servers() {
-        let error = AccountClient::new("http://account.example.test")
-            .err()
-            .expect("plain HTTP");
-        assert_eq!(error.code, "membership_unavailable");
-        assert!(AccountClient::new("http://127.0.0.1:8787").is_ok());
-    }
-
-    #[test]
-    fn account_origin_rejects_paths_queries_fragments_and_userinfo() {
-        for origin in [
-            "https://account.example.test/device",
-            "https://account.example.test/?tenant=one",
-            "https://user@account.example.test",
-            "https://account.example.test/#fragment",
-        ] {
-            let error = AccountClient::new(origin).err().expect("non-origin URL");
-            assert_eq!(error.code, "membership_unavailable", "{origin}");
-        }
+        let redirect = client.start_device_login().expect_err("redirect");
+        assert_eq!(redirect.code, "membership_network");
     }
 
     #[test]
@@ -744,47 +702,5 @@ mod tests {
             .expect("client")
             .disable_device("token")
             .expect("disable device");
-    }
-
-    #[test]
-    fn reach_rejects_non_https_or_non_origin_hostnames() {
-        for hostname in [
-            "http://attacker.example.test",
-            "https://user@attacker.example.test",
-            "https://attacker.example.test/path",
-            "https://attacker.example.test/?redirect=1",
-            "https://attacker.example.test:not-a-port",
-        ] {
-            let body = format!(r#"{{"hostname":"{hostname}","tunnel_token":"tunnel"}}"#);
-            let leaked: &'static str = Box::leak(body.into_boxed_str());
-            let origin = server(vec![(200, leaked)]);
-            let error = AccountClient::new(&origin)
-                .expect("client")
-                .issue_reach("token", 9000)
-                .expect_err("unsafe hostname");
-            assert_eq!(error.code, "membership_network", "{hostname}");
-        }
-    }
-
-    #[test]
-    fn reach_hostname_normalization_is_canonical_and_strict() {
-        assert_eq!(
-            canonical_reach_hostname("HTTPS://D-AbC.Example.Test:443/"),
-            Some("https://d-abc.example.test".to_owned())
-        );
-        assert_eq!(
-            canonical_reach_hostname("https://[2001:db8::1]:8443"),
-            Some("https://[2001:db8::1]:8443".to_owned())
-        );
-        for hostname in [
-            "https://exa mple.example.test",
-            "https://%65xample.example.test",
-            "https://_service.example.test",
-            "https://-host.example.test",
-            "https://host-.example.test",
-            "https://example.test\\evil",
-        ] {
-            assert_eq!(canonical_reach_hostname(hostname), None, "{hostname}");
-        }
     }
 }

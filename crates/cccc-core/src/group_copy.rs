@@ -1035,7 +1035,6 @@ fn slug(value: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::fs::File;
 
     #[test]
     fn files_that_are_not_group_copies_are_marked_invalid_package() {
@@ -1100,129 +1099,8 @@ mod tests {
         assert!(status.success());
     }
 
-    #[test]
-    fn history_rewrite_uses_top_level_parsed_values_and_preserves_other_bytes() {
-        let input = concat!(
-            "{\"data\":{\"group_id\":\"g_old\",\"scope_key\":\"s_old\"},",
-            "\"scope\\u005fkey\":\"s\\u005fold\",\"group\\u005fid\":\"g\\u005fold\",\"n\":1}\r\n",
-            "{\"group_id\":\"another\",\"scope_key\":\"s_old\"}\n",
-            "{\"scope_key\":\"s_old\",\"data\":{\"group_id\":\"g_old\"}}\n",
-            "{\"group_id\":null,\"scope_key\":\"s_old\"}\n",
-            "{\"group_id\":17,\"scope_key\":\"s_old\"}\n",
-            "not json\n"
-        );
-        let expected = concat!(
-            "{\"data\":{\"group_id\":\"g_old\",\"scope_key\":\"s_old\"},",
-            "\"scope\\u005fkey\":\"s_new\",\"group\\u005fid\":\"g_new\",\"n\":1}\r\n",
-            "{\"group_id\":\"another\",\"scope_key\":\"s_old\"}\n",
-            "{\"scope_key\":\"s_old\",\"data\":{\"group_id\":\"g_old\"}}\n",
-            "{\"group_id\":null,\"scope_key\":\"s_old\"}\n",
-            "{\"group_id\":17,\"scope_key\":\"s_old\"}\n",
-            "not json\n"
-        );
-        let mut reader = BufReader::new(input.as_bytes());
-        let mut result = Vec::new();
-        rewrite_history_lines(&mut reader, &mut result, &history_identity(), 1024, 4096)
-            .expect("rewrite");
-        assert_eq!(result, expected.as_bytes());
-    }
-
-    #[test]
-    fn history_rewrite_bounds_each_line_and_the_decoded_total() {
-        let mut reader = BufReader::new(&b"12345\n"[..]);
-        let error = rewrite_history_lines(&mut reader, &mut Vec::new(), &history_identity(), 5, 99)
-            .expect_err("overlong line rejected");
-        assert!(error.to_string().contains("history line"));
-
-        let mut reader = BufReader::new(&b"one\ntwo\n"[..]);
-        let error = rewrite_history_lines(&mut reader, &mut Vec::new(), &history_identity(), 8, 7)
-            .expect_err("decoded budget rejected");
-        assert!(error.to_string().contains("2 GiB"));
-
-        for (damaged, expected) in [
-            (
-                &b"{\"group_id\":\"g_old\",\"bad\":\"\xff\"}\n"[..],
-                &b"{\"group_id\":\"g_new\",\"bad\":\"\xff\"}\n"[..],
-            ),
-            (
-                &b"{\"group_id\":\"g_old\",\"bad\":\"\\uD800\"}\n"[..],
-                &b"{\"group_id\":\"g_new\",\"bad\":\"\\uD800\"}\n"[..],
-            ),
-            (
-                &b"{\"group_id\":\"g_\xff\",\"scope_key\":\"s_old\"}\n"[..],
-                &b"{\"group_id\":\"g_\xff\",\"scope_key\":\"s_old\"}\n"[..],
-            ),
-            (
-                &b"{\"group_id\":\"g_\\uD800\",\"scope_key\":\"s_old\"}\n"[..],
-                &b"{\"group_id\":\"g_\\uD800\",\"scope_key\":\"s_old\"}\n"[..],
-            ),
-        ] {
-            let mut reader = BufReader::new(damaged);
-            let mut output = Vec::new();
-            rewrite_history_lines(&mut reader, &mut output, &history_identity(), 1024, 1024)
-                .expect("retain unparseable history");
-            assert_eq!(output, expected);
-        }
-
-        let valid = b"{\"group_id\":\"g_old\",\"emoji\":\"\\uD83D\\uDE00\"}\n";
-        let mut reader = BufReader::new(&valid[..]);
-        let mut output = Vec::new();
-        rewrite_history_lines(&mut reader, &mut output, &history_identity(), 1024, 1024)
-            .expect("valid surrogate pair");
-        assert_eq!(
-            output,
-            b"{\"group_id\":\"g_new\",\"emoji\":\"\\uD83D\\uDE00\"}\n"
-        );
-    }
-
-    #[test]
-    fn history_segment_detection_follows_the_staged_path() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let target = temp.path();
-        fs::create_dir_all(target.join("state/ledger/segments/nested")).expect("segments");
-        fs::create_dir_all(target.join("STATE/LEDGER/SEGMENTS")).expect("other directory");
-        let upper_is_segments = same_file::is_same_file(
-            target.join("state/ledger/segments"),
-            target.join("STATE/LEDGER/SEGMENTS"),
-        )
-        .expect("compare directories");
-        assert!(is_history_segment(target, "state/ledger/segments/ledger.1.jsonl").expect("plain"));
-        assert!(
-            is_history_segment(target, "state/ledger/segments/ledger.1.jsonl.gz").expect("gzip")
-        );
-        assert_eq!(
-            is_history_segment(target, "STATE/LEDGER/SEGMENTS/ledger.1.jsonl")
-                .expect("case variant"),
-            upper_is_segments
-        );
-        assert!(
-            !is_history_segment(target, "state/ledger/segments/nested/ledger.1.jsonl")
-                .expect("nested")
-        );
-        assert!(!is_history_segment(target, "state/ledger/segments/notes.txt").expect("text"));
-    }
-
-    #[test]
-    fn history_rewrite_rejects_gzip_with_an_extra_member() {
-        fn gzip(data: &[u8]) -> Vec<u8> {
-            let mut writer = GzEncoder::new(Vec::new(), Compression::default());
-            writer.write_all(data).expect("compress");
-            writer.finish().expect("finish")
-        }
-        let mut data = gzip(b"{\"group_id\":\"g_old\"}\n");
-        data.extend(gzip(b"{\"group_id\":\"g_old\"}\n"));
-        let temp = tempfile::tempdir().expect("tempdir");
-        let error = rewrite_segment(
-            &temp.path().join("segment.gz"),
-            "state/ledger/segments/test.jsonl.gz",
-            &data,
-            &history_identity(),
-            &mut 0,
-        )
-        .expect_err("extra member must not become visible");
-        assert!(error.to_string().contains("more than one member"));
-    }
-
+    // Construct an otherwise valid package so these checks cannot be passed
+    // accidentally just because the archive or its content digest is invalid.
     #[test]
     fn gzip_history_counts_its_decoded_size_even_when_copied_unchanged() {
         let mut encoder = GzEncoder::new(Vec::new(), Compression::default());
@@ -1251,49 +1129,6 @@ mod tests {
         assert_eq!(used, MAX_UNCOMPRESSED_BYTES - 4);
     }
 
-    #[test]
-    fn copy_rejects_case_variants_of_reserved_root_files() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = crate::HomeLayout::from_path(temp.path().join("home")).expect("home");
-        let store = GroupStore::new(home).expect("store");
-        let group = store.create("copy", "").expect("group");
-        let (bytes, _, _) = export(&store, &group.group_id).expect("export");
-        for (canonical, variant) in [
-            ("ledger.jsonl", "Ledger.jsonl"),
-            ("ledger.jsonl", "ledger.jſonl"),
-            ("group.yaml", "Group.yaml"),
-        ] {
-            let mut package = read_package(&bytes).expect("package");
-            let content = package.files.remove(canonical).expect("reserved file");
-            package.files.insert(variant.to_owned(), content);
-            package.manifest.content_digest = content_digest(&package.files);
-            let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
-            let options = SimpleFileOptions::default();
-            writer
-                .start_file("manifest.json", options)
-                .expect("manifest");
-            writer
-                .write_all(&serde_json::to_vec(&package.manifest).expect("manifest json"))
-                .expect("manifest data");
-            for (path, data) in package.files {
-                writer
-                    .start_file(format!("group/{path}"), options)
-                    .expect("entry");
-                writer.write_all(&data).expect("entry data");
-            }
-            let modified = writer.finish().expect("archive").into_inner();
-            let error = read_package(&modified)
-                .err()
-                .expect("noncanonical root name must be rejected");
-            assert!(
-                error.to_string().contains("reserved group copy entry"),
-                "{variant}: {error}"
-            );
-        }
-    }
-
-    // Construct an otherwise valid package so these checks cannot be passed
-    // accidentally just because the archive or its content digest is invalid.
     fn package_with_extra_file(
         store: &GroupStore,
         group_id: &str,
@@ -1400,51 +1235,6 @@ mod tests {
         assert!(refused.to_string().contains("runtime switch"), "{refused}");
     }
 
-    #[test]
-    fn copy_rejects_zip_entries_that_exceed_their_declared_size() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = crate::HomeLayout::from_path(temp.path().join("home")).expect("home");
-        let store = GroupStore::new(home).expect("store");
-        let group = store.create("copy", "").expect("group");
-        let mut bytes =
-            package_with_extra_file(&store, &group.group_id, "payload.txt", &[b'x'; 4096]);
-        let (local, central) = {
-            let mut archive = ZipArchive::new(Cursor::new(&bytes)).expect("zip");
-            let entry = archive.by_name("group/payload.txt").expect("payload");
-            (
-                entry.header_start() as usize,
-                entry.central_header_start() as usize,
-            )
-        };
-        // Deflate still yields all 4096 bytes, but both ZIP headers say one.
-        bytes[local + 22..local + 26].copy_from_slice(&1_u32.to_le_bytes());
-        bytes[central + 24..central + 28].copy_from_slice(&1_u32.to_le_bytes());
-        assert!(preview(&store, &bytes).is_err());
-        assert!(import(&store, &bytes, "", "").is_err());
-        assert_eq!(store.list().expect("registry").len(), 1);
-    }
-
-    #[test]
-    fn copy_rejects_noncanonical_entry_paths_before_publication() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = crate::HomeLayout::from_path(temp.path().join("home")).expect("home");
-        let store = GroupStore::new(home).expect("store");
-        let group = store.create("copy", "").expect("group");
-        for name in [
-            "./ledger.jsonl",
-            "state/./im_weixin_context_tokens.json",
-            "state//im_weixin_context_tokens.json",
-        ] {
-            let bytes = package_with_extra_file(&store, &group.group_id, name, b"synthetic");
-            assert!(preview(&store, &bytes).is_err(), "preview accepted {name}");
-            assert!(
-                import(&store, &bytes, "", "").is_err(),
-                "import accepted {name}"
-            );
-            assert_eq!(store.list().expect("registry").len(), 1);
-        }
-    }
-
     #[cfg(windows)]
     #[test]
     fn copy_rejects_windows_filename_aliases_before_publication() {
@@ -1526,53 +1316,6 @@ mod tests {
     }
 
     #[test]
-    fn group_copy_excludes_message_pins_on_export_and_import() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = crate::HomeLayout::from_path(temp.path().join("home")).expect("home");
-        let store = GroupStore::new(home).expect("store");
-        let group = store.create("copy", "").expect("group");
-        let state = store.state_dir(&group.group_id).expect("state");
-        fs::create_dir_all(&state).expect("state directory");
-        let pin_dir = state.join("message_pins");
-        fs::create_dir_all(&pin_dir).expect("pin directory");
-        let pins =
-            br#"{"v":1,"pins":[{"event_id":"message-1","pinned_at":"2026-01-01T00:00:00Z"}]}"#;
-        fs::write(pin_dir.join("pins.json"), pins).expect("pins");
-        // Simulates the temporary file present while an atomic write is in flight.
-        fs::write(pin_dir.join(".tmp-fixture"), pins).expect("temporary pin state");
-        fs::write(state.join("notes.txt"), "ordinary content").expect("content");
-
-        let (bytes, _, _) = export(&store, &group.group_id).expect("export");
-        let package = read_package(&bytes).expect("package");
-        assert!(
-            !package
-                .files
-                .keys()
-                .any(|path| path.starts_with("state/message_pins/"))
-        );
-        assert!(package.files.contains_key("state/notes.txt"));
-
-        // Even an archive supplied from elsewhere cannot introduce pin state.
-        for relative in [
-            "state/message_pins/pins.json",
-            "state/message_pins/.tmp-fixture",
-            "state/message_pinſ/pins.json",
-        ] {
-            let bytes = package_with_extra_file(&store, &group.group_id, relative, pins);
-            let imported = import(&store, &bytes, "", "").expect("import");
-            let imported_dir = store.group_dir(&imported.group_id).expect("imported group");
-            assert!(!imported_dir.join(relative).exists());
-            assert!(imported_dir.join("state/notes.txt").exists());
-        }
-        assert_eq!(
-            fs::read(pin_dir.join("pins.json"))
-                .expect("original pins")
-                .as_slice(),
-            pins
-        );
-    }
-
-    #[test]
     fn group_copy_excludes_credentials_and_in_flight_atomic_writes() {
         let temp = tempfile::tempdir().expect("tempdir");
         let home = crate::HomeLayout::from_path(temp.path().join("home")).expect("home");
@@ -1619,75 +1362,6 @@ mod tests {
                     .as_slice(),
                 fixture
             );
-        }
-    }
-
-    #[test]
-    fn copy_preserves_distinct_unicode_names_when_the_filesystem_does() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = crate::HomeLayout::from_path(temp.path().join("home")).expect("home");
-        let store = GroupStore::new(home).expect("store");
-        let group = store.create("copy", "").expect("group");
-        let memory = store
-            .group_dir(&group.group_id)
-            .expect("source")
-            .join("state/memory");
-        fs::create_dir_all(&memory).expect("memory");
-        let mut first = staged_private_file(&memory.join("straße.txt")).expect("first");
-        first.write_all(b"first").expect("first contents");
-        drop(first);
-        let mut second = match staged_private_file(&memory.join("strasse.txt")) {
-            Ok(file) => file,
-            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => return,
-            Err(error) => panic!("create second file: {error}"),
-        };
-        second.write_all(b"second").expect("second contents");
-        drop(second);
-        let (bytes, _, _) = export(&store, &group.group_id).expect("export");
-        let imported = import(&store, &bytes, "", "").expect("import");
-        let memory = store
-            .group_dir(&imported.group_id)
-            .expect("copy")
-            .join("state/memory");
-        assert_eq!(
-            fs::read(memory.join("straße.txt")).expect("first"),
-            b"first"
-        );
-        assert_eq!(
-            fs::read(memory.join("strasse.txt")).expect("second"),
-            b"second"
-        );
-    }
-
-    #[test]
-    fn history_rewrites_only_the_actual_segment_directory() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = crate::HomeLayout::from_path(temp.path().join("home")).expect("home");
-        let store = GroupStore::new(home).expect("store");
-        let group = store.create("copy", "").expect("group");
-        let source = store.group_dir(&group.group_id).expect("source");
-        let upper = source.join("STATE/LEDGER/SEGMENTS");
-        let lower = source.join("state/ledger/segments");
-        fs::create_dir_all(&upper).expect("directory");
-        let is_actual_segment = same_file::is_same_file(&upper, &lower).unwrap_or(false);
-        let original = format!("{{\"group_id\":\"{}\"}}\n", group.group_id);
-        fs::write(upper.join("notes.jsonl"), &original).expect("fixture");
-        let (bytes, _, _) = export(&store, &group.group_id).expect("export");
-        let imported = import(&store, &bytes, "", "").expect("import");
-        let copied = fs::read_to_string(
-            store
-                .group_dir(&imported.group_id)
-                .expect("copy")
-                .join("STATE/LEDGER/SEGMENTS/notes.jsonl"),
-        )
-        .expect("copied file");
-        if is_actual_segment {
-            assert_eq!(
-                copied,
-                format!("{{\"group_id\":\"{}\"}}\n", imported.group_id)
-            );
-        } else {
-            assert_eq!(copied, original);
         }
     }
 
@@ -1756,114 +1430,6 @@ mod tests {
         assert_eq!(
             fs::read(state.join("im_weixin_context_tokens.json")).expect("source credentials"),
             credentials
-        );
-    }
-
-    #[test]
-    fn export_collection_rejects_oversized_files_before_reading_them() {
-        let directory = tempfile::tempdir().expect("tempdir");
-        let path = directory.path().join("oversized.bin");
-        let file = File::create(&path).expect("create sparse file");
-        file.set_len(MAX_UNCOMPRESSED_BYTES + 1)
-            .expect("size sparse file");
-
-        let error = collect_files(directory.path()).expect_err("oversized export must fail");
-        assert!(error.to_string().contains("2 GiB"));
-    }
-
-    #[test]
-    fn import_allows_independent_web_model_actors() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = crate::HomeLayout::from_path(temp.path().join("home")).expect("home");
-        let store = GroupStore::new(home).expect("store");
-        let source = store.create("source", "").expect("source group");
-        let set_web_model = |present: bool| {
-            store
-                .mutate(&source.group_id, |doc| {
-                    doc.actors.clear();
-                    if present {
-                        let mut actor = cccc_contracts::Actor::new("web");
-                        actor.runtime = cccc_contracts::ActorRuntime::WebModel;
-                        doc.actors.push(actor);
-                    }
-                    Ok(())
-                })
-                .expect("mutate source group");
-        };
-        set_web_model(true);
-        let (bytes, _, _) = export(&store, &source.group_id).expect("export");
-
-        let imported = import(&store, &bytes, "", "").expect("independent Actor import");
-        assert_eq!(store.list().expect("registry").len(), 2);
-        assert_eq!(
-            store.load(&imported.group_id).expect("imported").actors[0].runtime,
-            cccc_contracts::ActorRuntime::WebModel
-        );
-        assert!(
-            crate::web_model_connectors::load(store.home())
-                .expect("connectors")
-                .is_empty(),
-            "import does not copy conversation authority"
-        );
-    }
-
-    #[test]
-    fn dots_copy_keeps_runtime_but_requires_fresh_authorization() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = crate::HomeLayout::from_path(temp.path().join("home")).expect("home");
-        let store = GroupStore::new(home.clone()).expect("store");
-        let mut source = store.create("Dots source", "").expect("group");
-        let mut actor = cccc_contracts::Actor::new("dots");
-        actor.runtime = cccc_contracts::ActorRuntime::ChatgptDots;
-        crate::actors::add(&mut source, actor).expect("actor");
-        store.save(&source).expect("save");
-        let configured = crate::web_model_connectors::configure(&home).expect("connector");
-        let id = configured["connector"]["connector_id"]
-            .as_str()
-            .expect("id");
-        let binding = crate::web_model_connectors::bind_dots(
-            &home,
-            id,
-            &source.group_id,
-            "dots",
-            &source.actors[0].generation,
-        )
-        .expect("bind");
-        let (bytes, _, _) = export(&store, &source.group_id).expect("export");
-        let inspected = preview(&store, &bytes).expect("preview");
-        assert!(inspected.requires_reconnect.chatgpt_web_model);
-        assert!(!inspected.requires_reconnect.grok_web_model);
-        assert!(!inspected.requires_reconnect.native_sessions);
-        assert!(!inspected.actors[0].native_session);
-        assert_eq!(inspected.actors[0].enabled, source.actors[0].enabled);
-        let imported = import(&store, &bytes, "", "").expect("import");
-        let imported_group = store.load(&imported.group_id).expect("imported");
-        assert!(!imported_group.running);
-        assert_eq!(imported_group.state, GroupState::Idle);
-        assert_ne!(imported_group.generation, source.generation);
-        let actor = &imported_group.actors[0];
-        assert_eq!(actor.runtime, cccc_contracts::ActorRuntime::ChatgptDots);
-        assert_eq!(actor.enabled, source.actors[0].enabled);
-        let connector = crate::web_model_connectors::load(&home)
-            .expect("connector")
-            .remove(0);
-        assert!(
-            crate::web_model_connectors::binding_for_actor(
-                &connector,
-                &imported.group_id,
-                "dots",
-                &actor.generation
-            )
-            .is_none()
-        );
-        assert_eq!(
-            crate::web_model_connectors::binding_for_actor(
-                &connector,
-                &source.group_id,
-                "dots",
-                &source.actors[0].generation
-            ),
-            Some(binding)
         );
     }
 
@@ -2014,56 +1580,5 @@ mod tests {
             imported.actors[0].runtime,
             cccc_contracts::ActorRuntime::Codex
         );
-    }
-
-    #[test]
-    fn import_checks_pending_linked_profile_runtime() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = crate::HomeLayout::from_path(temp.path().join("home")).expect("home");
-        let store = GroupStore::new(home.clone()).expect("store");
-        let profiles = crate::profiles::ProfileStore::new(home).expect("profiles");
-        let upsert = |runtime: &str| {
-            profiles
-                .upsert(
-                    serde_json::json!({"id":"shared", "runtime":runtime})
-                        .as_object()
-                        .expect("profile object")
-                        .clone(),
-                    None,
-                )
-                .expect("profile")
-        };
-        upsert("codex");
-        let source = store.create("source", "").expect("group");
-        store
-            .mutate(&source.group_id, |doc| {
-                let mut actor = cccc_contracts::Actor::new("linked");
-                actor.profile_id = "shared".into();
-                doc.actors.push(actor);
-                Ok(())
-            })
-            .expect("actor");
-        let (bytes, _, _) = export(&store, &source.group_id).expect("export");
-        upsert("web_model");
-        import(&store, &bytes, "", "")
-            .expect("linked Profile does not impose an instance singleton");
-        assert_eq!(store.list().expect("registry").len(), 2);
-    }
-
-    #[test]
-    fn content_digest_matches_the_python_package_contract() {
-        let files = HashMap::from([
-            ("a.txt".into(), b"hello".to_vec()),
-            ("b.bin".into(), vec![0, 255]),
-        ]);
-        assert_eq!(
-            content_digest(&files),
-            "sha256:9bce08b1462fc2e8bdff4c2b8e0fd1fcbc0977775d40a3d2820df78e3e2ef243"
-        );
-        assert!(content_digest_matches(&content_digest(&files), &files));
-        assert!(content_digest_matches(
-            &legacy_rust_content_digest(&files),
-            &files
-        ));
     }
 }

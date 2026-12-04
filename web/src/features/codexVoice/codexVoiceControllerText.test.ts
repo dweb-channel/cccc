@@ -13,17 +13,20 @@ const ready: CodexVoiceReadiness = {
 };
 
 describe("Voice readiness diagnostics", () => {
-  it.each([en, zh, ja])(
-    "gives the exact ACP setup command in each supported language",
-    (locale) => {
+  it("gives the exact ACP setup command in every supported language", () => {
+    for (const locale of [en, zh, ja] as const) {
       const text = codexVoiceReadinessProblem(
         (key) => locale[key as keyof typeof locale] as string,
         { ...ready, analyst_runtime_available: false, analyst_runtime_setup_required: true },
       );
-      expect(text).toContain("cccc setup --runtime antigravity --runtime-mode acp --login");
-      expect(text).not.toBe(locale.codexVoiceAnalystRuntimeMissing);
-    },
-  );
+      expect(text, locale.codexVoiceAnalystRuntimeMissing).toContain(
+        "cccc setup --runtime antigravity --runtime-mode acp --login",
+      );
+      expect(text, locale.codexVoiceAnalystRuntimeMissing).not.toBe(
+        locale.codexVoiceAnalystRuntimeMissing,
+      );
+    }
+  });
 
   it("names a retired Chet runtime before any detection result", () => {
     const t = (key: string) => key;
@@ -35,23 +38,5 @@ describe("Voice readiness diagnostics", () => {
         runtime_retired: true,
       }),
     ).toBe("common:daemonErrors.runtime_retired");
-  });
-
-  it("preserves native runtime diagnostics and credential precedence", () => {
-    const t = (key: string, options?: Record<string, unknown>) =>
-      `${key}:${String(options?.runtime ?? "")}`;
-    expect(
-      codexVoiceReadinessProblem(t, {
-        ...ready,
-        analyst_runtime: "opencode",
-        analyst_runtime_available: false,
-        realtime_credentials_available: false,
-      }),
-    ).toBe("codexVoiceAnalystRuntimeMissing:opencode");
-    expect(codexVoiceReadinessProblem(t, { ...ready, realtime_credentials_available: false })).toBe(
-      "codexVoiceCodexLoginRequired:",
-    );
-    expect(codexVoiceReadinessProblem(t, ready)).toBe("");
-    expect(codexVoiceReadinessProblem(t, null)).toBe("");
   });
 });

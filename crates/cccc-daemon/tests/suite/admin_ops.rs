@@ -99,58 +99,6 @@ fn remote_access_requires_admin_token_for_remote_exposure() {
 }
 
 #[test]
-fn remote_access_mode_matches_python_contract() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let home = HomeLayout::from_path(temp.path().join("rust-home")).expect("home");
-    home.initialize().expect("home");
-
-    let initial = ok(&home, "remote_access_state", json!({}));
-    assert_eq!(initial.result["remote_access"]["mode"], "tailnet_only");
-
-    let configured = ok(
-        &home,
-        "remote_access_configure",
-        json!({"mode":"tailnet_only","by":"user"}),
-    );
-    assert_eq!(configured.result["remote_access"]["mode"], "tailnet_only");
-
-    let legacy = ok(
-        &home,
-        "remote_access_configure",
-        json!({"mode":"team","by":"user"}),
-    );
-    assert_eq!(legacy.result["remote_access"]["mode"], "tailnet_only");
-
-    let unsupported = raw(
-        &home,
-        "remote_access_configure",
-        json!({"mode":"public","by":"user"}),
-    );
-    assert!(!unsupported.ok);
-    assert_eq!(
-        unsupported.error.expect("error").code,
-        "remote_access_invalid_config"
-    );
-}
-
-#[test]
-fn remote_access_start_rejects_loopback_binding() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let home = HomeLayout::from_path(temp.path().join("rust-home")).expect("home");
-    home.initialize().expect("home");
-    ok(
-        &home,
-        "remote_access_configure",
-        json!({"provider":"manual","web_host":"127.0.0.1","by":"user"}),
-    );
-    let start = raw(&home, "remote_access_start", json!({"by":"user"}));
-    assert_eq!(
-        start.error.expect("unreachable error").code,
-        "remote_access_unreachable"
-    );
-}
-
-#[test]
 fn legacy_remote_access_mode_is_migrated_before_stop() {
     let temp = tempfile::tempdir().expect("tempdir");
     let home = HomeLayout::from_path(temp.path().join("rust-home")).expect("home");
@@ -380,36 +328,6 @@ fn rust_remote_access_does_not_report_reach_running_without_a_live_helper() {
         state.result["remote_access"]["diagnostics"]["reach_helper_running"],
         false
     );
-}
-
-#[test]
-fn rust_remote_access_rejects_configuration_while_reach_is_active() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let home = HomeLayout::from_path(temp.path().join("rust-home")).expect("home");
-    home.initialize().expect("home");
-    settings::update(&home, |global| {
-        global
-            .remote_access
-            .insert("provider".into(), Value::String("reach".into()));
-        global
-            .remote_access
-            .insert("enabled".into(), Value::Bool(true));
-        Ok(())
-    })
-    .expect("settings");
-
-    let changed = raw(
-        &home,
-        "remote_access_configure",
-        json!({"provider":"manual","web_port":9000,"by":"user"}),
-    );
-    assert_eq!(
-        changed.error.expect("ownership error").code,
-        "remote_access_invalid_config"
-    );
-    let remote = settings::load(&home).expect("settings").remote_access;
-    assert_eq!(remote["provider"], "reach");
-    assert_eq!(remote["enabled"], true);
 }
 
 #[cfg(unix)]

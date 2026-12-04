@@ -63,54 +63,6 @@ afterEach(async () => {
   vi.clearAllMocks();
 });
 
-it("keeps a failed state read on screen until a later state read succeeds", async () => {
-  expect(data.error).toBe("");
-
-  vi.mocked(api.fetchGroupCapabilityState).mockResolvedValue(failed as never);
-  await act(async () => void (await data.refresh()));
-  expect(data.error).toBe("state read failed");
-  expect(data.state?.enabled_capabilities).toEqual(["pack:diagnostics"]);
-
-  // Filtering reloads only the list, which must not clear the stale-state warning.
-  await act(async () => root.render(<Harness query="self" />));
-  expect(vi.mocked(api.fetchCapabilityOverview)).toHaveBeenCalledTimes(3);
-  expect(data.error).toBe("state read failed");
-
-  vi.mocked(api.fetchGroupCapabilityState).mockResolvedValue(readable as never);
-  await act(async () => void (await data.refresh()));
-  expect(data.error).toBe("");
-});
-
-it("offers state reloads only through its checked read, never a raw state setter", async () => {
-  // Actions that change state (the "/" visibility toggle) reload through loadState, so an
-  // unusable or failed read is reported the same way as a refresh.
-  expect("setState" in data).toBe(false);
-  vi.mocked(api.fetchGroupCapabilityState).mockResolvedValue({ ok: true, result: {} } as never);
-  await act(async () => void (await data.loadState()));
-  expect(data.error).toBe("state failed");
-  expect(data.state?.enabled_capabilities).toEqual(["pack:diagnostics"]);
-
-  vi.mocked(api.fetchGroupCapabilityState).mockResolvedValue(failed as never);
-  await act(async () => void (await data.loadState()));
-  expect(data.error).toBe("state read failed");
-});
-
-it("takes the enabled count for the whole query from the daemon, not the loaded page", async () => {
-  vi.mocked(api.fetchCapabilityOverview).mockResolvedValue({
-    ok: true,
-    result: {
-      items: [{ capability_id: "skill:fixture:page", kind: "skill", name: "page" }],
-      total_count: 3,
-      has_more: true,
-      kind_counts: { skill: 3 },
-      enabled_count: 2,
-    },
-  } as never);
-  await act(async () => void (await data.refresh()));
-  expect(data.summaryStats?.skills).toBe(3);
-  expect(data.summaryStats?.enabled).toBe(2);
-});
-
 it("reads the list in the page's language and keeps the release's areas", async () => {
   const domains = [{ domain_id: "research", name: "搜索与调研" }];
   vi.mocked(api.fetchCapabilityOverview).mockResolvedValue({

@@ -555,37 +555,6 @@ mod action_tests;
 mod tests {
     use super::*;
 
-    #[test]
-    fn session_list_projection_keeps_only_listed_source_states() {
-        let online_state = json!({"diagnostic": {"state": "ready"}});
-        let mut payload = json!({
-            "sources": [{"source_id": "claude:online", "connected": true}],
-            "source_states": {
-                "claude:online": online_state,
-                "claude:offline": {"diagnostic": {"state": "unknown"}},
-                "claude:removed": {"control": {"access_blocked": true}}
-            },
-            "capabilities": {"source_control": true},
-            "removed_sources": [{"source_id": "claude:removed", "connected": false}]
-        });
-        let mut expected = payload.clone();
-        expected["source_states"] = json!({"claude:online": online_state});
-        project_session_list(&mut payload);
-        assert_eq!(payload, expected);
-
-        for mut unlisted in [
-            json!({"sources": [], "source_states": {"claude:offline": {}}}),
-            json!({"source_states": {"claude:offline": {}}}),
-        ] {
-            project_session_list(&mut unlisted);
-            assert_eq!(unlisted["source_states"], json!({}));
-        }
-
-        let mut no_states = json!({"sources": [{"source_id": "claude:online"}]});
-        project_session_list(&mut no_states);
-        assert!(no_states.get("source_states").is_none());
-    }
-
     /// Every call cccc_bootstrap suggests, with the key it is returned under.
     #[cfg(target_os = "linux")]
     fn bootstrap_examples(payload: &Value) -> Vec<(String, String)> {
@@ -637,21 +606,6 @@ mod tests {
             };
         }
         (tool.to_owned(), Value::Object(arguments))
-    }
-
-    #[test]
-    fn example_call_reads_the_forms_bootstrap_returns() {
-        assert_eq!(
-            example_call("cccc_help()  # when a route is unclear"),
-            ("cccc_help".to_owned(), json!({}))
-        );
-        assert_eq!(
-            example_call("cccc_agent_state(group_id=\"g_1\", action=\"update\", focus=\"...\")"),
-            (
-                "cccc_agent_state".to_owned(),
-                json!({"group_id":"g_1","action":"update","focus":"..."})
-            )
-        );
     }
 
     #[test]

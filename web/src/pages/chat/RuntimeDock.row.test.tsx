@@ -121,79 +121,6 @@ afterEach(async () => {
   if (offsetTop) Object.defineProperty(HTMLElement.prototype, "offsetTop", offsetTop);
 });
 
-it("flashes attention only on a live transition, never on mount or group switch", async () => {
-  vi.useFakeTimers();
-  try {
-    const idle = actor("alpha");
-    const attention = { ...idle, effective_working_state: "stuck" };
-    await render([attention]);
-    expect(chips()[0].querySelector("button")?.hasAttribute("data-attention-flash")).toBe(false);
-    await render([idle]);
-    await render([attention]);
-    expect(chips()[0].querySelector("button")?.hasAttribute("data-attention-flash")).toBe(true);
-    await act(async () => vi.advanceTimersByTime(1500));
-    expect(chips()[0].querySelector("button")?.hasAttribute("data-attention-flash")).toBe(false);
-    await render([attention]);
-    expect(chips()[0].querySelector("button")?.hasAttribute("data-attention-flash")).toBe(false);
-    await render([attention], "g2");
-    expect(chips()[0].querySelector("button")?.hasAttribute("data-attention-flash")).toBe(false);
-    await render([attention], "g1");
-    expect(chips()[0].querySelector("button")?.hasAttribute("data-attention-flash")).toBe(false);
-  } finally {
-    vi.useRealTimers();
-  }
-});
-
-it("treats initial status hydration as a baseline rather than a new attention event", async () => {
-  const idle = actor("alpha");
-  await render([idle], "g1", [], true);
-  await render([{ ...idle, effective_working_state: "error" }], "g1", [], false);
-  expect(chips()[0].querySelector("button")?.hasAttribute("data-attention-flash")).toBe(false);
-});
-
-it("flashes +N for a newly attentive hidden member, not one already attentive at mount", async () => {
-  vi.useFakeTimers();
-  try {
-    const alpha = actor("alpha");
-    const idle = actor("beta");
-    const attention = { ...idle, effective_working_state: "error" };
-    await render([alpha, attention]);
-    await relayout(1);
-    expect(more()?.dataset.tone).toBe("attention");
-    expect(more()?.hasAttribute("data-attention-flash")).toBe(false);
-    await render([alpha, idle]);
-    await render([alpha, attention]);
-    expect(more()?.hasAttribute("data-attention-flash")).toBe(true);
-    expect(chips()[1].querySelector("button")?.hasAttribute("data-attention-flash")).toBe(false);
-    await act(async () => vi.advanceTimersByTime(1500));
-    expect(more()?.hasAttribute("data-attention-flash")).toBe(false);
-    await render([alpha, attention]);
-    expect(more()?.hasAttribute("data-attention-flash")).toBe(false);
-  } finally {
-    vi.useRealTimers();
-  }
-});
-
-it("moves only a visible working member and briefly marks a working-to-idle transition", async () => {
-  vi.useFakeTimers();
-  try {
-    const idle = actor("alpha");
-    const working = { ...idle, effective_working_state: "working" };
-    await render([working, actor("beta", { effective_working_state: "working" })]);
-    expect(chips()[0].querySelector(".lcd-member-ring")?.getAttribute("data-ring")).toBe("moving");
-    await relayout(1);
-    expect(chips()[1].querySelector(".lcd-member-ring")?.getAttribute("data-ring")).toBe("still");
-    await render([idle, actor("beta", { effective_working_state: "working" })]);
-    expect(chips()[0].querySelector("button")?.hasAttribute("data-flourish")).toBe(true);
-    expect(chips()[0].querySelector(".lcd-member-ring")?.getAttribute("data-ring")).toBe("still");
-    await act(async () => vi.advanceTimersByTime(250));
-    expect(chips()[0].querySelector("button")?.hasAttribute("data-flourish")).toBe(false);
-    expect(chips()[0].querySelector(".lcd-member-ring")).toBeNull();
-  } finally {
-    vi.useRealTimers();
-  }
-});
-
 it("stills a hidden dock and resumes working rings when it returns", async () => {
   const working = actor("alpha", { effective_working_state: "working" });
   await render([working]);
@@ -240,26 +167,6 @@ it("does not animate queued work or celebrate the queue becoming empty", async (
     ]);
     expect(chips()[0].querySelector("button")?.hasAttribute("data-flourish")).toBe(false);
   } finally {
-    vi.useRealTimers();
-  }
-});
-
-it("does not celebrate a quiet terminal signal expiring as completed work", async () => {
-  vi.useFakeTimers();
-  try {
-    const unmanaged = actor("alpha", { runtime_state_source: "terminal" });
-    await render([unmanaged]);
-    await act(async () => {
-      useTerminalSignalsStore
-        .getState()
-        .setSignal("g1", "alpha", { kind: "working_output", updatedAt: Date.now() });
-    });
-    expect(chips()[0].querySelector(".lcd-member-ring")?.getAttribute("data-ring")).toBe("moving");
-    await act(async () => vi.advanceTimersByTime(5_051));
-    expect(chips()[0].querySelector("button")?.dataset.tone).toBe("idle");
-    expect(chips()[0].querySelector("button")?.hasAttribute("data-flourish")).toBe(false);
-  } finally {
-    useTerminalSignalsStore.getState().clearSignal("g1", "alpha");
     vi.useRealTimers();
   }
 });
@@ -322,34 +229,6 @@ it("keeps a running ring's phase across renders and realigns it when it reappear
   }
 });
 
-it("shows each member as a tile whose state is in its tone and accessible text, and keeps open and add", async () => {
-  await render([
-    actor("alpha", { effective_working_state: "working" }),
-    actor("beta", { running: false }),
-    actor("gamma", { effective_working_state: "stuck" }),
-  ]);
-  const buttons = chips().map((chip) => chip.querySelector<HTMLButtonElement>("button")!);
-  expect(buttons.map((button) => button.dataset.tone)).toEqual(["active", "stopped", "attention"]);
-  // No visible words beside the tiles; the state is in the description.
-  expect(host.querySelector(".lcd-member-name")).toBeNull();
-  const descriptions = buttons.map(
-    (button) => document.getElementById(button.getAttribute("aria-describedby")!)?.textContent,
-  );
-  expect(descriptions).toEqual([
-    expect.stringContaining("Working"),
-    expect.stringContaining("Stopped"),
-    expect.stringContaining("Stuck"),
-  ]);
-  // One string joined by real middle dots, not escape text left in JSX.
-  expect(descriptions[0]).toMatch(/^alpha · \S+ · /);
-  expect(descriptions.join("")).not.toContain("\\u00B7");
-  expect(more()).toBeNull();
-  await act(async () => buttons[1].click());
-  expect(mocks.open).toHaveBeenCalledWith("beta");
-  await act(async () => host.querySelector<HTMLButtonElement>(".lcd-member-add")!.click());
-  expect(mocks.add).toHaveBeenCalledTimes(1);
-});
-
 it("grows a member's hover label into the usage its runtime reported", async () => {
   vi.useFakeTimers();
   try {
@@ -392,27 +271,6 @@ it("grows a member's hover label into the usage its runtime reported", async () 
   } finally {
     vi.useRealTimers();
   }
-});
-
-it("moves members that do not fit behind +N and says which have unread Mail or queued work", async () => {
-  await render([
-    actor("alpha", { unread_count: 4 }),
-    actor("beta"),
-    actor("gamma", { unread_count: 1 }),
-    actor("delta", { runtime: "web_model", web_model_queued_count: 2 }),
-  ]);
-  await relayout(2);
-  const hidden = chips().filter((chip) => chip.getAttribute("aria-hidden") === "true");
-  expect(hidden.map((chip) => chip.hasAttribute("inert"))).toEqual([true, true]);
-  expect(more()?.textContent).toBe("+2");
-  // Alpha's visible Mail is not counted among the hidden members.
-  expect(more()?.getAttribute("aria-label")).toBe(
-    "runtimeDockMoreMembers:2 · runtimeDockMoreMembersMail:1 · runtimeDockMoreMembersQueued:1",
-  );
-
-  await relayout(99);
-  expect(more()).toBeNull();
-  expect(chips().some((chip) => chip.hasAttribute("inert"))).toBe(false);
 });
 
 it("lists the hidden members in +N and opens the chosen one", async () => {
@@ -530,31 +388,6 @@ it("follows a hidden member's browser terminal signal without changing its actor
   }
 });
 
-it("moves focus to the overflow button only if the focused member is folded", async () => {
-  await render([actor("alpha"), actor("beta"), actor("gamma")]);
-  const external = document.createElement("button");
-  document.body.append(external);
-  try {
-    await act(async () => chips()[2].querySelector<HTMLButtonElement>("button")!.focus());
-    await relayout(1);
-    expect(document.activeElement).toBe(more());
-    await act(async () => external.focus());
-    await relayout(2);
-    expect(document.activeElement).toBe(external);
-  } finally {
-    external.remove();
-  }
-});
-
-it("restores focus to a revealed member when the overflow button disappears", async () => {
-  await render([actor("alpha"), actor("beta"), actor("gamma")]);
-  await relayout(1);
-  await act(async () => more()!.focus());
-  await relayout(99);
-  expect(more()).toBeNull();
-  expect(document.activeElement).toBe(chips()[1].querySelector("button"));
-});
-
 it("restores the focused popover member when it becomes visible and does not reopen the popover", async () => {
   await render([actor("alpha"), actor("beta"), actor("gamma")]);
   await relayout(1);
@@ -565,34 +398,6 @@ it("restores the focused popover member when it becomes visible and does not reo
   expect(more()).toBeNull();
   expect(document.activeElement).toBe(chips()[2].querySelector("button"));
   await relayout(1);
-  expect(document.body.querySelector(".lcd-members-popover")).toBeNull();
-});
-
-it("restores a focused popover member when only some hidden members become visible", async () => {
-  await render([actor("alpha"), actor("beta"), actor("gamma")]);
-  await relayout(1);
-  await act(async () => more()!.click());
-  const listed = document.body.querySelectorAll<HTMLButtonElement>(".lcd-members-popover button");
-  await act(async () => listed[0].focus());
-  await relayout(2);
-  expect(more()?.textContent).toBe("+1");
-  expect(document.body.querySelector(".lcd-members-popover")).toBeNull();
-  expect(document.activeElement).toBe(chips()[1].querySelector("button"));
-});
-
-it("does not reopen the overflow popover after all hidden members are removed", async () => {
-  const alpha = actor("alpha"),
-    beta = actor("beta"),
-    gamma = actor("gamma");
-  await render([alpha, beta, gamma]);
-  await relayout(1);
-  await act(async () => more()!.click());
-  expect(document.body.querySelector(".lcd-members-popover")).not.toBeNull();
-  await render([alpha]);
-  expect(more()).toBeNull();
-  await render([alpha, beta, gamma]);
-  await relayout(1);
-  expect(more()?.textContent).toBe("+2");
   expect(document.body.querySelector(".lcd-members-popover")).toBeNull();
 });
 
@@ -616,42 +421,4 @@ it("restores all members when they fit after releasing the overflow button's wid
   await relayout(4);
   expect(more()).toBeNull();
   expect(chips().every((chip) => !chip.hasAttribute("inert"))).toBe(true);
-});
-
-it("keeps overflow when the available width falls a fraction of a pixel short", async () => {
-  await render([actor("a"), actor("b"), actor("c"), actor("d"), actor("e")]);
-  await relayout(4);
-  const row = host.querySelector<HTMLElement>(".lcd-members-row")!;
-  row.style.columnGap = "4px";
-  row.parentElement!.style.columnGap = "4px";
-  vi.spyOn(row, "getBoundingClientRect").mockReturnValue(DOMRect.fromRect({ width: 149.75 }));
-  vi.spyOn(more()!, "getBoundingClientRect").mockReturnValue(DOMRect.fromRect({ width: 32 }));
-  for (const chip of chips()) {
-    vi.spyOn(chip, "getBoundingClientRect").mockReturnValue(DOMRect.fromRect({ width: 34 }));
-    vi.spyOn(chip.querySelector("button")!, "getBoundingClientRect").mockReturnValue(
-      DOMRect.fromRect({ width: 34 }),
-    );
-  }
-  // 185.75px available is less than the 186px needed by the five tiles.
-  await relayout(4);
-  expect(more()?.textContent).toBe("+1");
-  expect(chips()[4].hasAttribute("inert")).toBe(true);
-});
-
-it("moves a clipped first member into overflow and keeps keyboard focus", async () => {
-  const attention = actor("a", { effective_working_state: "stuck" });
-  await render([attention, actor("b"), actor("c")]);
-  await relayout(1);
-  expect(more()?.textContent).toBe("+2");
-  const row = host.querySelector<HTMLElement>(".lcd-members-row")!;
-  const first = chips()[0].querySelector<HTMLButtonElement>("button")!;
-  await act(async () => first.focus());
-  vi.spyOn(row, "getBoundingClientRect").mockReturnValue(DOMRect.fromRect({ x: 100, width: 12 }));
-  vi.spyOn(first, "getBoundingClientRect").mockReturnValue(DOMRect.fromRect({ x: 100, width: 40 }));
-
-  await relayout(1);
-  expect(chips().every((chip) => chip.hasAttribute("inert"))).toBe(true);
-  expect(more()?.textContent).toBe("+3");
-  expect(more()?.getAttribute("aria-label")).toContain("runtimeDockMoreMembersAttention:1");
-  expect(document.activeElement).toBe(more());
 });

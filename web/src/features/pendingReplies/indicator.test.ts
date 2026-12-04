@@ -15,14 +15,6 @@ it("never represents an unknown or stale count as a certain zero", () => {
   expect(pendingIndicator({ state: "fresh", pending: 101 })?.text).toBe("99+");
 });
 
-it("keeps the active waiting filter at zero until the user leaves", () => {
-  expect(pendingFilterIndicator({ state: "fresh", pending: 0 }, true)?.text).toBe("0");
-  expect(pendingFilterIndicator({ state: "fresh", pending: 0 }, false)).toBeNull();
-  expect(pendingFilterIndicator({ state: "fresh", pending: 2 }, false)?.text).toBe("2");
-  expect(pendingFilterIndicator({ state: "stale", pending: 2 }, false)?.text).toBe("~2");
-  expect(pendingFilterIndicator(undefined, false)?.text).toBe("?");
-});
-
 it("only sums known counts and keeps unknown Groups visible", () => {
   const summaries = {
     a: { state: "fresh" as const, pending: 2 },

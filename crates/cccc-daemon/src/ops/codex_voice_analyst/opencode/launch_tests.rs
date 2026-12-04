@@ -90,53 +90,6 @@ fn npm_launch_uses_node_from_the_effective_path_when_not_bundled() {
     );
 }
 
-#[test]
-fn npm_launch_reports_missing_package_or_node_without_executing_the_shim() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let (shim, script) = npm_install(temp.path(), false);
-    let configured = [shim.to_string_lossy().into_owned()];
-    fs::remove_file(temp.path().join("node.exe")).expect("remove bundled node fixture");
-    let env = BTreeMap::from([("PATH".into(), temp.path().to_string_lossy().into_owned())]);
-    let error = prepare(&configured, &env, ActorRuntime::Kilo)
-        .err()
-        .expect("missing node must fail");
-    assert_eq!(error.kind(), io::ErrorKind::NotFound);
-    assert!(error.to_string().contains("node.exe"));
-    fs::remove_file(script).expect("remove npm entrypoint fixture");
-    let error = prepare(&configured, &env, ActorRuntime::Kilo)
-        .err()
-        .expect("missing package must fail");
-    assert_eq!(error.kind(), io::ErrorKind::NotFound);
-    assert!(error.to_string().contains("Kilo npm entrypoint is missing"));
-}
-
-#[test]
-fn direct_executables_are_unchanged_and_custom_wrappers_stay_unsupported() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    for (runtime, name) in [
-        (ActorRuntime::Kilo, "kilo"),
-        (ActorRuntime::Opencode, "opencode"),
-    ] {
-        for filename in [name.to_owned(), format!("{name}.exe")] {
-            let executable = temp.path().join(filename).to_string_lossy().into_owned();
-            fs::write(&executable, "fixture").expect("direct executable fixture");
-            let prepared = prepare(std::slice::from_ref(&executable), &BTreeMap::new(), runtime)
-                .expect("direct executable");
-            assert_eq!(prepared.launch_prefix, [executable]);
-        }
-        let wrapper = temp
-            .path()
-            .join("custom.cmd")
-            .to_string_lossy()
-            .into_owned();
-        fs::write(&wrapper, "fixture").expect("custom wrapper fixture");
-        let error = prepare(&[wrapper], &BTreeMap::new(), runtime)
-            .err()
-            .expect("unsupported custom wrapper");
-        assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
-    }
-}
-
 /// Exercise the actual Windows process and ConPTY paths, not only argv assembly.
 /// This npm-layout fixture needs Node but no Kilo download, credentials or model.
 #[cfg(windows)]

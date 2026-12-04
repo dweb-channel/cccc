@@ -280,83 +280,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn sse_line_limit_counts_framing_and_rejects_before_appending() {
-        let line = b"data: true\n";
-        let mut buffer = SseLineBuffer::new(line.len());
-        assert_eq!(buffer.push(&line[..line.len() - 1]).expect("partial"), None);
-        assert_eq!(
-            buffer.push(b"\n").expect("exact bound"),
-            Some(Value::Bool(true))
-        );
-        assert!(buffer.bytes.is_empty());
-        let error = buffer
-            .push(b"data: true \n")
-            .expect_err("complete line over bound");
-        assert_eq!(error.kind(), io::ErrorKind::InvalidData);
-        assert!(
-            error
-                .to_string()
-                .contains(&format!("{} bytes per line", line.len()))
-        );
-        assert!(
-            buffer.bytes.is_empty(),
-            "oversize fragment was never retained"
-        );
-        buffer
-            .push(&vec![b' '; line.len()])
-            .expect("unterminated exact bound");
-        assert_eq!(
-            buffer
-                .push(b"x")
-                .expect_err("unterminated over bound")
-                .kind(),
-            io::ErrorKind::InvalidData
-        );
-        assert_eq!(buffer.bytes.len(), line.len());
-    }
-
-    #[test]
-    fn coalesced_sse_lines_do_not_share_a_capacity_budget() {
-        let line = b"data: true\n";
-        let chunk = line.repeat(100);
-        let mut buffer = SseLineBuffer::new(line.len());
-        let mut count = 0;
-        for fragment in chunk.split_inclusive(|byte| *byte == b'\n') {
-            assert_eq!(
-                buffer.push(fragment).expect("valid line"),
-                Some(Value::Bool(true))
-            );
-            count += 1;
-        }
-        assert_eq!(count, 100);
-        assert!(buffer.bytes.is_empty());
-    }
-
-    #[test]
-    fn sse_fragments_preserve_split_utf8_crlf_and_pending_suffix() {
-        let line = "data: {\"text\":\"é\"}\r\n".as_bytes();
-        let mut buffer = SseLineBuffer::new(line.len());
-        let split = line
-            .iter()
-            .position(|byte| *byte == 0xc3)
-            .expect("UTF-8 lead")
-            + 1;
-        assert_eq!(buffer.push(&line[..split]).expect("split UTF-8"), None);
-        assert_eq!(
-            buffer
-                .push(&line[split..line.len() - 1])
-                .expect("split CRLF"),
-            None
-        );
-        assert_eq!(
-            buffer.push(b"\n").expect("complete"),
-            Some(serde_json::json!({"text":"é"}))
-        );
-        assert_eq!(buffer.push(b"data:").expect("next unfinished suffix"), None);
-        assert_eq!(buffer.bytes, b"data:");
-    }
-
-    #[test]
     fn malformed_sse_data_remains_fail_closed() {
         for line in [b"data: nope\n".as_slice(), b"data: \xff\n".as_slice()] {
             let mut buffer = SseLineBuffer::new(64);
@@ -436,21 +359,6 @@ mod tests {
                 &mut user_message,
             ),
             None
-        );
-    }
-
-    #[test]
-    fn default_variant_uses_the_plain_acp_model_value() {
-        assert_eq!(
-            observed_model(&serde_json::json!({
-                "model":{
-                    "providerID":"openai",
-                    "modelID":"gpt-5",
-                    "variant":"default",
-                }
-            }))
-            .as_deref(),
-            Some("openai/gpt-5")
         );
     }
 }

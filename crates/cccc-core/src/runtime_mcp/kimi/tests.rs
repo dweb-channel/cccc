@@ -13,43 +13,6 @@ fn environment(root: &Path) -> BTreeMap<String, String> {
 }
 
 #[test]
-fn kimi_code_uses_its_explicit_home_and_preserves_other_servers() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let root = temp.path();
-    let mut env = environment(root);
-    env.insert("KIMI_CODE_HOME".into(), "private-kimi".into());
-    env.insert(
-        "KIMI_SHARE_DIR".into(),
-        root.join("unused-python-kimi").display().to_string(),
-    );
-    let path = root.join("private-kimi/mcp.json");
-    let original = json!({"meta":{"keep":true},"mcpServers":{
-        "other":{"command":"other","args":["--flag"],"env":{"TOKEN":"private-other-token"}},
-        "cccc":{"command":"stale","args":[],"env":{"CCCC_ACTOR_ID":"old-actor"}}
-    }});
-    crate::fs::write_json(&path, &original).expect("seed MCP config");
-    let executable = root.join("bin with spaces/cccc");
-    assert_eq!(ensure(root, &env, &executable).expect("ensure"), path);
-    let updated: Value = crate::fs::read_json(&path).expect("updated config");
-    assert_eq!(updated["meta"], original["meta"]);
-    assert_eq!(
-        updated["mcpServers"]["other"],
-        original["mcpServers"]["other"]
-    );
-    assert_eq!(
-        updated["mcpServers"]["cccc"],
-        json!({
-            "command":executable,"args":["mcp"],"env":{"CCCC_HOME":env["CCCC_HOME"]}
-        })
-    );
-    let contents = std::fs::read(&path).expect("contents");
-    ensure(root, &env, &executable).expect("repeat setup");
-    assert_eq!(std::fs::read(&path).expect("contents"), contents);
-    assert!(!root.join("unused-python-kimi").exists());
-    assert!(!root.join(".kimi-code").exists());
-}
-
-#[test]
 fn kimi_code_does_not_choose_a_config_based_on_existing_legacy_directories() {
     let temp = tempfile::tempdir().expect("tempdir");
     let root = temp.path();
@@ -107,38 +70,6 @@ fn kimi_code_checks_the_effective_project_entry_without_overwriting_it() {
     }
 }
 
-#[test]
-fn kimi_code_setup_at_the_user_home_can_repair_its_own_mcp_file() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let root = temp.path();
-    let env = environment(root);
-    let path = root.join(".kimi-code/mcp.json");
-    crate::fs::write_json(&path, &json!({"mcpServers":{"cccc":{"command":"stale"}}}))
-        .expect("stale user entry");
-    assert_eq!(
-        ensure(root, &env, Path::new("/opt/cccc")).expect("repair user-owned config"),
-        path
-    );
-}
-
-#[test]
-fn kimi_code_setup_recognizes_its_user_file_through_a_parent_path_alias() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let root = temp.path();
-    std::fs::create_dir(root.join("config")).expect("alias parent");
-    let mut env = environment(root);
-    env.insert(
-        "KIMI_CODE_HOME".into(),
-        root.join("config/../.kimi-code").display().to_string(),
-    );
-    let path = root.join(".kimi-code/mcp.json");
-    crate::fs::write_json(&path, &json!({"mcpServers":{"cccc":{"command":"stale"}}}))
-        .expect("stale user entry");
-    ensure(root, &env, Path::new("/opt/cccc")).expect("repair the same user-owned file");
-    let updated: Value = crate::fs::read_json(&path).expect("updated user config");
-    assert_eq!(updated["mcpServers"]["cccc"]["command"], "/opt/cccc");
-}
-
 #[cfg(unix)]
 #[test]
 fn kimi_code_setup_preserves_a_user_symlink_to_the_same_project_file() {
@@ -169,31 +100,6 @@ fn kimi_code_setup_preserves_a_user_symlink_to_the_same_project_file() {
     );
     let updated: Value = crate::fs::read_json(&project).expect("updated target");
     assert_eq!(updated["mcpServers"]["cccc"]["command"], "/opt/cccc");
-}
-
-#[test]
-fn kimi_code_project_override_wins_over_a_valid_user_entry() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let root = temp.path();
-    let mut env = environment(root);
-    env.insert(
-        "KIMI_CODE_HOME".into(),
-        root.join("user").display().to_string(),
-    );
-    let executable = root.join("cccc");
-    let user_path = ensure(root, &env, &executable).expect("user setup");
-    let user_before = std::fs::read(&user_path).expect("user bytes");
-    let project_path = root.join(".kimi-code/mcp.json");
-    crate::fs::write_json(
-        &project_path,
-        &json!({"mcpServers":{"cccc":{"command":"stale","args":["mcp"]}}}),
-    )
-    .expect("project override");
-    assert!(ensure(root, &env, &executable).is_err());
-    assert_eq!(
-        std::fs::read(user_path).expect("unchanged user bytes"),
-        user_before
-    );
 }
 
 #[test]

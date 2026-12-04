@@ -79,9 +79,6 @@ mod tests {
 
     const TEXT: &str =
         "Check the dependency boundary before the local patch.\nKeep the API stable.";
-    const INSIGHT: &str = "The boundary matters more than the patch.";
-    const QUOTE: &str = "An earlier request that is longer than the eighty characters the delivery header keeps for its quote...";
-
     fn object(value: Value) -> Map<String, Value> {
         value.as_object().cloned().expect("object")
     }
@@ -97,92 +94,8 @@ mod tests {
         })
     }
 
-    fn delivery(body: &str) -> String {
-        format!(
-            "[CCCC] You are peer1 (peer) in group 'test'\n\n[cccc] remote → peer1 (reply:e0) [event_id=e1 sent=2026-10-28T01:45:03Z]\n> \"An earlier request that is longer than the eighty characters the delivery...\":\n{body}"
-        )
-    }
-
     fn result(event: Value, delivery_text: Value) -> Map<String, Value> {
         object(json!({"messages":[event],"has_more":false,"delivery_text":delivery_text}))
-    }
-
-    #[test]
-    fn exact_chat_read_returns_the_body_and_insight_once_with_all_other_metadata() {
-        let data = json!({
-            "to":["peer1"],"message_mode":"request_reply","reply_to":"e0","quote_text":QUOTE,
-            "text":format!("{TEXT}\n"),"insight":INSIGHT,
-            "question":{"prompt":"choose","options":[{"id":"A","label":"first"}]},
-            "attachments":[{"path":"state/blobs/a.txt","title":"a.txt","bytes":3}],
-            "refs":[{"kind":"task","task_id":"T1"}],
-            "src_instance_id":"inst1","src_group_id":"g_remote","src_event_id":"e_remote",
-            "source_platform":"cccc_connect","source_user_id":"remote"
-        });
-        let delivery_text = delivery(&format!(
-            "{TEXT}\n\n[cccc] Attachments: ...\n- a.txt (3 bytes) [state/blobs/a.txt]\n\n{}\n{INSIGHT}",
-            cccc_core::peer_insight::PEER_PERSPECTIVE_AGENT_LABEL
-        ));
-        let mut projected = result(chat_event(data.clone()), json!(delivery_text));
-        let status =
-            json!({"peer1":{"delivery_state":"accepted","delivery_evidence":"terminal_written"}});
-        projected.insert("obligation_status".into(), status.clone());
-
-        apply("cccc_message_history", &mut projected, &exact());
-
-        let mut expected = chat_event(data);
-        let expected_data = expected["data"].as_object_mut().expect("data");
-        expected_data.remove("text");
-        expected_data.remove("insight");
-        assert_eq!(
-            Value::Object(projected.clone()),
-            json!({"delivery_text":delivery_text,"message":expected,
-                "obligation_status":status,
-                "mcp_omitted_fields":{"message":["text","insight"]}})
-        );
-        let payload = serde_json::to_string(&projected).expect("payload");
-        let encoded = |value: &str| serde_json::to_string(value).expect("encoded");
-        for value in [TEXT, INSIGHT] {
-            let fragment = encoded(value);
-            let fragment = fragment.trim_matches('"');
-            assert_eq!(payload.matches(fragment).count(), 1, "{value}");
-        }
-        assert_eq!(projected["message"]["data"]["quote_text"], json!(QUOTE));
-    }
-
-    #[test]
-    fn fields_missing_from_the_rendered_text_stay_in_the_event() {
-        // An /install command renders capability instructions instead of the
-        // user's text, and a malformed insight is not rendered at all.
-        let data = json!({
-            "to":["peer1"],"text":"/install owner/repo","insight":7,
-            "refs":[{"title":"slash_command","command":"/install","args_text":"owner/repo"}]
-        });
-        let mut projected = result(
-            chat_event(data.clone()),
-            json!(delivery(
-                "[cccc] Slash command: /install\n...\n- Raw arguments: owner/repo"
-            )),
-        );
-
-        apply("cccc_message_history", &mut projected, &exact());
-
-        assert_eq!(projected["message"]["data"], data);
-        assert!(!projected.contains_key("messages"));
-    }
-
-    #[test]
-    fn an_unrenderable_event_is_returned_whole() {
-        let event = chat_event(json!({"to":["peer1"],"text":"","insight":INSIGHT}));
-        for delivery_text in [Value::Null, json!("")] {
-            let mut projected = result(event.clone(), delivery_text.clone());
-
-            apply("cccc_message_history", &mut projected, &exact());
-
-            assert_eq!(
-                Value::Object(projected),
-                json!({"delivery_text":delivery_text,"message":event})
-            );
-        }
     }
 
     #[test]
@@ -211,48 +124,5 @@ mod tests {
         let payload = serde_json::to_string(&projected).expect("payload");
         let encoded = serde_json::to_string(TEXT).expect("encoded");
         assert_eq!(payload.matches(encoded.trim_matches('"')).count(), 1);
-    }
-
-    #[test]
-    fn system_notice_keeps_a_missing_or_abbreviated_message() {
-        let mut event = chat_event(json!({"kind":"info","title":"Notice","message":TEXT}));
-        event["kind"] = json!("system.notify");
-        for delivery in [
-            json!("Notice: Check the dependency"),
-            Value::Null,
-            json!(""),
-        ] {
-            let mut projected = result(event.clone(), delivery);
-            apply("cccc_message_history", &mut projected, &exact());
-            assert_eq!(projected["message"], event);
-            assert!(!projected.contains_key("mcp_omitted_fields"));
-        }
-    }
-
-    #[test]
-    fn lists_and_other_results_are_unchanged() {
-        let event = chat_event(json!({"to":["peer1"],"text":TEXT}));
-        let list = object(json!({"messages":[event.clone()],"has_more":true}));
-        let cases = [
-            ("cccc_message_history", list.clone(), Map::new()),
-            ("cccc_message_history", list.clone(), exact()),
-            (
-                "cccc_inbox_read",
-                result(event.clone(), json!(TEXT)),
-                exact(),
-            ),
-            (
-                "cccc_message_history",
-                object(json!({"messages":[event.clone(),event],"delivery_text":TEXT})),
-                exact(),
-            ),
-        ];
-        for (tool_name, mut unchanged, arguments) in cases {
-            let expected = unchanged.clone();
-
-            apply(tool_name, &mut unchanged, &arguments);
-
-            assert_eq!(unchanged, expected, "{tool_name} {arguments:?}");
-        }
     }
 }

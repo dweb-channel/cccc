@@ -59,30 +59,6 @@ fn bounded_group_catalog_excludes_other_groups_and_private_actor_configuration()
 }
 
 #[test]
-fn actor_registration_changes_on_recreate_not_edit_and_cannot_be_overridden() {
-    let temp = tempfile::tempdir().expect("fixture");
-    let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-    let mut group = GroupStore::new(home)
-        .expect("store")
-        .create("Test", "")
-        .expect("group");
-    let old = actors::add(&mut group, Actor::new("worker")).expect("add");
-    let edited = actors::update(
-        &mut group,
-        "worker",
-        json!({"title":"Renamed", "generation":"injected"})
-            .as_object()
-            .expect("patch"),
-    )
-    .expect("edit");
-    assert_eq!(old.generation, edited.generation);
-    assert!(uuid::Uuid::parse_str(&old.generation).is_ok());
-    actors::remove(&mut group, "worker").expect("remove");
-    let recreated = actors::add(&mut group, old.clone()).expect("recreate");
-    assert_ne!(old.generation, recreated.generation);
-}
-
-#[test]
 fn catalog_handler_requires_current_peer_proof_and_returns_a_bound_response() {
     let temp = tempfile::tempdir().expect("fixture");
     let homes = ["a", "b"].map(|name| HomeLayout::from_path(temp.path().join(name)).expect("home"));

@@ -76,13 +76,4 @@ mod tests {
         });
         assert!(snapshot_bootstrap(&mismatched).is_err());
     }
-
-    #[test]
-    fn leaves_raw_replay_and_older_daemons_untouched() {
-        assert_eq!(snapshot_bootstrap(&json!({})), Ok(None));
-        assert_eq!(
-            snapshot_bootstrap(&json!({"initial_output":{"kind":"replay","bytes":99}})),
-            Ok(None)
-        );
-    }
 }

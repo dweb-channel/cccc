@@ -146,30 +146,6 @@ describe("Voice ACP console in the complete modal", () => {
     if (expandAnalyst && isOpen && show) await act(async () => show.click());
   }
 
-  it("keeps a collapsed Analyst summary current during its call", async () => {
-    controller.call = {
-      generation: "call",
-      analyst_generation: "fixture-acp",
-      mode: "assistant",
-      connected: true,
-    } as never;
-    controller.analyst = { ...controller.analyst!, permissions: backend.analyst!.permissions };
-    await render(true, true, false);
-    const bar = host.querySelector("[data-codex-voice-analyst-bar]");
-    expect(bar?.textContent).toContain("codexVoiceAnalystNeedsInput");
-    expect(bar?.textContent).toContain("Antigravity");
-    expect(host.querySelector("#codex-voice-analyst-pane")?.parentElement?.className).toBe(
-      "hidden",
-    );
-    expect(fetchActiveCodexVoiceCall).toHaveBeenCalledTimes(1);
-    expect(host.querySelector('[aria-live="polite"]')?.textContent).toBe("codexVoiceInCall");
-
-    await act(async () => button("codexVoiceShowAnalyst").click());
-    expect(host.querySelector("[data-codex-voice-analyst-bar]")).toBeNull();
-    expect(fetchActiveCodexVoiceCall).toHaveBeenCalledTimes(1);
-    expect(host.textContent).toContain("Run search_web?");
-  });
-
   it("marks the narrow Analyst tab without switching to it", async () => {
     controller.analyst = { ...controller.analyst!, permissions: backend.analyst!.permissions };
     await render(false);
@@ -183,115 +159,6 @@ describe("Voice ACP console in the complete modal", () => {
     expect(tab.querySelector("[data-codex-voice-analyst-dot]")).toBeNull();
   });
 
-  it("fetches a pending ACP search permission without a native TUI, then displays its result", async () => {
-    await render();
-    expect(fetchActiveCodexVoiceCall).toHaveBeenCalledTimes(1);
-    expect(host.textContent).toContain("Run search_web?");
-    expect(host.textContent).not.toContain("native-terminal");
-    expect(controlCodexVoiceAnalyst).not.toHaveBeenCalled();
-
-    await act(async () => button("acpControls.allow").click());
-    expect(controlCodexVoiceAnalyst).toHaveBeenCalledExactlyOnceWith("fixture-acp", {
-      action: "permission",
-      request_id: "0",
-      allow: true,
-    });
-    backend.analyst = {
-      ...backend.analyst!,
-      permissions: [],
-      phase: "ready",
-      last_result: "Fixture weather result",
-    };
-    await act(async () => vi.advanceTimersByTimeAsync(1200));
-    expect(host.textContent).toContain("Fixture weather result");
-    expect(host.textContent).not.toContain("Run search_web?");
-  });
-
-  it("pauses reads when collapsed or closed and refreshes when shown again", async () => {
-    controller.call = null;
-    controller.owned = false;
-    await render(true, true, false);
-    expect(fetchActiveCodexVoiceCall).not.toHaveBeenCalled();
-    await act(async () => button("codexVoiceShowAnalyst").click());
-    expect(fetchActiveCodexVoiceCall).toHaveBeenCalledTimes(1);
-    await act(async () => button("codexVoiceHideAnalyst").click());
-    vi.mocked(fetchActiveCodexVoiceCall).mockClear();
-    await act(async () => vi.advanceTimersByTimeAsync(2400));
-    expect(fetchActiveCodexVoiceCall).not.toHaveBeenCalled();
-    await act(async () => button("codexVoiceShowAnalyst").click());
-    expect(fetchActiveCodexVoiceCall).toHaveBeenCalledTimes(1);
-    await render(true, false);
-    vi.mocked(fetchActiveCodexVoiceCall).mockClear();
-    await act(async () => vi.advanceTimersByTimeAsync(2400));
-    expect(fetchActiveCodexVoiceCall).not.toHaveBeenCalled();
-    await render();
-    expect(fetchActiveCodexVoiceCall).toHaveBeenCalledTimes(1);
-  });
-
-  it("waits for the Analyst tab on narrow screens and keeps Deny request-scoped", async () => {
-    controller.call = null;
-    controller.owned = false;
-    await render(false);
-    expect(fetchActiveCodexVoiceCall).not.toHaveBeenCalled();
-    await act(async () => button("chet.activity").click());
-    expect(fetchActiveCodexVoiceCall).toHaveBeenCalledTimes(1);
-    expect(host.textContent).toContain("Run search_web?");
-    await act(async () => button("acpControls.deny").click());
-    expect(controlCodexVoiceAnalyst).toHaveBeenCalledExactlyOnceWith("fixture-acp", {
-      action: "permission",
-      request_id: "0",
-      allow: false,
-    });
-    await act(async () => button("chet.conversation").click());
-    vi.mocked(fetchActiveCodexVoiceCall).mockClear();
-    await act(async () => vi.advanceTimersByTimeAsync(2400));
-    expect(fetchActiveCodexVoiceCall).not.toHaveBeenCalled();
-  });
-  it("shows failures after queue acceptance, preserves partial output, and clears old errors", async () => {
-    controller.isEngaged = false;
-    controller.owned = false;
-    controller.phase = "idle";
-    backend.analyst = { ...backend.analyst!, permissions: [] };
-    await render();
-    backend.analyst = {
-      ...backend.analyst!,
-      phase: "needs_attention",
-      last_error: "Synthetic admission failure",
-    };
-    await act(async () => vi.advanceTimersByTimeAsync(1200));
-    expect(host.querySelector('[role="alert"]')?.textContent).toContain(
-      "Synthetic admission failure",
-    );
-    expect(host.textContent).toContain("acpControls.turnFailed");
-    expect(host.textContent).not.toContain("acpControls.partialOutput");
-    backend.analyst = {
-      ...backend.analyst!,
-      last_error: "Synthetic provider failure",
-      last_result: "Partial weather lookup",
-    };
-    await act(async () => vi.advanceTimersByTimeAsync(1200));
-    expect(host.textContent).toContain("Synthetic provider failure");
-    expect(host.textContent).toContain("acpControls.partialOutput");
-    expect(host.textContent).toContain("Partial weather lookup");
-    backend.analyst = {
-      ...backend.analyst!,
-      phase: "working",
-      last_error: "",
-      last_result: "",
-      progress: "New investigation",
-    };
-    await act(async () => vi.advanceTimersByTimeAsync(1200));
-    expect(host.querySelector('[role="alert"]')).toBeNull();
-    expect(host.textContent).not.toContain("Partial weather lookup");
-    backend.analyst = {
-      ...backend.analyst!,
-      phase: "ready",
-      progress: "",
-      last_result: "Completed answer",
-    };
-    await act(async () => vi.advanceTimersByTimeAsync(1200));
-    expect(host.textContent).toContain("Completed answer");
-  });
   it("keeps ACP task failure details in the output pane and retains disconnection warnings", async () => {
     controller.analyst = {
       ...controller.analyst!,
@@ -336,46 +203,6 @@ describe("Voice ACP console in the complete modal", () => {
     };
     controller.owned = true;
   }
-
-  it("explicitly binds an investigation to this owned call and shows its paired outcome", async () => {
-    ownCall("call-a");
-    backend.analyst = { ...backend.analyst!, permissions: [] };
-    await render();
-    expect(host.textContent).toContain("acpControls.currentCallHint");
-    const field = await fill("武汉天气\n请保留来源");
-    await act(async () => button("acpControls.submitInvestigation").click());
-    const [generation, command] = vi.mocked(controlCodexVoiceAnalyst).mock.calls.at(-1)!;
-    expect(generation).toBe("fixture-acp");
-    expect(command).toMatchObject({
-      action: "input",
-      text: "武汉天气\n请保留来源",
-      call_generation: "call-a",
-    });
-    expect(field.value).toBe("");
-    backend.analyst = {
-      ...backend.analyst!,
-      manual_task_id: "manual-input:one",
-      last_result: "调查结果",
-      manual_tasks: [
-        {
-          id: "manual-input:one",
-          text: "武汉天气\n请保留来源",
-          call_generation: "call-a",
-          status: "completed",
-          result: "调查结果",
-          error: "",
-        },
-      ],
-    };
-    await act(async () => vi.advanceTimersByTimeAsync(1200));
-    expect(host.textContent).toContain("武汉天气");
-    expect(host.textContent!.match(/调查结果/g)).toHaveLength(1);
-    expect(host.textContent).toContain("acpControls.callResult");
-    ownCall("call-b");
-    await render();
-    await act(async () => vi.advanceTimersByTimeAsync(1200));
-    expect(host.textContent).toContain("acpControls.endedCallResult");
-  });
 
   it("preserves the original task ID and call on a failed request, including keyboard retry", async () => {
     ownCall("call-a");

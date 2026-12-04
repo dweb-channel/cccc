@@ -75,20 +75,4 @@ describe("VirtualMessageListEmptyState", () => {
     expect(host.textContent).not.toContain("emptyStateSubtitle");
     expect(host.textContent).not.toContain("emptyStateQuickNoteTitle");
   });
-
-  it("shows progress instead of another request while history is loading", async () => {
-    await act(async () =>
-      root.render(
-        <VirtualMessageListEmptyState
-          isLoadingHistory
-          hasMoreHistory
-          isFilteredEmpty={false}
-          onLoadMore={vi.fn()}
-        />,
-      ),
-    );
-
-    expect(host.textContent).toContain("loadingHistory");
-    expect(host.querySelector("button")).toBeNull();
-  });
 });

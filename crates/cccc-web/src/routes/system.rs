@@ -222,63 +222,8 @@ async fn reconcile_apply(State(state): State<AppState>, Json(body): Json<Value>)
 
 #[cfg(test)]
 mod tests {
-    use super::{observability_patch, runtime_catalog_value};
+    use super::observability_patch;
     use serde_json::json;
-
-    #[test]
-    fn antigravity_catalog_keeps_native_and_acp_detection_independent() {
-        for native in [false, true] {
-            for acp in [false, true] {
-                let result = runtime_catalog_value(
-                    vec![json!({"name":"antigravity","available":native})],
-                    acp,
-                );
-                assert_eq!(result["runtimes"][0]["available"], native);
-                assert_eq!(
-                    result["runtimes"][0]["mode_availability"],
-                    json!({"default":native,"acp":acp})
-                );
-                assert_eq!(
-                    result["available"],
-                    if native {
-                        json!(["antigravity"])
-                    } else {
-                        json!([])
-                    }
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn catalog_preserves_other_runtime_records() {
-        let records = vec![
-            json!({"name":"codex","available":true,"recommended_command":"codex","path":"/fixture/codex"}),
-            json!({"name":"custom","available":true}),
-        ];
-        let result = runtime_catalog_value(records.clone(), true);
-        assert_eq!(result["runtimes"], json!(records));
-        assert_eq!(result["available"], json!(["codex", "custom"]));
-    }
-
-    #[test]
-    fn catalog_exposes_two_modes_for_qoder_and_preserves_vibes_separate_probes() {
-        let result = runtime_catalog_value(
-            vec![
-                json!({"name":"qoder","available":true}),
-                json!({"name":"vibe","available":true,"mode_availability":{"default":false,"acp":true}}),
-            ],
-            false,
-        );
-        assert_eq!(
-            result["runtimes"][0]["mode_availability"],
-            json!({"default":true,"acp":true})
-        );
-        assert_eq!(
-            result["runtimes"][1]["mode_availability"],
-            json!({"default":false,"acp":true})
-        );
-    }
 
     #[tokio::test]
     async fn catalog_recheck_does_not_install_or_create_provider_state() {

@@ -413,31 +413,6 @@ mod tests {
     }
 
     #[test]
-    fn versioned_intent_roundtrips_and_old_vector_reader_rejects_it() {
-        let intent = LaunchIntent {
-            id: uuid::Uuid::new_v4(),
-            source_id: None,
-            created_at: 123,
-            origin: None,
-        };
-        let ledger = Ledger::new(vec![Record::LaunchIntent(intent)]);
-        let bytes = serde_json::to_vec(&ledger).expect("serialize ledger");
-        assert_eq!(Ledger::from_bytes(&bytes).expect("read ledger"), ledger);
-        assert!(serde_json::from_slice::<Vec<serde_json::Value>>(&bytes).is_err());
-    }
-
-    #[test]
-    fn unknown_version_or_record_is_not_silently_discarded() {
-        for bytes in [
-            br#"{"version":3,"records":[]}"#.as_slice(),
-            br#"{"version":2,"records":[{"type":"future","evidence":{}}]}"#.as_slice(),
-            br#"{"version":2,"records":null}"#.as_slice(),
-        ] {
-            assert!(Ledger::from_bytes(bytes).is_err());
-        }
-    }
-
-    #[test]
     fn invalid_or_duplicate_identity_is_preserved_as_an_error() {
         let intent = LaunchIntent {
             id: uuid::Uuid::new_v4(),

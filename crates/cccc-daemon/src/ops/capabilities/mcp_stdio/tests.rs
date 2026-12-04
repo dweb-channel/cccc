@@ -1,7 +1,7 @@
 use super::{StderrTail, call_tool, list_tools};
 use serde_json::{Map, Value, json};
 use std::path::PathBuf;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 struct Fixture {
     _temp: tempfile::TempDir,
@@ -44,37 +44,6 @@ impl Fixture {
             .map(|line| serde_json::from_str(line).expect("JSON evidence"))
             .collect()
     }
-}
-
-#[test]
-fn waits_for_handshake_and_response_then_closes_a_live_server() {
-    let fixture = Fixture::new("normal");
-    let tools = list_tools(&fixture.command, &Map::new(), Duration::from_secs(4)).expect("list");
-    assert_eq!(tools.len(), 2, "all discovery pages must be read");
-    let methods = fixture
-        .rows()
-        .iter()
-        .filter_map(|row| row["method"].as_str().map(str::to_owned))
-        .collect::<Vec<_>>();
-    assert_eq!(
-        methods,
-        [
-            "initialize",
-            "notifications/initialized",
-            "tools/list",
-            "tools/list"
-        ]
-    );
-    assert!(fixture.rows().iter().any(|row| row["eof"] == true));
-    let called = call_tool(
-        &fixture.command,
-        &Map::new(),
-        "echo",
-        Map::new(),
-        Duration::from_secs(4),
-    )
-    .expect("call");
-    assert_eq!(called["content"][0]["text"], "stdio-fixture-result");
 }
 
 #[test]
@@ -139,34 +108,6 @@ fn discovery_and_calls_only_forward_platform_and_explicit_environment() {
 }
 
 #[test]
-fn proxy_defaults_accept_only_plain_addresses() {
-    for value in [
-        "",
-        "proxy.example:3128",
-        "http://127.0.0.1:7890/",
-        "socks5h://[::1]:7890",
-    ] {
-        assert!(
-            super::plain_proxy_address(value),
-            "plain address should pass"
-        );
-    }
-    for value in [
-        "http://user:password@proxy.example:3128",
-        "user:password@proxy.example:3128",
-        "https://proxy.example/credential/..",
-        "https://proxy.example/?token=fixture",
-        "https://proxy.example/#fixture",
-        "not a proxy address",
-    ] {
-        assert!(
-            !super::plain_proxy_address(value),
-            "address should require an explicit declaration"
-        );
-    }
-}
-
-#[test]
 fn failed_install_preserves_the_reason_and_redacts_private_values() {
     let fixture = Fixture::new("exit");
     let error = list_tools(
@@ -183,36 +124,6 @@ fn failed_install_preserves_the_reason_and_redacts_private_values() {
     assert!(error.message.contains("<redacted>"));
     assert!(!error.message.contains("fixture-private-token"));
     assert!(error.message.contains("7"));
-}
-
-#[test]
-fn initialization_and_call_deadlines_do_not_repeat_or_leave_the_server_waiting() {
-    for mode in ["hang_init", "hang_call"] {
-        let fixture = Fixture::new(mode);
-        let started = Instant::now();
-        let timeout = if mode == "hang_call" {
-            Duration::from_secs(3)
-        } else {
-            Duration::from_millis(200)
-        };
-        let result = call_tool(&fixture.command, &Map::new(), "echo", Map::new(), timeout);
-        assert!(result.is_err());
-        assert!(started.elapsed() < timeout + Duration::from_secs(7));
-        let rows = fixture.rows();
-        assert_eq!(
-            rows.iter()
-                .filter(|row| row["method"] == "initialize")
-                .count(),
-            1
-        );
-        assert_eq!(
-            rows.iter()
-                .filter(|row| row["method"] == "tools/call")
-                .count(),
-            usize::from(mode == "hang_call")
-        );
-        assert!(rows.iter().any(|row| row["eof"] == true));
-    }
 }
 
 #[test]

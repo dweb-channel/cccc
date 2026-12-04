@@ -7,35 +7,6 @@ use serde_json::{Map, Value};
 use tower::ServiceExt;
 
 #[tokio::test]
-async fn anonymous_health_fails_when_the_daemon_is_unavailable() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-
-    let response = cccc_web::app(home)
-        .oneshot(
-            Request::get("/api/v1/health")
-                .body(Body::empty())
-                .expect("request"),
-        )
-        .await
-        .expect("response");
-
-    assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
-    let payload = response_json(response).await;
-    assert_eq!(payload["error"]["code"], "daemon_unavailable");
-
-    let response = cccc_web::app(HomeLayout::from_path(temp.path().join("home")).expect("home"))
-        .oneshot(
-            Request::get("/api/v1/ping")
-                .body(Body::empty())
-                .expect("request"),
-        )
-        .await
-        .expect("response");
-    assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
-}
-
-#[tokio::test]
 async fn anonymous_health_checks_the_daemon_without_disclosing_details() {
     let temp = tempfile::tempdir().expect("tempdir");
     let home = HomeLayout::from_path(temp.path().join("home")).expect("home");

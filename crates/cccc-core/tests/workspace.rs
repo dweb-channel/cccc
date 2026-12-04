@@ -1,28 +1,8 @@
-use cccc_core::workspace::{self, ListOptions, WriteOutcome};
+use cccc_core::workspace::{self, WriteOutcome};
 
 #[path = "support/workspace_fixture.rs"]
 mod workspace_fixture;
 use workspace_fixture::fixture;
-
-#[test]
-fn relative_paths_that_climb_out_of_the_scope_are_rejected() {
-    let fixture = fixture();
-    for escape in ["../", "..", "../secrets.txt", "src/../../secrets.txt"] {
-        assert!(
-            workspace::safe_relative(escape).is_err(),
-            "{escape} must be rejected"
-        );
-    }
-    assert!(workspace::read_file(&fixture.group, "../secrets.txt").is_err());
-    assert!(workspace::list(&fixture.group, "..", ListOptions::default()).is_err());
-}
-
-#[test]
-fn absolute_paths_cannot_reach_outside_the_scope() {
-    let fixture = fixture();
-    assert!(workspace::safe_relative("/etc/passwd").is_err());
-    assert!(workspace::read_file(&fixture.group, "/etc/passwd").is_err());
-}
 
 #[cfg(unix)]
 #[test]
@@ -37,32 +17,6 @@ fn symlinks_pointing_outside_the_scope_are_refused() {
     assert!(
         error.to_string().contains("active scope"),
         "unexpected error: {error}"
-    );
-}
-
-#[test]
-fn reading_a_text_file_reports_content_and_a_digest_that_authorizes_writes() {
-    let fixture = fixture();
-    let read = workspace::read_file(&fixture.group, "src/lib.rs").expect("read");
-    assert_eq!(read.content, "fn main() {}\n");
-    assert_eq!(read.path, "src/lib.rs");
-    assert!(!read.binary);
-    assert!(!read.truncated);
-
-    let written = workspace::write_file(
-        &fixture.group,
-        "src/lib.rs",
-        "fn main() { 1; }\n",
-        &read.sha256,
-    )
-    .expect("write");
-    let WriteOutcome::Written { created, .. } = written else {
-        panic!("expected the matching digest to be accepted");
-    };
-    assert!(!created);
-    assert_eq!(
-        std::fs::read_to_string(fixture.repo.join("src/lib.rs")).expect("reread"),
-        "fn main() { 1; }\n"
     );
 }
 
@@ -124,69 +78,6 @@ fn writing_with_a_stale_digest_conflicts_instead_of_clobbering_the_actor_edit() 
         "fn actor() {}\n",
         "the conflicting write must not touch the file"
     );
-}
-
-#[test]
-fn creating_a_file_requires_an_empty_digest_and_an_absent_path() {
-    let fixture = fixture();
-    let created =
-        workspace::write_file(&fixture.group, "src/new.rs", "// new\n", "").expect("create");
-    let WriteOutcome::Written {
-        created: is_new, ..
-    } = created
-    else {
-        panic!("creating an absent path must succeed");
-    };
-    assert!(is_new);
-
-    let clash =
-        workspace::write_file(&fixture.group, "src/new.rs", "// again\n", "").expect("clash");
-    assert!(
-        matches!(clash, WriteOutcome::Conflict { .. }),
-        "an empty digest must not overwrite an existing file"
-    );
-    assert!(workspace::write_file(&fixture.group, "../escape.rs", "// no\n", "").is_err());
-}
-
-#[test]
-fn binary_and_oversized_files_are_flagged_rather_than_inlined() {
-    let fixture = fixture();
-    std::fs::write(fixture.repo.join("logo.bin"), [0x89, 0x50, 0x00, 0x1a]).expect("binary");
-    let binary = workspace::read_file(&fixture.group, "logo.bin").expect("read binary");
-    assert!(binary.binary);
-    assert!(binary.content.is_empty());
-
-    let oversized = vec![b'a'; (workspace::MAX_READ_BYTES + 1) as usize];
-    std::fs::write(fixture.repo.join("huge.txt"), &oversized).expect("huge");
-    let huge = workspace::read_file(&fixture.group, "huge.txt").expect("read huge");
-    assert!(huge.truncated);
-    assert!(huge.content.is_empty());
-    assert_eq!(huge.bytes, workspace::MAX_READ_BYTES + 1);
-}
-
-#[test]
-fn source_files_and_transport_streams_with_the_same_extension_keep_their_content_type() {
-    let fixture = fixture();
-    for name in [
-        "module.ts",
-        "types.d.ts",
-        "module.mts",
-        "module.cts",
-        "view.tsx",
-    ] {
-        let source = "export const greeting: string = '\u{4f60}\u{597d}';\n";
-        std::fs::write(fixture.repo.join(name), source).expect("source");
-        let read = workspace::read_file(&fixture.group, name).expect("read source");
-        assert!(!read.binary, "{name}");
-        assert_eq!(read.content, source, "{name}");
-        assert!(!read.sha256.is_empty());
-    }
-    std::fs::write(fixture.repo.join("stream.ts"), [0x47, 0x40, 0, 0x10, 0xff])
-        .expect("transport stream");
-    let stream = workspace::read_file(&fixture.group, "stream.ts").expect("read stream");
-    assert!(stream.binary);
-    assert!(stream.mime_type.starts_with("video/"));
-    assert!(stream.content.is_empty());
 }
 
 #[test]

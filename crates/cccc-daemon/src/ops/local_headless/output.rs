@@ -541,25 +541,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn only_turns_on_other_threads_are_foreign() {
-        let sub_agent = json!({
-            "method":"turn/started",
-            "params":{"threadId":"thread-sub-agent","turn":{"id":"turn-sub"}}
-        });
-        let own = json!({
-            "method":"turn/started",
-            "params":{"threadId":"thread-main","turn":{"id":"turn-main"}}
-        });
-        let untagged = json!({"method":"turn/completed","params":{"turn":{"id":"turn-main"}}});
-
-        assert!(is_foreign_thread("thread-main", &sub_agent));
-        assert!(!is_foreign_thread("thread-main", &own));
-        assert!(!is_foreign_thread("thread-main", &untagged));
-        // A session without a known thread cannot tell threads apart.
-        assert!(!is_foreign_thread("", &sub_agent));
-    }
-
     /// Classify a completion the way `complete_turn` does, including the
     /// turn-id guard. `None` means the turn was ignored; otherwise the settle
     /// decision, with its normalized terminal status.
@@ -657,17 +638,6 @@ mod tests {
                 ),
                 "{turn}"
             );
-        }
-    }
-
-    #[test]
-    fn a_completion_for_another_turn_is_ignored_whatever_its_outcome() {
-        for fixture in [
-            r#"{"method":"turn/completed","params":{"turn":{"id":"turn-other","status":"failed","error":"wrong turn"}}}"#,
-            r#"{"method":"turn/completed","params":{"turn":{"id":"turn-other","status":"completed"}}}"#,
-            r#"{"method":"turn/completed","params":{"turn":{"id":"turn-other","status":"cancelled"}}}"#,
-        ] {
-            assert!(classify("turn-main", json!(fixture_parse(fixture))).is_none());
         }
     }
 

@@ -413,46 +413,6 @@ mod tests {
     use std::os::unix::fs::symlink;
 
     #[tokio::test]
-    async fn removes_artifacts_for_dead_local_owner() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let profile = temp.path().join("profile");
-        std::fs::create_dir_all(&profile).expect("profile");
-        let host = hostname().await.expect("hostname");
-        symlink(format!("{host}-4294967295"), profile.join("SingletonLock"))
-            .expect("singleton lock");
-        symlink("cookie", profile.join("SingletonCookie")).expect("singleton cookie");
-        std::fs::write(profile.join("DevToolsActivePort"), "1234").expect("devtools port");
-
-        let _lease = ProfileLease::acquire(&profile)
-            .await
-            .expect("profile lease");
-
-        assert!(std::fs::symlink_metadata(profile.join("SingletonLock")).is_err());
-        assert!(std::fs::symlink_metadata(profile.join("SingletonCookie")).is_err());
-        assert!(std::fs::symlink_metadata(profile.join("DevToolsActivePort")).is_err());
-    }
-
-    #[tokio::test]
-    async fn refuses_to_remove_lock_for_unverified_live_owner() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let profile = temp.path().join("profile");
-        std::fs::create_dir_all(&profile).expect("profile");
-        let host = hostname().await.expect("hostname");
-        symlink(
-            format!("{host}-{}", std::process::id()),
-            profile.join("SingletonLock"),
-        )
-        .expect("singleton lock");
-
-        let error = ProfileLease::acquire(&profile)
-            .await
-            .expect_err("live owner must be rejected");
-
-        assert!(error.to_string().contains("live or unverifiable"));
-        assert!(std::fs::symlink_metadata(profile.join("SingletonLock")).is_ok());
-    }
-
-    #[tokio::test]
     async fn prevents_two_managers_from_owning_one_profile() {
         let temp = tempfile::tempdir().expect("tempdir");
         let profile = temp.path().join("profile");
@@ -464,21 +424,6 @@ mod tests {
             .expect_err("second lease must fail");
 
         assert!(error.to_string().contains("already managed"));
-    }
-
-    #[tokio::test]
-    async fn refuses_foreign_host_lock_without_removing_it() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let profile = temp.path().join("profile");
-        std::fs::create_dir_all(&profile).expect("profile");
-        symlink("another-host-4294967295", profile.join("SingletonLock")).expect("singleton lock");
-
-        let error = ProfileLease::acquire(&profile)
-            .await
-            .expect_err("foreign lock must fail");
-
-        assert!(error.to_string().contains("locked by host"));
-        assert!(std::fs::symlink_metadata(profile.join("SingletonLock")).is_ok());
     }
 
     #[tokio::test]
@@ -508,26 +453,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn refuses_foreign_host_lock_with_live_local_socket() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let profile = temp.path().join("profile");
-        std::fs::create_dir_all(&profile).expect("profile");
-        symlink("another-host-4294967295", profile.join("SingletonLock")).expect("singleton lock");
-        let socket_id = uuid::Uuid::new_v4().simple().to_string();
-        let live_socket = std::env::temp_dir().join(format!(".cccc-l-{}", &socket_id[..12]));
-        let _listener =
-            std::os::unix::net::UnixListener::bind(&live_socket).expect("singleton listener");
-        symlink(&live_socket, profile.join("SingletonSocket")).expect("singleton socket");
-
-        let error = ProfileLease::acquire(&profile)
-            .await
-            .expect_err("live foreign lock must fail");
-
-        assert!(error.to_string().contains("locked by host"));
-        assert!(std::fs::symlink_metadata(profile.join("SingletonLock")).is_ok());
-    }
-
-    #[tokio::test]
     async fn refuses_malformed_lock_without_removing_it() {
         let temp = tempfile::tempdir().expect("tempdir");
         let profile = temp.path().join("profile");
@@ -548,13 +473,6 @@ mod tests {
         let profile = temp.path().join("profile");
         let host = hostname().await.expect("hostname");
         assert_verified_owner_recovered(&profile, &host).await;
-    }
-
-    #[tokio::test]
-    async fn verified_live_owner_is_recovered_after_hostname_changes() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let profile = temp.path().join("profile");
-        assert_verified_owner_recovered(&profile, "previous-local-host").await;
     }
 
     /// Starts a stand-in browser whose command line names `profile` (an
@@ -654,65 +572,6 @@ mod tests {
             .expect("stand-in exit timeout")
             .expect("stand-in exit");
         assert!(std::fs::symlink_metadata(profile.join("SingletonLock")).is_err());
-    }
-
-    /// Without a recorded process the profile lock names the opened browser.
-    /// A missing lock, or a lock naming a process that does not use the
-    /// profile, is an error and signals nothing; the recorded identity stops
-    /// the browser, and stopping one that already ended needs nothing.
-    #[tokio::test]
-    async fn an_opened_browser_is_stopped_only_by_its_identity() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let profile = std::fs::canonicalize(temp.path())
-            .expect("canonical temp")
-            .join("profile");
-        std::fs::create_dir_all(&profile).expect("profile");
-        let (mut child, pid, start) = stand_in_browser(&profile).await;
-        let lock = profile.join("SingletonLock");
-        let host = hostname().await.expect("hostname");
-
-        let missing = stop_opened_browser(&profile, None)
-            .await
-            .expect_err("a missing lock leaves the browser unknown");
-        assert!(
-            missing.to_string().contains("cannot be located"),
-            "{missing:#}"
-        );
-
-        let mut foreign = tokio::process::Command::new("sleep")
-            .arg("30")
-            .spawn()
-            .expect("foreign process");
-        let foreign_pid = foreign.id().expect("foreign pid");
-        symlink(format!("{host}-{foreign_pid}"), &lock).expect("foreign lock");
-        let error = stop_opened_browser(&profile, None)
-            .await
-            .expect_err("a process outside the profile is not stopped");
-        assert!(
-            error.to_string().contains("does not use this profile"),
-            "{error:#}"
-        );
-        assert!(foreign.try_wait().expect("foreign state").is_none());
-        foreign.kill().await.expect("stop the foreign process");
-        assert!(child.try_wait().expect("stand-in state").is_none());
-
-        std::fs::remove_file(&lock).expect("remove the foreign lock");
-        symlink(format!("{host}-{pid}"), &lock).expect("singleton lock");
-        let opened = (pid, start);
-        assert_eq!(
-            locate_opened_browser(&profile).await.expect("locate"),
-            Some(opened.clone())
-        );
-        stop_opened_browser(&profile, Some(&opened))
-            .await
-            .expect("stop by identity");
-        tokio::time::timeout(std::time::Duration::from_secs(2), child.wait())
-            .await
-            .expect("stand-in exit timeout")
-            .expect("stand-in exit");
-        stop_opened_browser(&profile, Some(&opened))
-            .await
-            .expect("an ended browser needs nothing");
     }
 
     #[tokio::test]

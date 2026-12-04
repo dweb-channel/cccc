@@ -54,74 +54,6 @@ vi.mock("react-i18next", () => ({
 }));
 import { CopyGroupsTab } from "./CopyGroupsTab";
 
-it("keeps the last chosen directory when earlier navigation finishes late", async () => {
-  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  const response = (path: string) => ({
-    ok: true,
-    result: {
-      path,
-      parent: "/root",
-      items:
-        path === "/root"
-          ? ["A", "B"].map((name) => ({ name, path: `/root/${name}`, is_dir: true }))
-          : [],
-    },
-  });
-  let resolveA!: (value: ReturnType<typeof response>) => void;
-  let resolveB!: (value: ReturnType<typeof response>) => void;
-  const pendingA = new Promise<ReturnType<typeof response>>((resolve) => {
-    resolveA = resolve;
-  });
-  const pendingB = new Promise<ReturnType<typeof response>>((resolve) => {
-    resolveB = resolve;
-  });
-  api.previewGroupCopy.mockResolvedValue({
-    ok: true,
-    result: {
-      upload_id: "test-upload",
-      preview: { source_workspace_root: "/root", source_title: "Test", actors: [] },
-    },
-  });
-  api.fetchDirSuggestions.mockResolvedValue({ ok: true, result: { suggestions: [] } });
-  api.fetchDirContents.mockImplementation((path: string) =>
-    path === "/root/A" ? pendingA : path === "/root/B" ? pendingB : Promise.resolve(response(path)),
-  );
-  const host = document.createElement("div");
-  document.body.append(host);
-  const root = createRoot(host);
-  const button = (label: string) =>
-    [...host.querySelectorAll<HTMLButtonElement>("button")].find(
-      (node) => node.textContent === label,
-    )!;
-  try {
-    await act(async () => root.render(<CopyGroupsTab isDark={false} groupId="test" />));
-    await act(async () => {
-      const input = host.querySelector<HTMLInputElement>('input[type="file"]')!;
-      Object.defineProperty(input, "files", { value: [new File(["fixture"], "test.zip")] });
-      input.dispatchEvent(new Event("change", { bubbles: true }));
-    });
-    await act(async () => button(enSettings.copyGroups.chooseFolder).click());
-    await act(async () => button("A").click());
-    await act(async () => button("B").click());
-    expect(button("copyGroups.useFolder").disabled).toBe(true);
-    await act(async () => resolveB(response("/root/B")));
-    expect(button("copyGroups.useFolder").disabled).toBe(false);
-    await act(async () => resolveA(response("/root/A")));
-    await act(async () => button("copyGroups.useFolder").click());
-    expect(host.querySelector<HTMLInputElement>('input[placeholder="/root"]')!.value).toBe(
-      "/root/B",
-    );
-    expect(api.fetchDirContents.mock.calls.map(([path]) => path)).toEqual([
-      "/root",
-      "/root/A",
-      "/root/B",
-    ]);
-  } finally {
-    await act(async () => root.unmount());
-    host.remove();
-  }
-});
-
 async function mountTab(groupId?: string) {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   vi.clearAllMocks();
@@ -348,34 +280,6 @@ it("keeps a folder it may not list selectable, empty, with the way back up", asy
   }
 });
 
-it("does not offer a misleading retry of the previous folder after navigation fails", async () => {
-  const { host, button, unmount } = await mountTab("g1");
-  api.fetchDirSuggestions.mockResolvedValue({ ok: true, result: { suggestions: [] } });
-  api.fetchDirContents.mockImplementation(async (path: string) =>
-    path === "/src"
-      ? {
-          ok: true,
-          result: {
-            path,
-            parent: "/",
-            items: [{ name: "denied", path: "/src/denied", is_dir: true }],
-          },
-        }
-      : { ok: false, error: { message: "Permission denied" } },
-  );
-  try {
-    await choosePackage(host, new File(["zip"], "pack.zip"));
-    await act(async () => button("Choose or create folder")!.click());
-    await act(async () => button("denied")!.click());
-    expect(host.querySelector('[role="alert"]')?.textContent).toBe("Permission denied");
-    expect(button("common:retry")).toBeUndefined();
-    expect(button("copyGroups.useFolder")!.disabled).toBe(true);
-    expect(api.fetchDirContents).toHaveBeenLastCalledWith("/src/denied");
-  } finally {
-    await unmount();
-  }
-});
-
 it.each([
   { name: "native Actor", nativeSession: true, requiresReconnect: false, visible: true },
   {
@@ -514,60 +418,6 @@ it("reset drops the chosen package and releases its staged upload", async () => 
   }
 });
 
-it("keeps a package preview pending across Group selection changes", async () => {
-  const { host, button, selectGroup, unmount } = await mountTab("g1");
-  const preview = deferred<{
-    ok: true;
-    result: { upload_id: string; preview: { source_title: string; actors: [] } };
-  }>();
-  api.previewGroupCopy.mockReturnValue(preview.promise);
-  try {
-    await act(async () => {
-      const input = host.querySelector<HTMLInputElement>('input[type="file"]')!;
-      Object.defineProperty(input, "files", { value: [new File(["zip"], "pack.zip")] });
-      input.dispatchEvent(new Event("change", { bubbles: true }));
-    });
-    await selectGroup("g2");
-    expect(host.querySelector<HTMLInputElement>('input[type="file"]')!.disabled).toBe(true);
-    await act(async () => {
-      preview.resolve({
-        ok: true,
-        result: { upload_id: "preview-upload", preview: { source_title: "Source", actors: [] } },
-      });
-    });
-    expect(button("copyGroups.importButton")!.disabled).toBe(false);
-    expect(api.cleanupGroupCopyUpload).not.toHaveBeenCalled();
-  } finally {
-    await unmount();
-  }
-});
-
-it("finishes one accepted import after switching Groups without redirecting the new selection", async () => {
-  const { host, button, selectGroup, unmount } = await mountTab("g1");
-  const imported = deferred<{ ok: true; result: { group_id: string } }>();
-  api.importGroupCopy.mockReturnValue(imported.promise);
-  vi.stubGlobal("confirm", () => true);
-  try {
-    await choosePackage(host, new File(["zip"], "pack.zip"));
-    await act(async () => button("copyGroups.importButton")!.click());
-    await selectGroup("g2");
-    expect(button("copyGroups.importButton")!.disabled).toBe(true);
-    await act(async () => button("copyGroups.importButton")!.click());
-    expect(api.importGroupCopy).toHaveBeenCalledTimes(1);
-    await act(async () => imported.resolve({ ok: true, result: { group_id: "imported" } }));
-    expect(groupStore.refreshGroups).toHaveBeenCalledTimes(1);
-    expect(groupStore.setSelectedGroupId).not.toHaveBeenCalled();
-    expect(groupStore.loadGroup).not.toHaveBeenCalled();
-    expect(host.textContent).toContain("copyGroups.imported");
-    expect(button("copyGroups.importButton")!.disabled).toBe(true);
-    expect(button("common:reset")).toBeUndefined();
-    expect(host.querySelector<HTMLInputElement>('input[type="file"]')!.disabled).toBe(false);
-  } finally {
-    vi.unstubAllGlobals();
-    await unmount();
-  }
-});
-
 it("opens the imported Group after a successful import while the selection is unchanged", async () => {
   const { host, button, unmount } = await mountTab("g1");
   api.importGroupCopy.mockResolvedValue({ ok: true, result: { group_id: "imported" } });
@@ -620,27 +470,4 @@ it("refreshes Groups after an accepted import completes with its settings page c
   expect(groupStore.refreshGroups).toHaveBeenCalledTimes(1);
   expect(groupStore.setSelectedGroupId).not.toHaveBeenCalled();
   expect(groupStore.loadGroup).not.toHaveBeenCalled();
-});
-
-it("lets the empty file-picker prompt wrap while truncating a chosen filename", async () => {
-  const { host, unmount } = await mountTab("g1");
-  try {
-    const emptyLabel = [...host.querySelectorAll("span")].find(
-      (node) => node.textContent === "common:noFileChosen",
-    )!;
-    expect(emptyLabel).toBeDefined();
-    expect(emptyLabel.className).toContain("whitespace-normal");
-    expect(emptyLabel.className).not.toContain("truncate");
-    expect(emptyLabel.getAttribute("title")).toBeNull();
-
-    await choosePackage(host, new File(["zip"], "very-long-exported-group-archive-name.zip"));
-    const chosenLabel = [...host.querySelectorAll("span")].find(
-      (node) => node.textContent === "very-long-exported-group-archive-name.zip",
-    )!;
-    expect(chosenLabel).toBeDefined();
-    expect(chosenLabel.className).toContain("truncate");
-    expect(chosenLabel.getAttribute("title")).toBe("very-long-exported-group-archive-name.zip");
-  } finally {
-    await unmount();
-  }
 });

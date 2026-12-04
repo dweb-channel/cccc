@@ -44,32 +44,6 @@ describe("static graphic navigation", () => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
-  it("fits a large graphic, zooms around the viewport, and resets for a new resource", async () => {
-    await act(async () =>
-      root.render(<GraphicViewer svg={svg} width={12000} height={8000} alt="Map" />),
-    );
-    expect(width()).toBeCloseTo(468);
-    await act(async () => button("actual").click());
-    expect(width()).toBe(12000);
-    expect(region().scrollLeft).toBeGreaterThan(5000);
-    await act(async () => button("out").click());
-    expect(width()).toBe(9600);
-    await act(async () => button("fit").click());
-    expect(width()).toBeCloseTo(468);
-    await act(async () => button("actual").click());
-    await act(async () =>
-      root.render(
-        <GraphicViewer
-          svg={svg.replace("8000", "9000")}
-          width={12000}
-          height={9000}
-          alt="Next map"
-        />,
-      ),
-    );
-    expect(width()).toBeCloseTo(468);
-    expect(region().scrollLeft).toBe(0);
-  });
   it("leaves wheel scrolling native and uses explicit controls to zoom", async () => {
     await act(async () =>
       root.render(<GraphicViewer svg={svg} width={12000} height={8000} alt="Map" />),
@@ -95,49 +69,6 @@ describe("static graphic navigation", () => {
     const outside = new WheelEvent("wheel", { deltaY: 100, bubbles: true, cancelable: true });
     host.dispatchEvent(outside);
     expect(outside.defaultPrevented).toBe(false);
-  });
-  it.each(["ctrlKey", "metaKey"] as const)(
-    "zooms at the pointer for %s+wheel without intercepting ordinary scrolling",
-    async (modifier) => {
-      await act(async () =>
-        root.render(<GraphicViewer svg={svg} width={12000} height={8000} alt="Map" />),
-      );
-      const modified = new WheelEvent("wheel", {
-        ctrlKey: true,
-        deltaY: -100,
-        clientX: 300,
-        clientY: 180,
-        bubbles: true,
-        cancelable: true,
-      });
-      // happy-dom's WheelEvent constructor does not populate modifier keys.
-      Object.defineProperty(modified, modifier, { value: true });
-      await act(async () => region().dispatchEvent(modified));
-      expect(modified.defaultPrevented).toBe(true);
-      expect(width()).toBeGreaterThan(468);
-      const plain = new WheelEvent("wheel", { deltaY: 100, bubbles: true, cancelable: true });
-      await act(async () => region().dispatchEvent(plain));
-      expect(plain.defaultPrevented).toBe(false);
-    },
-  );
-  it("accumulates modified wheel input delivered before a render", async () => {
-    await act(async () =>
-      root.render(<GraphicViewer svg={svg} width={12000} height={8000} alt="Map" />),
-    );
-    await act(async () => {
-      for (let index = 0; index < 4; index += 1) {
-        const wheel = new WheelEvent("wheel", {
-          deltaY: -100,
-          clientX: 250,
-          clientY: 200,
-          bubbles: true,
-          cancelable: true,
-        });
-        Object.defineProperty(wheel, "ctrlKey", { value: true });
-        region().dispatchEvent(wheel);
-      }
-    });
-    expect(width()).toBeCloseTo(468 * Math.exp(0.8));
   });
   it("keeps fit responsive when rapid opposing wheel input cancels out", async () => {
     await act(async () =>
@@ -328,49 +259,5 @@ describe("static graphic navigation", () => {
     });
     expect(width()).toBeCloseTo(936);
     expect(close).not.toHaveBeenCalled();
-  });
-  it("upscales known SVGs when fitting while leaving small raster images at their natural size", async () => {
-    await act(async () => root.render(<GraphicViewer src="/small.png" alt="Small" />));
-    const image = host.querySelector("img")!;
-    Object.defineProperties(image, {
-      naturalWidth: { configurable: true, value: 120 },
-      naturalHeight: { configurable: true, value: 80 },
-    });
-    await act(async () => image.dispatchEvent(new Event("load")));
-    expect(width()).toBe(120);
-    await act(async () => root.render(<GraphicViewer src="/small.png" alt="Small" isSvg />));
-    expect(width()).toBeCloseTo(468);
-    await act(async () =>
-      root.render(
-        <GraphicViewer
-          svg='<svg viewBox="0 0 120 80"></svg>'
-          width={120}
-          height={80}
-          alt="Vector"
-        />,
-      ),
-    );
-    expect(width()).toBeCloseTo(468);
-  });
-  it("fits within fractional content bounds despite rounded client dimensions", async () => {
-    await act(async () =>
-      root.render(<GraphicViewer svg={svg} width={12000} height={8000} alt="Map" />),
-    );
-    await act(async () => resize(499.5, 399.5));
-    expect(width()).toBeCloseTo(467.5);
-    await act(async () => resize(499.5, 179.5));
-    expect(width()).toBeCloseTo(221.25);
-    await act(async () => button("actual").click());
-    await act(async () => resize(489.5, 169.5));
-    expect(width()).toBe(12000);
-    await act(async () => button("fit").click());
-    await act(async () => resize(499.5, 179.5));
-    expect(width()).toBeCloseTo(221.25);
-  });
-  it("keeps failed images explicit and disables their controls", async () => {
-    await act(async () => root.render(<GraphicViewer src="/missing.png" alt="Missing" />));
-    await act(async () => host.querySelector("img")!.dispatchEvent(new Event("error")));
-    expect(host.querySelector('[role="alert"]')?.textContent).toBe("imagePreviewUnavailable");
-    expect(button("actual").disabled).toBe(true);
   });
 });

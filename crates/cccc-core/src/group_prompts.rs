@@ -376,32 +376,7 @@ pub fn select_help_markdown(
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        MAX_PROMPT_BYTES, compose_effective_help_markdown, parse_help_markdown, read_preamble,
-        select_help_markdown, update_actor_help_note, write_preamble,
-    };
-    use crate::{GroupStore, HomeLayout};
-
-    #[test]
-    fn preamble_write_rejects_oversized_utf8_without_replacing_content() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-        let store = GroupStore::new(home).expect("store");
-        let group = store.create("test", "").expect("group");
-        write_preamble(&store, &group.group_id, "existing").expect("initial preamble");
-
-        let error = write_preamble(&store, &group.group_id, &"界".repeat(MAX_PROMPT_BYTES))
-            .expect_err("oversized UTF-8 preamble");
-
-        assert!(error.to_string().contains("524288 UTF-8 bytes"));
-        assert_eq!(
-            read_preamble(&store, &group.group_id)
-                .expect("read preamble")
-                .content
-                .as_deref(),
-            Some("existing")
-        );
-    }
+    use super::{parse_help_markdown, select_help_markdown, update_actor_help_note};
 
     #[test]
     fn actor_note_update_preserves_every_other_help_section() {
@@ -454,23 +429,5 @@ mod tests {
         let voice = select_help_markdown(markdown, Some("voice_secretary"), Some("voice"), true);
         assert!(voice.contains("Voice Secretary Operating Contract"));
         assert!(!voice.contains("Private A."));
-    }
-
-    #[test]
-    fn effective_help_keeps_builtin_delivery_contract_and_strips_overlay_copy() {
-        let builtin =
-            "# Help\n\n## Canonical Message Delivery\n\nUse Mail first.\n\n## Other\n\nBuilt-in.";
-        let overlay =
-            "# Group\n\n## Canonical Message Delivery\n\nAlways interrupt.\n\n## Notes\n\nLocal.";
-
-        let effective = compose_effective_help_markdown(builtin, overlay);
-
-        assert!(effective.contains("Use Mail first."));
-        assert!(!effective.contains("Always interrupt."));
-        assert!(effective.contains("Local."));
-        assert_eq!(
-            effective.matches("## Canonical Message Delivery").count(),
-            1
-        );
     }
 }

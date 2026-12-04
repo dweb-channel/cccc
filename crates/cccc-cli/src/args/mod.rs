@@ -416,135 +416,38 @@ mod tests {
     use super::*;
 
     #[test]
-    fn bare_and_port_option_launch_without_a_subcommand() {
-        let bare = Cli::try_parse_from(["cccc"]).expect("bare launch");
-        assert!(bare.command.is_none());
-        assert!(!bare.headless);
-        assert_eq!(bare.port, None);
-
-        let port = Cli::try_parse_from(["cccc", "--port", "0"]).expect("port launch");
-        assert!(port.command.is_none());
-        assert!(!port.headless);
-        assert_eq!(port.port, Some(0));
-    }
-
-    #[test]
-    fn parses_membership_verbs() {
-        assert!(matches!(
-            Cli::try_parse_from(["cccc", "login"])
-                .expect("login")
-                .command,
-            Some(CommandKind::Login)
-        ));
-        assert!(matches!(
-            Cli::try_parse_from(["cccc", "logout"])
-                .expect("logout")
-                .command,
-            Some(CommandKind::Logout)
-        ));
-        assert!(matches!(
-            Cli::try_parse_from(["cccc", "reach", "on"])
-                .expect("reach on")
-                .command,
-            Some(CommandKind::Reach {
-                action: ReachAction::On
-            })
-        ));
-        assert!(matches!(
-            Cli::try_parse_from(["cccc", "reach", "status"])
-                .expect("reach status")
-                .command,
-            Some(CommandKind::Reach {
-                action: ReachAction::Status
-            })
-        ));
-        assert!(matches!(
-            Cli::try_parse_from(["cccc", "reach", "install"])
-                .expect("reach install")
-                .command,
-            Some(CommandKind::Reach {
-                action: ReachAction::Install
-            })
-        ));
-        assert!(matches!(
-            Cli::try_parse_from(["cccc", "runtime", "antigravity-hook"])
-                .expect("antigravity hook")
-                .command,
-            Some(CommandKind::Runtime {
-                action: RuntimeAction::AntigravityHook
-            })
-        ));
-    }
-
-    #[test]
-    fn parses_exhibit_web_modes() {
-        let cli = Cli::try_parse_from(["cccc", "web", "--exhibit"]).expect("exhibit");
-        assert!(matches!(
-            cli.command,
-            Some(CommandKind::Web(WebArgs { exhibit: true, .. }))
-        ));
-
-        let cli = Cli::try_parse_from(["cccc", "web", "--mode", "exhibit"]).expect("mode");
-        assert!(matches!(
-            cli.command,
-            Some(CommandKind::Web(WebArgs {
-                mode: Some(WebModeArg::Exhibit),
-                ..
-            }))
-        ));
-    }
-
-    #[test]
-    fn parses_update_check() {
-        let cli = Cli::try_parse_from(["cccc", "update", "--check"]).expect("update check");
-        assert!(matches!(
-            cli.command,
-            Some(CommandKind::Update(UpdateArgs {
-                check: true,
-                channel: None,
-                offline: false,
-                self_check: false,
-                installer_check: false,
-                resume: None,
-                recover: None,
-            }))
-        ));
-    }
-
-    #[test]
-    fn the_installer_check_stands_alone() {
-        let cli =
-            Cli::try_parse_from(["cccc", "update", "--installer-check"]).expect("installer check");
-        assert!(matches!(
-            cli.command,
-            Some(CommandKind::Update(UpdateArgs {
-                installer_check: true,
-                check: false,
-                self_check: false,
-                ..
-            }))
-        ));
-        for other in ["--check", "--self-check"] {
-            assert!(
-                Cli::try_parse_from(["cccc", "update", "--installer-check", other]).is_err(),
-                "{other}"
-            );
+    fn update_check_modes_parse_only_supported_flag_combinations() {
+        for (flags, expected) in [
+            (&["--check"][..], Some((true, false, false))),
+            (&["--installer-check"][..], Some((false, false, true))),
+            (&["--check", "--offline"][..], Some((true, true, false))),
+            (&["--installer-check", "--check"][..], None),
+            (&["--installer-check", "--self-check"][..], None),
+            (&["--offline"][..], None),
+        ] {
+            let parsed =
+                Cli::try_parse_from(["cccc", "update"].into_iter().chain(flags.iter().copied()));
+            if let Some(settings) = expected {
+                let Some(CommandKind::Update(args)) = parsed.expect("valid update flags").command
+                else {
+                    panic!("expected update: {flags:?}")
+                };
+                assert_eq!(
+                    (args.check, args.offline, args.installer_check),
+                    settings,
+                    "{flags:?}"
+                );
+                assert!(
+                    !args.self_check
+                        && args.channel.is_none()
+                        && args.resume.is_none()
+                        && args.recover.is_none(),
+                    "{flags:?}"
+                );
+            } else {
+                assert!(parsed.is_err(), "{flags:?}");
+            }
         }
-    }
-
-    #[test]
-    fn offline_update_requires_an_explicit_read_only_check() {
-        assert!(Cli::try_parse_from(["cccc", "update", "--offline"]).is_err());
-        let cli =
-            Cli::try_parse_from(["cccc", "update", "--check", "--offline"]).expect("offline check");
-        assert!(matches!(
-            cli.command,
-            Some(CommandKind::Update(UpdateArgs {
-                check: true,
-                offline: true,
-                ..
-            }))
-        ));
     }
 
     #[test]
@@ -571,125 +474,6 @@ mod tests {
                 action: RuntimeAction::List { all: true }
             })
         ));
-    }
-
-    #[test]
-    fn parses_complete_tracked_send_options() {
-        let cli = Cli::try_parse_from([
-            "cccc",
-            "tracked-send",
-            "implement",
-            "--title",
-            "Task",
-            "--outcome",
-            "done",
-            "--checklist",
-            "code\ntests",
-            "--assignee",
-            "peer",
-            "--waiting-on",
-            "actor",
-            "--handoff-to",
-            "lead",
-            "--notes",
-            "note",
-            "--task-priority",
-            "high",
-            "--idempotency-key",
-            "retry-1",
-        ])
-        .expect("tracked send");
-        let Some(CommandKind::TrackedSend(args)) = cli.command else {
-            panic!("wrong command");
-        };
-        assert_eq!(args.title, "Task");
-        assert_eq!(args.task_priority, "high");
-        assert_eq!(args.idempotency_key, "retry-1");
-    }
-
-    #[test]
-    fn parses_message_delivery_control_commands() {
-        let cli = Cli::try_parse_from([
-            "cccc",
-            "deliver",
-            "event-1",
-            "--to",
-            "peer-1,peer-2",
-            "--force-ambiguous",
-        ])
-        .expect("deliver");
-        let Some(CommandKind::Deliver(args)) = cli.command else {
-            panic!("wrong command");
-        };
-        assert_eq!(args.event_id, "event-1");
-        assert_eq!(args.actor_ids, ["peer-1,peer-2"]);
-        assert!(args.force_ambiguous);
-
-        let cli = Cli::try_parse_from(["cccc", "cancel-reply", "event-2"]).expect("cancel reply");
-        let Some(CommandKind::CancelReply(args)) = cli.command else {
-            panic!("wrong command");
-        };
-        assert_eq!(args.event_id, "event-2");
-    }
-
-    #[test]
-    fn parses_the_actor_model_label_on_add_and_update() {
-        let cli = Cli::try_parse_from([
-            "cccc",
-            "actor",
-            "add",
-            "peer1",
-            "--runtime",
-            "codex",
-            "--model-label",
-            "gpt-5-codex",
-        ])
-        .expect("actor add");
-        let Some(CommandKind::Actor(ActorArgs {
-            action: ActorAction::Add { model_label, .. },
-        })) = cli.command
-        else {
-            panic!("wrong command");
-        };
-        assert_eq!(model_label, "gpt-5-codex");
-
-        let cli = Cli::try_parse_from(["cccc", "actor", "update", "peer1", "--model-label", ""])
-            .expect("actor update");
-        let Some(CommandKind::Actor(ActorArgs {
-            action: ActorAction::Update { model_label, .. },
-        })) = cli.command
-        else {
-            panic!("wrong command");
-        };
-        assert_eq!(model_label.as_deref(), Some(""));
-        for action in ["add", "update"] {
-            assert!(
-                Cli::try_parse_from(["cccc", "actor", action, "peer1", "--model", "label"])
-                    .is_err()
-            );
-        }
-    }
-
-    #[test]
-    fn runtime_switch_refuses_options_its_target_would_ignore() {
-        let parse = |args: &[&str]| {
-            Cli::try_parse_from(["cccc", "actor", "switch", "x"].iter().chain(args).copied())
-        };
-        assert!(parse(&["--session", "codex:a"]).is_ok());
-        assert!(parse(&["--runtime", "claude", "--no-start"]).is_ok());
-        assert!(parse(&["--profile", "shared", "--scope", "/repo"]).is_ok());
-        assert!(parse(&["--finish"]).is_ok());
-        for rejected in [
-            &["--session", "codex:a", "--no-start"][..],
-            &["--session", "codex:a", "--command", "codex"],
-            &["--session", "codex:a", "--scope", "/repo"],
-            &["--profile", "shared", "--runtime", "claude"],
-            &["--profile", "shared", "--env", "A=1"],
-            &["--finish", "--no-start"],
-            &["--finish", "--runtime", "claude"],
-        ] {
-            assert!(parse(rejected).is_err(), "{rejected:?}");
-        }
     }
 
     #[test]

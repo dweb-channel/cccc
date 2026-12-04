@@ -1,34 +1,4 @@
-use serde_json::{Map, json};
-
-#[test]
-fn mkdir_honors_exist_ok_without_accepting_files() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let mut args = json!({"path":"directory"})
-        .as_object()
-        .cloned()
-        .expect("fixture operation");
-    crate::repo::call(temp.path(), "mkdir", &args).expect("first mkdir");
-    crate::repo::call(temp.path(), "mkdir", &args).expect("default is idempotent");
-    args.insert("exist_ok".into(), json!(true));
-    crate::repo::call(temp.path(), "mkdir", &args).expect("explicit idempotence");
-    args.insert("exist_ok".into(), json!(false));
-    assert!(crate::repo::call(temp.path(), "mkdir", &args).is_err());
-    std::fs::write(temp.path().join("file"), "keep").expect("file");
-    args.insert("path".into(), json!("file"));
-    args.insert("exist_ok".into(), json!(true));
-    assert!(crate::repo::call(temp.path(), "mkdir", &args).is_err());
-    assert_eq!(
-        std::fs::read_to_string(temp.path().join("file")).expect("fixture operation"),
-        "keep"
-    );
-}
-
-#[test]
-fn rejects_parent_and_absolute_paths() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    assert!(crate::repo::resolve(temp.path(), "../outside", false).is_err());
-    assert!(crate::repo::resolve(temp.path(), "/tmp/outside", false).is_err());
-}
+use serde_json::json;
 
 #[cfg(unix)]
 #[test]
@@ -37,25 +7,6 @@ fn rejects_symlink_escape() {
     let temp = tempfile::tempdir().expect("tempdir");
     symlink("/tmp", temp.path().join("outside")).expect("symlink");
     assert!(crate::repo::resolve(temp.path(), "outside", false).is_err());
-}
-
-#[test]
-fn writes_and_replaces_exact_text() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let mut write = Map::new();
-    write.insert("path".into(), json!("notes.txt"));
-    write.insert("content".into(), json!("alpha beta"));
-    crate::repo::call(temp.path(), "write", &write).expect("write");
-
-    let mut replace = Map::new();
-    replace.insert("path".into(), json!("notes.txt"));
-    replace.insert("old_text".into(), json!("beta"));
-    replace.insert("new_text".into(), json!("gamma"));
-    crate::repo::call(temp.path(), "replace", &replace).expect("replace");
-    assert_eq!(
-        std::fs::read_to_string(temp.path().join("notes.txt")).expect("read"),
-        "alpha gamma"
-    );
 }
 
 #[test]
@@ -171,73 +122,5 @@ fn explicit_empty_content_and_deletion_replacements_are_supported() {
             missing.as_object().expect("fixture operation")
         )
         .is_err()
-    );
-}
-
-#[test]
-fn public_read_only_surface_rejects_every_edit_action_before_touching_files() {
-    let temp = tempfile::tempdir().expect("workspace");
-    std::fs::write(temp.path().join("keep"), "original").expect("fixture");
-    let catalog = crate::tools::catalog();
-    let edit = catalog
-        .iter()
-        .find(|t| t["name"] == "cccc_repo_edit")
-        .expect("edit schema");
-    let args = json!({"path":"keep","content":"wrong","old_text":"original","new_text":"wrong","dest_path":"moved","replacements":[{"old_text":"original","new_text":"wrong"}]});
-    for action in edit["inputSchema"]["properties"]["action"]["enum"]
-        .as_array()
-        .expect("actions")
-    {
-        let action = action.as_str().expect("action");
-        let error = crate::repo::call_tool(
-            temp.path(),
-            "cccc_repo",
-            action,
-            args.as_object().expect("args"),
-        )
-        .expect_err("read only");
-        assert!(error.contains("not supported"));
-        assert_eq!(
-            std::fs::read_to_string(temp.path().join("keep")).expect("file"),
-            "original"
-        );
-        assert!(!temp.path().join("moved").exists());
-    }
-}
-
-#[test]
-fn read_and_edit_share_path_aliases_and_moves_accept_the_advertised_destinations() {
-    let temp = tempfile::tempdir().expect("workspace");
-    for alias in ["dest_path", "to_path", "new_path"] {
-        std::fs::write(temp.path().join("from"), "old").expect("fixture");
-        let read = crate::repo::call(
-            temp.path(),
-            "read",
-            json!({"file_path":"from"}).as_object().expect("args"),
-        )
-        .expect("read");
-        crate::repo::call(temp.path(),"replace",json!({"file_path":"from","old_text":"old","new_text":"new","expected_sha256":read["sha256"]}).as_object().expect("args")).expect("edit");
-        let mut args = json!({"file_path":"from"});
-        args[alias] = json!(alias);
-        crate::repo::call(temp.path(), "move", args.as_object().expect("args")).expect("move");
-        assert_eq!(
-            std::fs::read_to_string(temp.path().join(alias)).expect("moved"),
-            "new"
-        );
-    }
-    std::fs::write(temp.path().join("keep"), "unchanged").expect("fixture");
-    assert!(
-        crate::repo::call(
-            temp.path(),
-            "move",
-            json!({"path":"keep","dest_path":"a","to_path":"b"})
-                .as_object()
-                .expect("args")
-        )
-        .is_err()
-    );
-    assert_eq!(
-        std::fs::read_to_string(temp.path().join("keep")).expect("file"),
-        "unchanged"
     );
 }

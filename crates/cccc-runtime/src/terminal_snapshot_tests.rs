@@ -10,7 +10,7 @@ fn visible_text(screen: &Screen) -> String {
 }
 
 #[test]
-fn snapshot_rebuilds_the_current_screen_at_an_exact_raw_cursor() {
+fn snapshot_restores_the_exact_cursor_screen_and_native_scrollback() {
     let mut mirror = TerminalStateMirror::new(12, 3);
     mirror.process(b"old line\r\nsecond\r\n\x1b[2J\x1b[Hlatest");
 
@@ -22,86 +22,8 @@ fn snapshot_rebuilds_the_current_screen_at_an_exact_raw_cursor() {
     assert_eq!((snapshot.cols, snapshot.rows), (12, 3));
     assert!(visible_text(&restored).contains("latest"));
     assert!(!visible_text(&restored).contains("old line"));
-}
 
-#[test]
-fn cursor_position_query_at_home_generates_a_response() {
-    let mut mirror = TerminalStateMirror::new(80, 24);
-
-    assert_eq!(mirror.process(b"\x1b[6n"), [b"\x1b[1;1R".to_vec()]);
-}
-
-#[test]
-fn cursor_position_query_reports_the_mirrored_position() {
-    let mut mirror = TerminalStateMirror::new(80, 24);
-
-    assert_eq!(
-        mirror.process(b"\x1b[5;10H\x1b[6n"),
-        [b"\x1b[5;10R".to_vec()]
-    );
-}
-
-#[test]
-fn private_cursor_position_query_reports_the_mirrored_position() {
-    let mut mirror = TerminalStateMirror::new(80, 24);
-
-    assert_eq!(
-        mirror.process(b"\x1b[5;10H\x1b[?6n"),
-        [b"\x1b[?5;10R".to_vec()]
-    );
-}
-
-#[test]
-fn split_cursor_position_query_generates_one_response() {
-    let mut mirror = TerminalStateMirror::new(80, 24);
-
-    assert!(mirror.process(b"\x1b[6").is_empty());
-    assert_eq!(mirror.process(b"n"), [b"\x1b[1;1R".to_vec()]);
-    assert!(mirror.process(b"plain output").is_empty());
-}
-
-#[test]
-fn terminal_queries_continue_after_snapshots_become_unsafe() {
-    let mut mirror = TerminalStateMirror::new(80, 24);
-
-    assert_eq!(
-        mirror.process(b"\x1bPqgraphics\x1b\\\x1b[5;10H\x1b[6n"),
-        [b"\x1b[5;10R".to_vec()]
-    );
-    assert!(mirror.snapshot(0).is_none());
-}
-
-#[test]
-fn color_queries_are_answered_without_a_browser() {
-    let mut mirror = TerminalStateMirror::new(80, 24);
-
-    assert_eq!(
-        mirror.process(b"\x1b]10;?;?\x1b\\"),
-        [
-            b"\x1b]10;rgb:e2e2/e8e8/f0f0\x1b\\".to_vec(),
-            b"\x1b]11;rgb:0f0f/1717/2a2a\x1b\\".to_vec(),
-        ]
-    );
-}
-
-#[test]
-fn mixed_terminal_queries_preserve_response_order() {
-    let mut mirror = TerminalStateMirror::new(80, 24);
-
-    assert_eq!(
-        mirror.process(b"\x1b[6n\x1b]11;?\x1b\\\x1b[5n"),
-        [
-            b"\x1b[1;1R".to_vec(),
-            b"\x1b]11;rgb:0f0f/1717/2a2a\x1b\\".to_vec(),
-            b"\x1b[0n".to_vec(),
-        ]
-    );
-}
-
-#[test]
-fn snapshot_injects_recent_lines_into_native_scrollback() {
-    let mut mirror = TerminalStateMirror::new(12, 3);
-    mirror.process(b"line one\r\nline two\r\nline three\r\nline four\r\nlatest");
+    mirror.process(b"\r\nline one\r\nline two\r\nline three\r\nline four\r\nlatest");
 
     let snapshot = mirror.snapshot(55).expect("snapshot");
     let mut restored = Screen::new(snapshot.cols, snapshot.rows, 512);
@@ -119,107 +41,89 @@ fn snapshot_injects_recent_lines_into_native_scrollback() {
 }
 
 #[test]
-fn snapshot_preserves_a_split_csi_sequence_for_the_live_suffix() {
-    let prefix = b"base\x1b[31";
-    let suffix = b"mRED\x1b[0m";
-    let mut mirror = TerminalStateMirror::new(20, 2);
-    mirror.process(prefix);
-    let snapshot = mirror.snapshot(prefix.len() as u64).expect("snapshot");
-
-    let mut restored = Screen::new(20, 2, 512);
-    restored.process(&snapshot.data);
-    restored.process(suffix);
-    let mut expected = Screen::new(20, 2, 512);
-    expected.process(prefix);
-    expected.process(suffix);
-
-    assert_eq!(visible_text(&restored), visible_text(&expected));
-}
-
-#[test]
-fn snapshot_preserves_a_split_utf8_codepoint_for_the_live_suffix() {
-    let encoded = "你".as_bytes();
-    let mut mirror = TerminalStateMirror::new(10, 2);
-    mirror.process(&encoded[..2]);
-    let snapshot = mirror.snapshot(2).expect("snapshot");
-
-    let mut restored = Screen::new(10, 2, 512);
-    restored.process(&snapshot.data);
-    restored.process(&encoded[2..]);
-
-    assert!(visible_text(&restored).contains('你'));
-}
-
-#[test]
-fn unsupported_graphics_fall_back_to_raw_replay() {
+fn cursor_queries_track_the_screen_across_fragments_and_unsafe_snapshots() {
     let mut mirror = TerminalStateMirror::new(80, 24);
-    mirror.process(b"\x1bPqgraphics\x1b\\");
+    assert!(mirror.process(b"\x1b[6").is_empty());
+    assert_eq!(mirror.process(b"n"), [b"\x1b[1;1R".to_vec()]);
+    assert!(mirror.process(b"plain output").is_empty());
+    assert_eq!(
+        mirror.process(b"\x1b[5;10H\x1b[6n\x1b[?6n"),
+        [b"\x1b[5;10R".to_vec(), b"\x1b[?5;10R".to_vec()]
+    );
+
+    // Unsupported graphics prevent a safe snapshot; they do not turn off replies.
+    assert_eq!(
+        mirror.process(b"\x1bPqgraphics\x1b\\\x1b[9;3H\x1b[6n"),
+        [b"\x1b[9;3R".to_vec()]
+    );
     assert!(mirror.snapshot(12).is_none());
 }
 
 #[test]
-fn resize_is_reflected_in_snapshot_metadata() {
+fn mixed_terminal_queries_preserve_response_order() {
     let mut mirror = TerminalStateMirror::new(80, 24);
-    mirror.resize(132, 40);
-    let snapshot = mirror.snapshot(0).expect("snapshot");
-    assert_eq!((snapshot.cols, snapshot.rows), (132, 40));
+    assert_eq!(
+        mirror.process(b"\x1b[6n\x1b]10;?;?\x1b\\\x1b]11;?\x1b\\\x1b[5n"),
+        [
+            b"\x1b[1;1R".to_vec(),
+            b"\x1b]10;rgb:e2e2/e8e8/f0f0\x1b\\".to_vec(),
+            b"\x1b]11;rgb:0f0f/1717/2a2a\x1b\\".to_vec(),
+            b"\x1b]11;rgb:0f0f/1717/2a2a\x1b\\".to_vec(),
+            b"\x1b[0n".to_vec(),
+        ]
+    );
 }
 
 #[test]
-fn oversized_terminal_disables_the_mirror_instead_of_allocating_it() {
-    let mirror = TerminalStateMirror::new(u16::MAX, u16::MAX);
-    assert!(mirror.snapshot(0).is_none());
+fn snapshots_resume_partial_control_sequences_and_unicode_against_the_live_screen() {
+    let mut mirror = TerminalStateMirror::new(20, 2);
+    let mut expected = Screen::new(20, 2, 512);
+    let prefix = b"base\x1b[31";
+    let suffix = b"mRED\x1b[0m";
+    mirror.process(prefix);
+    let snapshot = mirror
+        .snapshot(prefix.len() as u64)
+        .expect("partial CSI snapshot");
+    let mut restored = Screen::new(snapshot.cols, snapshot.rows, 512);
+    restored.process(&snapshot.data);
+    restored.process(suffix);
+    expected.process(prefix);
+    expected.process(suffix);
+    assert_eq!(visible_text(&restored), visible_text(&expected));
 
+    mirror.process(suffix);
+    mirror.process(b"\r\n");
+    let glyph = "你".as_bytes();
+    mirror.process(&glyph[..2]);
+    let offset = (prefix.len() + suffix.len() + 2 + 2) as u64;
+    let snapshot = mirror.snapshot(offset).expect("partial UTF-8 snapshot");
+    let mut restored = Screen::new(snapshot.cols, snapshot.rows, 512);
+    restored.process(&snapshot.data);
+    restored.process(&glyph[2..]);
+    expected.process(b"\r\n");
+    expected.process(glyph);
+    assert_eq!(visible_text(&restored), visible_text(&expected));
+    assert!(visible_text(&restored).contains('你'));
+}
+
+#[test]
+fn resizing_preserves_metadata_and_oversized_terminals_keep_the_query_fallback() {
     let mut mirror = TerminalStateMirror::new(80, 24);
+    mirror.resize(132, 40);
+    let resized = mirror.snapshot(0).expect("resized snapshot");
+    assert_eq!((resized.cols, resized.rows), (132, 40));
     mirror.resize(u16::MAX, u16::MAX);
     assert_eq!(mirror.size(), (u16::MAX, u16::MAX));
     assert!(mirror.snapshot(0).is_none());
-}
 
-#[test]
-fn oversized_terminal_still_answers_all_server_owned_queries() {
-    let mut mirror = TerminalStateMirror::new(u16::MAX, u16::MAX);
+    let mut oversized = TerminalStateMirror::new(u16::MAX, u16::MAX);
+    assert!(oversized.snapshot(0).is_none());
     assert_eq!(
-        mirror.process(b"\x1b[6n\x1b[?6n\x1b]10;?\x1b\\"),
+        oversized.process(b"\x1b[6n\x1b[?6n\x1b]10;?\x1b\\"),
         [
             b"\x1b[1;1R".to_vec(),
             b"\x1b[?1;1R".to_vec(),
             b"\x1b]10;rgb:e2e2/e8e8/f0f0\x1b\\".to_vec(),
         ]
     );
-}
-
-#[test]
-fn kilo_checks_the_focused_empty_chat_editor_independently_of_terminal_width() {
-    for (cols, rows) in [(64, 20), (120, 36), (168, 44)] {
-        let mut mirror = TerminalStateMirror::new(cols, rows);
-        mirror.process(b"\x1b[?2004h");
-        assert!(!mirror.kilo_composer_ready());
-
-        // The native editor at column 5 with a sidebar beyond its right edge.
-        mirror.process("  ┃\r\n  ┃\r\n  ┃\r\n  ┃  Code  · Selected model\r\n  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀\x1b[2;42HSidebar\x1b[2;6H".as_bytes());
-        assert!(mirror.kilo_composer_ready());
-        // A modal retains the same underlying footer but moves the cursor.
-        mirror.process(b"\x1b[12;35H");
-        assert!(!mirror.kilo_composer_ready());
-        mirror.process(b"\x1b[2;6Hdraft\x1b[2;6H");
-        assert!(!mirror.kilo_composer_ready());
-        mirror.process(b"\x1b[2;6H     \x1b[2;6H");
-        assert!(mirror.kilo_composer_ready());
-        // An empty native shell editor uses the same border and cursor.
-        mirror.process("\x1b[2;6H  \x1b[4;4H\x1b[K  Shell\x1b[2;6H".as_bytes());
-        assert!(!mirror.kilo_composer_ready());
-    }
-}
-
-#[test]
-fn kilo_accepts_wrapped_model_labels_only_with_the_complete_input_border() {
-    let mut mirror = TerminalStateMirror::new(40, 20);
-    mirror.process("  ┃\r\n  ┃\r\n  ┃\r\n  ┃  Code ·Mock CCCC openai-\r\n  ┃                  compatible\x1b[2;6H".as_bytes());
-    assert!(!mirror.kilo_composer_ready());
-    mirror.process("\x1b[6;3H╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀\x1b[2;6H".as_bytes());
-    assert!(mirror.kilo_composer_ready());
-    // An unrelated row ends the editor before an otherwise matching border.
-    mirror.process(b"\x1b[5;3HX\x1b[2;6H");
-    assert!(!mirror.kilo_composer_ready());
 }

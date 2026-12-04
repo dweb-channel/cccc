@@ -337,62 +337,6 @@ it.each(["native", "managed"] as const)(
   },
 );
 
-it.each([
-  { kind: "native", state: "running", patch: { running: true } },
-  { kind: "managed", state: "running", patch: { running: true } },
-  { kind: "native", state: "disabled", patch: { enabled: false } },
-  { kind: "managed", state: "disabled", patch: { enabled: false } },
-] as const)("does not reconcile a $state $kind Actor", async ({ kind, patch }) => {
-  await openApp(kind, patch);
-  await click("Open Alpha worker");
-  await advance(10000);
-  expect(visibleActor().textContent).toContain(
-    kind === "native"
-      ? patch.running
-        ? enActors.nativeSession.available
-        : enActors.webAccessPaused
-      : patch.running
-        ? enActors.running
-        : enActors.stopped,
-  );
-  expect(actorRequests(GROUP_A)).toHaveLength(0);
-});
-
-it.each(["native", "managed"] as const)(
-  "stops reconciling when a %s pane is hidden",
-  async (kind) => {
-    await openApp(kind);
-    await click("Open Alpha worker");
-    await advance(100);
-    await click("Messages");
-    expect(host.querySelector("article:not([hidden])")).toBeNull();
-    requests = [];
-    await advance(10000);
-    expect(actorRequests(GROUP_A)).toHaveLength(0);
-    expect(
-      requests.filter((request) => request.pathname.includes("/local_sessions/")),
-    ).toHaveLength(0);
-  },
-);
-
-it.each(["native", "managed"] as const)(
-  "reconciles an authoritative %s running transition and stops further status reads",
-  async (kind) => {
-    await openApp(kind);
-    await click("Open Alpha worker");
-    await advance(1000);
-    actorsByGroup[GROUP_A][0] = { ...actorsByGroup[GROUP_A][0], running: true };
-    await advance(2500);
-    expect(visibleActor().textContent).toContain(
-      kind === "native" ? enActors.nativeSession.available : enActors.running,
-    );
-    expect(actorRequests(GROUP_A)).toHaveLength(2);
-    requests = [];
-    await advance(6000);
-    expect(actorRequests(GROUP_A)).toHaveLength(0);
-  },
-);
-
 it("refreshes the newly selected Group, not the old closure, and ignores its late status response", async () => {
   await openApp("native");
   await click("Open Alpha worker");

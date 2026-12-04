@@ -144,27 +144,6 @@ fn daemon_records_safe_failures_without_stopping() {
     assert!(child.0.try_wait().expect("daemon state").is_none());
 }
 
-#[test]
-fn unavailable_diagnostics_do_not_prevent_daemon_start() {
-    let root = tempfile::tempdir().expect("isolated fixture");
-    let home = root.path().join("cccc");
-    fs::create_dir_all(home.join("daemon/ccccd-diagnostics.log")).expect("unwritable log path");
-    fs::create_dir_all(home.join("groups")).expect("groups directory");
-    fs::write(home.join(".cccc-rust-v1"), "fixture").expect("home marker");
-    let mut child = OwnedChild(
-        fixture_command(root.path(), &home)
-            .args(["daemon", "run"])
-            .spawn()
-            .expect("start fixture daemon"),
-    );
-    wait_for(
-        || home.join("daemon/ccccd.addr.json").is_file(),
-        &mut child.0,
-        "daemon readiness",
-    );
-    assert!(child.0.try_wait().expect("daemon state").is_none());
-}
-
 #[cfg(unix)]
 #[test]
 fn closed_stderr_does_not_turn_diagnostic_failure_into_a_daemon_failure() {

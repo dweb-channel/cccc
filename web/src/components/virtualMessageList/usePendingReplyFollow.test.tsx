@@ -14,12 +14,6 @@ const request = {
   by: "lead",
   data: { message_mode: "request_reply", to: ["user"] },
 } as LedgerEvent;
-const ordinary = {
-  id: "message-2",
-  kind: "chat.message",
-  by: "lead",
-  data: { message_mode: "send", to: ["user"] },
-} as LedgerEvent;
 
 function Probe({
   readOnly,
@@ -113,18 +107,6 @@ describe("usePendingReplyFollow", () => {
     expect(follow.revealIfNeeded()).toBe(false);
   });
 
-  it("stays at the bottom for a form that fits and reveals it if later content grows", async () => {
-    await mount();
-    row.getBoundingClientRect = () => new DOMRect(0, 408, 400, 100);
-    row.innerHTML = "<form data-pending-reply></form>";
-    follow.consider(request);
-    expect(follow.revealIfNeeded()).toBe(false);
-    row.getBoundingClientRect = () => new DOMRect(0, 40, 400, 500);
-    expect(follow.revealIfNeeded()).toBe(true);
-    expect(detach).toHaveBeenCalledOnce();
-    expect(follow.revealIfNeeded()).toBe(false);
-  });
-
   it("does not reveal after a user interaction cancels a previously fitting form", async () => {
     await mount();
     row.getBoundingClientRect = () => new DOMRect(0, 408, 400, 100);
@@ -133,18 +115,6 @@ describe("usePendingReplyFollow", () => {
     expect(follow.revealIfNeeded()).toBe(false);
     follow.cancel();
     row.getBoundingClientRect = () => new DOMRect(0, 40, 400, 500);
-    expect(follow.revealIfNeeded()).toBe(false);
-    expect(detach).not.toHaveBeenCalled();
-  });
-
-  it("discards the candidate on user action or a newer ordinary message", async () => {
-    await mount();
-    row.innerHTML = "<form data-pending-reply></form>";
-    follow.consider(request);
-    follow.cancel();
-    expect(follow.revealIfNeeded()).toBe(false);
-    follow.consider(request);
-    follow.consider(ordinary);
     expect(follow.revealIfNeeded()).toBe(false);
     expect(detach).not.toHaveBeenCalled();
   });

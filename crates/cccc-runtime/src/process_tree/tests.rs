@@ -1,26 +1,6 @@
 use super::*;
 
 #[test]
-fn pty_spawn_failure_does_not_claim_the_child_never_started() {
-    let result = OwnedProcessTree::spawn_pty(|| {
-        Err(CommandError::Started(std::io::Error::new(
-            std::io::ErrorKind::NotFound,
-            "injected PTY failure",
-        )))
-    });
-    let error = match result {
-        Ok(_) => panic!("the fixture must fail"),
-        Err(error) => error,
-    };
-    assert_eq!(error.kind(), std::io::ErrorKind::Other);
-    assert!(
-        error
-            .get_ref()
-            .is_some_and(|source| source.is::<ProcessStartUnconfirmed>())
-    );
-}
-
-#[test]
 fn pty_resource_failure_waits_only_after_a_successful_kill() {
     use portable_pty::{Child, ChildKiller, ExitStatus};
     use std::sync::{

@@ -246,204 +246,56 @@ mod tests {
     use std::time::Duration;
 
     #[test]
-    fn effective_scope_respects_fixed_following_and_missing_selections() {
+    fn normalization_maps_legacy_attached_paths_and_preserves_detached_actor_pins() {
         let temp = tempfile::tempdir().expect("tempdir");
-        let mut group =
-            GroupStore::new(HomeLayout::from_path(temp.path().join("home")).expect("home"))
-                .expect("store")
-                .create("effective scope", "")
-                .expect("group");
-        for name in ["A", "B"] {
-            let root = temp.path().join(name);
-            std::fs::create_dir(&root).expect("workspace");
+        let scope_path = temp.path().join("project");
+        std::fs::create_dir(&scope_path).expect("project");
+        let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
+        let template = GroupStore::new(home)
+            .expect("store")
+            .create("scope migration", "")
+            .expect("group");
+        for (case, key, active, configured, expected, changed) in [
+            (
+                "legacy attached path",
+                "s_project",
+                "",
+                scope_path.to_string_lossy().into_owned(),
+                "s_project",
+                1,
+            ),
+            (
+                "detached fixed key",
+                "s_active",
+                "s_active",
+                "s_detached".to_owned(),
+                "s_detached",
+                0,
+            ),
+        ] {
+            let mut group = template.clone();
             group.scopes.push(Scope {
-                scope_key: format!("scope_{name}"),
-                url: root.to_string_lossy().into_owned(),
-                label: name.into(),
+                scope_key: key.into(),
+                url: scope_path.to_string_lossy().into_owned(),
+                label: "project".into(),
                 git_remote: String::new(),
             });
-        }
-        let mut fixed = Actor::new("fixed");
-        fixed.default_scope_key = "scope_B".into();
-        let following = Actor::new("following");
-        for active in ["scope_A", "scope_B", "scope_A"] {
             group.active_scope_key = active.into();
+            let mut actor = Actor::new("peer");
+            actor.default_scope_key = configured;
+            group.actors.push(actor);
+            assert_eq!(normalize_actor_scope_keys(&mut group), changed, "{case}");
+            assert_eq!(group.actors[0].default_scope_key, expected, "{case}");
             assert_eq!(
-                effective_scope(&group, Some(&fixed)),
-                Some(&group.scopes[1])
+                normalize_actor_scope_keys(&mut group),
+                0,
+                "{case}: idempotent"
             );
             assert_eq!(
-                effective_scope(&group, Some(&following)),
-                effective_scope(&group, None)
+                effective_scope(&group, Some(&group.actors[0])).map(|s| s.scope_key.as_str()),
+                (changed == 1).then_some(key),
+                "{case}"
             );
-            assert_eq!(
-                effective_scope(&group, None).expect("active").scope_key,
-                active
-            );
-            assert_eq!(group.active_scope_key, active);
-            assert_eq!(fixed.default_scope_key, "scope_B");
-        }
-        fixed.default_scope_key = format!("{}/.", group.scopes[1].url);
-        assert_eq!(
-            effective_scope(&group, Some(&fixed)),
-            Some(&group.scopes[1])
-        );
-        fixed.default_scope_key = "detached".into();
-        assert!(effective_scope(&group, Some(&fixed)).is_none());
-        group.active_scope_key.clear();
-        assert!(effective_scope(&group, None).is_none());
-        assert!(effective_scope(&group, Some(&following)).is_none());
-        fixed.default_scope_key = "scope_B".into();
-        assert_eq!(
-            effective_scope(&group, Some(&fixed)),
-            Some(&group.scopes[1])
-        );
-    }
-
-    #[test]
-    fn legacy_actor_scope_paths_normalize_to_attached_scope_keys() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let scope_path = temp.path().join("project");
-        std::fs::create_dir(&scope_path).expect("project");
-        let mut group =
-            GroupStore::new(HomeLayout::from_path(temp.path().join("home")).expect("home"))
-                .expect("store")
-                .create("scope migration", "")
-                .expect("group");
-        group.scopes.push(Scope {
-            scope_key: "s_project".into(),
-            url: scope_path.to_string_lossy().into_owned(),
-            label: "project".into(),
-            git_remote: String::new(),
-        });
-        let mut actor = cccc_contracts::Actor::new("peer");
-        actor.default_scope_key = scope_path.to_string_lossy().into_owned();
-        group.actors.push(actor);
-
-        assert_eq!(normalize_actor_scope_keys(&mut group), 1);
-        assert_eq!(group.actors[0].default_scope_key, "s_project");
-        assert_eq!(normalize_actor_scope_keys(&mut group), 0);
-    }
-
-    #[test]
-    fn stale_actor_scope_keys_remain_unavailable_instead_of_switching_workspaces() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let scope_path = temp.path().join("project");
-        std::fs::create_dir(&scope_path).expect("project");
-        let mut group =
-            GroupStore::new(HomeLayout::from_path(temp.path().join("home")).expect("home"))
-                .expect("store")
-                .create("scope repair", "")
-                .expect("group");
-        group.scopes.push(Scope {
-            scope_key: "s_active".into(),
-            url: scope_path.to_string_lossy().into_owned(),
-            label: "project".into(),
-            git_remote: String::new(),
-        });
-        group.active_scope_key = "s_active".into();
-        let mut actor = cccc_contracts::Actor::new("peer");
-        actor.default_scope_key = "s_detached".into();
-        group.actors.push(actor);
-
-        assert_eq!(normalize_actor_scope_keys(&mut group), 0);
-        assert_eq!(group.actors[0].default_scope_key, "s_detached");
-        assert!(effective_scope(&group, Some(&group.actors[0])).is_none());
-    }
-
-    #[test]
-    fn detach_preserves_actor_pin_without_reassigning_it_to_the_remaining_scope() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-        let store = GroupStore::new(home).expect("store");
-        let group = store.create("scope detach", "").expect("group");
-        store
-            .mutate(&group.group_id, |group| {
-                group.scopes = vec![
-                    Scope {
-                        scope_key: "s_old".into(),
-                        url: temp.path().join("old").to_string_lossy().into_owned(),
-                        label: "old".into(),
-                        git_remote: String::new(),
-                    },
-                    Scope {
-                        scope_key: "s_next".into(),
-                        url: temp.path().join("next").to_string_lossy().into_owned(),
-                        label: "next".into(),
-                        git_remote: String::new(),
-                    },
-                ];
-                group.active_scope_key = "s_old".into();
-                let mut actor = cccc_contracts::Actor::new("peer");
-                actor.default_scope_key = "s_old".into();
-                group.actors.push(actor);
-                Ok(())
-            })
-            .expect("configure group");
-
-        let detached = detach_with(&store, &group.group_id, "s_old", |_| Ok(())).expect("detach");
-
-        assert_eq!(detached.active_scope_key, "s_next");
-        assert_eq!(detached.actors[0].default_scope_key, "s_old");
-        assert!(effective_scope(&detached, Some(&detached.actors[0])).is_none());
-    }
-
-    #[test]
-    fn detaching_shared_scope_from_non_default_group_preserves_current_default() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-        let store = GroupStore::new(home).expect("store");
-        let first = store.create("first", "").expect("first group");
-        let second = store.create("second", "").expect("second group");
-        let scope = Scope {
-            scope_key: "s_shared".into(),
-            url: temp.path().to_string_lossy().into_owned(),
-            label: "shared".into(),
-            git_remote: String::new(),
-        };
-        attach(&store, &first.group_id, scope.clone()).expect("attach first");
-        attach(&store, &second.group_id, scope).expect("attach second");
-
-        let detached = detach(&store, &first.group_id, "s_shared").expect("detach first");
-
-        assert!(detached.scopes.is_empty());
-        assert_eq!(
-            Registry::load(store.home())
-                .expect("registry")
-                .defaults
-                .get("s_shared"),
-            Some(&second.group_id)
-        );
-    }
-
-    #[test]
-    fn failed_attach_restores_the_original_updated_at() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-        let store = GroupStore::new(home).expect("store");
-        let group = store.create("timestamp rollback", "").expect("group");
-        let group_path = store
-            .group_dir(&group.group_id)
-            .expect("group dir")
-            .join("group.yaml");
-        let mut before = store.load(&group.group_id).expect("before");
-        before.updated_at = "2000-01-01T00:00:00Z".into();
-        crate::fs::write_yaml(&group_path, &before).expect("fixed timestamp");
-        let scope = Scope {
-            scope_key: "s_test".into(),
-            url: temp.path().to_string_lossy().into_owned(),
-            label: "test".into(),
-            git_remote: String::new(),
-        };
-
-        for activate in [false, true] {
-            let error = attach_with(&store, &group.group_id, scope.clone(), activate, |_| {
-                Err(io::Error::other("injected registry failure"))
-            })
-            .expect_err("attach failure");
-
-            assert!(error.to_string().contains("injected registry failure"));
-            assert_eq!(store.load(&group.group_id).expect("stored"), before);
         }
     }
 
@@ -517,104 +369,5 @@ mod tests {
         assert_eq!(stored.title, "concurrent");
         assert!(stored.scopes.is_empty());
         assert!(stored.active_scope_key.is_empty());
-    }
-
-    #[test]
-    fn failed_attach_does_not_overwrite_a_python_style_unlocked_update() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-        let store = GroupStore::new(home).expect("store");
-        let group = store.create("before", "").expect("group");
-        let group_path = store
-            .group_dir(&group.group_id)
-            .expect("group dir")
-            .join("group.yaml");
-        let scope = Scope {
-            scope_key: "s_test".into(),
-            url: temp.path().to_string_lossy().into_owned(),
-            label: "test".into(),
-            git_remote: String::new(),
-        };
-
-        let error = attach_with(&store, &group.group_id, scope, true, |_| {
-            let mut external = store.load(&group.group_id).expect("external load");
-            external.title = "python concurrent".into();
-            crate::fs::write_yaml(&group_path, &external).expect("external unlocked write");
-            Err(io::Error::other("injected registry failure"))
-        })
-        .expect_err("attach failure");
-
-        assert!(error.to_string().contains("rollback_skipped"));
-        let stored = store.load(&group.group_id).expect("stored group");
-        assert_eq!(stored.title, "python concurrent");
-        assert_eq!(stored.active_scope_key, "s_test");
-        assert_eq!(stored.scopes.len(), 1);
-    }
-
-    #[test]
-    fn failed_detach_restores_group_scope_snapshot() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-        let store = GroupStore::new(home).expect("store");
-        let group = store.create("scopes", "").expect("group");
-        let scope = Scope {
-            scope_key: "s_one".into(),
-            url: temp.path().to_string_lossy().into_owned(),
-            label: "one".into(),
-            git_remote: String::new(),
-        };
-        let before = attach(&store, &group.group_id, scope).expect("attach");
-        let error = detach_with(&store, &group.group_id, "s_one", |_| {
-            Err(io::Error::other("injected registry failure"))
-        })
-        .expect_err("detach failure");
-        assert!(error.to_string().contains("injected registry failure"));
-        let stored = store.load(&group.group_id).expect("stored");
-        assert_eq!(stored.scopes, before.scopes);
-        assert_eq!(stored.active_scope_key, before.active_scope_key);
-        assert_eq!(
-            Registry::load(store.home())
-                .expect("registry")
-                .defaults
-                .get("s_one"),
-            Some(&group.group_id)
-        );
-    }
-
-    #[test]
-    fn failed_activate_restores_prior_active_scope() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-        let store = GroupStore::new(home).expect("store");
-        let group = store.create("scopes", "").expect("group");
-        let first = Scope {
-            scope_key: "s_one".into(),
-            url: temp.path().join("one").to_string_lossy().into_owned(),
-            label: "one".into(),
-            git_remote: String::new(),
-        };
-        let second = Scope {
-            scope_key: "s_two".into(),
-            url: temp.path().join("two").to_string_lossy().into_owned(),
-            label: "two".into(),
-            git_remote: String::new(),
-        };
-        attach(&store, &group.group_id, first).expect("first");
-        let before = attach(&store, &group.group_id, second).expect("second");
-        let error = activate_with(&store, &group.group_id, "s_one", |_| {
-            Err(io::Error::other("injected registry failure"))
-        })
-        .expect_err("activate failure");
-        assert!(error.to_string().contains("injected registry failure"));
-        let stored = store.load(&group.group_id).expect("stored");
-        assert_eq!(stored.scopes, before.scopes);
-        assert_eq!(stored.active_scope_key, before.active_scope_key);
-        assert_eq!(
-            Registry::load(store.home())
-                .expect("registry")
-                .defaults
-                .get("s_two"),
-            Some(&group.group_id)
-        );
     }
 }

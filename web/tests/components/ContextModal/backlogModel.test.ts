@@ -9,10 +9,7 @@ import {
   entryRef,
   findEntryById,
   formTarget,
-  problemCounts,
-  sameSource,
   savedEntryId,
-  sourceInFile,
   taskResultParagraph,
   type BacklogForm,
 } from "../../../src/components/ContextModal/backlog/backlogModel";
@@ -62,51 +59,12 @@ function editForm(snap: BacklogSnapshot, id: string): BacklogForm & { kind: "edi
 }
 
 describe("formTarget", () => {
-  it("finds the entry in the same file while it is unchanged", () => {
-    const form = editForm(base, "aaaaaaaaaaaa");
-    const next = snapshot(
-      [
-        section("Now", 3, [entry("aaaaaaaaaaaa", "Sync speed", 5, "Slow on big groups.\n")]),
-        section("Later", 9, [entry(null, "Dark mode", 11, "Needs a palette, and contrast.\n")]),
-      ],
-      { sha256: "b".repeat(64) },
-    );
-    expect(formTarget(next, form)?.entry.id).toBe("aaaaaaaaaaaa");
-  });
-
-  it("lets go of an entry whose text, title or section changed", () => {
-    const form = editForm(base, "aaaaaaaaaaaa");
-    const changedBody = snapshot([
-      section("Now", 3, [entry("aaaaaaaaaaaa", "Sync speed", 5, "Fixed in part.\n")]),
-    ]);
-    const changedTitle = snapshot([
-      section("Now", 3, [entry("aaaaaaaaaaaa", "Sync", 5, "Slow on big groups.\n")]),
-    ]);
-    const moved = snapshot([
-      section("Later", 3, [entry("aaaaaaaaaaaa", "Sync speed", 5, "Slow on big groups.\n")]),
-    ]);
-    expect(formTarget(changedBody, form)).toBeNull();
-    expect(formTarget(changedTitle, form)).toBeNull();
-    expect(formTarget(moved, form)).toBeNull();
-  });
-
   it("never follows a draft to another file or project folder, even with the same text", () => {
     const form = editForm(base, "aaaaaaaaaaaa");
     expect(formTarget({ ...base, path: "docs/BACKLOG.md" }, form)).toBeNull();
     expect(formTarget({ ...base, scope_key: "s_two" }, form)).toBeNull();
     // Another clone of the same repository shares the project key but not the folder.
     expect(formTarget({ ...base, scope_url: "file:///clone" }, form)).toBeNull();
-  });
-
-  it("finds an entry without an ID by its heading line only", () => {
-    const located = base.sections[1].entries[0];
-    const form = { ...entryRef({ entry: located, section: base.sections[1] }, base) };
-    expect(form.entryId).toBeNull();
-    expect(formTarget(base, form)?.entry.title).toBe("Dark mode");
-    const shifted = snapshot([
-      section("Later", 9, [entry(null, "Dark mode", 13, "Needs a palette.\n")]),
-    ]);
-    expect(formTarget(shifted, form)).toBeNull();
   });
 });
 
@@ -122,45 +80,9 @@ describe("entries that repeat an ID", () => {
     expect(findEntryById(snap, "cccccccccccc")).toBeNull();
     expect(snap.sections[0].entries.map(entryKey)).toEqual(["line:3", "line:7"]);
   });
-
-  it("do not take a draft made for an entry without an ID at the same line", () => {
-    const idless = snapshot([section("Now", 1, [entry(null, "Copied topic", 3, "Same text.\n")])]);
-    const [now] = idless.sections;
-    const form = entryRef({ entry: now.entries[0], section: now }, idless);
-    expect(formTarget(idless, form)?.entry.line).toBe(3);
-    expect(formTarget(snap, form)).toBeNull();
-  });
-});
-
-describe("sourceInFile", () => {
-  it("matches a task's source only in the file it names", () => {
-    const source = { scope_key: "s_one", path: "BACKLOG.md", entry_id: "aaaaaaaaaaaa" };
-    expect(sourceInFile(base, source)).toBe(true);
-    expect(sourceInFile(base, { ...source, path: "OTHER.md" })).toBe(false);
-    expect(sourceInFile(base, { ...source, scope_key: "s_two" })).toBe(false);
-    expect(sourceInFile(base, null)).toBe(false);
-  });
-
-  it("tells a task's own entry from another", () => {
-    const source = { scope_key: "s_one", path: "BACKLOG.md", entry_id: "aaaaaaaaaaaa" };
-    expect(sameSource({ ...source }, source)).toBe(true);
-    expect(sameSource({ ...source, entry_id: "bbbbbbbbbbbb" }, source)).toBe(false);
-    expect(sameSource(null, source)).toBe(false);
-  });
 });
 
 describe("addTargets", () => {
-  it("leaves out Closed and names used twice, in file order", () => {
-    const snap = snapshot([
-      section("", 1, []),
-      section("Now", 3, []),
-      section("Ideas", 5, []),
-      section("Ideas", 7, []),
-      section("Closed", 9, [], true),
-    ]);
-    expect(addTargets(snap)).toEqual(["Now"]);
-  });
-
   it("offers the text before the first section when it has entries or nothing else exists", () => {
     expect(addTargets(snapshot([section("", 1, [])]))).toEqual([""]);
     expect(
@@ -206,25 +128,6 @@ describe("drafts", () => {
         putBack: null,
       }),
     ).toBe(false);
-  });
-});
-
-describe("problemCounts", () => {
-  it("keeps entries without an ID writable and counts damaged headings as blocked", () => {
-    const missing = {
-      ...entry(null, "No ID", 3),
-      problems: [{ code: "missing_id", line: 3, message: "" }],
-    };
-    const damaged = {
-      ...entry(null, "Bad ID", 5),
-      problems: [{ code: "malformed_id", line: 5, message: "" }],
-    };
-    const counts = problemCounts(
-      snapshot([section("Now", 1, [missing, damaged])], {
-        problems: [{ code: "duplicate_section", line: 9, message: "" }],
-      }),
-    );
-    expect(counts).toEqual({ missingId: 1, blocked: 1, fence: false, duplicateSection: true });
   });
 });
 

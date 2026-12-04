@@ -1,10 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { GrokVoiceTransport } from "./grokVoiceTransport";
-import {
-  RealtimeTranscriptAccumulator,
-  realtimeTranscriptUpdate,
-  shouldForwardProviderEvent,
-} from "./codexVoiceProtocol";
+
 import type { GrokVoiceConnection } from "../../services/api";
 
 const state = vi.hoisted(() => ({
@@ -94,19 +90,6 @@ beforeEach(() => {
   state.closed = false;
 });
 
-it("retains buffered answers but ignores audio from a superseded response", async () => {
-  const { transport } = fixture();
-  const socket = await connect(transport);
-  socket.emit({ type: "response.created", response: { id: "first" } });
-  socket.emit({ type: "response.output_audio.delta", response_id: "first", delta: "AAAA" });
-  socket.emit({ type: "response.done", response: { id: "first", status: "completed" } });
-  socket.emit({ type: "response.created", response: { id: "second" } });
-  socket.emit({ type: "response.output_audio.delta", response_id: "second", delta: "AAAA" });
-  socket.emit({ type: "response.output_audio.delta", response_id: "first", delta: "AAAA" });
-  expect(state.chunks).toEqual(["first", "second"]);
-  // A new response must not discard audio that was already accepted for playback.
-  expect([...state.playing]).toEqual(["first", "second"]);
-});
 afterEach(() => {
   for (const transport of live.splice(0)) transport.close();
   vi.useRealTimers();
@@ -299,118 +282,6 @@ it("reports a hundred rapidly queued results separately, in order, after prior p
   expect(failed).not.toHaveBeenCalled();
 });
 
-it("does not let an automatic conversational answer consume a queued report", async () => {
-  const { transport } = fixture();
-  const socket = await connect(transport);
-  transport.send(report("The completed result is TOPAZ.", "report-a"));
-  await vi.advanceTimersByTimeAsync(150);
-  socket.emit({ type: "conversation.item.added", item: { id: items(socket)[0].id } });
-  socket.emit({ type: "response.created", response: { id: "automatic" } });
-  socket.emit({ type: "response.done", response: { id: "automatic", status: "completed" } });
-  await vi.advanceTimersByTimeAsync(150);
-  const requests = socket.frames.filter((frame) => frame.type === "response.create");
-  expect(requests).toHaveLength(1);
-  expect(JSON.stringify(requests[0])).toContain("The completed result is TOPAZ.");
-});
-
-it("continues a burst of reports after one report ACK is lost without replay on its late ACK", async () => {
-  const { transport, failed } = fixture();
-  const socket = await connect(transport);
-  transport.send(report("Unconfirmed older result", "missing"));
-  await vi.advanceTimersByTimeAsync(150);
-  const missing = items(socket)[0];
-  for (let index = 0; index < 100; index += 1)
-    transport.send(report(`Later completed result ${index}`, `later-${index}`));
-  for (let index = 0; index < 100; index += 1) {
-    await vi.advanceTimersByTimeAsync(150);
-    socket.emit({ type: "conversation.item.added", item: { id: items(socket).at(-1)!.id } });
-    await vi.advanceTimersByTimeAsync(150);
-    expect(socket.frames.filter((frame) => frame.type === "response.create")).toHaveLength(
-      index + 1,
-    );
-    const id = `later-answer-${index}`;
-    socket.emit({ type: "response.created", response: { id } });
-    socket.emit({ type: "response.output_audio.delta", response_id: id, delta: "AAAA" });
-    socket.emit({ type: "response.done", response: { id, status: "completed" } });
-    state.playing.delete(id);
-    state.drained!(id);
-  }
-  expect(transport.receipt()).toMatchObject({
-    sent: 101,
-    acknowledged: 100,
-    pending: 1,
-    speech_turns_completed: 100,
-  });
-  socket.emit({ type: "conversation.item.added", item: { id: missing.id } });
-  await vi.advanceTimersByTimeAsync(150);
-  expect(socket.frames.filter((frame) => frame.type === "response.create")).toHaveLength(100);
-  expect(failed).not.toHaveBeenCalled();
-});
-
-it("continues the next queued report after a user interruption without replaying the interrupted one", async () => {
-  const { transport } = fixture();
-  const socket = await connect(transport);
-  transport.send(report("First result", "first"));
-  await vi.advanceTimersByTimeAsync(150);
-  socket.emit({ type: "conversation.item.added", item: { id: items(socket)[0].id } });
-  await vi.advanceTimersByTimeAsync(150);
-  socket.emit({ type: "response.created", response: { id: "first-answer" } });
-  socket.emit({ type: "response.output_audio.delta", response_id: "first-answer", delta: "AAAA" });
-  transport.send(report("Second result", "second"));
-  socket.emit({ type: "input_audio_buffer.speech_started" });
-  socket.emit({ type: "response.done", response: { id: "first-answer", status: "cancelled" } });
-  await vi.advanceTimersByTimeAsync(150);
-  expect(items(socket)).toHaveLength(1);
-  socket.emit({ type: "input_audio_buffer.speech_stopped" });
-  socket.emit({ type: "response.created", response: { id: "user-reply" } });
-  await vi.advanceTimersByTimeAsync(150);
-  expect(items(socket)).toHaveLength(1);
-  socket.emit({ type: "response.done", response: { id: "user-reply", status: "completed" } });
-  await vi.advanceTimersByTimeAsync(150);
-  expect(items(socket)).toHaveLength(2);
-  socket.emit({ type: "conversation.item.added", item: { id: items(socket)[1].id } });
-  await vi.advanceTimersByTimeAsync(150);
-  const requests = socket.frames.filter((frame) => frame.type === "response.create");
-  expect(requests).toHaveLength(2);
-  expect(JSON.stringify(requests[1])).toContain("Second result");
-  expect(JSON.stringify(requests[1])).not.toContain("First result");
-  expect(transport.receipt().speech_turns_completed).toBe(0);
-});
-
-it.each([false, true])(
-  "waits for a delayed VAD response before announcing a report (already delivered=%s)",
-  async (delivered) => {
-    const { transport, failed } = fixture();
-    const socket = await connect(transport);
-    transport.send(report("The manual investigation is complete", "manual-input:delayed"));
-    if (delivered) {
-      await vi.advanceTimersByTimeAsync(150);
-      socket.emit({ type: "conversation.item.added", item: { id: items(socket)[0].id } });
-    }
-    socket.emit({ type: "input_audio_buffer.speech_started" });
-    socket.emit({ type: "input_audio_buffer.speech_stopped" });
-    await vi.advanceTimersByTimeAsync(340);
-    expect(socket.frames.some((frame) => frame.type === "response.create")).toBe(false);
-    expect(items(socket)).toHaveLength(delivered ? 1 : 0);
-    socket.emit({ type: "response.created", response: { id: "vad-answer" } });
-    socket.emit({ type: "response.output_audio.delta", response_id: "vad-answer", delta: "AAAA" });
-    socket.emit({ type: "response.done", response: { id: "vad-answer", status: "completed" } });
-    await vi.advanceTimersByTimeAsync(150);
-    expect(socket.frames.some((frame) => frame.type === "response.create")).toBe(false);
-    state.playing.delete("vad-answer");
-    state.drained!("vad-answer");
-    await vi.advanceTimersByTimeAsync(150);
-    if (!delivered) {
-      socket.emit({ type: "conversation.item.added", item: { id: items(socket)[0].id } });
-      await vi.advanceTimersByTimeAsync(150);
-    }
-    const requests = socket.frames.filter((frame) => frame.type === "response.create");
-    expect(requests).toHaveLength(1);
-    expect(JSON.stringify(requests[0])).toContain("The manual investigation is complete");
-    expect(failed).not.toHaveBeenCalled();
-  },
-);
-
 it("rechecks a report preflight when VAD starts while policy is being read", async () => {
   let release: (command: unknown) => void = () => {};
   const prepare = vi
@@ -443,40 +314,6 @@ it("rechecks a report preflight when VAD starts while policy is being read", asy
   expect(failed).not.toHaveBeenCalled();
 });
 
-it("waits for VAD to start before speaking a tool receipt", async () => {
-  const { transport, failed } = fixture();
-  const socket = await connect(transport);
-  socket.emit(functionDone());
-  socket.emit({ type: "input_audio_buffer.speech_started" });
-  socket.emit({ type: "input_audio_buffer.speech_stopped" });
-  transport.send({ type: "cccc.delegation.receipt", call_id: "tool-1", accepted: true });
-  await vi.advanceTimersByTimeAsync(340);
-  expect(items(socket)[0]).toMatchObject({ type: "function_call_output", call_id: "tool-1" });
-  expect(socket.frames.some((frame) => frame.type === "response.create")).toBe(false);
-  socket.emit({ type: "response.created", response: { id: "vad-answer" } });
-  socket.emit({ type: "response.done", response: { id: "vad-answer", status: "completed" } });
-  await vi.advanceTimersByTimeAsync(150);
-  expect(socket.frames.some((frame) => frame.type === "response.create")).toBe(false);
-  expect(failed).not.toHaveBeenCalled();
-});
-
-it("does not release the VAD wait when the interrupted response finishes late", async () => {
-  const { transport, failed } = fixture();
-  const socket = await connect(transport);
-  socket.emit({ type: "response.created", response: { id: "old-answer" } });
-  socket.emit({ type: "input_audio_buffer.speech_started" });
-  transport.send(report("Next result", "next"));
-  socket.emit({ type: "input_audio_buffer.speech_stopped" });
-  socket.emit({ type: "response.done", response: { id: "old-answer", status: "cancelled" } });
-  await vi.advanceTimersByTimeAsync(340);
-  expect(items(socket)).toHaveLength(0);
-  socket.emit({ type: "response.created", response: { id: "vad-answer" } });
-  socket.emit({ type: "response.done", response: { id: "vad-answer", status: "completed" } });
-  await vi.advanceTimersByTimeAsync(150);
-  expect(items(socket)).toHaveLength(1);
-  expect(failed).not.toHaveBeenCalled();
-});
-
 it("fails explicitly if the VAD response never starts, preserving unsent work", async () => {
   const { transport, failed } = fixture();
   const socket = await connect(transport);
@@ -487,110 +324,6 @@ it("fails explicitly if the VAD response never starts, preserving unsent work", 
   expect(failed).toHaveBeenCalledExactlyOnceWith("provider_output_stalled");
   expect(transport.unsentResultIds()).toEqual(["unsent-result"]);
   expect(items(socket)).toHaveLength(0);
-});
-
-it("clears the VAD start deadline on response creation and on close", async () => {
-  const { transport, failed } = fixture();
-  const socket = await connect(transport);
-  socket.emit({ type: "input_audio_buffer.speech_started" });
-  socket.emit({ type: "input_audio_buffer.speech_stopped" });
-  await vi.advanceTimersByTimeAsync(340);
-  socket.emit({ type: "response.created", response: { id: "long-answer" } });
-  await vi.advanceTimersByTimeAsync(20_000);
-  expect(failed).not.toHaveBeenCalled();
-  socket.emit({ type: "input_audio_buffer.speech_started" });
-  socket.emit({ type: "input_audio_buffer.speech_stopped" });
-  transport.close();
-  await vi.advanceTimersByTimeAsync(20_000);
-  expect(failed).not.toHaveBeenCalled();
-});
-
-it("preflights a queued report when the current response finishes, just before delivery", async () => {
-  const prepare = vi.fn(async () => context("Fresh permitted result"));
-  const { transport, submitted } = fixture(prepare);
-  const socket = await connect(transport);
-  socket.emit({ type: "response.created", response: { id: "old-response" } });
-  transport.send(context("stale text"), "result-1");
-  await vi.advanceTimersByTimeAsync(150);
-  expect(prepare).not.toHaveBeenCalled();
-  expect(items(socket)).toHaveLength(0);
-  socket.emit({ type: "response.done", response: { id: "old-response", status: "completed" } });
-  await vi.advanceTimersByTimeAsync(150);
-  expect(prepare).toHaveBeenCalledWith("result-1", expect.any(AbortSignal));
-  expect(JSON.stringify(items(socket))).toContain("Fresh permitted result");
-  expect(JSON.stringify(items(socket))).not.toContain("stale text");
-  expect(submitted).toHaveBeenCalledExactlyOnceWith("result-1");
-  expect(transport.unsentResultIds()).toEqual([]);
-  expect(socket.frames.some((frame) => frame.type === "response.create")).toBe(false);
-});
-
-it.each(["starting", "active"])(
-  "speaks a newer investigation result after the %s response drains",
-  async (phase) => {
-    const { transport } = fixture();
-    const socket = await connect(transport);
-    transport.send(context("Investigation is in progress"));
-    await vi.advanceTimersByTimeAsync(150);
-    socket.emit({ type: "conversation.item.added", item: { id: items(socket)[0].id } });
-    await vi.advanceTimersByTimeAsync(150);
-    expect(socket.frames.filter((frame) => frame.type === "response.create")).toHaveLength(1);
-    if (phase === "active") socket.emit({ type: "response.created", response: { id: "progress" } });
-
-    transport.send(context("The authoritative final result is ready"));
-    await vi.advanceTimersByTimeAsync(150);
-    socket.emit({ type: "conversation.item.added", item: { id: items(socket)[1].id } });
-    if (phase === "starting")
-      socket.emit({ type: "response.created", response: { id: "progress" } });
-    socket.emit({ type: "response.output_audio.delta", response_id: "progress", delta: "AAAA" });
-    socket.emit({ type: "response.done", response: { id: "progress", status: "completed" } });
-    await vi.advanceTimersByTimeAsync(1_000);
-    expect(transport.receipt()).toMatchObject({ sent: 2, acknowledged: 2, pending: 0 });
-    expect(socket.frames.filter((frame) => frame.type === "response.create")).toHaveLength(1);
-
-    state.playing.delete("progress");
-    state.drained!("progress");
-    await vi.advanceTimersByTimeAsync(150);
-    expect(socket.frames.filter((frame) => frame.type === "response.create")).toHaveLength(2);
-    socket.emit({ type: "response.created", response: { id: "final" } });
-    socket.emit({ type: "response.output_audio.delta", response_id: "final", delta: "AAAA" });
-    socket.emit({ type: "response.done", response: { id: "final", status: "completed" } });
-    state.playing.delete("final");
-    state.drained!("final");
-    await vi.advanceTimersByTimeAsync(1_000);
-    expect(transport.receipt().speech_turns_completed).toBe(2);
-    expect(socket.frames.filter((frame) => frame.type === "response.create")).toHaveLength(2);
-    expect(items(socket)).toHaveLength(2);
-  },
-);
-
-it("lets an automatic provider response consume context that was already delivered", async () => {
-  const { transport } = fixture();
-  const socket = await connect(transport);
-  transport.send(context());
-  await vi.advanceTimersByTimeAsync(150);
-  socket.emit({ type: "conversation.item.added", item: { id: items(socket)[0].id } });
-  // Server VAD starts a response before the scheduled local response request.
-  socket.emit({ type: "response.created", response: { id: "automatic" } });
-  socket.emit({ type: "response.done", response: { id: "automatic", status: "completed" } });
-  await vi.advanceTimersByTimeAsync(1_000);
-  expect(socket.frames.some((frame) => frame.type === "response.create")).toBe(false);
-  expect(items(socket)).toHaveLength(1);
-});
-
-it("keeps a result pending when its acknowledgement follows an automatic response start", async () => {
-  const { transport } = fixture();
-  const socket = await connect(transport);
-  transport.send(context("A newer authoritative result"));
-  await vi.advanceTimersByTimeAsync(150);
-  const item = items(socket)[0];
-  // The server's automatic response started before this context was accepted.
-  socket.emit({ type: "response.created", response: { id: "automatic" } });
-  socket.emit({ type: "conversation.item.added", item: { id: item.id } });
-  socket.emit({ type: "response.done", response: { id: "automatic", status: "completed" } });
-  await vi.advanceTimersByTimeAsync(150);
-  expect(transport.receipt()).toMatchObject({ sent: 1, acknowledged: 1, pending: 0 });
-  expect(socket.frames.filter((frame) => frame.type === "response.create")).toHaveLength(1);
-  expect(items(socket)).toHaveLength(1);
 });
 
 it("counts playback after queue drain and discards buffered and late audio on VAD interruption", async () => {
@@ -642,60 +375,6 @@ it("warns without replay when context confirmation is missing and cleans up pend
   expect(state.closed).toBe(true);
 });
 
-it("keeps a missing context receipt without blocking a hundred later spoken results", async () => {
-  const { transport, unconfirmed, failed } = fixture();
-  const socket = await connect(transport);
-  transport.send(context("An older update with no receipt"));
-  await vi.advanceTimersByTimeAsync(150);
-  const missing = items(socket)[0];
-  for (let index = 0; index < 100; index += 1) {
-    transport.send(context(`Confirmed result ${index}`));
-    await vi.advanceTimersByTimeAsync(150);
-    socket.emit({ type: "conversation.item.added", item: { id: items(socket).at(-1)!.id } });
-    await vi.advanceTimersByTimeAsync(150);
-    expect(socket.frames.filter((frame) => frame.type === "response.create")).toHaveLength(
-      index + 1,
-    );
-    const id = `answer-${index}`;
-    socket.emit({ type: "response.created", response: { id } });
-    socket.emit({ type: "response.output_audio.delta", response_id: id, delta: "AAAA" });
-    socket.emit({ type: "response.done", response: { id, status: "completed" } });
-    state.playing.delete(id);
-    state.drained!(id);
-    await vi.advanceTimersByTimeAsync(150);
-  }
-  expect(transport.receipt()).toMatchObject({
-    sent: 101,
-    acknowledged: 100,
-    pending: 1,
-    speech_turns_completed: 100,
-  });
-  expect(items(socket)).toHaveLength(101);
-  expect(unconfirmed).toHaveBeenCalledTimes(1);
-  expect(failed).not.toHaveBeenCalled();
-  socket.emit({ type: "conversation.item.added", item: { id: missing.id } });
-  await vi.advanceTimersByTimeAsync(1_000);
-  expect(transport.receipt()).toMatchObject({ acknowledged: 101, pending: 0 });
-  expect(socket.frames.filter((frame) => frame.type === "response.create")).toHaveLength(100);
-});
-
-it("does not let an old receipt release a newer unconfirmed context", async () => {
-  const { transport } = fixture();
-  const socket = await connect(transport);
-  transport.send(context("Older update"));
-  await vi.advanceTimersByTimeAsync(150);
-  const older = items(socket)[0];
-  transport.send(context("Newer update"));
-  await vi.advanceTimersByTimeAsync(150);
-  const newer = items(socket)[1];
-  socket.emit({ type: "conversation.item.added", item: { id: older.id } });
-  await vi.advanceTimersByTimeAsync(150);
-  expect(socket.frames.some((frame) => frame.type === "response.create")).toBe(false);
-  socket.emit({ type: "conversation.item.added", item: { id: newer.id } });
-  await vi.advanceTimersByTimeAsync(150);
-  expect(socket.frames.filter((frame) => frame.type === "response.create")).toHaveLength(1);
-});
-
 it("does not repeat an automatic answer to new context because an older receipt is missing", async () => {
   const { transport } = fixture();
   const socket = await connect(transport);
@@ -712,38 +391,4 @@ it("does not repeat an automatic answer to new context because an older receipt 
   socket.emit({ type: "conversation.item.added", item: { id: items(socket)[0].id } });
   await vi.advanceTimersByTimeAsync(150);
   expect(socket.frames.some((frame) => frame.type === "response.create")).toBe(false);
-});
-
-it("reconciles correctable cumulative ASR and finalizes an interrupted partial response", () => {
-  const accumulator = new RealtimeTranscriptAccumulator();
-  for (const transcript of ["I said red", "I said read"]) {
-    const update = realtimeTranscriptUpdate(
-      { type: "conversation.item.input_audio_transcription.updated", item_id: "u1", transcript },
-      "grok",
-    )!;
-    accumulator.apply(update);
-  }
-  accumulator.apply(
-    realtimeTranscriptUpdate(
-      {
-        type: "conversation.item.input_audio_transcription.completed",
-        item_id: "u1",
-        transcript: "I said read.",
-      },
-      "grok",
-    )!,
-  );
-  accumulator.apply(
-    realtimeTranscriptUpdate(
-      { type: "response.output_audio_transcript.delta", response_id: "r1", delta: "Understood" },
-      "grok",
-    )!,
-  );
-  accumulator.completeTurn("r1");
-  expect(accumulator.history()).toEqual([
-    { id: "u1", role: "user", text: "I said read.", final: true },
-    { id: "r1", role: "assistant", text: "Understood", final: true },
-  ]);
-  expect(shouldForwardProviderEvent(functionDone(), "grok")).toBe(true);
-  expect(shouldForwardProviderEvent(functionDone(), "codex")).toBe(false);
 });

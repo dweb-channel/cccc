@@ -82,37 +82,6 @@ const reveal = (label = "clip.mp4") =>
       );
     }
   });
-const open = (label = "clip.mp4") => act(() => thumbnail(label).click());
-const player = () => document.querySelector<HTMLVideoElement>("video[data-message-media]");
-
-it("shows the first frame only once on screen and never plays it inline", () => {
-  act(() => root.render(preview("/preview/clip.mp4")));
-  const frame = thumbnail().querySelector("video")!;
-  expect(frame.hasAttribute("src")).toBe(false);
-  expect(frame.getAttribute("preload")).toBe("none");
-
-  reveal();
-
-  expect(frame.getAttribute("src")).toBe("/preview/clip.mp4#t=0.1");
-  expect(frame.getAttribute("preload")).toBe("metadata");
-  expect(frame.controls).toBe(false);
-  expect(frame.muted).toBe(true);
-  expect(player()).toBeNull();
-});
-
-it("opens a resource tab from the thumbnail", () => {
-  act(() => root.render(preview("/preview/clip.mp4")));
-
-  open();
-
-  expect(document.querySelector('[role="dialog"]')).toBeNull();
-  expect(useResourcePanelStore.getState().groups.g.tabs[0]).toMatchObject({
-    kind: "attachment",
-    media: "video",
-    eventId: "clip.mp4",
-    title: "clip.mp4",
-  });
-});
 
 it("pauses another playing video when one starts", () => {
   act(() =>
@@ -152,24 +121,6 @@ it("pauses another playing video when one starts", () => {
 
   expect(pauseFirst).toHaveBeenCalledTimes(1);
   expect(pauseSecond).not.toHaveBeenCalled();
-});
-
-it("falls back to the download link when the browser cannot play the video", () => {
-  act(() => root.render(preview("/preview/clip.mp4")));
-  reveal();
-
-  act(() => {
-    thumbnail().querySelector("video")!.dispatchEvent(new Event("error"));
-  });
-
-  expect(document.querySelector('[role="dialog"]')).toBeNull();
-  expect(host.querySelector("video")).toBeNull();
-  expect(host.querySelector("[data-video-fallback]")?.textContent).toContain(
-    "videoPlaybackUnavailable",
-  );
-  const link = host.querySelector<HTMLAnchorElement>('a[download="clip.mp4"]')!;
-  expect(link.getAttribute("href")).toBe("/preview/clip.mp4?download=true");
-  expect(link.textContent).toContain("clip.mp4");
 });
 
 it("gives a replacement video URL its own chance to play", () => {

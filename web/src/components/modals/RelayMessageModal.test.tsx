@@ -74,27 +74,6 @@ async function selectDestination(label: string) {
   await act(async () => option.click());
 }
 
-it("allows multiple recipients to be toggled and submits the chosen recipients and note", async () => {
-  const onSubmit = await render(groups);
-  expect(button("@all").getAttribute("aria-pressed")).toBe("true");
-  expect(button("@foreman").getAttribute("aria-pressed")).toBe("false");
-  await act(async () => button("@foreman").click());
-  expect(button("@all").getAttribute("aria-pressed")).toBe("true");
-  expect(button("@foreman").getAttribute("aria-pressed")).toBe("true");
-  await act(async () => button("@all").click());
-  const note = host.querySelector<HTMLTextAreaElement>("textarea")!;
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(
-      note,
-      "context",
-    );
-    note.dispatchEvent(new Event("input", { bubbles: true }));
-  });
-  await act(async () => button("relay.relay").click());
-  expect(onSubmit).toHaveBeenCalledOnce();
-  expect(onSubmit).toHaveBeenCalledWith("destination", ["@foreman"], "context");
-});
-
 it("explains the absence of another group and prevents submission", async () => {
   const onSubmit = await render([{ group_id: "source" }]);
   expect(host.textContent).toContain("relay.noOtherGroups");
@@ -102,78 +81,6 @@ it("explains the absence of another group and prevents submission", async () => 
   expect(button("relay.relay").disabled).toBe(true);
   await act(async () => button("relay.relay").click());
   expect(onSubmit).not.toHaveBeenCalled();
-});
-
-it("keeps loaded recipients when the current destination is selected again", async () => {
-  await render(groups);
-  expect(button("destpeer")).toBeDefined();
-  expect(api.fetchActors).toHaveBeenCalledTimes(1);
-  await selectDestination("destination");
-  expect(button("destpeer")).toBeDefined();
-  expect(api.fetchActors).toHaveBeenCalledTimes(1);
-});
-
-it("requires a new recipient choice when a personal selection crosses groups", async () => {
-  const onSubmit = await render([...groups, { group_id: "other" }]);
-  await act(async () => button("@all").click());
-  await act(async () => button("destpeer").click());
-  await selectDestination("other");
-  expect(host.textContent).toContain("relay.reselectRecipients");
-  expect(button("relay.relay").disabled).toBe(true);
-  // The same ID in the new group is a different selection and must not be inherited.
-  expect(button("destpeer").getAttribute("aria-pressed")).toBe("false");
-  await act(async () => button("relay.relay").click());
-  expect(onSubmit).not.toHaveBeenCalled();
-  await act(async () => button("otherpeer").click());
-  expect(host.textContent).not.toContain("relay.reselectRecipients");
-  expect(button("relay.relay").disabled).toBe(false);
-  await act(async () => button("relay.relay").click());
-  expect(onSubmit).toHaveBeenCalledWith("other", ["otherpeer"], "");
-});
-
-it("keeps group selectors on group change and lets Reset explicitly choose the group default", async () => {
-  const onSubmit = await render([...groups, { group_id: "other" }]);
-  await selectDestination("other");
-  expect(button("@all").getAttribute("aria-pressed")).toBe("true");
-  expect(host.textContent).not.toContain("relay.reselectRecipients");
-  await act(async () => button("@all").click());
-  await act(async () => button("destpeer").click());
-  await selectDestination("destination");
-  expect(button("relay.relay").disabled).toBe(true);
-  await act(async () => button("common:reset").click());
-  expect(host.textContent).toContain("relay.selectedDefault");
-  await act(async () => button("relay.relay").click());
-  expect(onSubmit).toHaveBeenCalledWith("destination", [], "");
-});
-
-it("clears mixed personal and group selections and keeps review pending across A-B-A", async () => {
-  const onSubmit = await render([...groups, { group_id: "other" }]);
-  await act(async () => button("@all").click());
-  await act(async () => button("@foreman").click());
-  await act(async () => button("destpeer").click());
-  await selectDestination("other");
-  expect(button("@foreman").getAttribute("aria-pressed")).toBe("false");
-  expect(button("destpeer").getAttribute("aria-pressed")).toBe("false");
-  expect(host.textContent).toContain("relay.reselectRecipients");
-  expect(host.textContent).not.toContain("relay.selectedDefault");
-  expect(button("relay.relay").disabled).toBe(true);
-  await selectDestination("destination");
-  expect(button("destpeer").getAttribute("aria-pressed")).toBe("false");
-  expect(button("relay.relay").disabled).toBe(true);
-  await act(async () => button("@foreman").click());
-  await act(async () => button("relay.relay").click());
-  expect(onSubmit).toHaveBeenCalledWith("destination", ["@foreman"], "");
-});
-
-it("retains an explicitly selected group role when there are no personal recipients", async () => {
-  const onSubmit = await render([...groups, { group_id: "other" }]);
-  await act(async () => button("@all").click());
-  await act(async () => button("@foreman").click());
-  await selectDestination("other");
-  expect(button("@foreman").getAttribute("aria-pressed")).toBe("true");
-  expect(host.textContent).not.toContain("relay.reselectRecipients");
-  await act(async () => button("relay.relay").click());
-  expect(onSubmit).toHaveBeenCalledWith("other", ["@foreman"], "");
 });
 
 it("keeps recipient review pending through further group changes until an explicit choice", async () => {

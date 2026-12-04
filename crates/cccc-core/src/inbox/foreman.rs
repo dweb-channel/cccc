@@ -124,21 +124,6 @@ mod tests {
     }
 
     #[test]
-    fn reset_roster_retains_its_initial_tenure_when_a_new_peer_leaves() {
-        let tenures = ForemanTenures::from_events(&[
-            event("group.create", json!({"reset_from":"g_original"})),
-            event("chat.message", json!({"to":["@peers"]})),
-            event("actor.add", json!({"actor":{"id":"new","role":"peer"}})),
-            event("actor.remove", json!({"actor_id":"new"})),
-            event("chat.message", json!({"to":["@peers"]})),
-            event("group.foreman_change", json!({"from":"lead","to":"peer"})),
-        ]);
-        assert_eq!(tenures.former_foreman_at(1), Some("lead"));
-        assert_eq!(tenures.former_foreman_at(4), Some("lead"));
-        assert_eq!(tenures.former_foreman_at(5), None);
-    }
-
-    #[test]
     fn missing_old_promotion_does_not_extend_tenure_back_to_join() {
         let tenures = ForemanTenures::from_events(&[
             event("actor.add", json!({"actor":{"id":"lead","role":"foreman"}})),

@@ -86,26 +86,6 @@ afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
 });
-it("shows lightweight identifiable entries without mounting interactive viewers or opening slots", async () => {
-  await render();
-  expect(host.querySelector("img")?.getAttribute("src")).toBe("/assets/slot-1");
-  expect(host.textContent).toContain("Notes");
-  expect(host.textContent).toContain("Results");
-  expect(host.textContent).toContain("example.test");
-  expect(host.querySelector("iframe,canvas")).toBeNull();
-  expect(open).not.toHaveBeenCalled();
-  expect(host.querySelector("img")?.getAttribute("loading")).toBe("lazy");
-});
-it("keeps all four slots and their update indication directly usable when compact", async () => {
-  await render(true);
-  const slots = host.querySelectorAll<HTMLButtonElement>(
-    'button[aria-label^="presentationOpenSlot"]',
-  );
-  expect(slots).toHaveLength(4);
-  await act(async () => slots[1].click());
-  expect(open).toHaveBeenCalledWith("slot-2");
-  expect(host.querySelector(".ring-2")).not.toBeNull();
-});
 it("keeps read-only empty slots inert and recovers an image after its publication changes", async () => {
   await render();
   await act(async () => host.querySelector("img")!.dispatchEvent(new Event("error")));

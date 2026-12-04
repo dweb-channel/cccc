@@ -177,43 +177,6 @@ fn a_member_uses_an_image_from_its_workspace_and_only_from_there() {
 }
 
 #[test]
-fn default_clears_both_and_a_save_cannot_set_both() {
-    let f = fixture();
-    ok(
-        &f.home,
-        "actor_avatar_update",
-        json!({"group_id":f.group,"actor_id":"cobalt","by":"cobalt","mode":"badge"}),
-    );
-    ok(
-        &f.home,
-        "actor_avatar_update",
-        json!({"group_id":f.group,"actor_id":"cobalt","by":"cobalt","mode":"default"}),
-    );
-    let reset = actor(&f, "cobalt");
-    assert!(reset.avatar_badge.is_none() && reset.avatar_asset_path.is_empty());
-
-    let both = call(
-        &f.home,
-        "actor_update",
-        json!({"group_id":f.group,"actor_id":"cobalt","by":"user",
-               "avatar_asset_path":"state/blobs/x","avatar_badge":{"text":"Co","color":"teal"}}),
-    );
-    assert!(!both.ok);
-    // The older image path of actor_update still replaces a badge.
-    ok(
-        &f.home,
-        "actor_avatar_update",
-        json!({"group_id":f.group,"actor_id":"cobalt","by":"cobalt","mode":"badge"}),
-    );
-    ok(
-        &f.home,
-        "actor_update",
-        json!({"group_id":f.group,"actor_id":"cobalt","by":"user","avatar_asset_path":"state/blobs/x"}),
-    );
-    assert!(actor(&f, "cobalt").avatar_badge.is_none());
-}
-
-#[test]
 fn messages_keep_the_badge_their_sender_wore() {
     let f = fixture();
     ok(

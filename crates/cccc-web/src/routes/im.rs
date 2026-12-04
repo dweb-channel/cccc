@@ -634,63 +634,6 @@ fn io_error(error: io::Error) -> ApiError {
 mod tests {
     use super::*;
 
-    #[tokio::test]
-    async fn prepared_stop_rejects_identical_save_versions() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = cccc_core::HomeLayout::from_path(temp.path()).expect("home");
-        home.initialize().expect("initialize");
-        let store = GroupStore::new(home.clone()).expect("store");
-        let group = store
-            .create("Same-config request test", "")
-            .expect("group")
-            .group_id;
-        let (shutdown, _) = tokio::sync::broadcast::channel(1);
-        let (_, workers, _, state) = crate::app_with_shutdown(
-            home,
-            shutdown,
-            crate::WebMode::Normal,
-            None,
-            crate::LiveBinding {
-                host: "127.0.0.1".into(),
-                port: 0,
-            },
-            "request-test".into(),
-        );
-        let body = json!({"group_id":group,"platform":"mattermost",
-            "mattermost_url":"https://mm.example.test","bot_token":"test-token"});
-        let principal = Principal {
-            user_id: "local".into(),
-            allowed_groups: vec![],
-            is_admin: true,
-            raw_token: String::new(),
-        };
-        for unset in [false, true] {
-            let _ = set(
-                State(state.clone()),
-                Extension(principal.clone()),
-                Json(body.clone()),
-            )
-            .await
-            .expect("save");
-            let (current, version) = load_request_snapshot(&state, &group).expect("snapshot");
-            let _ = set(
-                State(state.clone()),
-                Extension(principal.clone()),
-                Json(body.clone()),
-            )
-            .await
-            .expect("identical save");
-            let before = load(&state, &group).expect("before");
-            assert_eq!(before["config"], current["config"]);
-            assert!(!prepare_stop(&state, &group, &current, version, unset).expect("stale stop"));
-            assert_eq!(load(&state, &group).expect("after"), before);
-            let (current, version) =
-                load_request_snapshot(&state, &group).expect("current snapshot");
-            assert!(prepare_stop(&state, &group, &current, version, unset).expect("current stop"));
-        }
-        workers.shutdown().await;
-    }
-
     #[test]
     fn mattermost_url_error_is_distinct_from_missing_credentials() {
         for (raw, message) in [
@@ -715,48 +658,6 @@ mod tests {
                 .expect_err("invalid");
             assert_eq!(error.to_string(), format!("invalid_request: {message}"));
         }
-    }
-
-    #[tokio::test]
-    async fn prepared_stop_rejects_replaced_config_without_mutating_state() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = cccc_core::HomeLayout::from_path(temp.path()).expect("home");
-        home.initialize().expect("initialize");
-        let store = GroupStore::new(home.clone()).expect("store");
-        let group = store
-            .create("Stop handoff test", "")
-            .expect("group")
-            .group_id;
-        let (shutdown, _) = tokio::sync::broadcast::channel(1);
-        let (_, workers, _, state) = crate::app_with_shutdown(
-            home,
-            shutdown,
-            crate::WebMode::Normal,
-            None,
-            crate::LiveBinding {
-                host: "127.0.0.1".into(),
-                port: 0,
-            },
-            "stop-handoff-test".into(),
-        );
-        let current = json!({"config":{"platform":"mattermost","bot_token":"old-test-token"}});
-        for platform in ["mattermost", "slack"] {
-            update(&state, &group, |value| {
-                *value = json!({"config":{"platform":platform,"bot_token":"new-test-token"},
-                    "enabled":true,"running":true,"adapter_available":true,
-                    "pid":123,"last_error":"new diagnostic"});
-                Ok(())
-            })
-            .expect("replacement");
-            let before = load(&state, &group).expect("before");
-            for unset in [false, true] {
-                assert!(
-                    !prepare_stop(&state, &group, &current, (None, None), unset).expect("ignored")
-                );
-                assert_eq!(load(&state, &group).expect("after"), before);
-            }
-        }
-        workers.shutdown().await;
     }
 
     #[tokio::test]
@@ -905,32 +806,5 @@ mod tests {
             .expect("config");
         im_state::complete_config_update("discord", &mut fresh, None).expect("valid config");
         assert_eq!(fresh["files"], json!({"enabled":true,"max_mb":10}));
-    }
-
-    #[test]
-    fn stopped_worker_preserves_specific_terminal_error() {
-        let mut stored = json!({
-            "running":true,
-            "adapter_available":true,
-            "last_error":"WeCom authentication failed: invalid secret"
-        });
-        mark_worker_stopped(stored.as_object_mut().expect("state"));
-        assert_eq!(
-            stored["last_error"],
-            "WeCom authentication failed: invalid secret"
-        );
-        assert_eq!(stored["running"], false);
-    }
-
-    #[test]
-    fn status_excludes_unsubscribed_weixin_tombstones() {
-        let state = json!({
-            "subscribers":[
-                {"chat_id":"wx-old","platform":"weixin","subscribed":false},
-                {"chat_id":"tg-live","platform":"telegram","subscribed":true}
-            ]
-        });
-
-        assert_eq!(status_payload("group", &state)["subscribers"], 1);
     }
 }

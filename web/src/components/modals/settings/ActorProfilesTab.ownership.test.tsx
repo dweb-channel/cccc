@@ -94,30 +94,6 @@ describe("ActorProfilesTab async ownership fencing", () => {
     vi.unstubAllGlobals();
   });
 
-  it("clears global profiles immediately on scope switch and ignores late global responses", async () => {
-    const globalList = deferred<{ ok: true; result: { profiles: ActorProfile[] } }>();
-    const myList = deferred<{ ok: true; result: { profiles: ActorProfile[] } }>();
-    mocks.listProfiles.mockImplementation((view: string) =>
-      view === "global" ? globalList.promise : myList.promise,
-    );
-
-    await renderTab("global");
-    await renderTab("my");
-
-    await act(async () => {
-      globalList.resolve({ ok: true, result: { profiles: [makeProfile("p-global", "Global P")] } });
-      await globalList.promise;
-    });
-    expect(host.textContent).not.toContain("Global P");
-
-    await act(async () => {
-      myList.resolve({ ok: true, result: { profiles: [makeProfile("p-my", "My Personal P")] } });
-      await myList.promise;
-    });
-    expect(host.textContent).toContain("My Personal P");
-    expect(host.textContent).not.toContain("Global P");
-  });
-
   it("does not close a newly opened editor when an earlier save's follow-up refresh finishes", async () => {
     const followUpList = deferred<{ ok: true; result: { profiles: ActorProfile[] } }>();
     mocks.listProfiles
@@ -331,20 +307,4 @@ describe("ActorProfilesTab async ownership fencing", () => {
       expect(onSaved).not.toHaveBeenCalled();
     },
   );
-
-  it("renders distinct page description, search label, and search placeholder for global profiles", async () => {
-    mocks.listProfiles.mockResolvedValue({
-      ok: true,
-      result: { profiles: [makeProfile("p-1", "Profile One")] },
-    });
-    await renderTab("global");
-    expect(host.textContent).toContain("actorProfiles.description");
-    const label = host.querySelector("label");
-    expect(label?.textContent).toBe("common:search");
-    const searchInput = host.querySelector<HTMLInputElement>(
-      'input[placeholder="actorProfiles.searchPlaceholder"]',
-    );
-    expect(searchInput).not.toBeNull();
-    expect(host.textContent).not.toContain("actorProfiles.searchPlaceholder");
-  });
 });

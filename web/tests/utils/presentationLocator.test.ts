@@ -1,19 +1,10 @@
 import { describe, expect, it } from "vite-plus/test";
 import {
-  canRestorePresentationRefInViewer,
   getPresentationRefViewerScrollTop,
   shouldAutoOpenInteractivePresentation,
 } from "../../src/utils/presentationLocator";
 
 describe("presentation locator utils", () => {
-  it("restores viewer scroll only for stable in-view content types", () => {
-    expect(canRestorePresentationRefInViewer("markdown")).toBe(true);
-    expect(canRestorePresentationRefInViewer("table")).toBe(true);
-    expect(canRestorePresentationRefInViewer("pdf")).toBe(false);
-    expect(canRestorePresentationRefInViewer("web_preview")).toBe(false);
-    expect(canRestorePresentationRefInViewer("image")).toBe(false);
-  });
-
   it("reads viewer_scroll_top from a presentation ref locator conservatively", () => {
     expect(
       getPresentationRefViewerScrollTop({

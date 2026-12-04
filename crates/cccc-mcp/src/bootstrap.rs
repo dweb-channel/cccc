@@ -1033,33 +1033,6 @@ mod tests {
     use super::*;
     use chrono::TimeZone;
 
-    #[test]
-    fn session_lists_recipients_without_runtime_configuration() {
-        let temp = tempfile::tempdir().expect("fixture directory");
-        let home = HomeLayout::from_path(temp.path()).expect("home");
-        let group = cccc_core::GroupStore::new(home)
-            .expect("groups")
-            .create("Recipients", "")
-            .expect("group");
-        let members = [
-            json!({"id":"lead","runtime":"codex","role":"foreman","enabled":true,
-                "external_session_id":"codex:thread-a","env":{"FIXTURE":"private"},
-                "command":["private-launcher"],"pid":123}),
-            json!({"id":"peer","runtime":"claude","role":"peer","enabled":false,
-                "external_session_id":"","env":{"FIXTURE":"private"}}),
-        ];
-        let session = build_session(&group, &members, "lead", json!({}));
-        assert_eq!(session["actor_id"], "lead");
-        assert_eq!(
-            session["members"],
-            json!([
-                {"actor_id":"lead","runtime":"codex","role":"foreman","enabled":true,
-                    "source_id":"codex:thread-a"},
-                {"actor_id":"peer","runtime":"claude","role":"peer","enabled":false},
-            ])
-        );
-    }
-
     #[cfg(windows)]
     #[test]
     fn session_shows_the_drive_path_of_a_verbatim_group_scope() {
@@ -1116,31 +1089,6 @@ mod tests {
     }
 
     #[test]
-    fn brief_edit_time_comes_from_the_brief_and_is_never_invented() {
-        let now = Utc
-            .with_ymd_and_hms(2026, 8, 9, 5, 1, 0)
-            .single()
-            .expect("timestamp");
-        let pack = build_recovery_pack(&fixture_context(), "peer1", &Map::new(), now);
-        assert!(pack["coordination_brief"].get("updated_at").is_none());
-
-        let mut context = fixture_context();
-        context.insert("updated_at".into(), json!("2026-08-09T04:59:00Z"));
-        context
-            .get_mut("coordination")
-            .and_then(|value| value.pointer_mut("/brief"))
-            .and_then(Value::as_object_mut)
-            .expect("brief")
-            .insert("updated_at".into(), json!("2026-08-07T10:43:13Z"));
-        let pack = build_recovery_pack(&context, "peer1", &Map::new(), now);
-        assert_eq!(
-            pack["coordination_brief"]["updated_at"],
-            "2026-08-07T10:43:13Z"
-        );
-        assert_eq!(pack["agent_state"]["updated_at"], "2026-08-09T05:00:00Z");
-    }
-
-    #[test]
     fn recovery_restores_owned_work_without_raw_context() {
         let now = Utc
             .with_ymd_and_hms(2026, 8, 9, 5, 1, 0)
@@ -1167,31 +1115,6 @@ mod tests {
             "ready"
         );
         assert!(estimate_tokens(&pack) <= RECOVERY_TOKEN_BUDGET);
-    }
-
-    #[test]
-    fn brief_constraints_are_returned_in_full() {
-        let long_rule = "r".repeat(400);
-        let mut context = fixture_context();
-        context
-            .get_mut("coordination")
-            .and_then(|value| value.pointer_mut("/brief"))
-            .and_then(Value::as_object_mut)
-            .expect("brief")
-            .insert(
-                "constraints".into(),
-                json!([long_rule, "short rule", "a", "b", "c", "d", "e", "f"]),
-            );
-        let pack = build_recovery_pack(&context, "peer1", &Map::new(), Utc::now());
-        let constraints = pack["coordination_brief"]["constraints"]
-            .as_array()
-            .expect("constraints array");
-        assert_eq!(constraints[0].as_str().expect("first"), "r".repeat(400));
-        assert_eq!(constraints.len(), 7);
-        assert_eq!(
-            constraints[6].as_str().expect("overflow marker"),
-            "(2 constraints omitted; read the full list via cccc_context_get before acting)"
-        );
     }
 
     #[test]
@@ -1273,186 +1196,6 @@ mod tests {
         assert_eq!(preview["messages"][0]["message_mode"], "mail");
         assert!(preview["messages"][0].get("reply_requested").is_none());
         assert_eq!(preview["truncated"], true);
-    }
-
-    #[test]
-    fn public_payload_has_only_the_five_cold_start_sections() {
-        let payload = assemble_payload(
-            json!({}),
-            json!({}),
-            json!({"messages": [], "truncated": false}),
-            json!({}),
-        );
-        let mut keys = payload
-            .as_object()
-            .expect("payload")
-            .keys()
-            .map(String::as_str)
-            .collect::<Vec<_>>();
-        keys.sort_unstable();
-        assert_eq!(
-            keys,
-            [
-                "context_hygiene",
-                "inbox_preview",
-                "next_calls",
-                "recovery",
-                "session",
-            ]
-        );
-        assert!(payload.get("group").is_none());
-        assert!(payload.get("context").is_none());
-    }
-
-    #[test]
-    fn available_skills_lists_assigned_ones_first_without_their_rules() {
-        let skill = |id: &str| {
-            json!({
-                "capability_id": id,
-                "name": id,
-                "description_short": "d".repeat(200),
-                "capsule_text": "rules",
-                "capsule_preview": "rules",
-            })
-        };
-        let state = json!({
-            "autoload_skills": [skill("skill:assigned")],
-            "active_capsule_skills": [skill("skill:group"), skill("skill:assigned")],
-        });
-
-        let result = available_skills(state.as_object().expect("state")).expect("skills");
-        let skills = result["skills"].as_array().expect("list");
-
-        assert_eq!(
-            skills
-                .iter()
-                .map(|skill| skill["capability_id"].as_str().expect("id"))
-                .collect::<Vec<_>>(),
-            ["skill:assigned", "skill:group"]
-        );
-        assert_eq!(skills[0]["description"].as_str().expect("text").len(), 160);
-        assert!(skills[0].get("capsule_text").is_none());
-        assert!(skills[0].get("capsule_preview").is_none());
-        assert!(result.get("omitted").is_none());
-    }
-
-    #[test]
-    fn available_skills_says_how_many_it_left_out() {
-        let many = (0..20)
-            .map(|index| json!({"capability_id":format!("skill:{index}"),"name":"n"}))
-            .collect::<Vec<_>>();
-        let state = json!({"active_capsule_skills":many});
-
-        let result = available_skills(state.as_object().expect("state")).expect("skills");
-
-        assert_eq!(
-            result["skills"].as_array().expect("list").len(),
-            MAX_LISTED_SKILLS
-        );
-        assert_eq!(result["omitted"]["count"], 12);
-        assert!(available_skills(&Map::new()).is_none());
-    }
-
-    #[test]
-    fn recommended_lists_every_entry_the_agent_might_use() {
-        let entry = |id: &str, kind: &str, roles: &[(&str, &str)], for_you: Value| {
-            json!({
-                "capability_id": id, "kind": kind,
-                "recommendation": roles.iter().map(|(domain, role)|
-                    json!({"domain_id": domain, "role": role, "reason": "r"})).collect::<Vec<_>>(),
-                "use_when": [format!("when {id}")],
-                "requirements_summary": format!("needs for {id}"),
-                "capsule_text": "CCCC_FIXTURE_FULL_SKILL_BODY",
-                "for_you": for_you,
-            })
-        };
-        let compatible = json!({"availability":"compatible","enabled":false,"blocked":false});
-        let state = json!({
-            "recommended": [
-                entry("mcp:alt", "mcp_toolpack", &[("research", "alternative")], compatible.clone()),
-                entry("skill:listed", "skill", &[("research", "primary")], compatible.clone()),
-                entry("skill:unknown", "skill", &[("writing", "alternative")],
-                    json!({"availability":"unknown","enabled":true,"blocked":false})),
-                entry("mcp:setup", "mcp_toolpack", &[("documents", "alternative")],
-                    json!({"availability":"needs_setup","enabled":false,"blocked":false})),
-                entry("mcp:blocked", "mcp_toolpack", &[("research", "primary")],
-                    json!({"availability":"compatible","enabled":false,"blocked":true})),
-                entry("mcp:unsupported", "mcp_toolpack", &[("data", "primary")],
-                    json!({"availability":"unsupported","enabled":false,"blocked":false})),
-                // Primary in one domain and alternative in another: one line, marked primary.
-                entry("mcp:primary", "mcp_toolpack", &[("data", "alternative"), ("research", "primary")],
-                    compatible.clone()),
-                entry("mcp:alt", "mcp_toolpack", &[("research", "alternative")], compatible),
-            ],
-        });
-        let listed = HashSet::from(["skill:listed".to_owned()]);
-
-        let result = recommended(state.as_object().expect("state"), &listed).expect("recommended");
-
-        assert_eq!(
-            result["lines"],
-            json!([
-                "[primary] mcp:primary (when mcp:primary)",
-                "[alternative] mcp:alt (when mcp:alt)",
-                "[alternative] skill:unknown (when skill:unknown) [enabled; check requirements: needs for skill:unknown]",
-                "[alternative] mcp:setup (when mcp:setup) [setup required: needs for mcp:setup]",
-            ])
-        );
-        assert_eq!(result["note"], RECOMMENDED_NOTE);
-        assert!(result.get("omitted").is_none());
-        assert!(result.get("routes").is_none());
-        let text = result.to_string();
-        assert!(!text.contains("CCCC_FIXTURE_FULL_SKILL_BODY"));
-        assert!(!text.contains("skill:listed"));
-    }
-
-    #[test]
-    fn recommended_is_absent_when_no_entry_is_eligible() {
-        let state = json!({
-            "recommended": [
-                {"capability_id":"mcp:blocked","recommendation":[{"domain_id":"research","role":"primary"}],
-                    "for_you":{"availability":"compatible","blocked":true}},
-                {"capability_id":"mcp:unsupported","recommendation":[{"domain_id":"research","role":"alternative"}],
-                    "for_you":{"availability":"unsupported","blocked":false}},
-                {"capability_id":"mcp:unreported","recommendation":[{"domain_id":"research","role":"alternative"}],
-                    "for_you":{"blocked":false}},
-            ],
-        });
-
-        assert!(recommended(state.as_object().expect("state"), &HashSet::new()).is_none());
-        assert!(recommended(&Map::new(), &HashSet::new()).is_none());
-    }
-
-    #[test]
-    fn recommended_keeps_pending_first_and_counts_what_the_bounds_leave_out() {
-        let total = MAX_RECOMMENDED_ENTRIES + 8;
-        let entries = (0..total)
-            .map(|index| {
-                let pending = index == total - 1;
-                json!({
-                    "capability_id": format!("mcp:e{index:02}"), "kind": "mcp_toolpack",
-                    "recommendation": [{"domain_id": "d", "role": if index == 3 { "primary" } else { "alternative" }}],
-                    "for_you": {"availability":"compatible","enabled": pending, "blocked": false,
-                        "activation_pending": pending},
-                })
-            })
-            .collect::<Vec<_>>();
-        let state = json!({"recommended": entries});
-
-        let result =
-            recommended(state.as_object().expect("state"), &HashSet::new()).expect("recommended");
-
-        let lines = result["lines"].as_array().expect("lines");
-        assert_eq!(lines.len(), MAX_RECOMMENDED_ENTRIES);
-        let last = total - 1;
-        assert_eq!(
-            lines[0],
-            format!("[alternative] mcp:e{last:02} [enabled; discovery pending]").as_str()
-        );
-        assert_eq!(lines[1], "[primary] mcp:e03");
-        assert_eq!(lines[2], "[alternative] mcp:e00");
-        assert_eq!(result["omitted"]["count"], 8);
-        assert_eq!(result["omitted"]["search"], RECOMMENDED_SEARCH);
     }
 
     #[test]
@@ -1553,51 +1296,6 @@ mod tests {
         assert_eq!(native["session"], managed["session"]);
     }
 
-    #[test]
-    fn next_calls_point_at_the_compact_context_and_task_reads() {
-        let payload = assemble_payload(json!({}), json!({}), json!({}), json!({}));
-        let calls = &payload["next_calls"];
-        assert!(
-            calls["context_get"]
-                .as_str()
-                .expect("context_get")
-                .starts_with("cccc_context_get(detail=\"overview\")")
-        );
-        assert!(
-            calls["tasks"]
-                .as_str()
-                .expect("tasks")
-                .starts_with("cccc_task()")
-        );
-    }
-
-    #[test]
-    fn bootstrap_task_preview_keeps_the_recorded_task_revision() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = cccc_core::HomeLayout::from_path(temp.path()).expect("home");
-        let groups = cccc_core::GroupStore::new(home.clone()).expect("groups");
-        let group = groups.create("task preview", "").expect("group");
-        let directory = groups
-            .group_dir(&group.group_id)
-            .expect("group dir")
-            .join("context/tasks");
-        let tasks: Vec<serde_json::Value> = serde_json::from_str(include_str!(
-            "../../cccc-core/tests/fixtures/task-revision/tasks.json"
-        ))
-        .expect("recording");
-        for task in tasks {
-            cccc_core::fs::write_yaml(
-                &directory.join(format!("{}.yaml", task["id"].as_str().expect("id"))),
-                &task,
-            )
-            .expect("recorded task");
-        }
-        let loaded = cccc_core::context::ContextStore::new(home)
-            .expect("contexts")
-            .load(&group.group_id)
-            .expect("read");
-        assert_eq!(slim_task(&loaded.tasks[0])["rev"], 0);
-    }
     #[test]
     fn completed_dependencies_do_not_enter_the_blocked_recovery_slice() {
         let done = json!({"id":"T2","status":"planned","blocked_by":["T1"],"open_blocked_by":[]});

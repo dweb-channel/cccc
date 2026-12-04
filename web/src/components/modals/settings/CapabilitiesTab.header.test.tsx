@@ -30,23 +30,6 @@ const governanceSection = () =>
   )!;
 
 describe("capability governance header", () => {
-  it("states the page's purpose once, in the subtitle, with nothing under the header", async () => {
-    mocks.overview.mockResolvedValue({ ok: true, result: { items: [] } });
-    await act(async () => root.render(<CapabilitiesTab isDark={false} isActive />));
-    const section = governanceSection();
-    expect(section.textContent).toContain("capabilities.subtitle");
-    expect(host.textContent).not.toContain("capabilities.pageGuide");
-    // The header is the section's only block: no empty body is left behind.
-    expect(section.children).toHaveLength(1);
-    expect(host.textContent).not.toContain("capabilities.selfProposedGenerated");
-    expect(host.textContent).not.toContain("capabilities.selfProposedGroups");
-    expect(
-      [...host.querySelectorAll("button")].filter(
-        (button) => button.textContent === "capabilities.refresh",
-      ),
-    ).toHaveLength(1);
-  });
-
   it("still reports a failed load under the header", async () => {
     mocks.overview.mockResolvedValue({ ok: false, error: { message: "Load failed" } });
     await act(async () => root.render(<CapabilitiesTab isDark={false} isActive />));

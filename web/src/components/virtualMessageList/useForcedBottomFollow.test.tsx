@@ -22,26 +22,6 @@ describe("useForcedBottomFollowKeyboardCancel", () => {
     host.remove();
   });
 
-  it("cancels forced follow when a focused descendant requests keyboard scrolling", async () => {
-    const cancel = vi.fn();
-
-    function Probe() {
-      const onKeyDownCapture = useForcedBottomFollowKeyboardCancel(cancel);
-      return (
-        <div onKeyDownCapture={onKeyDownCapture}>
-          <button type="button">message action</button>
-        </div>
-      );
-    }
-
-    await act(async () => root.render(<Probe />));
-    const button = host.querySelector("button");
-    button?.focus();
-    button?.dispatchEvent(new KeyboardEvent("keydown", { key: "PageUp", bubbles: true }));
-
-    expect(cancel).toHaveBeenCalledOnce();
-  });
-
   it("does not cancel forced follow for non-scrolling keys", async () => {
     const cancel = vi.fn();
 

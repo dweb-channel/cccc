@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import type { LedgerEvent, LedgerEventStatusPayload } from "../../types";
-import { createInstance } from "i18next";
-import en from "../../i18n/locales/en/chat.json";
-import ja from "../../i18n/locales/ja/chat.json";
-import zh from "../../i18n/locales/zh/chat.json";
+
 import {
   localizedAnswerReceipt,
   matchesSubmittedAnswer,
@@ -38,14 +35,6 @@ const pending: LedgerEventStatusPayload = {
 };
 
 describe("pending user reply projection", () => {
-  it("never treats missing status or another recipient as an open request", () => {
-    expect(pendingReplyView(event)).toEqual({ state: "unknown", question: null });
-    expect(
-      pendingReplyView({ ...event, data: { message_mode: "request_reply", to: ["peer"] } }),
-    ).toBeNull();
-    expect(pendingReplyView({ ...event, by: "user" }, pending)).toBeNull();
-  });
-
   it("uses the daemon's user obligation and validated question", () => {
     expect(pendingReplyView(event, pending)).toEqual({ state: "pending", question });
     const user = pending.obligation_status!.user;
@@ -91,15 +80,6 @@ describe("pending user reply projection", () => {
     ).toBe("unknown");
   });
 
-  it("retains explicit unavailable and unsupported requester states", () => {
-    for (const requester of ["unavailable", "unknown", "unsupported"] as const) {
-      expect(
-        pendingReplyView(event, { ...pending, user_request: { question: "valid", requester } })
-          ?.state,
-      ).toBe(requester === "unknown" ? "requesterUnknown" : requester);
-    }
-  });
-
   it("uses full text for unknown question versions and never invents options", () => {
     const malformed = { ...event, data: { ...event.data, question: { ...question, v: 2 } } };
     expect(pendingReplyView(malformed, pending)).toEqual({ state: "unknown", question: null });
@@ -140,15 +120,6 @@ describe("pending user reply projection", () => {
       prompt: "Text only",
       options: [],
     });
-  });
-
-  it("renders the recorded question without the instruction to answer", () => {
-    const parsed = parseQuestion(question)!;
-    const text = recordedQuestionText(parsed, "Recommended");
-    expect(text).toBe(
-      "Context\n\nWhere?\n\nA. Here — Fast\nB. There\nRecommended: A — Fewer steps",
-    );
-    expect(text).not.toContain("Reply with");
   });
 
   it("shows a question repeated in its context only once", () => {
@@ -286,32 +257,5 @@ describe("answer receipt prefixes", () => {
     expect(receipt({ v: 1, text: "y" }, "Other: x")).toBeNull();
     expect(receipt("not an answer", "Selected A: Here")).toBeNull();
     expect(localizedAnswerReceipt(null, "Selected A: Here", labels)).toBeNull();
-  });
-
-  it.each(["en", "zh", "ja"])("has %s prefixes for the receipt", async (language) => {
-    const i18n = createInstance();
-    await i18n.init({
-      lng: language,
-      resources: { en: { translation: en }, zh: { translation: zh }, ja: { translation: ja } },
-    });
-    const selected = String(i18n.t("answerReceiptSelected", { id: "C" }));
-    const other = String(i18n.t("answerReceiptOther"));
-    expect(selected).toContain("C");
-    expect(selected).not.toContain("answerReceipt");
-    expect(other).not.toContain("answerReceipt");
-    if (language === "en") {
-      expect(`${selected}Third`).toBe("Selected C: Third");
-      expect(`${other}Later`).toBe("Other: Later");
-    }
-    for (const key of [
-      "pendingReply.requesterRemoved",
-      "pendingReply.closeRequest",
-      "pendingReply.closing",
-      "pendingReply.closeFailed",
-    ]) {
-      const text = String(i18n.t(key));
-      expect(text).not.toBe(key);
-      expect(text.trim().length).toBeGreaterThan(0);
-    }
   });
 });

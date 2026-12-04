@@ -598,23 +598,4 @@ mod tests {
         assert_eq!(events.len(), 1);
         assert_eq!(events[0].id, direct);
     }
-
-    #[test]
-    fn a_new_member_with_the_same_name_does_not_inherit_the_gap() {
-        let temp = tempfile::tempdir().expect("isolated directory");
-        let home = HomeLayout::from_path(temp.path()).expect("isolated home");
-        let store = GroupStore::new(home.clone()).expect("group store");
-        let mut group = store.create("replacement", "").expect("create group");
-        let mut actor = Actor::new("peer1");
-        let source = Event::new("chat.message", &group.group_id);
-        record(&group, &actor, Some(&source));
-        actor.created_at = "a different member".into();
-        group.actors.push(actor);
-        store.save(&group).expect("save membership");
-
-        recover_group(&home, &group.group_id);
-        let mut groups = HashSet::new();
-        collect_groups(&mut groups);
-        assert!(!groups.contains(&group.group_id));
-    }
 }

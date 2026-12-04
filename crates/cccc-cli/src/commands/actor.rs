@@ -414,38 +414,38 @@ mod tests {
     use super::parse_windows_command;
 
     #[test]
-    fn windows_command_parser_preserves_path_separators() {
-        assert_eq!(
-            parse_windows_command(
-                r#"C:\Users\USER\AppData\Roaming\npm\claude.cmd --dangerously-skip-permissions"#
-            )
-            .expect("command"),
-            [
-                r"C:\Users\USER\AppData\Roaming\npm\claude.cmd",
-                "--dangerously-skip-permissions"
-            ]
-        );
-    }
-
-    #[test]
-    fn windows_command_parser_groups_quoted_paths_and_empty_arguments() {
-        assert_eq!(
-            parse_windows_command(r#""C:\Program Files\Claude\claude.exe" --name ''"#)
-                .expect("command"),
-            [r"C:\Program Files\Claude\claude.exe", "--name", ""]
-        );
-    }
-
-    #[test]
-    fn windows_command_parser_rejects_unterminated_quotes() {
-        assert!(parse_windows_command(r#""C:\Program Files\Claude"#).is_err());
-    }
-
-    #[test]
-    fn windows_command_parser_preserves_escaped_json_quotes() {
-        assert_eq!(
-            parse_windows_command("tool --json \"{\\\"key\\\":\\\"value\\\"}\"").expect("command"),
-            ["tool", "--json", r#"{"key":"value"}"#]
-        );
+    fn windows_command_arguments_follow_the_quoting_contract() {
+        let cases: &[(&str, &str, Option<&[&str]>)] = &[
+            (
+                "cmd shim",
+                r#"C:\Users\USER\AppData\Roaming\npm\claude.cmd --dangerously-skip-permissions"#,
+                Some(&[
+                    r"C:\Users\USER\AppData\Roaming\npm\claude.cmd",
+                    "--dangerously-skip-permissions",
+                ]),
+            ),
+            (
+                "quoted path and empty argument",
+                r#""C:\Program Files\Claude\claude.exe" --name ''"#,
+                Some(&[r"C:\Program Files\Claude\claude.exe", "--name", ""]),
+            ),
+            ("unclosed quote", r#""C:\Program Files\Claude"#, None),
+            (
+                "JSON argument",
+                r#"tool --json "{\"key\":\"value\"}""#,
+                Some(&["tool", "--json", r#"{"key":"value"}"#]),
+            ),
+        ];
+        for &(case, input, expected) in cases {
+            let actual = parse_windows_command(input);
+            match expected {
+                Some(args) => assert_eq!(
+                    actual.unwrap_or_else(|err| panic!("{case}: {err}")),
+                    args,
+                    "{case}"
+                ),
+                None => assert!(actual.is_err(), "{case} accepted {input:?}"),
+            }
+        }
     }
 }

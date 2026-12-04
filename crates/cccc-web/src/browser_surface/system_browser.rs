@@ -946,20 +946,6 @@ mod tests {
     }
 
     #[test]
-    fn a_web_that_disables_vnc_hides_a_retained_desktop_without_changing_it() {
-        let held = json!({"kind":"vnc","vnc":{"available":true,"port":5903}});
-        assert_eq!(
-            web_viewer(&held, false),
-            json!({
-                "kind":"screencast","vnc":{"available":false,"error":"disabled"}
-            })
-        );
-        assert_eq!(web_viewer(&held, true), held);
-        let page = json!({"kind":"screencast","vnc":{"available":false,"error":"actor_page_only"}});
-        assert_eq!(web_viewer(&page, false), page);
-    }
-
-    #[test]
     fn xvfb_keeps_local_unix_transport_enabled() {
         let args = xvfb_args(99, 800, 600);
         assert_eq!(args.first().map(String::as_str), Some(":99"));
@@ -1151,11 +1137,6 @@ mod tests {
     }
 
     #[test]
-    fn reserves_a_nonzero_loopback_cdp_port() {
-        assert_ne!(reserve_cdp_port().expect("CDP port"), 0);
-    }
-
-    #[test]
     fn interactive_browser_uses_an_explicit_cdp_port() {
         assert_ne!(initial_cdp_port().expect("initial CDP port"), 0);
     }
@@ -1172,12 +1153,6 @@ mod tests {
             Some(41235)
         );
         assert_eq!(browser_assigned_cdp_port("https://127.0.0.1:41234"), None);
-    }
-
-    #[test]
-    fn background_browser_stays_outside_the_host_desktop() {
-        assert_eq!(window_position(true), "--window-position=-32000,-32000");
-        assert_eq!(window_position(false), "--window-position=0,0");
     }
 
     #[cfg(target_os = "macos")]

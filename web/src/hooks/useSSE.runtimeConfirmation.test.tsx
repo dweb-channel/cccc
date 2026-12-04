@@ -11,21 +11,22 @@ vi.mock("../services/realtime/eventStream", () => ({ openEventStream: network.op
 import { useSSE } from "./useSSE";
 
 class Stream extends EventTarget {
-  constructor(private readonly actorId: string) {
-    super();
-  }
-
   onopen: (() => void) | null = null;
   onerror: (() => void) | null = null;
   close() {}
-  emit(id: string, type: string, data: object = { stream_id: "s", delta: "Fixture output" }) {
+  emit(
+    actorId: string,
+    id: string,
+    type: string,
+    data: object = { stream_id: "s", delta: "Fixture output" },
+  ) {
     this.dispatchEvent(
       new MessageEvent("headless", {
         data: JSON.stringify({
           id,
           type,
           group_id: "g",
-          actor_id: this.actorId,
+          actor_id: actorId,
           ts: "2026-11-02T10:00:00Z",
           data,
         }),
@@ -34,24 +35,30 @@ class Stream extends EventTarget {
   }
 }
 
-/** Connects the hook to a fake Group stream whose Actor refresh returns `refreshed`. */
-async function withStream(actor: Actor, refreshed: Actor, run: (stream: Stream) => Promise<void>) {
+async function withStream(
+  actors: Actor[],
+  run: (stream: Stream, updateServer: (actor: Actor) => void) => Promise<void>,
+) {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const original = useGroupStore.getState();
-  useGroupStore.setState({ selectedGroupId: "g", actors: [actor], chatByGroup: {} });
-  vi.spyOn(api, "fetchActors").mockResolvedValue({ ok: true, result: { actors: [refreshed] } });
+  useGroupStore.setState({ selectedGroupId: "g", actors, chatByGroup: {} });
+  let serverActors = actors;
+  vi.spyOn(api, "fetchActors").mockImplementation(async () => ({
+    ok: true,
+    result: { actors: serverActors },
+  }));
   const sources: { path: string; stream: Stream }[] = [];
   network.open.mockImplementation((path: string) => {
-    const stream = new Stream(actor.id);
+    const stream = new Stream();
     sources.push({ path, stream });
     return stream;
   });
   let connection: ReturnType<typeof useSSE>;
   function Probe() {
     connection = useSSE({
-      activeTabRef: { current: actor.id },
+      activeTabRef: { current: actors[0].id },
       chatAtBottomRef: { current: true },
-      actorsRef: { current: [actor] },
+      actorsRef: { current: actors },
     });
     return null;
   }
@@ -59,7 +66,12 @@ async function withStream(actor: Actor, refreshed: Actor, run: (stream: Stream) 
   try {
     await act(async () => root.render(<Probe />));
     await act(async () => connection.connectStream("g"));
-    await run(sources.find((source) => source.path.includes("/headless/stream"))!.stream);
+    await run(
+      sources.find((source) => source.path.includes("/headless/stream"))!.stream,
+      (actor) => {
+        serverActors = serverActors.map((item) => (item.id === actor.id ? actor : item));
+      },
+    );
   } finally {
     await act(async () => root.unmount());
     useGroupStore.setState(original, true);
@@ -69,62 +81,71 @@ async function withStream(actor: Actor, refreshed: Actor, run: (stream: Stream) 
   }
 }
 
-it.each([
-  "headless.session.started",
-  "headless.session.stopped",
-  "headless.session.exited",
-  "headless.turn.failed",
-])("refreshes a confirmation PTY on %s, but not on ordinary output", async (eventType) => {
-  const actor: Actor = {
-    id: "claude",
+it("refreshes each confirmation PTY on lifecycle events but not on surrounding output", async () => {
+  const events = [
+    "headless.session.started",
+    "headless.session.stopped",
+    "headless.session.exited",
+    "headless.turn.failed",
+  ];
+  const actors: Actor[] = events.map((type) => ({
+    id: "claude-" + type,
     runtime: "claude",
     runner: "pty",
     running: true,
     runtime_state_source: "terminal",
     runtime_confirmation_required: true,
-  };
-  const admitted = eventType === "headless.session.started";
-  const refreshed: Actor = {
-    ...actor,
-    runtime_confirmation_required: false,
-    running: admitted,
-    runtime_state_source: admitted ? "managed_session" : "terminal",
-  };
-  await withStream(actor, refreshed, async (stream) => {
-    await act(async () => stream.emit("delta", "headless.message.delta"));
-    expect(api.fetchActors).not.toHaveBeenCalled();
-    await act(async () => stream.emit("lifecycle", eventType));
-    expect(api.fetchActors).toHaveBeenCalledOnce();
-    expect(useGroupStore.getState().actors[0]).toMatchObject({
-      runtime_confirmation_required: false,
-      running: admitted,
-    });
-    await act(async () => stream.emit("later-delta", "headless.message.delta"));
-    expect(api.fetchActors).toHaveBeenCalledOnce();
+  }));
+  await withStream(actors, async (stream, updateServer) => {
+    for (const [index, type] of events.entries()) {
+      const actor = actors[index];
+      const admitted = type === "headless.session.started";
+      updateServer({
+        ...actor,
+        runtime_confirmation_required: false,
+        running: admitted,
+        runtime_state_source: admitted ? "managed_session" : "terminal",
+      });
+      await act(async () => stream.emit(actor.id, "delta", "headless.message.delta"));
+      expect(api.fetchActors, type).toHaveBeenCalledTimes(index);
+      await act(async () => stream.emit(actor.id, "lifecycle", type));
+      expect(api.fetchActors, type).toHaveBeenCalledTimes(index + 1);
+      expect(
+        useGroupStore.getState().actors.find((item) => item.id === actor.id),
+        type,
+      ).toMatchObject({ runtime_confirmation_required: false, running: admitted });
+      await act(async () => stream.emit(actor.id, "later-delta", "headless.message.delta"));
+      expect(api.fetchActors, type).toHaveBeenCalledTimes(index + 1);
+    }
   });
 });
 
-it.each([
-  { runtime: "claude", runner: "pty", reason: "interactive_confirmation_ended" },
-  { runtime: "qoder", runner: "headless", reason: "qoder_login_required" },
-  { runtime: "vibe", runner: "headless", reason: "vibe_credentials_required" },
-] as const)(
-  "reads the pause on $reason before the page has seen it",
-  async ({ runtime, runner, reason }) => {
-    // A stopped Actor with a known state time, so only the closed confirmation asks for a refresh.
-    const actor: Actor = {
-      id: runtime,
-      runtime,
-      runner,
-      running: false,
-      effective_working_updated_at: "2026-11-02T09:00:00Z",
-    };
-    await withStream(actor, { ...actor, runtime_confirmation_paused: true }, async (stream) => {
-      await act(async () => stream.emit("ordinary-exit", "headless.session.exited", {}));
-      expect(api.fetchActors).not.toHaveBeenCalled();
-      await act(async () => stream.emit("closed", "headless.session.exited", { reason }));
-      expect(api.fetchActors).toHaveBeenCalledOnce();
-      expect(useGroupStore.getState().actors[0]?.runtime_confirmation_paused).toBe(true);
-    });
-  },
-);
+it("reads each runtime pause only when its closed confirmation arrives", async () => {
+  const reasons = [
+    { runtime: "claude", runner: "pty", reason: "interactive_confirmation_ended" },
+    { runtime: "qoder", runner: "headless", reason: "qoder_login_required" },
+    { runtime: "vibe", runner: "headless", reason: "vibe_credentials_required" },
+  ] as const;
+  const actors: Actor[] = reasons.map(({ runtime, runner }) => ({
+    id: runtime,
+    runtime,
+    runner,
+    running: false,
+    effective_working_updated_at: "2026-11-02T09:00:00Z",
+  }));
+  await withStream(actors, async (stream, updateServer) => {
+    for (const [index, { reason }] of reasons.entries()) {
+      const actor = actors[index];
+      updateServer({ ...actor, runtime_confirmation_paused: true });
+      await act(async () => stream.emit(actor.id, "ordinary-exit", "headless.session.exited", {}));
+      expect(api.fetchActors, reason).toHaveBeenCalledTimes(index);
+      await act(async () => stream.emit(actor.id, "closed", "headless.session.exited", { reason }));
+      expect(api.fetchActors, reason).toHaveBeenCalledTimes(index + 1);
+      expect(
+        useGroupStore.getState().actors.find((item) => item.id === actor.id)
+          ?.runtime_confirmation_paused,
+        reason,
+      ).toBe(true);
+    }
+  });
+});

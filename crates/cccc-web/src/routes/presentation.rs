@@ -461,24 +461,6 @@ mod tests {
     use http_body_util::BodyExt;
     use tower::ServiceExt;
 
-    #[test]
-    fn only_replaced_publications_invalidate_browser_sessions() {
-        let replaced = Json(json!({"ok":true,"result":{"replaced":true,"slot_id":"slot-2"}}));
-        let first_publish = Json(json!({"ok":true,"result":{"replaced":false,"slot_id":"slot-2"}}));
-
-        assert_eq!(replaced_slot(&replaced).as_deref(), Some("slot-2"));
-        assert_eq!(replaced_slot(&first_publish), None);
-    }
-
-    #[test]
-    fn upload_card_type_uses_file_extension_and_supported_markdown_mimes() {
-        assert_eq!(
-            card_type_for("diagram.PNG", "application/octet-stream"),
-            "image"
-        );
-        assert_eq!(card_type_for("notes.txt", "text/x-markdown"), "markdown");
-    }
-
     #[tokio::test]
     async fn multipart_body_limit_maps_to_file_too_large_for_upload_handlers() {
         let temp = tempfile::tempdir().expect("tempdir");

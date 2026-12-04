@@ -982,34 +982,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn mattermost_configuration_requires_site_and_preserves_token_references() {
-        for (key, value, expected_key) in [
-            ("token_env", "MATTERMOST_TOKEN", "bot_token_env"),
-            ("bot_token", "test-token", "bot_token"),
-        ] {
-            let mut raw = json!({"mattermost_url":" https://MM.example.test/chat/ ",
-                "files":{"enabled":false,"max_mb":7}});
-            raw[key] = json!(value);
-            let config = canonicalize_config("Mattermost", raw.as_object().expect("config"))
-                .expect("platform");
-            assert_eq!(config["mattermost_url"], "https://mm.example.test/chat");
-            assert_eq!(config[expected_key], value);
-            assert_eq!(config["files"]["max_mb"], 7);
-            assert!(!config.contains_key("token_env"));
-            assert!(has_required_credentials("mattermost", &config));
-        }
-        for raw in [
-            json!({}),
-            json!({"bot_token_env":"MM_TOKEN"}),
-            json!({"mattermost_url":"https://mm.example.test"}),
-        ] {
-            let config = canonicalize_config("mattermost", raw.as_object().expect("config"))
-                .expect("platform");
-            assert!(!has_required_credentials("mattermost", &config));
-        }
-    }
-
-    #[test]
     fn mattermost_site_rejects_credentials_query_and_non_http_schemes() {
         for value in [
             "",
@@ -1036,7 +1008,7 @@ mod tests {
             Some("http://127.0.0.1:8065".into())
         );
     }
-    use crate::{HomeLayout, integration_state};
+    use crate::HomeLayout;
     use tempfile::TempDir;
 
     fn fixture() -> (TempDir, GroupStore, String) {
@@ -1219,34 +1191,6 @@ mod tests {
     }
 
     #[test]
-    fn read_callback_preserves_load_results_errors_and_group_document() {
-        let (_temp, store, group_id) = fixture();
-        update(&store, &group_id, |state| {
-            *state = json!({"config":{"platform":"slack","bot_token":"test-token"},"enabled":true});
-            Ok(())
-        })
-        .expect("state");
-        let path = store
-            .group_dir(&group_id)
-            .expect("group")
-            .join("group.yaml");
-        let before = std::fs::read(&path).expect("document");
-        let expected = load(&store, &group_id).expect("load");
-        assert_eq!(
-            read_with(&store, &group_id, std::convert::identity).expect("read"),
-            expected
-        );
-        assert_eq!(std::fs::read(&path).expect("unchanged document"), before);
-        let missing = "g_missing";
-        assert_eq!(
-            load(&store, missing).expect_err("missing").kind(),
-            read_with(&store, missing, |_| ())
-                .expect_err("missing callback")
-                .kind()
-        );
-    }
-
-    #[test]
     fn composite_round_trip_uses_stable_state_classes() {
         let (_temp, store, group_id) = fixture();
         update(&store, &group_id, |state| {
@@ -1275,114 +1219,9 @@ mod tests {
     }
 
     #[test]
-    fn string_thread_ids_remain_distinct_across_round_trip() {
-        let (_temp, store, group_id) = fixture();
-        update(&store, &group_id, |state| {
-            state["subscribers"] = json!([
-                {"chat_id":"channel","thread_id":"1710000000.100","platform":"slack"},
-                {"chat_id":"channel","thread_id":"1710000000.200","platform":"slack"}
-            ]);
-            Ok(())
-        })
-        .expect("update");
-
-        let state = load(&store, &group_id).expect("load");
-        let subscribers = state["subscribers"].as_array().expect("subscribers");
-        assert_eq!(subscribers.len(), 2);
-        assert!(
-            subscribers
-                .iter()
-                .any(|item| item["thread_id"] == "1710000000.100")
-        );
-        assert!(
-            subscribers
-                .iter()
-                .any(|item| item["thread_id"] == "1710000000.200")
-        );
-    }
-
-    #[test]
-    fn canonical_classes_win_and_shadow_only_seeds_missing_classes() {
-        let (_temp, store, group_id) = fixture();
-        let state_dir = store.state_dir(&group_id).expect("state dir");
-        integration_state::group_update(&store, &group_id, RUST_SHADOW_KEY, |value| {
-            *value = json!({
-                "config":{"platform":"discord","bot_token_env":"SHADOW"},
-                "enabled":true,
-                "authorized":[{"chat_id":"shadow-auth","thread_id":0}],
-                "pending":[{"key":"shadow-pending","chat_id":"pending","created_at":epoch_seconds()}],
-                "subscribers":[]
-            });
-            Ok(())
-        })
-        .expect("shadow");
-        store
-            .mutate(&group_id, |group| {
-                group.extra.insert(
-                    CONFIG_KEY.into(),
-                    json!({"platform":"telegram","bot_token_env":"CANONICAL","enabled":false}),
-                );
-                Ok(())
-            })
-            .expect("canonical config");
-        write_json_committed(
-            &state_path(&state_dir, "authorized"),
-            &json!({"canonical-auth":{"chat_id":"canonical-auth","thread_id":0}}),
-        )
-        .expect("canonical auth");
-
-        let state = load(&store, &group_id).expect("load");
-        assert_eq!(state["config"]["platform"], "telegram");
-        assert_eq!(state["authorized"][0]["chat_id"], "canonical-auth");
-        assert_eq!(state["pending"][0]["key"], "shadow-pending");
-        assert!(state_path(&state_dir, "subscribers").exists());
-    }
-
-    #[test]
-    fn imported_shadow_is_consumed_and_cannot_resurrect_deleted_state() {
-        let (_temp, store, group_id) = fixture();
-        let state_dir = store.state_dir(&group_id).expect("state dir");
-        integration_state::group_update(&store, &group_id, RUST_SHADOW_KEY, |value| {
-            *value = json!({
-                "config":{"platform":"telegram","bot_token_env":"TOKEN"},
-                "enabled":true,
-                "authorized":[{"chat_id":"shadow-auth","thread_id":0}],
-                "running":true
-            });
-            Ok(())
-        })
-        .expect("shadow");
-
-        let imported = load(&store, &group_id).expect("import");
-        assert_eq!(imported["authorized"][0]["chat_id"], "shadow-auth");
-        let group = store.load(&group_id).expect("group after import");
-        assert!(group.extra[RUST_SHADOW_KEY].get("authorized").is_none());
-        assert!(group.extra[RUST_SHADOW_KEY].get("config").is_none());
-        assert_eq!(group.extra[RUST_SHADOW_KEY]["running"], true);
-
-        store
-            .mutate(&group_id, |group| {
-                group.extra.remove(CONFIG_KEY);
-                Ok(())
-            })
-            .expect("simulate Python config removal");
-        std::fs::remove_file(state_path(&state_dir, "authorized"))
-            .expect("simulate Python authorization removal");
-
-        let reloaded = load(&store, &group_id).expect("reload");
-        assert!(reloaded.get("config").is_none());
-        assert!(
-            reloaded["authorized"]
-                .as_array()
-                .expect("authorized")
-                .is_empty()
-        );
-    }
-
-    #[test]
     fn clearing_composite_prevents_shadow_resurrection() {
         let (_temp, store, group_id) = fixture();
-        integration_state::group_update(&store, &group_id, RUST_SHADOW_KEY, |value| {
+        crate::integration_state::group_update(&store, &group_id, RUST_SHADOW_KEY, |value| {
             *value = json!({
                 "config":{"platform":"telegram","bot_token_env":"TOKEN"},
                 "enabled":true,

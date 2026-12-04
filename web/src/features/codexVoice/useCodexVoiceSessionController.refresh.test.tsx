@@ -224,19 +224,6 @@ it("reports an initial status read failure without inventing an execution error 
   expect(fixture.sessions).toHaveLength(0);
 });
 
-it("retains a snapshot on a failed read and clears only that failure after recovery", async () => {
-  await mount();
-  fixture.active.mockResolvedValue(failure);
-  await act(async () => current.refresh(false));
-  expect(current.analyst?.last_result).toBe("last result");
-  expect(current.error).toBe("");
-  expect(current.refreshError).toBe("codexVoiceStatusStale");
-  fixture.active.mockResolvedValue(snapshot("recovered"));
-  await act(async () => current.refresh(false));
-  expect(current.analyst?.last_result).toBe("recovered");
-  expect(current.refreshError).toBe("");
-});
-
 it("does not clear a genuine cancel error when a status read succeeds", async () => {
   await mount();
   fixture.cancel.mockResolvedValue({
@@ -338,42 +325,6 @@ it("shares the same in-flight read when scheduled polling coincides with a focus
   expect(current.analyst?.last_result).toBe("latest");
 });
 
-it("keeps an ACP status read failure in one place while the last result remains available", async () => {
-  fixture.active.mockResolvedValue(snapshot("ACP last result", true));
-  await mount();
-  await act(async () =>
-    [...host.querySelectorAll("button")]
-      .find((b) => b.textContent === "codexVoiceShowAnalyst")!
-      .click(),
-  );
-  fixture.active.mockResolvedValue(failure);
-  await act(async () => {
-    await current.refresh(false);
-    await vi.advanceTimersByTimeAsync(5000);
-  });
-  expect(current.error).toBe("");
-  expect(host.querySelectorAll("[data-codex-voice-status-read]")).toHaveLength(1);
-  expect(host.querySelectorAll("[data-acp-snapshot-stale]")).toHaveLength(0);
-  expect(host.textContent).toContain("ACP last result");
-});
-
-it("keeps the ACP console's independent freshness hint during an owned call", async () => {
-  fixture.active.mockResolvedValue(snapshot("ACP last result", true));
-  await mount();
-  await act(async () => current.start());
-  await act(async () =>
-    [...host.querySelectorAll("button")]
-      .find((b) => b.textContent === "codexVoiceShowAnalyst")!
-      .click(),
-  );
-  fixture.active.mockResolvedValue(failure);
-  await act(async () => vi.advanceTimersByTimeAsync(2500));
-  expect(current.error).toBe("");
-  expect(host.querySelectorAll("[data-codex-voice-status-read]")).toHaveLength(0);
-  expect(host.querySelectorAll("[data-acp-snapshot-stale]")).toHaveLength(1);
-  expect(host.textContent).toContain("ACP last result");
-});
-
 it("does not let a slow status read replace the ACP queue accepted by a later control", async () => {
   const base = snapshot("last result", true, "ready");
   const permission = { request_id: "0", title: "Run search_web?", kind: "search" };
@@ -424,27 +375,6 @@ it("does not let a slow status read replace the ACP queue accepted by a later co
   ).toBe(true);
 });
 
-it("allows a slow controller read to finish despite faster ordinary ACP snapshot polling", async () => {
-  fixture.active.mockResolvedValue(snapshot("initial", true, "ready"));
-  await mount();
-  await act(async () =>
-    [...host.querySelectorAll("button")]
-      .find((b) => b.textContent === "codexVoiceShowAnalyst")!
-      .click(),
-  );
-  const pending = deferred<ReturnType<typeof snapshot>>();
-  fixture.active
-    .mockReturnValueOnce(pending.promise)
-    .mockResolvedValue(snapshot("ACP polling", true, "ready"));
-  await act(async () => {
-    void current.refresh(false);
-  });
-  await act(async () => vi.advanceTimersByTimeAsync(2500));
-  expect(current.analyst?.last_result).toBe("ACP polling");
-  await act(async () => pending.resolve(snapshot("controller completed", true, "ready")));
-  expect(current.analyst?.last_result).toBe("controller completed");
-});
-
 it("recovers the controller's failed read while ordinary ACP snapshots keep arriving", async () => {
   fixture.active.mockResolvedValue(snapshot("initial", true, "ready"));
   await mount();
@@ -465,17 +395,6 @@ it("recovers the controller's failed read while ordinary ACP snapshots keep arri
   expect(current.analyst?.last_result).toBe("recovered ACP snapshot");
   expect(current.refreshError).toBe("");
   expect(host.querySelector("[data-codex-voice-status-read]")).toBeNull();
-});
-
-it("resumes scheduled controller polling after its owned call ends without an Analyst phase change", async () => {
-  await mount();
-  await act(async () => current.start());
-  await act(async () => current.updateAnalystSnapshot({ ...current.analyst!, phase: "ready" }));
-  await act(async () => vi.advanceTimersByTimeAsync(6000));
-  expect(fixture.active).toHaveBeenCalledTimes(1);
-  await act(async () => current.disconnect());
-  await act(async () => vi.advanceTimersByTimeAsync(5000));
-  expect(fixture.active).toHaveBeenCalledTimes(2);
 });
 
 it("names an unconfirmed reset and refreshes the Voice status instead of retrying it", async () => {

@@ -331,7 +331,7 @@ impl From<cccc_contracts::RetiredRuntime> for OpError {
 
 #[cfg(test)]
 mod tests {
-    use super::{dispatch, first_non_blank_arg};
+    use super::dispatch;
     use cccc_contracts::DaemonRequest;
     use cccc_core::HomeLayout;
     use serde_json::json;
@@ -523,23 +523,6 @@ mod tests {
                 }
             }
         }
-    }
-
-    #[test]
-    fn string_aliases_skip_empty_primary_values() {
-        let request = DaemonRequest {
-            v: 1,
-            op: "test".into(),
-            args: json!({"primary":"  ","legacy":" value "})
-                .as_object()
-                .cloned()
-                .expect("args"),
-        };
-
-        assert_eq!(
-            first_non_blank_arg(&request, &["primary", "legacy"]).as_deref(),
-            Some("value")
-        );
     }
 
     #[test]

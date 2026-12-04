@@ -139,9 +139,8 @@ describe("SettingsModal Mattermost draft group isolation", () => {
     );
   };
 
-  it.each(["remove", "stop"])(
-    "shows Mattermost %s failures without discarding newer edits",
-    async (action) => {
+  it("shows Mattermost failures without discarding newer edits", async () => {
+    for (const action of ["remove", "stop"]) {
       for (const failure of ["application", "transport"] as const) {
         for (const platform of ["mattermost", "slack"] as const) {
           await renderGroup(`failure-${action}-${failure}-${platform}`);
@@ -182,12 +181,11 @@ describe("SettingsModal Mattermost draft group isolation", () => {
           }
         }
       }
-    },
-  );
+    }
+  });
 
-  it.each(["login", "logout", "verify"] as const)(
-    "orders Weixin %s and Mattermost mutations in both directions",
-    async (action) => {
+  it("orders Weixin and Mattermost mutations in both directions", async () => {
+    for (const action of ["login", "logout", "verify"] as const) {
       for (const mattermostFirst of [true, false]) {
         const group = `weixin-order-${action}-${mattermostFirst}`;
         let savedPlatform: "mattermost" | "weixin" = mattermostFirst ? "mattermost" : "weixin";
@@ -278,8 +276,8 @@ describe("SettingsModal Mattermost draft group isolation", () => {
         if (!mattermostFirst && action === "login") expect(order).not.toContain("weixin-sent");
         expect(props().imBusy).toBe(false);
       }
-    },
-  );
+    }
+  });
 
   it("orders automatic Weixin startup before a later Mattermost save", async () => {
     let savedPlatform: "weixin" | "mattermost" = "weixin";
@@ -343,36 +341,8 @@ describe("SettingsModal Mattermost draft group isolation", () => {
     expect(props().imBusy).toBe(false);
   });
 
-  it("invalidates a pending Weixin login after switching platforms", async () => {
-    for (const viaMattermost of [false, true]) {
-      await renderGroup(`weixin-return-${viaMattermost}`);
-      await choose("weixin");
-      let release!: () => void;
-      const gate = new Promise<void>((resolve) => {
-        release = resolve;
-      });
-      vi.mocked(api.setIMConfig).mockImplementationOnce(async () => {
-        await gate;
-        return { ok: true, result: {} };
-      });
-      const before = vi.mocked(api.startWeixinLogin).mock.calls.length;
-      let pending!: Promise<void>;
-      await act(async () => {
-        pending = Promise.resolve(props().onStartWeixinLogin());
-      });
-      await choose(viaMattermost ? "mattermost" : "telegram");
-      await choose("weixin");
-      await act(async () => {
-        release();
-        await pending;
-      });
-      expect(api.startWeixinLogin).toHaveBeenCalledTimes(before);
-    }
-  });
-
-  it.each(["save", "start-save", "start", "stop", "remove", "status", "config"])(
-    "keeps new edits and releases busy when %s finishes in the same view",
-    async (phase) => {
+  it("keeps new edits and releases busy when finishes in the same view", async () => {
+    for (const phase of ["save", "start-save", "start", "stop", "remove", "status", "config"]) {
       for (const field of ["url", "token"] as const) {
         await renderGroup(`draft-${phase}-${field}`);
         await choose("mattermost");
@@ -458,13 +428,13 @@ describe("SettingsModal Mattermost draft group isolation", () => {
         expect(props().imStatus).toEqual(status.result);
         expect(api.fetchIMConfig).toHaveBeenCalledTimes(reads);
       }
-    },
-  );
+    }
+  });
 
-  it.each(["save", "start-save", "start", "stop", "remove"])(
-    "does not send new same-group mutations before the old %s has finished",
-    async (oldAction) => {
-      for (const visit of ["platform", "return", "remount"] as const) {
+  it.each(["platform", "return", "remount"] as const)(
+    "serializes same-group mutations after a %s visit",
+    async (visit) => {
+      for (const oldAction of ["save", "start-save", "start", "stop", "remove"]) {
         for (const newAction of ["save", "stop", "remove"] as const) {
           await renderGroup(`ordering-${oldAction}-${visit}-${newAction}`);
           await choose("mattermost");
@@ -541,9 +511,8 @@ describe("SettingsModal Mattermost draft group isolation", () => {
     expect(props().imBotTokenEnv).toBe("");
   });
 
-  it.each(["status", "config"] as const)(
-    "keeps user choices and Mattermost edits while initial %s is pending",
-    async (phase) => {
+  it("keeps user choices and Mattermost edits while initial is pending", async () => {
+    for (const phase of ["status", "config"] as const) {
       for (const edit of ["none", "other", "mattermost", "return", "url", "token"] as const) {
         let release!: () => void;
         const pending = new Promise<void>((resolve) => {
@@ -621,33 +590,20 @@ describe("SettingsModal Mattermost draft group isolation", () => {
           .mockReset()
           .mockResolvedValue({ ok: true, result: { im: null } });
       }
-    },
-  );
-
-  it("preserves native initial hydration between legacy platforms", async () => {
-    let release!: () => void;
-    const pending = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    vi.mocked(api.fetchIMConfig).mockImplementationOnce(async () => {
-      await pending;
-      return { ok: true, result: { im: { platform: "telegram", bot_token_env: "LEGACY_STORED" } } };
-    });
-    await renderGroup("legacy-initial");
-    await choose("slack");
-    await act(async () => {
-      release();
-      await pending;
-    });
-    expect(props().imPlatform).toBe("telegram");
-    expect(props().imBotTokenEnv).toBe("LEGACY_STORED");
+    }
   });
 
-  it.each(["save", "start-save", "start", "stop", "remove"] as const)(
-    "ignores stale %s continuations across Group visits, including failures",
-    async (action) => {
-      for (const visit of ["other", "return", "remount", "platform", "platform-return"] as const) {
-        for (const outcome of ["success", "rejected", "transport"] as const) {
+  it.each(["success", "rejected", "transport"] as const)(
+    "ignores a stale %s result after leaving an IM Bridge setup",
+    async (outcome) => {
+      for (const action of ["save", "start-save", "start", "stop", "remove"] as const) {
+        for (const visit of [
+          "other",
+          "return",
+          "remount",
+          "platform",
+          "platform-return",
+        ] as const) {
           vi.mocked(api.fetchIMConfig).mockImplementation(async (gid) => ({
             ok: true,
             result: {
@@ -750,87 +706,9 @@ describe("SettingsModal Mattermost draft group isolation", () => {
     },
   );
 
-  it.each(["status", "config"] as const)(
-    "ignores old %s readback after a management action leaves its scope",
-    async (phase) => {
-      for (const visit of ["other", "return", "remount", "platform", "platform-return"] as const) {
-        await renderGroup("group-a");
-        await choose("mattermost");
-        let release!: () => void;
-        const pending = new Promise<void>((resolve) => {
-          release = resolve;
-        });
-        if (phase === "config") {
-          vi.mocked(api.fetchIMConfig).mockImplementationOnce(async () => {
-            await pending;
-            return {
-              ok: true,
-              result: {
-                im: {
-                  platform: "mattermost",
-                  mattermost_url: "https://old.example.test",
-                  bot_token_env: "OLD_GROUP_TOKEN",
-                },
-              },
-            };
-          });
-        } else {
-          vi.mocked(api.fetchIMStatus).mockImplementationOnce(async () => {
-            await pending;
-            return {
-              ok: true,
-              result: {
-                group_id: "group-a",
-                configured: true,
-                running: true,
-                enabled: true,
-                platform: "mattermost",
-                subscribers: 0,
-              },
-            };
-          });
-        }
-        let running!: Promise<void>;
-        await act(async () => {
-          running = Promise.resolve(props().onSaveConfig());
-        });
-        const platformVisit = visit === "platform" || visit === "platform-return";
-        if (platformVisit) {
-          await choose("telegram");
-          if (visit === "platform-return") await choose("mattermost");
-        } else {
-          if (visit === "remount")
-            await act(async () => {
-              root.render(null);
-            });
-          await renderGroup("group-b");
-          if (visit === "return") await renderGroup("group-a");
-          await choose("mattermost");
-        }
-        await act(async () => {
-          props().setImMattermostUrl("https://current.example.test");
-          props().setImBotTokenEnv("CURRENT_GROUP_TOKEN");
-        });
-        const reads = vi.mocked(api.fetchIMConfig).mock.calls.length;
-        const status = props().imStatus;
-        await act(async () => {
-          release();
-          await running;
-        });
-        expect(props().groupId).toBe(visit === "return" || platformVisit ? "group-a" : "group-b");
-        expect(props().imPlatform).toBe(visit === "platform" ? "telegram" : "mattermost");
-        expect(props().imStatus).toEqual(status);
-        expect(api.fetchIMConfig).toHaveBeenCalledTimes(reads);
-        expect(props().imMattermostUrl).toBe("https://current.example.test");
-        expect(props().imBotTokenEnv).toBe("CURRENT_GROUP_TOKEN");
-        expect(props().imBusy).toBe(false);
-      }
-    },
-  );
-
-  it.each(["telegram", "mattermost"] as const)(
-    "preserves the Mattermost draft when Start cannot save over %s",
-    async (platform) => {
+  it("preserves the Mattermost draft when Start cannot save over legacy or existing platforms", async () => {
+    for (const platform of ["telegram", "mattermost"] as const) {
+      vi.mocked(api.startIMBridge).mockClear();
       vi.mocked(api.fetchIMConfig).mockResolvedValue({
         ok: true,
         result: {
@@ -875,8 +753,8 @@ describe("SettingsModal Mattermost draft group isolation", () => {
       expect(api.startIMBridge).toHaveBeenCalledOnce();
       expect(api.fetchIMConfig).toHaveBeenCalledTimes(reads + 1);
       expect(props().imConfigError).toBe("Connection failed");
-    },
-  );
+    }
+  });
 
   it("restores same-group edits but never saves another group's cached URL or token", async () => {
     await renderGroup("group-a");

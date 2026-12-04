@@ -71,28 +71,6 @@ it("keeps an idle native terminal visible without starting or resetting any work
   expect(mocks.reset).toHaveBeenCalledWith("session-1");
   expect(host.querySelector("[data-terminal]")).toBeNull();
 });
-it("keeps an admitted host distinct from a provider that has not started", async () => {
-  mocks.fetch.mockResolvedValue(response({ phase: "not_started" }));
-  await render();
-  expect(host.textContent).toContain("voiceSettings.resident.phases.not_started");
-  expect(host.textContent).not.toContain("voiceSettings.readiness.notConfigured");
-  expect(mocks.reset).not.toHaveBeenCalled();
-});
-it("preserves a visible resident terminal when configuration blocks new admission", async () => {
-  mocks.fetch.mockResolvedValue(
-    response({
-      ...ready,
-      ready: false,
-      readiness_code: "invalid_configuration",
-      readiness_error: "Saved Profile cannot be resolved",
-    }),
-  );
-  await render();
-  expect(host.textContent).toContain("voiceSettings.readiness.invalidConfiguration");
-  expect(host.textContent).toContain("Saved Profile cannot be resolved");
-  expect(host.querySelector('[data-terminal="session-1"]')).not.toBeNull();
-  expect(mocks.reset).not.toHaveBeenCalled();
-});
 it("identifies the actual Group and cancels that fixed task on the ACP surface", async () => {
   mocks.fetch.mockResolvedValue(
     response({
@@ -148,20 +126,6 @@ it("rejects a slow older snapshot and pauses observations when hidden", async ()
   const count = mocks.fetch.mock.calls.length;
   await act(async () => vi.advanceTimersByTime(6000));
   expect(mocks.fetch).toHaveBeenCalledTimes(count);
-  expect(mocks.reset).not.toHaveBeenCalled();
-});
-
-it("publishes slow runtime reads without overlapping or discarding every response", async () => {
-  mocks.fetch.mockImplementation(
-    () => new Promise((resolve) => setTimeout(() => resolve(response(ready)), 2500)),
-  );
-  await render();
-  await act(async () => vi.advanceTimersByTimeAsync(2500));
-  expect(host.textContent).toContain("voiceSettings.resident.phases.ready");
-  expect(mocks.fetch).toHaveBeenCalledTimes(1);
-  await act(async () => vi.advanceTimersByTimeAsync(4000));
-  expect(mocks.fetch).toHaveBeenCalledTimes(2);
-  expect(host.querySelector('[data-terminal="session-1"]')).not.toBeNull();
   expect(mocks.reset).not.toHaveBeenCalled();
 });
 

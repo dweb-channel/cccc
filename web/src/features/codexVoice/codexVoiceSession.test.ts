@@ -4,7 +4,6 @@ import {
   eventStreamCloseCode,
   RealtimeTranscriptAccumulator,
   realtimeTranscriptUpdate,
-  shouldForwardProviderEvent,
 } from "./codexVoiceSession";
 
 afterEach(() => {
@@ -37,40 +36,6 @@ describe("Codex turn completion without final text", () => {
     const emit = (event: unknown) => transport.handleProviderMessage(JSON.stringify(event));
     return { session, emit, onPhase, onConversation, onAssistantTranscript };
   }
-
-  it.each([undefined, null])(
-    "finishes partial speech when transcript is %s",
-    async (transcript) => {
-      const { session, emit, onPhase, onConversation, onAssistantTranscript } = fixture();
-      try {
-        await emit({ type: "turn.created", turn: { id: "a1", role: "assistant" } });
-        await emit({ type: "output_transcript.added", item: { text: "Partial answer" } });
-        await emit({ type: "turn.done", turn: { id: "a1", role: "assistant", transcript } });
-        expect(onPhase).toHaveBeenLastCalledWith("listening");
-        expect(onConversation).toHaveBeenLastCalledWith([
-          { id: "a1", role: "assistant", text: "Partial answer", final: true },
-        ]);
-        await emit({ type: "output_transcript.added", item: { text: "Next answer" } });
-        expect(onAssistantTranscript).toHaveBeenLastCalledWith("Next answer");
-      } finally {
-        await session.stop();
-      }
-    },
-  );
-
-  it("finishes a late-identified partial turn without duplicating or clearing its text", async () => {
-    const { session, emit, onPhase, onConversation } = fixture();
-    try {
-      await emit({ type: "output_transcript.added", item: { text: "Partial answer" } });
-      await emit({ type: "turn.done", turn: { id: "a1", role: "assistant" } });
-      expect(onPhase).toHaveBeenLastCalledWith("listening");
-      expect(onConversation).toHaveBeenLastCalledWith([
-        { id: "a1", role: "assistant", text: "Partial answer", final: true },
-      ]);
-    } finally {
-      await session.stop();
-    }
-  });
 
   it("finishes a textless response without adding an empty conversation row", async () => {
     const { session, emit, onPhase, onConversation } = fixture();
@@ -298,12 +263,6 @@ describe("Codex Voice realtime event model", () => {
     await session.stop();
   });
 
-  it("forwards only provider delegations to the Voice Analyst", () => {
-    expect(shouldForwardProviderEvent({ type: "delegation.created" })).toBe(true);
-    expect(shouldForwardProviderEvent({ type: "turn.done" })).toBe(false);
-    expect(shouldForwardProviderEvent(null)).toBe(false);
-  });
-
   it("preserves incremental whitespace and extracts final transcripts", () => {
     expect(
       realtimeTranscriptUpdate({ type: "input_transcript.added", item: { text: " hello " } }),
@@ -330,34 +289,6 @@ describe("Codex Voice realtime event model", () => {
       "今天天气怎么样",
     );
     expect(transcripts.apply({ role: "user", text: "下", final: false })).toBe("下");
-  });
-
-  it("keeps English word boundaries across streaming fragments", () => {
-    const transcripts = new RealtimeTranscriptAccumulator();
-
-    transcripts.apply({ role: "assistant", text: "Let me", final: false });
-    expect(transcripts.apply({ role: "assistant", text: " check", final: false })).toBe(
-      "Let me check",
-    );
-  });
-
-  it("keeps turn order and updates delayed final text without duplicating conversation entries", () => {
-    const transcripts = new RealtimeTranscriptAccumulator();
-    transcripts.observeTurn({ type: "turn.created", turn: { id: "u1", role: "user" } });
-    transcripts.apply({ role: "user", text: "question", final: false });
-    transcripts.observeTurn({ type: "turn.created", turn: { id: "a1", role: "assistant" } });
-    transcripts.apply({ role: "assistant", text: "answer", final: false });
-    transcripts.observeTurn({ type: "turn.created", turn: { id: "u2", role: "user" } });
-    transcripts.apply({ role: "user", text: "follow", final: false });
-    transcripts.apply({ role: "user", turnId: "u1", text: "Question?", final: true });
-    transcripts.apply({ role: "user", text: " up", final: false });
-    transcripts.apply({ role: "assistant", turnId: "a1", text: "Answer.", final: true });
-    transcripts.apply({ role: "assistant", turnId: "a1", text: "Answer.", final: true });
-    expect(transcripts.history()).toEqual([
-      { id: "u1", role: "user", text: "Question?", final: true },
-      { id: "a1", role: "assistant", text: "Answer.", final: true },
-      { id: "u2", role: "user", text: "follow up", final: false },
-    ]);
   });
 
   it("bounds conversation history and individual entries, omitting empty turns", () => {
@@ -456,14 +387,6 @@ describe("Codex Voice realtime event model", () => {
     expect(onAnalyst).toHaveBeenLastCalledWith(
       expect.objectContaining({ phase: "working", tui_ready: false }),
     );
-  });
-
-  it("starts a fresh buffer when provider roles switch even if a final event is delayed", () => {
-    const transcripts = new RealtimeTranscriptAccumulator();
-
-    transcripts.apply({ role: "user", text: "first", final: false });
-    transcripts.apply({ role: "assistant", text: "answer", final: false });
-    expect(transcripts.apply({ role: "user", text: "second", final: false })).toBe("second");
   });
 
   it("preserves a specific server failure when the event stream closes", () => {

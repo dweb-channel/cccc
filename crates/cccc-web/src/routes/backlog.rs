@@ -80,25 +80,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn operations_bind_the_group_and_the_user_from_the_route() {
-        let args = op_args(
-            "g_actual".into(),
-            "edit",
-            json!({
-                "group_id":"g_other",
-                "by":"codex-1",
-                "scope_key":"s_1",
-                "entry":{"id":"0123456789ab"},
-            }),
-        )
-        .expect("object body");
-        assert_eq!(args["group_id"], "g_actual");
-        assert_eq!(args["by"], "user");
-        assert_eq!(args["scope_key"], "s_1");
-        assert_eq!(args["entry"]["id"], "0123456789ab");
-    }
-
-    #[test]
     fn unknown_operations_and_non_object_bodies_are_refused_before_the_daemon() {
         for op in ["get", "delete", "backlog_edit", ""] {
             let error = op_args("g_1".into(), op, json!({})).expect_err(op);

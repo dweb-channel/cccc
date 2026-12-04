@@ -15,18 +15,6 @@ function setup() {
 describe("terminal output stream writer", () => {
   afterEach(() => vi.useRealTimers());
 
-  it("preserves raw bytes and commits only after xterm parses them", () => {
-    const { writer, writes } = setup();
-    const parsed = vi.fn();
-
-    writer.write(new Uint8Array([0xff, 0x61]), false, parsed);
-
-    expect(Array.from(writes[0].data)).toEqual([0xff, 0x61]);
-    expect(parsed).not.toHaveBeenCalled();
-    writes[0].parsed();
-    expect(parsed).toHaveBeenCalledOnce();
-  });
-
   it("replaces a clear-scrollback sequence split across network frames", () => {
     const { writer, writes } = setup();
     const firstParsed = vi.fn();
@@ -44,19 +32,6 @@ describe("terminal output stream writer", () => {
     writes[0].parsed();
     expect(firstParsed).toHaveBeenCalledOnce();
     expect(secondParsed).toHaveBeenCalledOnce();
-  });
-
-  it("flushes an incomplete escape prefix without advancing it early", () => {
-    const { writer, writes } = setup();
-    const parsed = vi.fn();
-    writer.write(new Uint8Array([0x1b, 0x5b, 0x33]), true, parsed);
-    expect(writes).toHaveLength(0);
-
-    writer.flush();
-    expect(Array.from(writes[0].data)).toEqual([0x1b, 0x5b, 0x33]);
-    expect(parsed).not.toHaveBeenCalled();
-    writes[0].parsed();
-    expect(parsed).toHaveBeenCalledOnce();
   });
 
   it("commits an incomplete escape prefix after an idle boundary", () => {

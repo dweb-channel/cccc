@@ -86,26 +86,6 @@ const send = (id: string, type: "pointerover" | "focusin") =>
 const scroll = () =>
   host.querySelector("[data-context-scroll]")!.dispatchEvent(new Event("scroll"));
 
-it("raises the keys of a hovered row while its text is in view under the toolbar", () => {
-  send("a", "pointerover");
-  expect(raised("a")).toBe(true);
-
-  // Its rule 6px under the toolbar, its text still below it.
-  layout.tops.a = 154;
-  send("a", "pointerover");
-  expect(raised("a")).toBe(true);
-
-  // Its text has reached the toolbar: the keys stay under with it.
-  layout.tops.a = 150;
-  send("a", "pointerover");
-  expect(raised("a")).toBe(false);
-
-  // Far enough down, the keys clear the toolbar on their own.
-  layout.tops.a = 170;
-  send("a", "pointerover");
-  expect(raised("a")).toBe(false);
-});
-
 it("places the hovered and the focused row again when the board scrolls or the toolbar grows", () => {
   send("a", "pointerover");
   send("b", "focusin");

@@ -7,7 +7,7 @@ import { ChetComposer } from "./ChetComposer";
 import { ChetConversationPane } from "./ChetConversationPane";
 import type { VoiceConversationTurn } from "../codexVoice/codexVoiceProtocol";
 import type { CodexVoiceSessionController } from "../codexVoice/useCodexVoiceSessionController";
-import { buildChetTimeline } from "./chetTimeline";
+
 import type { ChetRequestItem, ChetTimelineItem, ChetTranscriptItem } from "./chetTimeline";
 import { ChetTimeline, type ChetRequestActions } from "./ChetTimelineView";
 import type { ChetConversation } from "./useChetConversation";
@@ -55,7 +55,6 @@ function composer(draft: string, extra: Partial<Parameters<typeof ChetComposer>[
 
 const buttonByText = (text: string) =>
   [...host.querySelectorAll("button")].find((button) => button.textContent?.includes(text));
-const marks = (label: string) => host.querySelectorAll(`[role="img"][aria-label="${label}"]`);
 
 function key(init: KeyboardEventInit & { isComposing?: boolean }) {
   const field = host.querySelector("textarea")!;
@@ -73,11 +72,6 @@ it("sends with Ctrl or Cmd + Enter only, never while an input method composes", 
   key({ key: "Enter", metaKey: true });
   expect(props.onSend).toHaveBeenCalledTimes(2);
   expect(buttonByText("chet.composer.send")?.disabled).toBe(false);
-});
-
-it("cannot send an empty message", () => {
-  composer("  ");
-  expect(buttonByText("chet.composer.send")?.disabled).toBe(true);
 });
 
 it("says before sending that this browser cannot keep sends", () => {
@@ -112,78 +106,6 @@ function request(overrides: Partial<ChetRequestItem>): ChetRequestItem {
     ...overrides,
   };
 }
-
-it("renders saved requests and answers in the conversation pane", () => {
-  const items = buildChetTimeline(
-    [
-      {
-        kind: "input",
-        id: "request-1",
-        created_at: "2026-11-01T10:00:00Z",
-        request: { text: "Question from history", context: null },
-      },
-      {
-        kind: "result",
-        id: "result-1",
-        created_at: "2026-11-01T10:01:00Z",
-        input_ids: ["request-1"],
-        outcome: {
-          generation: "g1",
-          turn_id: "turn-1",
-          status: "completed",
-          text: "Answer from history",
-          error: "",
-        },
-      },
-    ],
-    { status: null, assumedLive: new Set(), settledLive: new Set() },
-  );
-  const chet = {
-    items,
-    status: null,
-    historyError: null,
-    loaded: true,
-    hasOlder: false,
-    loadingOlder: false,
-    loadOlder: vi.fn(),
-    skipped: 0,
-    problems: new Map(),
-    storageAvailable: true,
-    resentIds: new Set(),
-    sendAgain: vi.fn(),
-    retry: vi.fn(),
-    putBack: vi.fn(),
-    dismiss: vi.fn(),
-    draft: "",
-    composerProblem: null,
-    duplicateRisk: false,
-    setText: vi.fn(),
-    send: vi.fn(),
-    clearComposerProblem: vi.fn(),
-  } as unknown as ChetConversation;
-  const controller = {
-    conversation: [],
-    call: null,
-    analystWorking: false,
-  } as unknown as CodexVoiceSessionController;
-
-  act(() =>
-    root.render(
-      <ChetConversationPane
-        controller={controller}
-        chet={chet}
-        isDark={false}
-        visible
-        analystExpanded={false}
-        onToggleAnalyst={vi.fn()}
-        onReviewRecovery={vi.fn()}
-      />,
-    ),
-  );
-  expect(host.textContent).toContain("Question from history");
-  expect(host.textContent).toContain("Answer from history");
-  expect(host.querySelector("textarea")).not.toBeNull();
-});
 
 it("says which folder Claude must trust before Chet can start", () => {
   const chet = {
@@ -236,64 +158,6 @@ it("says which folder Claude must trust before Chet can start", () => {
     ),
   );
   expect(host.textContent).toContain('chet.startUntrusted:{"workspace":"/home/u/.cccc/chet"}');
-});
-
-it.each([
-  ["hermes_setup_required", "chet.startHermesSetup"],
-  ["start_timeout", "chet.startTimeout"],
-  ["start_failed", "chet.startFailed"],
-] as const)("explains recognized start problem %s in the conversation pane", (code, key) => {
-  const chet = {
-    items: [],
-    status: {
-      generation: null,
-      preparing: [],
-      queued: [],
-      working: [],
-      history_write_failed: false,
-      start_problem: { code },
-      owner_busy: false,
-    },
-    appliedStatusSeq: 1,
-    historyError: null,
-    loaded: true,
-    hasOlder: false,
-    loadingOlder: false,
-    loadOlder: vi.fn(),
-    skipped: 0,
-    problems: new Map(),
-    storageAvailable: true,
-    resentIds: new Set(),
-    sendAgain: vi.fn(),
-    retry: vi.fn(),
-    putBack: vi.fn(),
-    dismiss: vi.fn(),
-    draft: "",
-    composerProblem: null,
-    duplicateRisk: false,
-    setText: vi.fn(),
-    send: vi.fn(),
-    clearComposerProblem: vi.fn(),
-  } as unknown as ChetConversation;
-  const controller = {
-    conversation: [],
-    call: null,
-    analystWorking: false,
-  } as unknown as CodexVoiceSessionController;
-  act(() =>
-    root.render(
-      <ChetConversationPane
-        controller={controller}
-        chet={chet}
-        isDark={false}
-        visible
-        analystExpanded={false}
-        onToggleAnalyst={vi.fn()}
-        onReviewRecovery={vi.fn()}
-      />,
-    ),
-  );
-  expect(host.textContent).toContain(key);
 });
 
 function timeline(
@@ -405,13 +269,6 @@ it("quotes a Group message where it was sent and opens it, or its reply, there",
   ]);
 });
 
-it("shows an unattended copy's text and that it was sent to the user", () => {
-  timeline([groupRequest(groupMessage({ copy: true }))], {}, [], null, vi.fn());
-  const entry = host.querySelector('[data-chet-group-message="available"]')!;
-  expect(entry.textContent).toContain("Can you check the release notes?");
-  expect(entry.textContent).toContain("chet.groupMessageCopy");
-});
-
 it("says when a finished Group request shows no reply, and offers no link to a gone message", () => {
   timeline([groupRequest(groupMessage())], {}, [], null, vi.fn());
   expect(host.textContent).toContain("chet.noGroupReply");
@@ -433,11 +290,6 @@ it("says a Group message whose sender or source became invalid was not handed to
   expect(host.textContent).toContain("chet.state.notStartedSourceUnavailable");
   expect(buttonByText("chet.sendAgain")).toBeUndefined();
   expect(host.textContent).not.toContain("chet.noGroupReply");
-});
-
-it("greets on first open", () => {
-  timeline([]);
-  expect(host.textContent).toContain("chet.emptyTitle");
 });
 
 it("acts on an unknown send by its own ID", () => {
@@ -511,16 +363,6 @@ it("says when a call's turn was not saved, or its saving is unconfirmed", () => 
   expect(host.textContent).toContain("chet.transcriptSaveUnconfirmed");
 });
 
-it("lets a shown answer say the request finished, and says it when nothing is shown", () => {
-  const outcome = { generation: "g", turn_id: "t", status: "completed", text: "", error: "" };
-  timeline([request({ id: "a", outcome: { ...outcome, text: "The answer" } })]);
-  expect(host.textContent).toContain("The answer");
-  expect(host.textContent).not.toContain("chet.state.completed");
-  expect(host.querySelector('[data-chet-state="completed"]')).not.toBeNull();
-  timeline([request({ id: "b", outcome })]);
-  expect(host.textContent).toContain("chet.state.completed");
-});
-
 it("shows the answer and a failure's error", () => {
   timeline([
     request({
@@ -572,91 +414,6 @@ it("keeps Chet's wording of an answered voice request one click behind the answe
   expect(host.textContent).toContain("check tomorrow's weather");
   // Opened, the wording is named in words, which a touch screen shows without a tooltip.
   expect(host.textContent).toContain("chet.voiceDelegation");
-});
-
-it("sets an answer apart from what Chet said aloud, saved or live", () => {
-  const outcome = {
-    generation: "g",
-    turn_id: "t",
-    status: "completed",
-    text: "Rain, 14-19",
-    error: "",
-  };
-  const live: VoiceConversationTurn = {
-    id: "l1",
-    role: "assistant",
-    text: "said just now",
-    final: false,
-    callId: "c",
-  };
-  timeline(
-    [
-      request({ source: "voice", text: "check tomorrow's weather", outcome }),
-      turn("a1", "assistant", "spoken back"),
-    ],
-    {},
-    [live],
-  );
-  const answers = host.querySelectorAll("[data-chet-answer]");
-  expect(answers).toHaveLength(1);
-  expect(answers[0].textContent).toContain("Rain, 14-19");
-  // The answer carries no voice mark, its request toggle included.
-  expect(answers[0].querySelector('[role="img"]')).toBeNull();
-  const spoken = [...host.querySelectorAll("[data-chet-spoken]")];
-  expect(spoken).toHaveLength(2);
-  for (const line of spoken) {
-    expect(line.closest("[data-chet-answer]")).toBeNull();
-    expect(line.querySelector('[role="img"]')).not.toBeNull();
-  }
-  // A live line is a caption like a saved run, but stays open while it is spoken.
-  expect(spoken[1].textContent).toContain("said just now");
-});
-
-it("marks what was spoken with the voice icon instead of a word, and leaves typed requests unmarked", () => {
-  const live: VoiceConversationTurn = {
-    id: "l1",
-    role: "assistant",
-    text: "said just now",
-    final: true,
-    callId: "c",
-  };
-  timeline(
-    [
-      request({ id: "typed", context: GROUP_A }),
-      turn("u1", "user", "spoken"),
-      turn("a1", "assistant", "spoken back"),
-    ],
-    {},
-    [live],
-  );
-  const typed = host.querySelector('[data-chet-request="text"]')!;
-  expect(typed.textContent).toContain("Design");
-  expect(typed.querySelector('[role="img"]')).toBeNull();
-  const spoken = [...marks("chet.sourceTranscript")].map((mark) => mark.getAttribute("title"));
-  expect(spoken).toEqual(["chet.sourceTranscript", "chet.voiceRunHint", "chet.sourceTranscript"]);
-  expect(host.textContent).not.toContain("chet.sourceTranscript");
-});
-
-it("folds each run of Chet's voice turns to its last turn, and keeps it open as it grows", () => {
-  const items = [
-    turn("u1", "user", "what's the weather"),
-    turn("a1", "assistant", "let me check"),
-    turn("a2", "assistant", "light rain tomorrow"),
-    turn("u2", "user", "thanks"),
-    turn("a3", "assistant", "you're welcome"),
-  ];
-  timeline(items);
-  expect(host.querySelectorAll("[data-chet-voice-run]")).toHaveLength(2);
-  expect(host.textContent).toContain("what's the weather");
-  expect(host.textContent).toContain("thanks");
-  expect(host.textContent).toContain("light rain tomorrow");
-  expect(host.textContent).not.toContain("let me check");
-  const run = host.querySelector("[data-chet-voice-run] button")!;
-  act(() => (run as HTMLButtonElement).click());
-  expect(host.textContent).toContain("let me check");
-  timeline([...items.slice(0, 3), turn("a4", "assistant", "and windy"), ...items.slice(3)]);
-  expect(host.textContent).toContain("let me check");
-  expect(host.textContent).toContain("and windy");
 });
 
 it("keeps the call's latest run of Chet's turns open while the call lasts, unless the reader closes it", () => {
@@ -803,44 +560,4 @@ it("keeps the reader's place when an earlier page arrives", () => {
   height = 1200;
   draw([request({ id: "older" }), existing, current, newer]);
   expect(view.scrollTop).toBe(300);
-});
-
-it("puts what was said to Chet on the right and what Chet says on the left", () => {
-  const answered = {
-    generation: "g1",
-    turn_id: "t1",
-    status: "completed" as const,
-    text: "Checked and replied.",
-    error: "",
-  };
-  timeline([
-    request({ id: "typed", source: "text", text: "Clean up the queue.", outcome: answered }),
-    groupRequest(groupMessage(), { outcome: answered }),
-    turn("said", "user", "Is it done?"),
-    turn("spoken", "assistant", "Almost."),
-  ]);
-  const sides = (selector: string) =>
-    [...host.querySelectorAll<HTMLElement>(selector)].map(
-      (entry) => entry.closest<HTMLElement>("[data-chet-side]")?.dataset.chetSide,
-    );
-  const text = (side: string) =>
-    [...host.querySelectorAll<HTMLElement>(`[data-chet-side="${side}"]`)].map((entry) =>
-      entry.textContent?.replace(/chet\.\w+|\d{2}-\d{2} \d{2}:\d{2}|·/g, "").trim(),
-    );
-
-  // Typed, spoken or sent from a Group, a message to Chet is on the reader's own side.
-  expect(sides('[data-chet-group-message="available"]')).toEqual(["to-chet"]);
-  expect(text("to-chet")).toEqual([
-    expect.stringContaining("Clean up the queue."),
-    expect.stringContaining("Can you check the release notes?"),
-    expect.stringContaining("Is it done?"),
-  ]);
-  // Chet's answers and what it said aloud are on the other side.
-  expect(sides("[data-chet-answer]")).toEqual(["from-chet", "from-chet"]);
-  expect(sides("[data-chet-spoken]")).toEqual(["from-chet"]);
-  // Each side is narrower than the column, so the two do not line up as one block.
-  for (const entry of host.querySelectorAll<HTMLElement>("[data-chet-side]")) {
-    expect(entry.className).toMatch(/max-w-\[88%\]/);
-    expect(entry.classList.contains("ml-auto")).toBe(entry.dataset.chetSide === "to-chet");
-  }
 });

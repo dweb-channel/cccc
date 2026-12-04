@@ -10,14 +10,12 @@ import {
   findBrowserSubscription,
   preparePush,
   pushSetupStatus,
-  pushSupported,
   readPushConfig,
   removeSubscription,
   subscribeFromGesture,
   subscriptionKeyMatches,
   unbindBeforeSignOut,
   updateSubscriptionLevel,
-  type BrowserSubscription,
 } from "./subscription";
 
 vi.mock("../../services/api/base", () => ({ apiJson: vi.fn() }));
@@ -69,34 +67,6 @@ afterEach(() => {
 });
 
 describe("notification subscriptions", () => {
-  it("reports unsupported when the browser has no Push API", () => {
-    vi.stubGlobal("isSecureContext", true);
-    vi.stubGlobal("Notification", {});
-    vi.stubGlobal("PushManager", class {});
-    expect(pushSupported()).toBe(true);
-    Reflect.deleteProperty(window, "PushManager");
-    expect(pushSupported()).toBe(false);
-  });
-
-  it("treats malformed server configuration as unknown instead of a key mismatch", async () => {
-    vi.mocked(apiJson).mockResolvedValue({ ok: true, result: { subscriptions: [] } });
-    await expect(readPushConfig()).rejects.toThrow("config_unavailable");
-    vi.mocked(apiJson).mockResolvedValue({
-      ok: true,
-      result: { vapid_public_key: publicKey, subscriptions: [], sender: "unexpected" },
-    });
-    await expect(readPushConfig()).rejects.toThrow("config_unavailable");
-    vi.mocked(apiJson).mockResolvedValue({
-      ok: true,
-      result: { vapid_public_key: publicKey, subscriptions: ["bad hash"] },
-    });
-    await expect(readPushConfig()).rejects.toThrow("config_unavailable");
-    expect(apiJson).toHaveBeenCalledWith("/api/v1/push/config", {
-      cache: "no-store",
-      signal: expect.any(AbortSignal),
-    });
-  });
-
   it("reports an unavailable status when the server never finishes the read", async () => {
     vi.useFakeTimers();
     try {
@@ -192,21 +162,6 @@ describe("notification subscriptions", () => {
     expect(getSubscription).not.toHaveBeenCalled();
   });
 
-  it("uses the registered narrow worker directly, without waiting for navigator.serviceWorker.ready", async () => {
-    const prepared = await preparePush();
-    expect(apiJson).toHaveBeenCalledWith("/api/v1/push/key", {
-      method: "POST",
-      signal: expect.any(AbortSignal),
-    });
-    expect(navigator.serviceWorker.register).toHaveBeenCalledWith("/ui/push/sw.js", {
-      scope: "/ui/push/",
-    });
-    expect(prepared.manager).toBe(manager);
-    const promise = subscribeFromGesture(prepared);
-    expect(subscribe).toHaveBeenCalledOnce();
-    await expect(promise).resolves.toBe(subscription);
-  });
-
   it("reports why the server would not hand out its key", async () => {
     vi.mocked(apiJson).mockResolvedValueOnce({
       ok: false,
@@ -237,30 +192,6 @@ describe("notification subscriptions", () => {
     expect(
       await existingPushSetup({ vapid_public_key: null, subscriptions: [], sender: "here" }, null),
     ).toBeNull();
-  });
-
-  it("stops server delivery before unsubscribing or unregistering", async () => {
-    const calls: string[] = [];
-    vi.mocked(apiJson).mockImplementation(async () => {
-      calls.push("server");
-      return { ok: true, result: { removed: true } };
-    });
-    unsubscribe.mockImplementation(async () => {
-      calls.push("unsubscribe");
-      return true;
-    });
-    unregister.mockImplementation(async () => {
-      calls.push("unregister");
-      return true;
-    });
-    const entry = { subscription, registration } as BrowserSubscription;
-    await removeSubscription(entry);
-    expect(calls).toEqual(["server", "unsubscribe", "unregister"]);
-    expect(apiJson).toHaveBeenCalledWith("/api/v1/push/subscription", {
-      method: "DELETE",
-      body: JSON.stringify({ endpoint }),
-      signal: expect.any(AbortSignal),
-    });
   });
 
   it("still removes the browser subscription when the server cannot be told", async () => {

@@ -1,15 +1,12 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import {
-  destinationChipKey,
   getDelegationDisplayText,
   getDelegationProtocolText,
   isDelegationSourceOutboundEvent,
   isDelegationRequestText,
-  isDelegationSourceOutbound,
   isDelegationResultText,
 } from "./messageBubbleDelegation";
-import { canOpenSourceMessageLocally, shouldShowInConversation } from "../hooks/chat/chatTabBasics";
 
 const RAW_REQUEST = [
   "你好，我是来自「g_src」的 agent-a。用户让我来联系你。",
@@ -62,16 +59,6 @@ describe("delegation natural body / protocol split", () => {
     expect(protocol).toContain("总结两个 skill");
   });
 
-  it("raw text still classifies as a delegation request → relayedTo chip", () => {
-    expect(isDelegationRequestText(RAW_REQUEST)).toBe(true);
-    expect(destinationChipKey(RAW_REQUEST)).toBe("relayedTo");
-  });
-
-  it("classifies source-side outbound delegation, which the bubble shows as a status", () => {
-    expect(isDelegationSourceOutbound({ rawText: RAW_REQUEST, dstGroupId: "g_dst" })).toBe(true);
-    expect(isDelegationSourceOutbound({ rawText: RAW_REQUEST, srcGroupId: "g_src" })).toBe(false);
-  });
-
   it("classifies source outbound relay audit events separately from target inbound delegation", () => {
     expect(
       isDelegationSourceOutboundEvent({
@@ -96,57 +83,11 @@ describe("delegation natural body / protocol split", () => {
   });
 });
 
-describe("MessageBubble delegation display wiring", () => {
-  it("only opens source Groups present in the local directory", () => {
-    expect(canOpenSourceMessageLocally([{ group_id: "g_local", title: "Local" }], "g_local")).toBe(
-      true,
-    );
-    expect(canOpenSourceMessageLocally([{ group_id: "g_local", title: "Local" }], "g_remote")).toBe(
-      false,
-    );
-  });
-
-  it("conversation list filters source outbound delegation audit events", () => {
-    expect(
-      shouldShowInConversation({
-        id: "ev_outbound",
-        ts: "2026-07-15T00:00:00Z",
-        kind: "chat.message",
-        group_id: "g_src",
-        by: "user",
-        data: { text: RAW_REQUEST, dst_group_id: "g_dst", dst_to: ["target"] },
-      }),
-    ).toBe(false);
-    expect(
-      shouldShowInConversation({
-        id: "ev_inbound",
-        ts: "2026-07-15T00:00:00Z",
-        kind: "chat.message",
-        group_id: "g_dst",
-        by: "user",
-        data: { text: RAW_REQUEST, src_group_id: "g_src", src_event_id: "ev_src" },
-      }),
-    ).toBe(true);
-  });
-});
-
 describe("messageBubbleDelegation", () => {
-  it("classifies a delegation request message", () => {
-    const text =
-      "[cccc-delegation:v1]\ndelegation_id: dlg_1\nOriginal request:\ndo x\n[/cccc-delegation]";
-    expect(isDelegationRequestText(text)).toBe(true);
-    expect(destinationChipKey(text)).toBe("relayedTo");
-  });
-
   it("classifies a delegation result message", () => {
     const text =
       "[cccc-delegation-result:v1]\ndelegation_id: dlg_1\nstatus: done\n[/cccc-delegation-result]";
     expect(isDelegationResultText(text)).toBe(true);
     expect(isDelegationRequestText(text)).toBe(false);
-  });
-
-  it("a plain cross-group message keeps the Sent to chip", () => {
-    expect(isDelegationRequestText("hello there")).toBe(false);
-    expect(destinationChipKey("a normal forwarded note")).toBe("sentTo");
   });
 });

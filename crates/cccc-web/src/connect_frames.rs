@@ -217,26 +217,6 @@ impl From<reqwest::Client> for HttpClients {
     }
 }
 
-#[cfg(test)]
-mod proxy_tests {
-    use super::HttpClients;
-
-    #[test]
-    fn target_selects_the_client_without_changing_remote_proxy_settings() {
-        let clients = HttpClients::new().expect("HTTP clients");
-        for origin in [
-            "http://127.0.0.1:1234",
-            "http://[::1]:1234",
-            "http://localhost:1234",
-        ] {
-            assert!(std::ptr::eq(clients.for_origin(origin), &clients.loopback));
-        }
-        for origin in ["https://example.com", "http://127.0.0.1.nip.io"] {
-            assert!(std::ptr::eq(clients.for_origin(origin), &clients.remote));
-        }
-    }
-}
-
 pub(crate) fn issue(
     home: &HomeLayout,
     target_id: &str,

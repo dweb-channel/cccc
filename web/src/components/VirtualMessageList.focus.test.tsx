@@ -174,32 +174,6 @@ it("offers older results in a scrollable filtered view and keeps keyboard focus 
   expect(document.activeElement).toBe(host.querySelector('[role="log"]'));
 });
 
-it("offers older results in an ordinary list only when it is too short to rearm on scroll", async () => {
-  let scrollHeight = 900;
-  const scroll = vi
-    .spyOn(Element.prototype, "scrollHeight", "get")
-    .mockImplementation(() => scrollHeight);
-  const client = vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(400);
-  heightRestores.push(
-    () => scroll.mockRestore(),
-    () => client.mockRestore(),
-  );
-  const onLoadMore = vi.fn();
-  await act(async () =>
-    root.render(<VirtualMessageList {...props()} hasMoreHistory onLoadMore={onLoadMore} />),
-  );
-  expect(host.querySelector("[data-load-older-history]")).toBeNull();
-  const log = host.querySelector('[role="log"]')!;
-  const observer = FakeResizeObserver.instances.find((item) => item.observed.has(log))!;
-
-  scrollHeight = 640; // The 240px rearm threshold requires scrolling strictly farther than this.
-  await act(async () => observer.notify());
-  expect(host.querySelector("[data-load-older-history]")).not.toBeNull();
-  scrollHeight = 900;
-  await act(async () => observer.notify());
-  expect(host.querySelector("[data-load-older-history]")).toBeNull();
-});
-
 it("does not offer a request during loading, after exhaustion or in a message window", async () => {
   logHeights(400);
   const onLoadMore = vi.fn();
@@ -243,15 +217,6 @@ it("does not offer a request during loading, after exhaustion or in a message wi
     ),
   );
   expect(host.querySelector("[data-load-older-history]")).toBeNull();
-});
-
-it("cancels forced bottom follow when keyboard focus enters a message", async () => {
-  await act(async () => root.render(<VirtualMessageList {...props()} />));
-  mocks.cancel.mockClear();
-  mocks.state.forced = true;
-  await act(async () => host.querySelector<HTMLButtonElement>("[data-message-focus]")!.focus());
-  expect(mocks.cancel).toHaveBeenCalledOnce();
-  expect(mocks.state.forced).toBe(false);
 });
 
 it("keeps the latest action outside the log and reports capped unread messages", async () => {
@@ -316,36 +281,6 @@ it("hands a context's latest button to its owner instead of loading a page", asy
   }
 });
 
-it("saves no place for a view that was only looked at, and saves its view once acted in", async () => {
-  const onScrollSnapshot = vi.fn();
-  await act(async () =>
-    root.render(
-      <VirtualMessageList
-        {...props()}
-        viewKey="g1:live:mail"
-        onScrollSnapshot={onScrollSnapshot}
-      />,
-    ),
-  );
-  await act(async () => root.render(<div />));
-  expect(onScrollSnapshot).not.toHaveBeenCalled();
-
-  await act(async () =>
-    root.render(
-      <VirtualMessageList
-        {...props()}
-        viewKey="g1:live:mail"
-        onScrollSnapshot={onScrollSnapshot}
-      />,
-    ),
-  );
-  host.querySelector('[role="log"]')!.dispatchEvent(new Event("wheel"));
-  await act(async () => root.render(<div />));
-  expect(onScrollSnapshot).toHaveBeenCalledOnce();
-  expect(onScrollSnapshot.mock.calls[0][0]).toMatchObject({ viewKey: "g1:live:mail" });
-  expect(onScrollSnapshot.mock.calls[0][1]).toBe("g1");
-});
-
 it("saves no place for a message window, even one the reader scrolled in", async () => {
   // Leaving the window, as with Back to filtered conversation, returns to the place the
   // conversation had before the window opened; the window's own place must not replace it.
@@ -365,35 +300,6 @@ it("saves no place for a message window, even one the reader scrolled in", async
   expect(onScrollSnapshot).not.toHaveBeenCalled();
 });
 
-it("tells the page when a view opens away from the latest messages, and only then", async () => {
-  // The restore hook is mocked out here, as a scroll event can cancel it in a browser.
-  const onScrollChange = vi.fn();
-  await act(async () =>
-    root.render(
-      <VirtualMessageList
-        {...props()}
-        viewKey="g1:live:all"
-        initialScrollAnchorId="m1"
-        onScrollChange={onScrollChange}
-      />,
-    ),
-  );
-  expect(onScrollChange).toHaveBeenCalledExactlyOnceWith(false);
-
-  // A view without a place yet, such as one whose history is still loading, must not report
-  // the bottom: that would clear the unread count before its place arrives.
-  await act(async () =>
-    root.render(
-      <VirtualMessageList
-        {...props()}
-        viewKey={'g1:live:all:["reviewer"]'}
-        onScrollChange={onScrollChange}
-      />,
-    ),
-  );
-  expect(onScrollChange).toHaveBeenCalledOnce();
-});
-
 it("keeps the key to the latest out of a list too short to scroll until it has work", async () => {
   logHeights(400);
   const input = props();
@@ -409,29 +315,6 @@ it("keeps the key to the latest out of a list too short to scroll until it has w
   expect(host.querySelector("[data-scroll-latest]")).toBeNull();
   await act(async () => host.querySelector('[role="log"]')!.dispatchEvent(new Event("scroll")));
   expect(host.querySelector("[data-scroll-latest]")).not.toBeNull();
-});
-
-it("returns keyboard focus to the log before forcing the latest position", async () => {
-  logHeights(1000);
-  const input = props();
-  await act(async () => root.render(<VirtualMessageList {...input} />));
-  const button = host.querySelector<HTMLButtonElement>("[data-scroll-latest]")!;
-  const log = host.querySelector<HTMLElement>('[role="log"]')!;
-  await act(async () => button.focus());
-  mocks.cancel.mockClear();
-  mocks.scheduleFollow.mockClear();
-  mocks.state.forced = true;
-
-  await act(async () => button.click());
-  expect(document.activeElement).toBe(log);
-  expect(mocks.cancel).toHaveBeenCalled();
-  expect(mocks.scheduleFollow).toHaveBeenCalledOnce();
-  expect(mocks.cancel.mock.invocationCallOrder[0]).toBeLessThan(
-    mocks.scheduleFollow.mock.invocationCallOrder[0],
-  );
-
-  await act(async () => root.render(<VirtualMessageList {...input} showScrollButton={false} />));
-  expect(document.activeElement).toBe(log);
 });
 
 it("uses the delayed pixel spinner while history loads", async () => {

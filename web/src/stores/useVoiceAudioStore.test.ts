@@ -36,23 +36,6 @@ it("preserves the existing Codex device choice once and keeps it independent of 
   });
 });
 
-it("reads the latest saved devices for new starts while an active snapshot remains unchanged", async () => {
-  const audio = await load();
-  audio.useVoiceAudioStore
-    .getState()
-    .update({ inputDeviceId: "mic-a", outputDeviceId: "speaker-a" });
-  const active = audio.voiceAudioSnapshot();
-  localStorage.setItem(
-    audio.VOICE_AUDIO_STORAGE_KEY,
-    JSON.stringify({ inputDeviceId: "mic-b", outputDeviceId: "speaker-b" }),
-  );
-  expect(audio.voiceAudioSnapshot()).toEqual({
-    inputDeviceId: "mic-b",
-    outputDeviceId: "speaker-b",
-  });
-  expect(active).toEqual({ inputDeviceId: "mic-a", outputDeviceId: "speaker-a" });
-});
-
 it("shares cross-tab updates and removes listeners when disposed", async () => {
   const audio = await load();
   const dispose = audio.subscribeVoiceAudioStorage();

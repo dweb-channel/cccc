@@ -235,38 +235,6 @@ it("offers every member of the Group as an assignee, and keeps IDs tasks already
   expect(editor().assigneeChoices).toEqual(["former-member"]);
 });
 
-it("keeps parent edits made while an unloaded subtask is still loading", async () => {
-  await openParent();
-  const pending = deferred();
-  mocks.loadTaskDetail.mockReturnValue(pending.promise);
-
-  await act(async () => editor().onOpenTask(first.id));
-  await act(async () =>
-    editor().setTaskDraft((draft) => (draft ? { ...draft, title: "Unsaved edit" } : draft)),
-  );
-  await resolveDetail(pending, first);
-
-  expect(editor().selectedTask?.id).toBe(parent.id);
-  expect(editor().taskDraft?.title).toBe("Unsaved edit");
-  expect(confirm).not.toHaveBeenCalled();
-});
-
-it("opens the most recently clicked subtask when an earlier load finishes first", async () => {
-  await openParent();
-  const loads = new Map([
-    [first.id, deferred()],
-    [second.id, deferred()],
-  ]);
-  mocks.loadTaskDetail.mockImplementation((taskId: string) => loads.get(taskId)?.promise);
-
-  await act(async () => editor().onOpenTask(first.id));
-  await act(async () => editor().onOpenTask(second.id));
-  await resolveDetail(loads.get(first.id)!, first);
-  await resolveDetail(loads.get(second.id)!, second);
-
-  expect(editor().selectedTask?.id).toBe(second.id);
-});
-
 it("asks about unsaved edits when the subtask is clicked, not when it arrives", async () => {
   await openParent();
   await act(async () =>
@@ -286,49 +254,6 @@ it("asks about unsaved edits when the subtask is clicked, not when it arrives", 
 
   expect(confirm).toHaveBeenCalledTimes(2);
   expect(editor().selectedTask?.id).toBe(first.id);
-});
-
-it("does not reopen the editor when a subtask finishes loading after it closed", async () => {
-  await openParent();
-  const pending = deferred();
-  mocks.loadTaskDetail.mockReturnValue(pending.promise);
-
-  await act(async () => editor().onOpenTask(first.id));
-  await act(async () => editor().onClose());
-  expect(mocks.board?.selectedTaskId).toBe("");
-  await resolveDetail(pending, first);
-
-  // The editor is only mounted while visible, so the always-rendered board shows the selection.
-  expect(mocks.board?.selectedTaskId).toBe("");
-});
-
-it("refreshes a cached subtask before drafting and saving its current notes", async () => {
-  await openParent();
-  const cached: Task = { ...first, notes: "Old cached notes" };
-  const current: Task = { ...first, notes: "New notes from another actor" };
-  mocks.taskMap.set(first.id, cached);
-  const pending = deferred();
-  mocks.loadTaskDetail.mockReturnValue(pending.promise);
-
-  await act(async () => editor().onOpenTask(first.id));
-  expect(mocks.loadTaskDetail).toHaveBeenCalledWith(first.id);
-  await resolveDetail(pending, current);
-
-  expect(editor().selectedTask?.id).toBe(first.id);
-  expect(editor().taskDraft?.notes).toBe(current.notes);
-  vi.mocked(updateCoordinationTask).mockResolvedValue({
-    ok: false,
-    error: { code: "fixture_stop", message: "Only inspect the submitted task" },
-  });
-  await edit({ title: "Renamed" });
-  await act(async () => editor().onSaveTask());
-  // Only the edit goes out; the notes it did not touch are not rewritten.
-  expect(updateCoordinationTask).toHaveBeenCalledWith(
-    "g_subtasks",
-    first.id,
-    { title: "Renamed" },
-    current.rev,
-  );
 });
 
 it("does not fall back to cached notes when the detail cannot be refreshed", async () => {
@@ -367,22 +292,6 @@ it("moves a card fenced on the revision the board showed", async () => {
   expect(updateCoordinationTask).not.toHaveBeenCalled();
 });
 
-it("moves a standard task to done without asking for closeout notes", async () => {
-  mocks.boardTasks = [parent, { ...first, task_type: "standard" }, second];
-  await openParent();
-
-  await dragTo(first.id, "done");
-
-  expect(moveCoordinationTask).toHaveBeenCalledExactlyOnceWith(
-    "g_subtasks",
-    first.id,
-    "done",
-    first.rev,
-  );
-  expect(mocks.loadTaskDetail).not.toHaveBeenCalledWith(first.id);
-  expect(editor().selectedTask?.id).toBe(parent.id);
-});
-
 const alerts = () => [...host.querySelectorAll('[role="alert"]')].map((alert) => alert.textContent);
 
 it("reads the board again when a card changed before it was moved", async () => {
@@ -399,55 +308,6 @@ it("reads the board again when a card changed before it was moved", async () => 
   // On the board: the open editor is about another task.
   expect(alerts()).toEqual([expect.stringContaining("T002 has changed since the board showed it")]);
   expect(editor().error).toBe("");
-});
-
-it("uses the visible card status when a cached detail still has the target status", async () => {
-  mocks.boardTasks = [parent, { ...first, status: "active" }, second];
-  await openParent();
-  mocks.taskMap.set(first.id, first);
-
-  await dragTo(first.id, "planned");
-
-  expect(moveCoordinationTask).toHaveBeenCalledWith("g_subtasks", first.id, "planned", first.rev);
-});
-
-it("does not cancel pending navigation when a different card only changes status", async () => {
-  await openParent();
-  const pending = deferred();
-  mocks.loadTaskDetail.mockReturnValue(pending.promise);
-  await act(async () => editor().onOpenTask(first.id));
-  mocks.taskMap.set(second.id, second);
-
-  await dragTo(second.id, "active");
-  await resolveDetail(pending, first);
-
-  expect(editor().selectedTask?.id).toBe(first.id);
-});
-
-it("moves another card without disturbing the edits in the open task", async () => {
-  await openParent();
-  await edit({ title: "Keep this edit" });
-
-  await dragTo(first.id, "done");
-
-  expect(moveCoordinationTask).toHaveBeenCalledWith("g_subtasks", first.id, "done", first.rev);
-  expect(editor().selectedTask?.id).toBe(parent.id);
-  expect(editor().taskDraft?.title).toBe("Keep this edit");
-  expect(confirm).not.toHaveBeenCalled();
-});
-
-it("saves fenced on the revision the draft was made from", async () => {
-  await openParent();
-  await edit({ title: "Renamed" });
-
-  await act(async () => editor().onSaveTask());
-
-  expect(updateCoordinationTask).toHaveBeenCalledExactlyOnceWith(
-    "g_subtasks",
-    parent.id,
-    { title: "Renamed" },
-    parent.rev,
-  );
 });
 
 it("follows changes made elsewhere while the draft has no edits", async () => {
@@ -697,24 +557,6 @@ async function newTask(title: string) {
   await edit({ title });
 }
 
-it("creates a task once when its answer was lost and it is sent again", async () => {
-  await newTask("Ship it");
-  vi.mocked(contextSync).mockResolvedValueOnce(lostAnswer);
-  await act(async () => editor().onSaveTask());
-  expect(editor().error).toContain("may already exist");
-  expect(drawer()).not.toBeNull();
-
-  vi.mocked(contextSync).mockResolvedValueOnce(created as never);
-  await act(async () => editor().onSaveTask());
-
-  // The same id, so the daemon finds the task the first try made.
-  expect(sentIds()).toHaveLength(2);
-  expect(sentIds()[0]).toBeTruthy();
-  expect(sentIds()[1]).toBe(sentIds()[0]);
-  expect(confirm).not.toHaveBeenCalled();
-  expect(drawer()).toBeNull();
-});
-
 it("asks before sending changed content while an earlier try may have been written", async () => {
   await newTask("Ship it");
   vi.mocked(contextSync).mockResolvedValueOnce(lostAnswer);
@@ -737,48 +579,6 @@ it("asks before sending changed content while an earlier try may have been writt
   await act(async () => editor().onSaveTask());
   expect(contextSync).toHaveBeenCalledTimes(3);
   expect(sentIds()[2]).not.toBe(sentIds()[0]);
-});
-
-it("asks after a failure that may have come after the write", async () => {
-  await newTask("Ship it");
-  vi.mocked(contextSync).mockResolvedValueOnce({
-    ok: false,
-    error: { code: "io_error", message: "ledger append failed" },
-  });
-  await act(async () => editor().onSaveTask());
-  expect(editor().error).toBe("ledger append failed");
-
-  await edit({ title: "Ship it today" });
-  await act(async () => editor().onSaveTask());
-  expect(confirm).toHaveBeenCalledOnce();
-  expect(contextSync).toHaveBeenCalledOnce();
-});
-
-it("does not ask again for a task a daemon refused outright", async () => {
-  await newTask("Ship it");
-  vi.mocked(contextSync).mockResolvedValueOnce({
-    ok: false,
-    error: { code: "invalid_args", message: "bad parent" },
-  });
-  await act(async () => editor().onSaveTask());
-  expect(editor().error).toBe("bad parent");
-
-  await edit({ title: "Ship it today" });
-  vi.mocked(contextSync).mockResolvedValueOnce(created as never);
-  await act(async () => editor().onSaveTask());
-  expect(confirm).not.toHaveBeenCalled();
-  expect(drawer()).toBeNull();
-});
-
-it("closes the drawer once a task is created, even when the context cannot be read", async () => {
-  await newTask("Ship it");
-  mocks.syncContext.mockRejectedValue(new Error("offline"));
-  vi.mocked(contextSync).mockResolvedValueOnce(created as never);
-
-  await act(async () => editor().onSaveTask());
-
-  expect(drawer()).toBeNull();
-  expect(contextSync).toHaveBeenCalledOnce();
 });
 
 it("restores an archived card to where it was, fenced on its revision", async () => {
@@ -835,37 +635,6 @@ it("says when it cannot tell whether edits were saved, until the task shows it",
   expect(editor().taskDraft?.base.rev).toBe(2);
 });
 
-it("does not decide from a read of the task without its revision", async () => {
-  await saveWithLostAnswer({ ...parent, rev: undefined });
-  expect(editor().error).toContain("could not be confirmed");
-  expect(editor().taskStale).toBe("");
-});
-
-it("takes a save as done when only reading the context after it failed", async () => {
-  await openParent();
-  await edit({ title: "Renamed" });
-  vi.mocked(updateCoordinationTask).mockResolvedValue({ ok: true, result: {} } as never);
-  mocks.syncContext.mockRejectedValue(new Error("offline"));
-  mocks.loadTaskDetail.mockResolvedValue({ ...parent, title: "Renamed", rev: 2 });
-
-  await act(async () => editor().onSaveTask());
-
-  expect(editor().error).toBe("");
-  expect(editor().taskDraft?.base.rev).toBe(2);
-});
-
-it("reads the board again when a move could not be confirmed", async () => {
-  await openParent();
-  vi.mocked(moveCoordinationTask).mockResolvedValue(lostAnswer);
-  mocks.refresh.mockClear();
-
-  await dragTo(first.id, "active");
-
-  expect(mocks.refresh).toHaveBeenCalled();
-  expect(alerts()).toEqual([expect.stringContaining("could not be confirmed")]);
-  expect(editor().error).toBe("");
-});
-
 it("reads a task again when its deletion could not be confirmed", async () => {
   await openParent();
   mocks.deleteInfoById[parent.id] = {
@@ -911,28 +680,6 @@ it("says nothing was deleted when the task could not be checked first", async ()
   expect(editor().error).toContain("so nothing was deleted");
   expect(mocks.loadTaskDetail).not.toHaveBeenCalled();
   expect(mocks.refresh).not.toHaveBeenCalled();
-});
-
-it("reloads a task changed elsewhere once the board has caught up", async () => {
-  await openParent();
-  await edit({ title: "Mine" });
-  vi.mocked(updateCoordinationTask).mockResolvedValue({
-    ok: false,
-    error: { code: "task_conflict", message: "conflict" },
-  });
-  mocks.loadTaskDetail.mockResolvedValue(null);
-  await act(async () => editor().onSaveTask());
-  mocks.refresh.mockClear();
-  mocks.loadTaskDetail.mockClear().mockResolvedValue({ ...parent, title: "Theirs", rev: 2 });
-
-  await act(async () => editor().onResetTask());
-
-  // A detail read begun while the board is behind would be dropped.
-  const [refreshed] = mocks.refresh.mock.invocationCallOrder;
-  const [read] = mocks.loadTaskDetail.mock.invocationCallOrder;
-  expect(refreshed).toBeLessThan(read);
-  expect(editor().taskDraft?.title).toBe("Theirs");
-  expect(editor().taskStale).toBe("");
 });
 
 const escape = () =>

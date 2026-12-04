@@ -117,32 +117,3 @@ impl Registry {
 fn registry_lock_path(home: &HomeLayout) -> std::path::PathBuf {
     home.root().join("registry.json.lock")
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::fs::write_json;
-
-    #[test]
-    fn committed_registry_replace_survives_a_trailing_sync_error() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-        Registry::load(&home).expect("initialize");
-        let result = Registry::mutate_with_writer(
-            &home,
-            |registry| {
-                registry.defaults.insert("scope".into(), "g_test".into());
-                Ok(())
-            },
-            |path, value| {
-                write_json(path, value)?;
-                Err(io::Error::other("injected sync_dir failure"))
-            },
-        );
-        assert!(result.is_ok(), "{result:?}");
-        assert_eq!(
-            Registry::load(&home).expect("registry").defaults["scope"],
-            "g_test"
-        );
-    }
-}

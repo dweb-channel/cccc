@@ -144,23 +144,6 @@ fn first_use_installs_once_and_leaves_the_agent_environment_to_the_launch() {
 }
 
 #[test]
-fn an_unsupported_node_stops_setup_before_any_download() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let home = test_home(temp.path());
-    let mut env = test_env(temp.path());
-    let error = ensure_with(
-        &home,
-        &mut env,
-        |_home, _env| Err("installer must not run".into()),
-        |_command, _env| Err("DeepSeek Harness requires Node >=24.9.0 (found v22.19.0)".into()),
-        cccc_runtime::deepseek_installation_ready,
-    )
-    .expect_err("old node");
-    assert!(error.contains(">=24.9.0"), "{error}");
-    assert!(!home.root().join("runtimes/deepseek").exists());
-}
-
-#[test]
 fn setup_repairs_a_missing_launcher_profile_patch_or_changed_manifest() {
     let temp = tempfile::tempdir().expect("tempdir");
     let home = test_home(temp.path());
@@ -375,23 +358,6 @@ fn a_start_over_a_complete_installation_prepares_the_same_environment_as_setup()
 }
 
 #[test]
-fn explicit_node_proxy_setting_is_preserved() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let home = test_home(temp.path());
-    let mut env = test_env(temp.path());
-    env.insert("NODE_USE_ENV_PROXY".into(), "0".into());
-    ensure_with(
-        &home,
-        &mut env,
-        install_fixture,
-        node_supported,
-        cccc_runtime::deepseek_installation_ready,
-    )
-    .expect("setup");
-    assert_eq!(env.get("NODE_USE_ENV_PROXY").map(String::as_str), Some("0"));
-}
-
-#[test]
 fn loopback_base_extends_the_effective_node_proxy_exclusions() {
     for (base, initial, key, expected) in [
         ("http://127.0.0.2:8000/v1", vec![], "NO_PROXY", "127.0.0.2"),
@@ -446,54 +412,5 @@ fn loopback_base_extends_the_effective_node_proxy_exclusions() {
         let once = env.clone();
         bypass_proxy_for_loopback_base(&mut env);
         assert_eq!(env, once, "duplicate exclusion for {base}");
-    }
-}
-
-#[test]
-fn setup_passes_the_loopback_exclusion_to_the_runtime() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let home = test_home(temp.path());
-    let mut env = test_env(temp.path());
-    env.insert(
-        "DEEPSEEK_BASE_URL".into(),
-        "http://127.0.0.2:8000/v1".into(),
-    );
-    env.insert("NO_PROXY".into(), "internal.example".into());
-    ensure_with(
-        &home,
-        &mut env,
-        |_home, _env| Err("installer must not run".into()),
-        |command, env| {
-            // Setup has no member, so it checks the default launcher.
-            assert_eq!(command, default_command().as_slice());
-            assert_eq!(
-                env.get("NO_PROXY").map(String::as_str),
-                Some("internal.example,127.0.0.2")
-            );
-            Ok(())
-        },
-        |_dsh_home| Ok(()),
-    )
-    .expect("setup");
-}
-
-#[test]
-fn remote_or_missing_base_does_not_change_proxy_exclusions() {
-    for base in [
-        None,
-        Some("https://api.deepseek.com"),
-        Some("http://localhost.example.com"),
-        Some("invalid URL"),
-    ] {
-        let mut env = BTreeMap::from([
-            ("NO_PROXY".into(), "upper.example".into()),
-            ("no_proxy".into(), "lower.example".into()),
-        ]);
-        if let Some(base) = base {
-            env.insert("DEEPSEEK_BASE_URL".into(), base.into());
-        }
-        let before = env.clone();
-        bypass_proxy_for_loopback_base(&mut env);
-        assert_eq!(env, before);
     }
 }

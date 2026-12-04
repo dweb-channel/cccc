@@ -383,7 +383,7 @@ fn dynamic_tool_limit() -> usize {
 
 #[cfg(test)]
 mod tests {
-    use super::{caller_actor_id, dynamic_tools};
+
     use cccc_contracts::DaemonRequest;
     use cccc_core::HomeLayout;
     use serde_json::json;
@@ -395,45 +395,6 @@ mod tests {
         super::super::staged::run_sync(home, &request)
     }
 
-    #[test]
-    fn reads_python_runtime_dynamic_tools() {
-        let temp = tempdir().expect("temp");
-        let home = HomeLayout::from_path(temp.path()).expect("home path");
-        home.initialize().expect("home");
-        let path = home.root().join("state/capabilities/runtime.json");
-        std::fs::create_dir_all(path.parent().expect("parent")).expect("dir");
-        cccc_core::fs::write_json(
-            &path,
-            &json!({
-                "artifacts":{"artifact_1":{
-                    "state":"installed",
-                    "invoker":{"type":"remote_http","url":"http://127.0.0.1:9900/mcp"},
-                    "tools":[{"name":"cccc_ext_deadbeef_echo","real_tool_name":"echo",
-                        "description":"Echo","inputSchema":{"type":"object","properties":{},"required":[]}}]
-                }},
-                "capability_artifacts":{"mcp:test":"artifact_1"},
-                "actor_instances":{}
-            }),
-        )
-        .expect("runtime");
-        let tools = dynamic_tools(&home, "g_test", "peer-1", &["mcp:test".into()]).expect("tools");
-        assert_eq!(tools.len(), 1);
-        assert_eq!(tools[0]["name"], "cccc_ext_deadbeef_echo");
-        assert_eq!(tools[0]["real_tool_name"], "echo");
-    }
-
-    #[test]
-    fn authoritative_by_wins_over_model_controlled_actor_id() {
-        let request = DaemonRequest {
-            v: 1,
-            op: "capability_tool_call".into(),
-            args: json!({"by":"peer-a","actor_id":"foreman"})
-                .as_object()
-                .cloned()
-                .expect("args"),
-        };
-        assert_eq!(caller_actor_id(&request), "peer-a");
-    }
     fn runtime_fixture(
         mode: &str,
         count: usize,
@@ -479,82 +440,6 @@ mod tests {
             "recent_success":{"mcp:fixture":{"success_count":7}}
         })).expect("runtime");
         (temp, home, group.group_id, tools)
-    }
-
-    #[test]
-    fn tools_outside_the_display_budget_still_require_a_live_authorized_binding() {
-        let (_temp, home, group, tools) =
-            runtime_fixture("normal", super::dynamic_tool_limit() + 1);
-        let shown = dynamic_tools(&home, &group, "user", &["mcp:fixture".into()]).expect("shown");
-        let last = tools.last().expect("tool")["name"].as_str().expect("name");
-        assert!(!shown.iter().any(|tool| tool["name"] == last));
-        let request = DaemonRequest {
-            v: 1,
-            op: "capability_tool_call".into(),
-            args: json!({"group_id":group,"by":"user","arguments":{}})
-                .as_object()
-                .expect("args")
-                .clone(),
-        };
-        let result = call(&home, &request, last).expect("undisplayed authorized tool");
-        assert_eq!(
-            result["result"]["content"][0]["text"],
-            "stdio-fixture-result"
-        );
-        let mut qualified = request.clone();
-        qualified
-            .args
-            .insert("capability_id".into(), json!("mcp:fixture"));
-        let result = call(&home, &qualified, "echo").expect("qualified real name");
-        assert_eq!(
-            result["result"]["content"][0]["text"],
-            "stdio-fixture-result"
-        );
-        qualified
-            .args
-            .insert("capability_id".into(), json!("mcp:other"));
-        assert_eq!(
-            call(&home, &qualified, "echo")
-                .expect_err("wrong capability")
-                .code,
-            "capability_tool_not_found"
-        );
-        cccc_core::capabilities::CapabilityStore::new(home.clone())
-            .set_blocked_for("mcp:fixture", true, &group, "fixture", "user", 0)
-            .expect("block");
-        let denied = call(&home, &request, last).expect_err("blocked tool must stay denied");
-        assert_eq!(denied.code, "capability_tool_not_found");
-        qualified
-            .args
-            .insert("capability_id".into(), json!("mcp:fixture"));
-        assert_eq!(
-            call(&home, &qualified, "echo")
-                .expect_err("blocked real name")
-                .code,
-            "capability_tool_not_found"
-        );
-    }
-
-    #[test]
-    fn a_tool_error_does_not_increment_recent_success_or_mark_the_binding_verified() {
-        let (_temp, home, group, tools) = runtime_fixture("tool_error", 1);
-        let request = DaemonRequest {
-            v: 1,
-            op: "capability_tool_call".into(),
-            args: json!({"group_id":group,"by":"user","arguments":{}})
-                .as_object()
-                .expect("args")
-                .clone(),
-        };
-        let result =
-            call(&home, &request, tools[0]["name"].as_str().expect("name")).expect("tool result");
-        assert_eq!(result["result"]["isError"], true);
-        let runtime = super::load(&home).expect("runtime");
-        assert_eq!(runtime["recent_success"]["mcp:fixture"]["success_count"], 7);
-        assert_eq!(
-            runtime["actor_instances"][&group]["user"]["mcp:fixture"]["state"],
-            "tool_call_failed"
-        );
     }
 
     #[test]

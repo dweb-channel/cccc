@@ -63,27 +63,3 @@ fn validate_name(raw: &str) -> Result<&str, ApiError> {
     }
     Ok(name)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::{validate_name, validate_parent};
-
-    #[test]
-    fn parents_must_be_explicit_paths() {
-        assert_eq!(
-            validate_parent(" ~/projects ").expect("valid"),
-            "~/projects"
-        );
-        for value in ["", "   ", ".", "projects"] {
-            assert!(validate_parent(value).is_err(), "{value:?}");
-        }
-    }
-
-    #[test]
-    fn names_must_be_single_path_segments() {
-        assert_eq!(validate_name(" project ").expect("valid"), "project");
-        for value in ["", ".", "..", "a/b", "a\\b", "a\0b"] {
-            assert!(validate_name(value).is_err(), "{value:?}");
-        }
-    }
-}

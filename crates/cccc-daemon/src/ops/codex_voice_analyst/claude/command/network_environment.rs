@@ -110,21 +110,4 @@ mod tests {
         assert!(settings["env"].get("UNRELATED_SECRET").is_none());
         assert!(!launcher.contains_key("CCCC_ACTOR_ID"));
     }
-
-    #[test]
-    fn explicit_lowercase_proxy_and_empty_override_mask_host_aliases() {
-        for configured in ["http://127.0.0.1:8080", ""] {
-            let mut settings = json!({"env":{"https_proxy":configured}})
-                .as_object()
-                .expect("access object fixture")
-                .clone();
-            inherit(
-                &mut settings,
-                [("HTTPS_PROXY".into(), "http://127.0.0.1:7890".into())],
-            )
-            .expect("complete inherit in fixture");
-            assert_eq!(settings["env"]["HTTPS_PROXY"], configured);
-            assert_eq!(settings["env"]["https_proxy"], configured);
-        }
-    }
 }

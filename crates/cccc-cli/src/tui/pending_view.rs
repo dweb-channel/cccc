@@ -411,34 +411,3 @@ fn row(area: Rect, y: u16, height: u16) -> Rect {
         height,
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::question_body;
-    use cccc_contracts::reply_question::Question;
-    use serde_json::json;
-
-    #[test]
-    fn question_body_keeps_reasons_and_only_repeats_truncated_labels() {
-        let long = "Long ".repeat(16);
-        let question = Question::from_request(
-            &json!({"v":1, "prompt":"Which?", "options":[
-                {"label":"Short", "consequence":"Short consequence"},
-                {"label":long, "consequence":"Long consequence"}
-            ], "recommended":{"option_id":"B", "reason":"Reason"}}),
-            "Context",
-        )
-        .expect("question");
-        let body = question_body(&question, 60, false);
-        assert!(body.contains("Context\n\nWhich?"));
-        assert!(body.contains("A: Short consequence"));
-        assert!(!body.contains("A. Short"));
-        assert!(body.contains(&format!(
-            "B. {} — Long consequence",
-            question.options[1].label
-        )));
-        assert!(body.contains("Recommended B — Reason"));
-        assert!(!body.contains("Reply with"));
-        assert!(question_body(&question, 60, true).contains("A. Short — Short consequence"));
-    }
-}

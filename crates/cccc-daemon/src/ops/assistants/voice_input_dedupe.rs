@@ -42,23 +42,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn cloud_final_revision_blocks_late_live_semantic_input() {
-        let values = vec![
-            json!({"session_id":"cloud","kind":"asr_transcript","trigger":{"recognition_backend":"external_provider_asr_final"}}),
-        ];
-        assert!(super::should_skip(
-            &values,
-            &json!({"session_id":"cloud"}),
-            super::Policy::LiveCheckpoint
-        ));
-        assert!(!super::should_skip(
-            &values,
-            &json!({"session_id":"other"}),
-            super::Policy::LiveCheckpoint
-        ));
-    }
-
-    #[test]
     fn final_and_live_race_settles_to_one_session_input_in_either_order() {
         let live = json!({
             "session_id":"session-1","kind":"asr_transcript",

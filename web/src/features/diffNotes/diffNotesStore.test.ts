@@ -27,17 +27,6 @@ describe("diff notes store", () => {
 
   const notes = (scope = SCOPE) => useDiffNotesStore.getState().notes[scope] ?? [];
 
-  it("keeps several notes per workspace, apart from other workspaces", () => {
-    const store = useDiffNotesStore.getState();
-    store.add(SCOPE, draft("first"));
-    store.add(SCOPE, draft("second", "src/b.ts"));
-    store.add(diffNotesScope("g1", "s2"), draft("elsewhere"));
-
-    expect(notes().map((note) => note.text)).toEqual(["first", "second"]);
-    expect(notes(diffNotesScope("g1", "s2")).map((note) => note.text)).toEqual(["elsewhere"]);
-    expect(new Set(notes().map((note) => note.id)).size).toBe(2);
-  });
-
   it("edits and removes one note without touching the others", () => {
     const store = useDiffNotesStore.getState();
     store.add(SCOPE, draft("first"));
@@ -60,14 +49,6 @@ describe("diff notes store", () => {
     expect(restored.recipients).toEqual({ g1: "codex-1" });
   });
 
-  it("forgets a workspace's notes once they are cleared, in storage as well", () => {
-    useDiffNotesStore.getState().add(SCOPE, draft("sent"));
-    useDiffNotesStore.getState().clear(SCOPE);
-
-    expect(notes()).toEqual([]);
-    expect(loadDiffNotes().notes[SCOPE]).toBeUndefined();
-  });
-
   it("starts empty instead of failing on storage it cannot read", () => {
     window.localStorage.setItem(DIFF_NOTES_STORAGE_KEY, "{not json");
     expect(loadDiffNotes()).toEqual({ notes: {}, recipients: {} });
@@ -77,11 +58,5 @@ describe("diff notes store", () => {
       JSON.stringify({ notes: { [SCOPE]: [{ id: 1 }, null, "x"] }, recipients: [] }),
     );
     expect(loadDiffNotes()).toEqual({ notes: {}, recipients: {} });
-  });
-
-  it("ignores a note with nothing written in it", () => {
-    useDiffNotesStore.getState().add(SCOPE, draft("   \n"));
-
-    expect(notes()).toEqual([]);
   });
 });

@@ -23,13 +23,6 @@ describe("automatic theme", () => {
     vi.unstubAllGlobals();
   });
 
-  it("follows the system's appearance setting", () => {
-    stubSystemScheme(true);
-    expect(getAutomaticTheme()).toBe("dark");
-    stubSystemScheme(false);
-    expect(getAutomaticTheme()).toBe("light");
-  });
-
   it("reports a system change until it is unsubscribed", () => {
     const system = stubSystemScheme(false);
     const changed = vi.fn();

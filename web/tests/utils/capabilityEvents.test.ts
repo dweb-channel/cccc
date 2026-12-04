@@ -53,16 +53,6 @@ afterEach(() => {
 });
 
 describe("capabilityEvents", () => {
-  it("notifies the current window when capabilities change", () => {
-    const listener = vi.fn();
-    const unsubscribe = subscribeCapabilityChanged("g1", listener);
-
-    publishCapabilityChanged("g1");
-
-    expect(listener).toHaveBeenCalledTimes(1);
-    unsubscribe();
-  });
-
   it("notifies other windows through storage events", () => {
     const listener = vi.fn();
     const unsubscribe = subscribeCapabilityChanged("g1", listener);

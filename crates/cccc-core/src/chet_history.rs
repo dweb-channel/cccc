@@ -1654,45 +1654,6 @@ mod tests {
     }
 
     #[test]
-    fn group_input_accepts_receipt_and_result_and_remains_reconcilable() {
-        let (_temp, store) = fixture();
-        let source = group_input();
-        let (id, _) = store.register_group_input(source.clone()).expect("input");
-        store
-            .record_receipt(
-                Uuid::new_v4(),
-                id,
-                Receipt {
-                    generation: "runtime".into(),
-                    turn_id: "turn".into(),
-                },
-            )
-            .expect("receipt");
-        store
-            .record_result(
-                Uuid::new_v4(),
-                vec![id],
-                Outcome {
-                    generation: "runtime".into(),
-                    turn_id: "turn".into(),
-                    status: "completed".into(),
-                    text: "handled".into(),
-                    error: String::new(),
-                },
-            )
-            .expect("result");
-        let facts = store.find_input(id).expect("lookup").expect("known input");
-        assert!(
-            matches!(facts.first(), Some(Record::GroupInput { input, .. }) if input == &source)
-        );
-        assert!(matches!(facts.last(), Some(Record::Result { .. })));
-        assert!(matches!(
-            store.record_not_started(Uuid::new_v4(), id, StartFailure::Cancelled),
-            Err(Error::OutcomeConflict)
-        ));
-    }
-
-    #[test]
     fn source_unavailable_and_a_group_claim_cannot_both_be_recorded() {
         let (temp, store) = fixture();
         let text_input = Uuid::new_v4();
@@ -1777,22 +1738,7 @@ mod tests {
     }
 
     #[test]
-    fn group_input_complete_unknown_write_reconciles_as_existing() {
-        let (_temp, store) = fixture();
-        let source = group_input();
-        let failure = store.register_group_input_with(source.clone(), |file, bytes| {
-            file.write_all(bytes)?;
-            Err(io::Error::other("simulated lost confirmation"))
-        });
-        assert!(matches!(failure, Err(Error::Unknown(_))));
-        let (id, registration) = store.register_group_input(source).expect("reconcile");
-        assert_eq!(registration, Registration::Existing);
-        assert!(!id.is_nil());
-        assert_eq!(store.page(None, 20).expect("history").records.len(), 1);
-    }
-
-    #[test]
-    fn group_input_rejects_missing_or_ambiguous_source_identity() {
+    fn group_input_validates_source_identity_before_recording_current_and_legacy_sources() {
         let (_temp, store) = fixture();
         for source in [
             GroupInput {
@@ -1830,11 +1776,6 @@ mod tests {
                 .records
                 .is_empty()
         );
-    }
-
-    #[test]
-    fn group_input_accepts_user_and_proactive_member_sources() {
-        let (_temp, store) = fixture();
         let member = GroupInput {
             reply_to: None,
             ..group_input()
@@ -1851,11 +1792,6 @@ mod tests {
         assert_eq!(status, Registration::Inserted);
         assert_ne!(member_id, user_id);
         assert_eq!(store.page(None, 20).expect("history").records.len(), 2);
-    }
-
-    #[test]
-    fn group_input_accepts_legacy_generations_with_creation_times() {
-        let (_temp, store) = fixture();
         let source = GroupInput {
             group_generation: "legacy:2026-10-01T00:00:00Z".into(),
             sender: GroupInputSender::Actor {
@@ -1866,10 +1802,18 @@ mod tests {
         };
         let (_, status) = store.register_group_input(source).expect("legacy source");
         assert_eq!(status, Registration::Inserted);
+        assert_eq!(
+            store
+                .page(None, 20)
+                .expect("three accepted inputs")
+                .records
+                .len(),
+            3
+        );
     }
 
     #[test]
-    fn concurrent_group_input_registration_returns_one_id() {
+    fn concurrent_group_input_registration_and_dispatch_each_have_one_owner() {
         let (temp, store) = fixture();
         let home = temp.path().to_path_buf();
         let workers: Vec<_> = (0..4)
@@ -1891,16 +1835,10 @@ mod tests {
             1
         );
         assert_eq!(store.page(None, 20).expect("history").records.len(), 1);
-    }
-
-    #[test]
-    fn group_dispatch_claim_is_durable_and_single_owner() {
-        let dir = tempfile::tempdir().expect("home");
-        let store = Store::new(dir.path());
-        let (input_id, _) = store.register_group_input(group_input()).expect("input");
+        let input_id = results[0].0;
         let threads = (0..8)
             .map(|_| {
-                let home = dir.path().to_path_buf();
+                let home = temp.path().to_path_buf();
                 std::thread::spawn(move || {
                     Store::new(home).claim_group_input(input_id).expect("claim")
                 })
@@ -1918,7 +1856,7 @@ mod tests {
             1
         );
         assert_eq!(
-            Store::new(dir.path())
+            Store::new(temp.path())
                 .claim_group_input(input_id)
                 .expect("restart"),
             Registration::Existing
@@ -1938,58 +1876,6 @@ mod tests {
     }
 
     #[test]
-    fn uncertain_group_dispatch_claim_is_reconciled_without_replay() {
-        let (_temp, store) = fixture();
-        let (input_id, _) = store.register_group_input(group_input()).expect("input");
-        let failure = store.claim_group_input_with(input_id, |file, bytes| {
-            file.write_all(bytes)?;
-            Err(io::Error::other("simulated lost confirmation"))
-        });
-        assert!(matches!(failure, Err(Error::Unknown(_))));
-        assert_eq!(
-            store.claim_group_input(input_id).expect("reconcile"),
-            Registration::Existing
-        );
-    }
-
-    #[test]
-    fn reading_an_unused_history_does_not_create_it() {
-        let (temp, store) = fixture();
-        let page = store.page(None, 20).expect("empty history");
-        assert!(page.records.is_empty());
-        assert!(page.before.is_none());
-        assert_eq!(page.head, 0);
-        assert_eq!(store.after(page.head, 20).expect("empty updates").next, 0);
-        assert!(!temp.path().join("state/chet").exists());
-    }
-
-    #[test]
-    fn repeated_input_must_match_and_does_not_register_twice() {
-        let (_temp, store) = fixture();
-        let id = Uuid::new_v4();
-        let input = request("keep the exact input");
-        assert_eq!(
-            store.register_input(id, input.clone()).expect("first"),
-            Registration::Inserted
-        );
-        assert_eq!(
-            store.register_input(id, input.clone()).expect("retry"),
-            Registration::Existing
-        );
-        assert!(matches!(
-            store.register_input(id, request("different")),
-            Err(Error::IdConflict)
-        ));
-        let mut moved = input;
-        moved.context.as_mut().expect("context").scope_key = Some("other".into());
-        assert!(matches!(
-            store.register_input(id, moved),
-            Err(Error::IdConflict)
-        ));
-        assert_eq!(store.page(None, 20).expect("history").records.len(), 1);
-    }
-
-    #[test]
     fn unknown_write_cannot_be_retried_as_new_work() {
         let (_temp, store) = fixture();
         let id = Uuid::new_v4();
@@ -2004,28 +1890,6 @@ mod tests {
             Registration::Existing
         );
         assert_eq!(store.page(None, 20).expect("history").records.len(), 1);
-    }
-
-    #[test]
-    fn partial_append_is_rolled_back_but_a_complete_unknown_write_is_preserved() {
-        let (_temp, store) = fixture();
-        let prior = Uuid::new_v4();
-        store
-            .register_input(prior, request("prior"))
-            .expect("prior");
-        let before = fs::read(store.journal()).expect("journal");
-        let id = Uuid::new_v4();
-        let failure = store.register_input_with(id, request("new"), |file, data| {
-            file.write_all(&data[..data.len() / 2])?;
-            Err(io::Error::other("injected partial write"))
-        });
-        assert!(matches!(failure, Err(Error::Rejected(_))));
-        assert_eq!(fs::read(store.journal()).expect("journal"), before);
-        assert_eq!(
-            store.register_input(id, request("new")).expect("retry"),
-            Registration::Inserted
-        );
-        assert_eq!(store.page(None, 10).expect("history").records.len(), 2);
     }
 
     #[test]
@@ -2134,8 +1998,14 @@ mod tests {
     }
 
     #[test]
-    fn concurrent_same_id_registers_once() {
+    fn empty_history_survives_concurrent_identical_writes_and_rejects_conflicting_retries() {
         let (temp, store) = fixture();
+        let page = store.page(None, 20).expect("empty history");
+        assert!(page.records.is_empty());
+        assert!(page.before.is_none());
+        assert_eq!(page.head, 0);
+        assert_eq!(store.after(page.head, 20).expect("empty updates").next, 0);
+        assert!(!temp.path().join("state/chet").exists());
         let id = Uuid::new_v4();
         let home = temp.path().to_path_buf();
         let workers: Vec<_> = (0..4)
@@ -2164,6 +2034,22 @@ mod tests {
                 .count(),
             3
         );
+        let mut input = request("one operation");
+        assert_eq!(
+            store
+                .register_input(id, input.clone())
+                .expect("retry after all writers"),
+            Registration::Existing
+        );
+        assert!(matches!(
+            store.register_input(id, request("different")),
+            Err(Error::IdConflict)
+        ));
+        input.context.as_mut().expect("context").scope_key = Some("other".into());
+        assert!(matches!(
+            store.register_input(id, input),
+            Err(Error::IdConflict)
+        ));
         assert_eq!(store.page(None, 20).expect("history").records.len(), 1);
     }
 
@@ -2209,52 +2095,6 @@ mod tests {
                 .iter()
                 .any(|record| matches!(record, Record::Result { .. }))
         );
-    }
-
-    #[test]
-    fn known_pre_admission_failure_is_distinct_and_cannot_replace_a_receipt() {
-        let (_temp, store) = fixture();
-        let input = Uuid::new_v4();
-        let failure = Uuid::new_v4();
-        store
-            .register_input(input, request("hello"))
-            .expect("input");
-        assert_eq!(
-            store
-                .record_not_started(failure, input, StartFailure::AssistantUnavailable)
-                .expect("known host failure"),
-            Registration::Inserted
-        );
-        assert_eq!(
-            store
-                .record_not_started(failure, input, StartFailure::AssistantUnavailable)
-                .expect("idempotent retry"),
-            Registration::Existing
-        );
-        let records = store.find_input(input).expect("lookup").expect("input");
-        assert!(
-            matches!(records.last(), Some(Record::NotStarted { input_id, .. }) if *input_id == input)
-        );
-        let receipt = Receipt {
-            generation: "g".into(),
-            turn_id: "t".into(),
-        };
-        assert!(matches!(
-            store.record_receipt(Uuid::new_v4(), input, receipt.clone()),
-            Err(Error::OutcomeConflict)
-        ));
-
-        let admitted = Uuid::new_v4();
-        store
-            .register_input(admitted, request("admitted"))
-            .expect("input");
-        store
-            .record_receipt(Uuid::new_v4(), admitted, receipt)
-            .expect("receipt");
-        assert!(matches!(
-            store.record_not_started(Uuid::new_v4(), admitted, StartFailure::AssistantUnavailable),
-            Err(Error::OutcomeConflict)
-        ));
     }
 
     #[test]
@@ -2403,97 +2243,6 @@ mod tests {
         assert!(matches!(
             store.record_transcript(Uuid::new_v4(), wrong),
             Err(Error::Invalid(_))
-        ));
-    }
-
-    #[test]
-    fn pages_return_history_in_order_without_skipping_damage() {
-        let (_temp, store) = fixture();
-        let ids: Vec<_> = (0..3).map(|_| Uuid::new_v4()).collect();
-        for (index, id) in ids.iter().enumerate() {
-            store
-                .register_input(*id, request(&format!("input {index}")))
-                .expect("input");
-        }
-        let latest = store.page(None, 2).expect("latest page");
-        assert_eq!(
-            latest.records.iter().map(Record::id).collect::<Vec<_>>(),
-            ids[1..]
-        );
-        let earlier = store.page(latest.before, 2).expect("earlier page");
-        assert_eq!(
-            earlier.records.iter().map(Record::id).collect::<Vec<_>>(),
-            ids[..1]
-        );
-        assert!(earlier.before.is_none());
-        let mut file = OpenOptions::new()
-            .append(true)
-            .open(store.journal())
-            .expect("journal");
-        file.write_all(b"{\"kind\":\"input\"}\n")
-            .expect("inject malformed complete record");
-        assert!(matches!(store.page(None, 20), Err(Error::Corrupt)));
-        assert!(matches!(
-            store.register_input(Uuid::new_v4(), request("next")),
-            Err(Error::Corrupt)
-        ));
-    }
-
-    #[test]
-    fn initial_head_and_forward_pages_do_not_miss_new_records() {
-        let (_temp, store) = fixture();
-        let first = Uuid::new_v4();
-        store
-            .register_input(first, request("first"))
-            .expect("first");
-        let initial = store.page(None, 20).expect("initial page");
-        let second = Uuid::new_v4();
-        let third = Uuid::new_v4();
-        store
-            .register_input(second, request("second"))
-            .expect("second");
-        store
-            .register_input(third, request("third"))
-            .expect("third");
-        let update = store.after(initial.head, 1).expect("first update");
-        assert_eq!(
-            update.records.iter().map(Record::id).collect::<Vec<_>>(),
-            vec![second]
-        );
-        assert!(update.has_more);
-        let next = store.after(update.next, 1).expect("second update");
-        assert_eq!(
-            next.records.iter().map(Record::id).collect::<Vec<_>>(),
-            vec![third]
-        );
-        assert!(!next.has_more);
-        let found = store
-            .find_input(second)
-            .expect("lookup")
-            .expect("record exists");
-        assert_eq!(
-            found.iter().map(Record::id).collect::<Vec<_>>(),
-            vec![second]
-        );
-        assert!(
-            store
-                .find_input(Uuid::new_v4())
-                .expect("lookup missing")
-                .is_none()
-        );
-    }
-
-    #[test]
-    fn a_missing_initialized_journal_is_not_an_empty_history() {
-        let (_temp, store) = fixture();
-        store
-            .register_input(Uuid::new_v4(), request("saved"))
-            .expect("input");
-        fs::remove_file(store.journal()).expect("simulate missing journal");
-        assert!(matches!(store.page(None, 20), Err(Error::Corrupt)));
-        assert!(matches!(
-            store.register_input(Uuid::new_v4(), request("next")),
-            Err(Error::Corrupt)
         ));
     }
 

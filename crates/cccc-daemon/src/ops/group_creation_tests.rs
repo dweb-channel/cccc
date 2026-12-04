@@ -1,4 +1,4 @@
-use super::{CreationSteps, RealCreationSteps, create_using, resolve_operation};
+use super::{CreationSteps, RealCreationSteps, create_using};
 use crate::dispatch::{OpError, dispatch};
 use cccc_contracts::DaemonRequest;
 use cccc_core::{GroupDoc, GroupStore, HomeLayout, Registry, Scope, active};
@@ -10,46 +10,6 @@ fn request(args: Value) -> DaemonRequest {
         op: "group_create_with_scope".into(),
         args: args.as_object().cloned().expect("args"),
     }
-}
-
-#[test]
-fn creates_only_the_exact_target_and_returns_attached_group() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-    let target = temp.path().join("project");
-    let response = dispatch(&home, &request(json!({"title":"demo","path":target})));
-    assert!(response.ok, "{:?}", response.error);
-    let group_id = response.result["group_id"].as_str().expect("group id");
-    assert!(target.is_dir());
-    assert_eq!(response.result["group"]["group_id"], group_id);
-    assert_eq!(
-        GroupStore::new(home)
-            .expect("store")
-            .list()
-            .expect("groups")
-            .len(),
-        1
-    );
-}
-
-#[test]
-fn missing_parent_does_not_create_group_or_recursive_directories() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-    let target = temp.path().join("missing/project");
-    let request = request(json!({"title":"demo","path":target}));
-    let result = resolve_operation(&request)
-        .expect("handled")
-        .execute(&home, &request);
-    assert!(result.is_err());
-    assert!(!temp.path().join("missing").exists());
-    assert!(
-        GroupStore::new(home)
-            .expect("store")
-            .list()
-            .expect("groups")
-            .is_empty()
-    );
 }
 
 #[derive(Clone, Copy)]

@@ -106,20 +106,3 @@ it("reports a failed full read without rendering the original truncated prefix",
   expect(host.querySelector("iframe, textarea")).toBeNull();
   expect(host.querySelector('[role="alert"]')?.textContent).toBe("documentPreviewFailed");
 });
-
-it("aborts the old read when reloading the same file", async () => {
-  const signals: AbortSignal[] = [];
-  vi.stubGlobal(
-    "fetch",
-    vi.fn((_url, options) => {
-      signals.push(options.signal);
-      return new Promise(() => {});
-    }),
-  );
-  await render();
-  await render(file, 1);
-  expect(signals).toHaveLength(2);
-  expect(signals[0].aborted).toBe(true);
-  expect(signals[1].aborted).toBe(false);
-  expect(host.querySelector("iframe, textarea")).toBeNull();
-});

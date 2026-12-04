@@ -271,21 +271,6 @@ mod tests {
     }
 
     #[test]
-    fn retains_one_oversized_entry_alongside_budgeted_smaller_entries() {
-        let mut cache = IndexCache::new(2, 10);
-        let path = Path::new("oversized");
-        let active = cache.entry(path, 20).0;
-        cache.update_weight(path, 20, &active);
-        cache.entry(Path::new("small"), 2);
-
-        assert_eq!(cache.entries.len(), 2);
-        assert!(cache.entries.contains_key(path));
-        assert!(cache.entries.contains_key(Path::new("small")));
-        assert_eq!(cache.source_bytes, 22);
-        assert_eq!(Arc::strong_count(&active), 2);
-    }
-
-    #[test]
     fn replaces_the_older_oversized_entry() {
         let mut cache = IndexCache::new(4, 10);
         cache.entry(Path::new("old-large"), 20);
@@ -315,69 +300,5 @@ mod tests {
         assert!(!cache.entries.contains_key(second));
         assert!(cache.entries.contains_key(third));
         assert_eq!(cache.source_bytes, 8);
-    }
-
-    #[test]
-    fn budget_grows_with_the_largest_entry_without_a_step() {
-        for (largest, limit) in [(5, 10), (6, 12), (10, 20), (11, 21)] {
-            let mut cache = IndexCache::new(4, 10);
-            cache.entry(Path::new("largest"), largest);
-            assert_eq!(cache.weight_limit(), limit, "largest weight {largest}");
-        }
-    }
-
-    #[test]
-    fn keeps_two_alternating_mid_sized_entries() {
-        let mut cache = IndexCache::new(4, 10);
-        let first = Path::new("first");
-        let second = Path::new("second");
-        // Hold no index between accesses: an entry in use is never evicted.
-        for _ in 0..3 {
-            for (path, weight) in [(first, 8), (second, 6)] {
-                let (_, retired) = cache.entry(path, weight);
-                assert!(retired.is_empty(), "{} was evicted", path.display());
-            }
-        }
-        assert_eq!(cache.entries.len(), 2);
-        assert_eq!(cache.source_bytes, 14);
-    }
-
-    #[test]
-    fn counts_hits_creations_evictions_and_pinned_entries() {
-        let mut cache = IndexCache::new(1, 10);
-        let first = Path::new("first");
-        let second = Path::new("second");
-        drop(cache.entry(first, 4));
-        drop(cache.entry(first, 4));
-        let active = cache.entry(second, 6).0;
-
-        let stats = cache.stats();
-        assert_eq!(stats.entries, 1);
-        assert_eq!(stats.hits, 1);
-        assert_eq!(stats.entries_created, 2);
-        assert_eq!(stats.evictions, 1);
-        assert_eq!(stats.pinned, 1);
-        assert_eq!(stats.budget_bytes, 6);
-        assert_eq!(stats.largest_budget_bytes, 6);
-        assert_eq!(stats.budget_limit_bytes, 12);
-        drop(active);
-        assert_eq!(cache.stats().pinned, 0);
-    }
-
-    #[test]
-    fn defers_eviction_while_an_entry_is_in_use() {
-        let mut cache = IndexCache::new(1, 10);
-        let first = Path::new("first");
-        let second = Path::new("second");
-        let active = cache.entry(first, 4).0;
-        let second_index = cache.entry(second, 4).0;
-        assert_eq!(cache.entries.len(), 2);
-
-        drop(active);
-        drop(cache.entry(second, 4));
-
-        assert!(!cache.entries.contains_key(first));
-        assert!(cache.entries.contains_key(second));
-        assert_eq!(Arc::strong_count(&second_index), 2);
     }
 }

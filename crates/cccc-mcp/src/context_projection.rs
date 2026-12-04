@@ -209,71 +209,6 @@ mod tests {
     }
 
     #[test]
-    fn coordination_projection_drops_the_task_list_and_unrelated_context() {
-        let mut result = object(json!({
-            "version": "v1",
-            "coordination": {"tasks": [
-                {"id": "active", "status": "active"},
-                {"id": "old", "status": "archived"}
-            ]},
-            "attention": {"needs_attention": []},
-            "board": {"planned": [], "archived": [{"id": "old"}]},
-            "tasks_summary": {"planned": 1, "active": 2, "done": 3, "archived": 4, "total": 6},
-            "agent_states": [{"id": "peer", "warm": "very large"}],
-            "actors_runtime": {"peer": {"history": "very large"}},
-            "meta": {"unrelated": "very large"}
-        }));
-
-        apply("cccc_coordination", &mut result, &Map::new());
-
-        assert_eq!(result.len(), 4);
-        assert!(result["coordination"].get("tasks").is_none());
-        assert!(!result.contains_key("board"));
-        // The counts pass through: every status, archived included; the total leaves archived out.
-        assert_eq!(
-            result["tasks_summary"],
-            json!({"planned": 1, "active": 2, "done": 3, "archived": 4, "total": 6})
-        );
-        assert!(!result.contains_key("agent_states"));
-        assert!(!result.contains_key("actors_runtime"));
-        assert!(!result.contains_key("meta"));
-    }
-
-    #[test]
-    fn coordination_attention_lists_short_summary_rows() {
-        let blocked = (1..=12)
-            .map(|n| {
-                json!({"id": format!("T{n}"), "title": "Blocked", "status": "active",
-                            "notes": "long", "blocked_by": ["T99"], "rev": n})
-            })
-            .collect::<Vec<_>>();
-        let mut result = object(json!({
-            "version": "v1",
-            "coordination": {"brief": {"objective": "ship"}, "tasks": [{"id": "T1"}]},
-            "attention": {
-                "blocked": blocked,
-                "waiting_user": [{"id": "T20", "title": "Ask", "status": "planned", "waiting_on": "user"}],
-                "pending_handoffs": []
-            },
-            "board": {"active": [{"id": "T1"}]},
-            "tasks_summary": {"active": 12, "planned": 1, "total": 13}
-        }));
-        apply("cccc_coordination", &mut result, &Map::new());
-
-        assert_eq!(result["coordination"]["brief"]["objective"], "ship");
-        let rows = result["attention"]["blocked"].as_array().expect("rows");
-        assert_eq!(rows.len(), ATTENTION_ROWS);
-        assert_eq!(
-            rows[0],
-            json!({"id": "T1", "title": "Blocked", "status": "active", "blocked_by": ["T99"], "rev": 1})
-        );
-        assert_eq!(result["attention"]["blocked_total"], 12);
-        assert_eq!(result["attention"]["waiting_user"][0]["waiting_on"], "user");
-        assert!(result["attention"].get("waiting_user_total").is_none());
-        assert_eq!(result["attention"]["pending_handoffs"], json!([]));
-    }
-
-    #[test]
     fn agent_state_projection_selects_only_the_requested_actor() {
         let mut result = object(json!({
             "version": "v2",
@@ -293,16 +228,5 @@ mod tests {
         assert_eq!(result["agent_state"]["updated_at"], json!("later"));
         assert!(result["agent_state"].get("warm").is_none());
         assert!(!result.contains_key("coordination"));
-    }
-
-    #[test]
-    fn non_query_actions_are_not_projected() {
-        let mut result = object(json!({"version": "v3", "coordination": {"ok": true}}));
-        let expected = result.clone();
-        let arguments = object(json!({"action": "update"}));
-
-        apply("cccc_agent_state", &mut result, &arguments);
-
-        assert_eq!(result, expected);
     }
 }

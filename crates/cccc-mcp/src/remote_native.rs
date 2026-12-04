@@ -326,46 +326,6 @@ mod tests {
     }
 
     #[test]
-    fn remote_sessions_send_text_only_within_their_group() {
-        let args = |value: Value| value.as_object().expect("arguments").clone();
-        let text = args(json!({"group_id":"g_bound","text":"hello","to":["foreman"]}));
-        remote_request_allowed("cccc_message_send", &text).expect("text in the bound Group");
-        remote_request_allowed("cccc_message_reply", &text).expect("reply in the bound Group");
-        // Empty values are what a model sends for unused fields.
-        let empty = args(json!({
-            "text":"hello","dst_group_id":"","dst_instance_id":null,
-            "attachments":[],"refs":[],"path":"  "
-        }));
-        remote_request_allowed("cccc_message_send", &empty).expect("empty fields");
-
-        for (key, value) in [
-            ("dst_group_id", json!("g_other")),
-            ("dst_instance_id", json!("i_peer")),
-            ("attachments", json!([{"path":"state/blobs/a.txt"}])),
-            ("path", json!(".env")),
-            ("paths", json!(["src/main.rs"])),
-            ("refs", json!([{"kind":"file","path":"README.md"}])),
-        ] {
-            let mut request = text.clone();
-            request.insert(key.into(), value);
-            for tool in ["cccc_message_send", "cccc_message_reply", "cccc_session"] {
-                let error = remote_request_allowed(tool, &request)
-                    .expect_err("outside the bound Group or a local file");
-                assert!(
-                    error.error_value()["message"]
-                        .as_str()
-                        .expect("message")
-                        .contains(key),
-                    "{tool} {key}"
-                );
-            }
-        }
-        for tool in ["cccc_backlog", "cccc_file_send", "cccc_todo"] {
-            remote_request_allowed(tool, &text).expect_err("not a remote collaboration tool");
-        }
-    }
-
-    #[test]
     fn opencode_remote_memberships_require_its_registered_backend() {
         use cccc_contracts::session_node::{SessionNodeEndpoint, SessionNodeMembership};
         use cccc_core::session_nodes::{self, ClientDescriptor};

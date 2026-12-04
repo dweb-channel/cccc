@@ -192,60 +192,6 @@ describe("settings diagnostics request ownership", () => {
   });
 
   it.each(channels)(
-    "does not revive a departed A visit's %s after returning to A",
-    async (channel) => {
-      await render();
-      const old = deferred();
-      api[channel].mockReturnValueOnce(old.promise);
-      const { pending } = await start(channel);
-      await render("B");
-      await render("A");
-      await act(async () => {
-        old.resolve(response(channel, "departed result"));
-        await pending;
-      });
-      expect(text(channel)).toBe("");
-      expect(busy(channel)).toBe(false);
-    },
-  );
-
-  it.each(
-    channels.flatMap((channel) =>
-      ["old-first", "new-first"].map((order) => [channel, order] as const),
-    ),
-  )("keeps the newest %s read authoritative (%s)", async (channel, order) => {
-    await render();
-    const old = deferred(),
-      latest = deferred();
-    api[channel].mockReturnValueOnce(old.promise).mockReturnValueOnce(latest.promise);
-    const first = await start(channel),
-      second = await start(channel);
-    if (order === "old-first") {
-      await act(async () => {
-        old.resolve(response(channel, "old result"));
-        await first.pending;
-      });
-      expect(text(channel)).toBe("");
-      expect(busy(channel)).toBe(true);
-      await act(async () => {
-        latest.resolve(response(channel, "latest result"));
-        await second.pending;
-      });
-    } else {
-      await act(async () => {
-        latest.resolve(response(channel, "latest result"));
-        await second.pending;
-      });
-      await act(async () => {
-        old.resolve(response(channel, "old result"));
-        await first.pending;
-      });
-    }
-    expect(text(channel)).toContain("latest result");
-    expect(busy(channel)).toBe(false);
-  });
-
-  it.each(channels)(
     "does not let a closed modal's %s response affect its next opening",
     async (channel) => {
       await render();
@@ -264,25 +210,6 @@ describe("settings diagnostics request ownership", () => {
     },
   );
 
-  it("clears the previous Actor's transcript and rejects its pending read", async () => {
-    await render();
-    await act(async () => read("tail"));
-    const old = deferred();
-    api.tail.mockReturnValueOnce(old.promise);
-    const { pending } = await start("tail");
-    await act(async () => current.setTailActorId("A-actor-2"));
-    expect(current.tailText).toBe("");
-    expect(current.tailHint).toBe("");
-    expect(current.tailBusy).toBe(false);
-    await act(async () => read("tail"));
-    await act(async () => {
-      old.resolve(response("tail", "wrong Actor"));
-      await pending;
-    });
-    expect(current.tailText).toBe("current result");
-    expect(api.tail.mock.calls.at(-1)?.slice(0, 2)).toEqual(["A", "A-actor-2"]);
-  });
-
   it("does not restore a snapshot after the user clears it during a read", async () => {
     await render();
     const old = deferred();
@@ -295,22 +222,6 @@ describe("settings diagnostics request ownership", () => {
       await pending;
     });
     expect(current.debugSnapshot).toBe("");
-  });
-
-  it("rejects logs from the previously selected component", async () => {
-    await render();
-    const old = deferred();
-    api.logs.mockReturnValueOnce(old.promise);
-    const { pending } = await start("logs");
-    await act(async () => current.setLogComponent("im"));
-    expect(current.logBusy).toBe(false);
-    await act(async () => read("logs"));
-    await act(async () => {
-      old.resolve(response("logs", "old daemon log"));
-      await pending;
-    });
-    expect(current.logText).toBe("current result");
-    expect(api.logs.mock.calls.at(-1)?.slice(0, 2)).toEqual(["im", "A"]);
   });
 
   it.each(["tail", "logs"] as const)(

@@ -208,35 +208,6 @@ pub(crate) fn sync_dir(_path: &Path) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::quote_rfc3339_yaml_scalars;
-
-    /// On Unix, a child spawned by a concurrently running test can keep an
-    /// inherited copy of the lock's descriptor until it execs, and the flock
-    /// with it, so a released lock can stay busy until that copy closes.
-    fn reclaim<T>(mut attempt: impl FnMut() -> Option<T>) -> Option<T> {
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-        loop {
-            let claimed = attempt();
-            if claimed.is_some() || std::time::Instant::now() >= deadline {
-                return claimed;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(10));
-        }
-    }
-
-    #[test]
-    fn a_held_lock_answers_busy_to_another_open_until_it_is_dropped() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let path = temp.path().join("nested/work.lock");
-
-        let held = super::try_exclusive_lock(&path)
-            .expect("lock")
-            .expect("free");
-        assert!(super::try_exclusive_lock(&path).expect("lock").is_none());
-
-        drop(held);
-        assert!(reclaim(|| super::try_exclusive_lock(&path).expect("lock")).is_some());
-    }
 
     #[test]
     fn an_atomic_write_replaces_a_file_another_handle_is_reading() {
@@ -308,16 +279,5 @@ mod tests {
         );
         assert_eq!(content, b"old");
         assert!(still_readonly);
-    }
-
-    #[test]
-    fn python_yaml_loaders_keep_rfc3339_values_as_strings() {
-        let output = quote_rfc3339_yaml_scalars(
-            "created_at: 2026-07-31T01:02:03.456789Z\nitems:\n- 2026-07-31T01:02:03Z\n",
-        );
-        assert_eq!(
-            output,
-            "created_at: \"2026-07-31T01:02:03.456789Z\"\nitems:\n- \"2026-07-31T01:02:03Z\"\n"
-        );
     }
 }

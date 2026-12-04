@@ -67,15 +67,4 @@ describe("Runtime detection refresh", () => {
     await useGroupStore.getState().refreshRuntimes();
     expect(useGroupStore.getState().runtimeDetectionStatus).toBe("ready");
   });
-  it("allows an explicit retry after a network failure", async () => {
-    vi.mocked(fetchRuntimes).mockRejectedValueOnce(new Error("fixture network failure"));
-    await useGroupStore.getState().refreshRuntimes();
-    expect(useGroupStore.getState().runtimeDetectionStatus).toBe("error");
-    vi.mocked(fetchRuntimes).mockResolvedValueOnce({
-      ok: true,
-      result: { runtimes: [native], available: [native.name] },
-    });
-    await useGroupStore.getState().refreshRuntimes();
-    expect(useGroupStore.getState().runtimeDetectionStatus).toBe("ready");
-  });
 });

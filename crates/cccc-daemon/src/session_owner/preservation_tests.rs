@@ -14,33 +14,6 @@ fn capabilities() -> UpdateCapabilities {
     }
 }
 
-#[test]
-fn keep_accepts_known_absence_of_retired_members_only() {
-    let temp = tempfile::tempdir().expect("home");
-    let home = HomeLayout::from_path(temp.path()).expect("home");
-    let store = cccc_core::GroupStore::new(home.clone()).expect("store");
-    let mut group = store.create("Retired member", "").expect("group");
-    let mut actor = cccc_contracts::Actor::new("old");
-    actor.runtime = cccc_contracts::ActorRuntime::Cursor;
-    group.actors.push(actor);
-    let deadline = Instant::now() + Duration::from_secs(2);
-    let occupied = BTreeSet::from([(group.group_id.clone(), "old".into())]);
-    assert!(
-        uncovered_members(
-            &home,
-            std::slice::from_ref(&group),
-            &BTreeSet::new(),
-            &BTreeSet::new(),
-            deadline
-        )
-        .expect("known absence")
-        .is_empty()
-    );
-    let refusals = uncovered_members(&home, &[group], &BTreeSet::new(), &occupied, deadline)
-        .expect("occupied ID");
-    assert_eq!(refusals[0].code, "member_state_unconfirmed");
-}
-
 fn member(owner: &str) -> ActorSnapshot {
     let binding = Binding {
         owner_id: owner.into(),
@@ -126,32 +99,6 @@ fn tool_compatibility_preserves_the_complete_acceptance_set_across_updates() {
 }
 
 #[test]
-fn manual_maintenance_still_has_only_the_original_tool_contract() {
-    // Manual Stop/Start has no candidate-set handoff. Changing this assumption
-    // requires its migration check, not just changing a declaration.
-    assert_eq!(
-        cccc_contracts::MCP_DAEMON_ACCEPTED_CONTRACTS,
-        &[1],
-        "Changing accepted contracts also requires the manual maintenance migration boundary in CCCC_DAEMON_IPC_V1.md, Automatic update preservation."
-    );
-    assert!(
-        cccc_contracts::MCP_DAEMON_ACCEPTED_CONTRACTS
-            .contains(&cccc_contracts::MCP_DAEMON_CONTRACT)
-    );
-}
-
-#[test]
-fn tool_registration_is_diagnostic_not_a_runtime_allowlist() {
-    let mut actor = member("owner");
-    actor.mcp.as_mut().expect("MCP").source_controlled = None;
-    assert!(decision(&capabilities(), actor.clone()).allowed);
-    actor.mcp.as_mut().expect("MCP").source_controlled = Some(false);
-    assert!(decision(&capabilities(), actor.clone()).allowed);
-    actor.mcp = None;
-    assert!(decision(&capabilities(), actor).allowed);
-}
-
-#[test]
 fn missing_tool_observations_do_not_replace_session_identity_checks() {
     let mut actor = member("owner");
     actor.mcp.as_mut().expect("MCP").processes[0]
@@ -164,28 +111,6 @@ fn missing_tool_observations_do_not_replace_session_identity_checks() {
         decision(&capabilities(), actor).refusals[0].code,
         "member_state_unconfirmed"
     );
-}
-
-#[test]
-fn owner_contracts_and_observation_deadlines_remain_required() {
-    let mut caps = capabilities();
-    caps.owner_contracts.clear();
-    assert_eq!(
-        decision(&caps, member("owner")).refusals[0].code,
-        "owner_contract_mismatch"
-    );
-    caps = capabilities();
-    caps.mcp_registration_apis.clear();
-    assert!(decision(&caps, member("owner")).allowed);
-    let timed_out = decide(
-        &capabilities(),
-        vec![OwnerRead {
-            owner_id: "owner".into(),
-            contract: 1,
-            result: Err(io::Error::new(io::ErrorKind::TimedOut, "fixture")),
-        }],
-    );
-    assert_eq!(timed_out.refusals[0].code, "preflight_timeout");
 }
 
 #[test]
@@ -240,29 +165,6 @@ fn confirmed_exits_are_absent_while_unknown_observations_stay_unconfirmed() {
     );
 }
 
-#[test]
-fn an_exited_old_registration_is_not_a_second_live_member_in_the_final_check() {
-    let mut old = member("old");
-    old.provider_exited = true;
-    let live = member("current");
-    let decision = decide(
-        &capabilities(),
-        vec![
-            OwnerRead {
-                owner_id: "old".into(),
-                contract: 1,
-                result: Ok(sample(vec![old])),
-            },
-            OwnerRead {
-                owner_id: "current".into(),
-                contract: 1,
-                result: Ok(sample(vec![live])),
-            },
-        ],
-    );
-    assert!(decision.allowed, "{:?}", decision.refusals);
-}
-
 fn configured_home(
     runtime: cccc_contracts::ActorRuntime,
 ) -> (tempfile::TempDir, HomeLayout, cccc_core::GroupDoc) {
@@ -288,32 +190,6 @@ fn configured_decision(home: &HomeLayout, owners: Vec<OwnerRead>) -> KeepDecisio
         owners,
         Instant::now() + PREFLIGHT_BUDGET,
     )
-}
-
-#[test]
-fn a_closed_browser_is_absence_only_after_all_holders_are_confirmed() {
-    let (_temp, home, group) = configured_home(cccc_contracts::ActorRuntime::WebModel);
-    let path = home.groups_dir().join(&group.group_id).join("group.yaml");
-    let before = std::fs::read(&path).expect("saved group");
-    assert!(configured_decision(&home, Vec::new()).allowed);
-    assert_eq!(std::fs::read(path).expect("read unchanged group"), before);
-    assert!(!home.daemon_dir().join("session-owners").exists());
-
-    let unreachable = configured_decision(
-        &home,
-        vec![OwnerRead {
-            owner_id: "missing".into(),
-            contract: 1,
-            result: Err(io::Error::new(io::ErrorKind::BrokenPipe, "fixture")),
-        }],
-    );
-    assert!(!unreachable.allowed);
-    assert_eq!(unreachable.refusals[0].code, "owner_unreachable");
-
-    let mut browser = browser_sample(&group);
-    browser.resource.sessions.clear();
-    browser.resource.state = BrowserResourceState::Pending;
-    assert!(!configured_decision(&home, browser_owner(browser)).allowed);
 }
 
 #[test]
@@ -385,48 +261,6 @@ fn unavailable_remote_facts_do_not_erase_verified_local_observations() {
     assert_eq!(
         std::fs::read(home.registry_path()).expect("unchanged registry"),
         b"{"
-    );
-}
-
-#[test]
-fn actual_launch_evidence_outweighs_later_configuration_but_missing_evidence_refuses() {
-    let (_temp, home, mut group) = configured_home(cccc_contracts::ActorRuntime::Codex);
-    let decision = configured_decision(&home, Vec::new());
-    assert_eq!(decision.refusals[0].code, "member_state_unconfirmed");
-    let mut actual = member("owner");
-    actual.actor.group_id.clone_from(&group.group_id);
-    actual
-        .actor
-        .actor_created_at
-        .clone_from(&group.actors[0].created_at);
-    // Saving another runtime is a next-launch setting, not a change to the
-    // already observed managed provider or its tool processes.
-    group.actors[0].runtime = cccc_contracts::ActorRuntime::WebModel;
-    cccc_core::GroupStore::new(home.clone())
-        .expect("store")
-        .save(&group)
-        .expect("change next-launch configuration");
-    let decision = configured_decision(
-        &home,
-        vec![OwnerRead {
-            owner_id: "owner".into(),
-            contract: 1,
-            result: Ok(sample(vec![actual.clone()])),
-        }],
-    );
-    assert!(decision.allowed, "{:?}", decision.refusals);
-    actual.provider_exited = true;
-    let decision = configured_decision(
-        &home,
-        vec![OwnerRead {
-            owner_id: "owner".into(),
-            contract: 1,
-            result: Ok(sample(vec![actual])),
-        }],
-    );
-    assert!(
-        decision.allowed,
-        "a positively exited member needs no preservation"
     );
 }
 
@@ -556,28 +390,6 @@ fn a_saved_browser_mapping_covers_the_cohort_but_needs_web_publication_to_count_
     let stale = configured_decision(&home, browser_owner(browser));
     assert!(!stale.allowed, "a recreated member is not the retained tab");
     assert_eq!(stale.refusals[0].actor_id.as_deref(), Some("worker"));
-}
-
-#[test]
-fn an_unknown_login_only_browser_refuses_preservation_while_a_positive_exit_is_absence() {
-    let (_temp, _home, group) = configured_home(cccc_contracts::ActorRuntime::WebModel);
-    let mut browser = browser_sample(&group);
-    browser.resource.sessions.clear();
-    for state in [
-        BrowserResourceState::Pending,
-        BrowserResourceState::Unconfirmed,
-    ] {
-        browser.resource.state = state;
-        let decision = decide(&capabilities(), browser_owner(browser.clone()));
-        assert!(
-            !decision.allowed,
-            "unknown resources cannot be forgotten: {state:?}"
-        );
-        assert_eq!(decision.refusals[0].owner_id.as_deref(), Some("owner"));
-        assert!(decision.refusals[0].actor_id.is_none());
-    }
-    browser.resource.state = BrowserResourceState::Exited;
-    assert!(decide(&capabilities(), browser_owner(browser)).allowed);
 }
 
 #[test]

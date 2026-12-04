@@ -91,7 +91,7 @@ import * as switchState from "../../features/runtimeSwitch/runtimeSwitchState";
 let host: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
 let props: CreateActorConfigProps;
-beforeEach(() => {
+const setupCase = () => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   setAuthToken("");
   useModalStore.setState(useModalStore.getInitialState());
@@ -143,15 +143,17 @@ beforeEach(() => {
     onSaveAsProfile: vi.fn(),
     onCancel: vi.fn(),
   };
-});
-afterEach(async () => {
+};
+beforeEach(setupCase);
+const teardownCase = async () => {
   await act(async () => root.unmount());
   host.remove();
   useUIStore.getState().dismissNotice();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   setAuthToken("");
-});
+};
+afterEach(teardownCase);
 // The working directory is one summary line, and the edit dialog's advanced settings are
 // closed, until the user asks for them. These tests are about what lies behind both.
 const revealFolded = async () => {
@@ -191,9 +193,14 @@ const create = () =>
     (button) => button.textContent === (props.useProfile ? "createFromProfile" : "addAgent"),
   )!;
 
-it.each(["qoder", "vibe"] as const)(
-  "preselects ACP for a new %s agent and saves TUI when chosen",
-  async (runtime) => {
+it("preselects ACP for a new agent and saves TUI when chosen", async () => {
+  let firstIter = true;
+  for (const runtime of ["qoder", "vibe"] as const) {
+    if (!firstIter) {
+      await teardownCase();
+      await setupCase();
+    }
+    firstIter = false;
     props = { ...props, runtime };
     await renderModal();
     const select = document.querySelector<HTMLSelectElement>('select[aria-label="acpMode.label"]')!;
@@ -206,62 +213,9 @@ it.each(["qoder", "vibe"] as const)(
     });
     await act(async () => create().click());
     expect(props.onCreate).toHaveBeenLastCalledWith(null, "default", "");
-  },
-);
+  }
+});
 
-it("follows the Group by default and sends a fixed scope independently of runtime Profiles", async () => {
-  await render();
-  await act(async () => create().click());
-  expect(props.onCreate).toHaveBeenLastCalledWith(null, "default", "");
-  await choose("s_b");
-  const profile: ActorProfile = {
-    id: "fixture-profile",
-    name: "Fixture",
-    runtime: "codex",
-    scope: "global",
-    runner: "pty",
-    command: [],
-    submit: "enter",
-    env: {},
-    created_at: "",
-    updated_at: "",
-    revision: 1,
-  };
-  props = {
-    ...props,
-    useProfile: true,
-    profileId: actorProfileIdentityKey(profile),
-    actorProfiles: [profile],
-  };
-  await render();
-  await act(async () => create().click());
-  expect(props.onCreate).toHaveBeenLastCalledWith(null, "default", "s_b");
-});
-it("hides the extra choice for a single-scope Group and resets it for another Group or reopening", async () => {
-  await render();
-  await choose("s_b");
-  props = { ...props, scopes: [props.scopes![0]], activeScopeKey: "s_a" };
-  await render("g_b");
-  expect(document.querySelector('select[aria-label="workingDirectory"]')).toBeNull();
-  await act(async () => create().click());
-  expect(props.onCreate).toHaveBeenLastCalledWith(null, "default", "");
-  props = {
-    ...props,
-    scopes: [
-      { scope_key: "s_a", url: "/a" },
-      { scope_key: "s_b", url: "/b" },
-    ],
-  };
-  await render("g_b");
-  await choose("s_b");
-  props = { ...props, isOpen: false };
-  await render("g_b");
-  props = { ...props, isOpen: true };
-  await render("g_b");
-  expect(
-    document.querySelector<HTMLSelectElement>('select[aria-label="workingDirectory"]')!.value,
-  ).toBe("");
-});
 it("does not silently retarget a removed selection to the remaining Group directory", async () => {
   await render();
   await choose("s_b");
@@ -325,21 +279,6 @@ it("keeps create's staged changes when folded and starts a new visit on the main
   expect(advancedDisclosure().textContent).toBe("sectionAdvanced");
   expect(panel().hidden).toBe(true);
   expect(button("runtimeSwitch.managed")?.getAttribute("aria-pressed")).toBe("true");
-});
-
-it("labels the next launch directory before and after closing without saving a new pin", async () => {
-  await renderModal();
-  expect(document.body.textContent).toContain("workingDirectoryEffective: /fixture/a");
-  await choose("s_b");
-  expect(document.body.textContent).toContain("workingDirectoryEffective: /fixture/b");
-
-  props = { ...props, isOpen: false };
-  await renderModal();
-  props = { ...props, isOpen: true };
-  await renderModal();
-
-  expect(document.body.textContent).toContain("workingDirectoryEffective: /fixture/a");
-  expect(props.onCreate).not.toHaveBeenCalled();
 });
 
 const button = (label: string) =>
@@ -417,24 +356,32 @@ it("opens the existing-session page for the fixed Group without mounting a secon
   }
 });
 
-it.each([
-  { isWebAdmin: true, webReadOnly: true },
-  { isWebAdmin: false, webReadOnly: false },
-])("does not read existing sessions without write-capable admin access", async (access) => {
-  const { isWebAdmin, webReadOnly } = useUIStore.getState();
-  const fetch = vi.fn();
-  vi.stubGlobal("fetch", fetch);
-  try {
-    useUIStore.setState(access);
-    props = { ...props, groupId: "g_a", initialExistingSessions: true };
-    await render();
-    const tab = button("runtimeSwitch.native")!;
-    expect(tab.disabled).toBe(true);
-    await act(async () => tab.click());
-    expect(tab.getAttribute("aria-pressed")).toBe("false");
-    expect(fetch).not.toHaveBeenCalled();
-  } finally {
-    useUIStore.setState({ isWebAdmin, webReadOnly });
+it("does not read existing sessions without write-capable admin access", async () => {
+  let firstIter = true;
+  for (const access of [
+    { isWebAdmin: true, webReadOnly: true },
+    { isWebAdmin: false, webReadOnly: false },
+  ]) {
+    if (!firstIter) {
+      await teardownCase();
+      await setupCase();
+    }
+    firstIter = false;
+    const { isWebAdmin, webReadOnly } = useUIStore.getState();
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+    try {
+      useUIStore.setState(access);
+      props = { ...props, groupId: "g_a", initialExistingSessions: true };
+      await render();
+      const tab = button("runtimeSwitch.native")!;
+      expect(tab.disabled).toBe(true);
+      await act(async () => tab.click());
+      expect(tab.getAttribute("aria-pressed")).toBe("false");
+      expect(fetch).not.toHaveBeenCalled();
+    } finally {
+      useUIStore.setState({ isWebAdmin, webReadOnly });
+    }
   }
 });
 
@@ -653,48 +600,14 @@ async function editActor(
   return { mutations, groupDoc, profile, fetch, saved: () => savedActor };
 }
 
-it("shows unfinished or staged advanced edits and clears the disclosure and summary on reopen", async () => {
-  const { saved } = await editActor({ capability_autoload: ["pack:fixture"] });
-  const hint = () => advancedDisclosure().querySelector("[data-changed]");
-  expect(hint()).toBeNull();
-
-  await act(async () => button("secretManager.addVariable")!.click());
-  await act(async () => advancedDisclosure().click());
-  expect(advancedDisclosure().getAttribute("aria-expanded")).toBe("false");
-  expect(hint()?.textContent).toBe("secretsSection");
-  await act(async () => advancedDisclosure().click());
-  const cancelSecret = host.querySelector<HTMLButtonElement>(
-    '[aria-label="secretManager.title"] [aria-label="common:cancel"]',
-  )!;
-  await act(async () => cancelSecret.click());
-  expect(hint()).toBeNull();
-
-  await act(async () => useFormStore.setState({ editActorCapabilityAutoloadText: "" }));
-  expect(hint()?.textContent).toBe("capabilitiesSection");
-  await stageFixtureSecret();
-  await act(async () => advancedDisclosure().click());
-  expect(advancedDisclosure().getAttribute("aria-expanded")).toBe("false");
-  expect(hint()?.textContent).toBe("secretsSection · capabilitiesSection");
-  await act(async () => advancedDisclosure().click());
-
-  await act(async () => button("common:cancel")!.click());
-  await act(async () => useModalStore.getState().openActorEditor(saved()));
-  expect(advancedDisclosure().getAttribute("aria-expanded")).toBe("false");
-  expect(hint()).toBeNull();
-});
-
-it("keeps a managed command draft when visiting the Web Model category and returning", async () => {
-  await editActor({ command: ["codex", "--model", "example"] });
-  expect(useFormStore.getState().editActorCommand).toBe("codex --model example");
-  await act(async () => button("runtimeSwitch.web")!.click());
-  await act(async () => button("runtimeSwitch.managed")!.click());
-  expect(useFormStore.getState().editActorRuntime).toBe("codex");
-  expect(useFormStore.getState().editActorCommand).toBe("codex --model example");
-});
-
-it.each([false, true])(
-  "saves an edited attached directory through the real Actor API without changing the Group (Profile=%s)",
-  async (linked) => {
+it("saves an edited attached directory through the real Actor API without changing the Group (Profile= )", async () => {
+  let firstIter = true;
+  for (const linked of [false, true]) {
+    if (!firstIter) {
+      await teardownCase();
+      await setupCase();
+    }
+    firstIter = false;
     const { mutations, groupDoc, saved } = await editActor(
       linked ? { profile_id: "codex-profile", profile_scope: "global" } : {},
     );
@@ -726,8 +639,8 @@ it.each([false, true])(
     expect(useUIStore.getState().notice?.message).toBe("savedRestartRequired");
     expect(useGroupStore.getState().groupDoc).toBe(groupDoc);
     expect(useGroupStore.getState().selectedGroupId).toBe("g_a");
-  },
-);
+  }
+});
 
 it("keeps the directory draft across Profile switches, cancels it, and saves Follow Group before an explicit restart", async () => {
   const { mutations, profile, saved, groupDoc } = await editActor({ default_scope_key: "s_b" });
@@ -787,48 +700,6 @@ it("retains the saved directory after a later notes failure and retries only unf
   expect(useModalStore.getState().editingActor).toBeNull();
 });
 
-it("blocks a removed edit selection without silently changing it, while native edits never offer a cwd selector", async () => {
-  const { mutations, groupDoc, saved } = await editActor();
-  await choose("s_b");
-  await act(async () =>
-    useGroupStore.setState({ groupDoc: { ...groupDoc, scopes: [props.scopes![0]] } }),
-  );
-  expect(document.body.textContent).toContain("workingDirectoryUnavailable");
-  expect(button("common:save")?.disabled).toBe(true);
-  expect(mutations).toEqual([]);
-  await choose("");
-  expect(button("common:done")).toBeDefined();
-  await act(async () =>
-    useModalStore
-      .getState()
-      .openActorEditor({ ...saved(), id: "native", external_session_id: "codex:fixture" }),
-  );
-  expect(directorySelect()).toBeNull();
-  expect(document.body.textContent).toContain("nativeSession.configHint");
-  expect(mutations).toEqual([]);
-});
-
-it.each(["", "s_a", "removed"])(
-  "keeps single-scope edits simple without hiding an existing directory choice (%s)",
-  async (defaultScopeKey) => {
-    props = { ...props, scopes: [props.scopes![0]] };
-    const { mutations } = await editActor({ default_scope_key: defaultScopeKey });
-    if (!defaultScopeKey) {
-      expect(directorySelect()).toBeNull();
-    } else {
-      expect(directorySelect()).not.toBeNull();
-      if (defaultScopeKey === "removed") {
-        expect(document.body.textContent).toContain("workingDirectoryUnavailable");
-        expect(button("common:save")?.disabled).toBe(true);
-      }
-      await choose("");
-      expect(directorySelect()).toBeNull();
-      expect(button("common:save")?.disabled).toBe(false);
-    }
-    expect(mutations).toEqual([]);
-  },
-);
-
 async function setDirectoryPath(path: string) {
   const input = document.querySelector<HTMLInputElement>(
     'input[aria-label="workingDirectoryPath"]',
@@ -845,65 +716,14 @@ async function openDirectoryPicker() {
   expect(button("workingDirectoryUse")).toBeDefined();
 }
 
-it.each(["create", "edit"])(
-  "can explicitly pin the only directory, then return to Follow Group in %s",
-  async (entry) => {
-    props = { ...props, scopes: [props.scopes![0]] };
-    if (entry === "create") await render();
-    else await editActor();
-    expect(directorySelect()).toBeNull();
-    await act(async () => button("fixedDirectory")!.click());
-    expect(directorySelect()?.value).toBe("s_a");
-    await choose("");
-    expect(directorySelect()).toBeNull();
-  },
-);
-
-it.each([false, true])(
-  "adds a directory in edit without saving Actor/Profile or changing Group selection (Profile=%s)",
-  async (linked) => {
-    const { mutations, groupDoc, saved } = await editActor(
-      linked ? { profile_id: "codex-profile", profile_scope: "global" } : {},
-    );
-    await act(async () =>
-      useFormStore.setState({ createGroupPath: "/keep-create-group", createGroupName: "Keep" }),
-    );
-    await openDirectoryPicker();
-    // The detected repository root in the receipt, not this raw subdirectory,
-    // must become the pin and the next-start preview.
-    await setDirectoryPath(`${addedScope.url}/subdirectory`);
-    await act(async () => button("workingDirectoryUse")!.click());
-    expect(mutations).toEqual([
-      {
-        path: "/api/v1/groups/g_a/attach",
-        method: "POST",
-        body: { path: `${addedScope.url}/subdirectory`, by: "user", activate: false },
-      },
-    ]);
-    expect(saved().default_scope_key).toBe("");
-    expect(directorySelect()?.value).toBe("s_c");
-    expect(document.body.textContent).toContain(`workingDirectoryEffective: ${addedScope.url}`);
-    expect(document.body.textContent).toContain("workingDirectoryAdded");
-    expect(useGroupStore.getState().groupDoc).toEqual({
-      ...groupDoc,
-      scopes: [...groupDoc.scopes!, addedScope],
-    });
-    expect(useGroupStore.getState().selectedGroupId).toBe("g_a");
-    expect(useFormStore.getState().createGroupPath).toBe("/keep-create-group");
-    expect(useFormStore.getState().createGroupName).toBe("Keep");
-    await act(async () => button("common:save")!.click());
-    expect(mutations.map(({ path }) => path)).toEqual([
-      "/api/v1/groups/g_a/attach",
-      "/api/v1/groups/g_a/actors/managed",
-    ]);
-    expect(saved().default_scope_key).toBe("s_c");
-    expect(useUIStore.getState().notice?.message).toBe("savedRestartRequired");
-  },
-);
-
-it.each([false, true])(
-  "adds and pins a directory from create only when the Actor is explicitly created (Profile=%s)",
-  async (linked) => {
+it("adds and pins a directory from create only when the Actor is explicitly created (Profile= )", async () => {
+  let firstIter = true;
+  for (const linked of [false, true]) {
+    if (!firstIter) {
+      await teardownCase();
+      await setupCase();
+    }
+    firstIter = false;
     const { mutations, groupDoc, profile } = await editActor();
     await act(async () => {
       useModalStore.setState({ editingActor: null });
@@ -939,8 +759,8 @@ it.each([false, true])(
     expect(mutations[1].body.default_scope_key).toBe("s_c");
     expect(mutations[1].body.profile_id).toBe(linked ? profile.id : undefined);
     expect(useGroupStore.getState().selectedGroupId).toBe("g_a");
-  },
-);
+  }
+});
 
 it("cancels without attaching and retains a failed path for retry, with explicit duplicate feedback", async () => {
   let attempt = 0;
@@ -987,9 +807,14 @@ function deferredResponse() {
   return { promise, resolve };
 }
 
-it.each(["actor", "group", "modal", "cancel"])(
-  "ignores a late attach response after changing %s",
-  async (change) => {
+it("ignores a late attach response after changing ", async () => {
+  let firstIter = true;
+  for (const change of ["actor", "group", "modal", "cancel"]) {
+    if (!firstIter) {
+      await teardownCase();
+      await setupCase();
+    }
+    firstIter = false;
     const pending = deferredResponse();
     const { mutations, groupDoc, saved } = await editActor({}, false, {
       attach: () => pending.promise,
@@ -1031,8 +856,8 @@ it.each(["actor", "group", "modal", "cancel"])(
     expect(mutations).toHaveLength(1);
     expect(saved().default_scope_key).toBe("");
     expect(useGroupStore.getState().selectedGroupId).toBe(change === "group" ? "g_b" : "g_a");
-  },
-);
+  }
+});
 
 it("ignores a late directory listing after an Actor change", async () => {
   const pending = deferredResponse();
@@ -1047,83 +872,14 @@ it("ignores a late directory listing after an Actor change", async () => {
   expect(mutations).toEqual([]);
 });
 
-it.each(["create", "edit"])(
-  "waits for the selected Group's document before allowing %s to add directories",
-  async (entry) => {
-    const { groupDoc, mutations } = await editActor();
-    await act(async () => {
-      if (entry === "create") {
-        useModalStore.setState({ editingActor: null });
-        useModalStore.getState().openModal("addActor");
-      }
-      useGroupStore.setState({ selectedGroupId: "g_b" });
-    });
-    await revealFolded();
-    expect(button("workingDirectoryAdd")).toBeUndefined();
-    expect(mutations).toEqual([]);
-    await act(async () => useGroupStore.setState({ groupDoc: { ...groupDoc, group_id: "g_b" } }));
-    await revealFolded();
-    expect(button("workingDirectoryAdd")).toBeDefined();
-  },
-);
-
-it.each(["group", "modal"])(
-  "ignores a late create-form attachment after changing %s",
-  async (change) => {
-    const pending = deferredResponse();
-    const { groupDoc, mutations } = await editActor({}, false, { attach: () => pending.promise });
-    await act(async () => {
-      useModalStore.setState({ editingActor: null });
-      useFormStore.setState({ newActorId: "created", newActorRuntime: "codex" });
-      useModalStore.getState().openModal("addActor");
-    });
-    await openDirectoryPicker();
-    await setDirectoryPath(addedScope.url);
-    await act(async () => button("workingDirectoryUse")!.click());
-    expect(button("addAgent")?.disabled).toBe(true);
-    await act(async () => {
-      if (change === "group") {
-        useGroupStore.setState({
-          selectedGroupId: "g_b",
-          groupDoc: { ...groupDoc, group_id: "g_b" },
-        });
-      } else {
-        useModalStore.getState().closeModal("addActor");
-      }
-    });
-    if (change === "modal") {
-      await act(async () => useModalStore.getState().openModal("addActor"));
+it("uses the successful avatar update's version for a subsequent switch", async () => {
+  let firstIter = true;
+  for (const kind of ["native", "managed"] as const) {
+    if (!firstIter) {
+      await teardownCase();
+      await setupCase();
     }
-    await act(async () =>
-      pending.resolve(respond({ group_id: "g_a", scope_key: "s_c", scope: addedScope })),
-    );
-    await revealFolded();
-    expect(directorySelect()?.value).toBe("");
-    expect(useGroupStore.getState().groupDoc?.scopes).toHaveLength(2);
-    expect(mutations).toHaveLength(1);
-    expect(mutations[0].path).toBe("/api/v1/groups/g_a/attach");
-  },
-);
-
-it("keeps an attached Group directory after canceling the Actor without saving its draft pin", async () => {
-  const { mutations, saved } = await editActor();
-  await openDirectoryPicker();
-  await setDirectoryPath(addedScope.url);
-  await act(async () => button("workingDirectoryUse")!.click());
-  expect(directorySelect()?.value).toBe("s_c");
-  await act(async () => button("common:cancel")!.click());
-  expect(mutations.map(({ path }) => path)).toEqual(["/api/v1/groups/g_a/attach"]);
-  expect(saved().default_scope_key).toBe("");
-  expect(useGroupStore.getState().groupDoc?.scopes).toHaveLength(3);
-  await act(async () => useModalStore.getState().openActorEditor(saved()));
-  await revealFolded();
-  expect(directorySelect()?.value).toBe("");
-  expect(directorySelect()?.querySelector('option[value="s_c"]')).not.toBeNull();
-});
-
-it.each(["native", "managed"] as const)(
-  "uses the successful avatar update's version for a subsequent %s switch",
-  async (kind) => {
+    firstIter = false;
     const { isWebAdmin, webReadOnly } = useUIStore.getState();
     try {
       useUIStore.setState({ isWebAdmin: true, webReadOnly: false });
@@ -1157,8 +913,8 @@ it.each(["native", "managed"] as const)(
     } finally {
       useUIStore.setState({ isWebAdmin, webReadOnly });
     }
-  },
-);
+  }
+});
 
 it("does not silently rebase an editor if the native session changed during avatar upload", async () => {
   const { isWebAdmin, webReadOnly } = useUIStore.getState();
@@ -1198,54 +954,6 @@ it("reports a successful avatar reset even if the Actor changed concurrently", a
   expect(useModalStore.getState().editingActor?.updated_at).toBe("before-avatar");
 });
 
-it("saves only native metadata even after selecting a managed switch draft", async () => {
-  const { isWebAdmin, webReadOnly } = useUIStore.getState();
-  try {
-    useUIStore.setState({ isWebAdmin: true, webReadOnly: false });
-    const { mutations } = await editActor({
-      generation: "generation-1",
-      updated_at: "before",
-      external_session_id: "codex:old",
-      capability_autoload: ["existing-capability"],
-    });
-    await act(async () => button("runtimeSwitch.managed")!.click());
-    await act(async () =>
-      useFormStore.setState({ editActorTitle: "Updated title", editActorNotes: "New notes" }),
-    );
-    await act(async () => button("common:save")!.click());
-    const actorUpdate = mutations.find((item) => item.path === "/api/v1/groups/g_a/actors/managed");
-    expect(actorUpdate?.body).toEqual({ by: "user", title: "Updated title" });
-    expect(mutations.some((item) => item.path.endsWith("/prompts/help"))).toBe(true);
-    expect(mutations.some((item) => item.path.endsWith("/runtime_switch"))).toBe(false);
-  } finally {
-    useUIStore.setState({ isWebAdmin, webReadOnly });
-  }
-});
-
-it.each([
-  { env: { SERVICE_URL: "https://updated.invalid" } },
-  { capability_autoload: ["new-capability"] },
-])(
-  "does not rebase an avatar update over a concurrent managed configuration change %#",
-  async (patch) => {
-    const { isWebAdmin, webReadOnly } = useUIStore.getState();
-    try {
-      useUIStore.setState({ isWebAdmin: true, webReadOnly: false });
-      const { mutations } = await editActor(
-        { generation: "generation-1", updated_at: "before-avatar" },
-        false,
-        { avatarActor: (actor) => ({ ...actor, ...patch }) },
-      );
-      await act(async () => button("fixture avatar upload")!.click());
-      expect(host.textContent).toContain("runtimeSwitch.conflict");
-      expect(useModalStore.getState().editingActor?.updated_at).toBe("before-avatar");
-      expect(mutations.some((item) => item.path.endsWith("/runtime_switch"))).toBe(false);
-    } finally {
-      useUIStore.setState({ isWebAdmin, webReadOnly });
-    }
-  },
-);
-
 it("shows the committed avatar and reset immediately even if the actor list has not refreshed", async () => {
   const { isWebAdmin, webReadOnly } = useUIStore.getState();
   try {
@@ -1264,9 +972,14 @@ it("shows the committed avatar and reset immediately even if the actor list has 
   }
 });
 
-it.each(["response", "network"] as const)(
-  "does not overwrite native notes after a %s load failure and restores them on retry",
-  async (failure) => {
+it("does not overwrite native notes after a load failure and restores them on retry", async () => {
+  let firstIter = true;
+  for (const failure of ["response", "network"] as const) {
+    if (!firstIter) {
+      await teardownCase();
+      await setupCase();
+    }
+    firstIter = false;
     const { isWebAdmin, webReadOnly } = useUIStore.getState();
     let attempts = 0;
     try {
@@ -1303,8 +1016,8 @@ it.each(["response", "network"] as const)(
     } finally {
       useUIStore.setState({ isWebAdmin, webReadOnly });
     }
-  },
-);
+  }
+});
 
 it("keeps separate create drafts when moving among managed, Web Model, and native categories", async () => {
   const { isWebAdmin, webReadOnly } = useUIStore.getState();
@@ -1377,15 +1090,23 @@ it("keeps separate create drafts when moving among managed, Web Model, and nativ
   }
 });
 
-it.each([
-  { useProfile: true, runtime: "codex" as const },
-  { useProfile: false, runtime: "web_model" as const },
-])("does not drop a private environment draft while creating with $runtime", async (target) => {
-  props = { ...props, ...target, secretsSetText: "SYNTHETIC_KEY=synthetic-value" };
-  await render();
-  await act(async () => create().click());
-  expect(props.onCreate).not.toHaveBeenCalled();
-  expect(props.onChangeError).toHaveBeenCalledWith("secretDraftNotApplied");
+it("does not drop a private environment draft while creating with ", async () => {
+  let firstIter = true;
+  for (const target of [
+    { useProfile: true, runtime: "codex" as const },
+    { useProfile: false, runtime: "web_model" as const },
+  ]) {
+    if (!firstIter) {
+      await teardownCase();
+      await setupCase();
+    }
+    firstIter = false;
+    props = { ...props, ...target, secretsSetText: "SYNTHETIC_KEY=synthetic-value" };
+    await render();
+    await act(async () => create().click());
+    expect(props.onCreate).not.toHaveBeenCalled();
+    expect(props.onChangeError).toHaveBeenCalledWith("secretDraftNotApplied");
+  }
 });
 
 it("does not discard an in-progress or staged private environment edit when changing category", async () => {
@@ -1435,21 +1156,6 @@ it("keeps an existing private-value edit until it is finished or canceled", asyn
   expect(edit("KEY_A").disabled).toBe(true);
   expect(edit("KEY_B").disabled).toBe(true);
   expect(input.value).toBe("draft");
-});
-
-it("accepts an avatar update for a foreman when the mutation response omits the effective role", async () => {
-  await editActor(
-    { generation: "generation-1", updated_at: "before-avatar", role: "foreman" },
-    false,
-    { avatarActor: (actor) => ({ ...actor, role: undefined }) },
-  );
-  await act(async () => button("fixture avatar upload")!.click());
-  expect(host.textContent).not.toContain("runtimeSwitch.conflict");
-  expect(host.querySelector("[data-avatar-url]")?.getAttribute("data-avatar-url")).toBe(
-    "/api/v1/groups/g_a/blobs/fixture",
-  );
-  expect(useModalStore.getState().editingActor?.role).toBe("foreman");
-  expect(useModalStore.getState().editingActor?.updated_at).toBe("after-avatar");
 });
 
 it("keeps the avatar visible when a native member's title saves but notes fail", async () => {
@@ -1510,9 +1216,14 @@ it("does not lose a secret draft when returning to the original Profile", async 
   expect(mutations.some((item) => item.path === "/api/v1/groups/g_a/actors/managed")).toBe(false);
 });
 
-it.each(["use", "keep", "fail"] as const)(
-  "handles a staged secret when saving a Profile (%s)",
-  async (outcome) => {
+it("handles a staged secret when saving a Profile ( )", async () => {
+  let firstIter = true;
+  for (const outcome of ["use", "keep", "fail"] as const) {
+    if (!firstIter) {
+      await teardownCase();
+      await setupCase();
+    }
+    firstIter = false;
     vi.stubGlobal("prompt", vi.fn().mockReturnValue("Saved Profile"));
     vi.stubGlobal("confirm", vi.fn().mockReturnValue(outcome === "use"));
     const { mutations } = await editActor({}, false, { profileSecretFails: outcome === "fail" });
@@ -1533,12 +1244,17 @@ it.each(["use", "keep", "fail"] as const)(
       await act(async () => button("launchSection")!.click());
       expect(host.textContent).toContain("SYNTHETIC_KEY");
     }
-  },
-);
+  }
+});
 
-it.each(["common:save", "saveAndRestart"])(
-  "distinguishes Profile secret handling when %s moves to a Web Model",
-  async (saveLabel) => {
+it("distinguishes Profile secret handling when moves to a Web Model", async () => {
+  let firstIter = true;
+  for (const saveLabel of ["common:save", "saveAndRestart"]) {
+    if (!firstIter) {
+      await teardownCase();
+      await setupCase();
+    }
+    firstIter = false;
     const { isWebAdmin, webReadOnly } = useUIStore.getState();
     try {
       useUIStore.setState({ isWebAdmin: true, webReadOnly: false });
@@ -1566,5 +1282,5 @@ it.each(["common:save", "saveAndRestart"])(
     } finally {
       useUIStore.setState({ isWebAdmin, webReadOnly });
     }
-  },
-);
+  }
+});

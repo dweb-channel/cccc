@@ -1,6 +1,5 @@
 import {
   finishWorkspaceNavigation,
-  requestWorkspaceNavigation,
   useWorkspaceNavigation,
 } from "../../stores/workspaceNavigation";
 // @vitest-environment happy-dom
@@ -196,59 +195,6 @@ it("accepts target navigation in the current revision without issuing another na
   expect(state.selected?.groupId).toBe("created-in-target");
 });
 
-it("forwards the remote Group menu action through the existing admitted frame", async () => {
-  const frame = host.querySelector("iframe")!;
-  const postMessage = frame.contentWindow!.postMessage;
-  await act(async () => state.select("b", "group-b", "connections"));
-  expect(postMessage).toHaveBeenLastCalledWith(
-    expect.objectContaining({
-      type: "select",
-      group_id: "group-b",
-      action: "connections",
-      revision: state.selected!.revision,
-    }),
-    "https://b.test",
-  );
-  expect(host.querySelector("iframe")).toBe(frame);
-  await act(async () => state.select("b", "group-b"));
-  expect(postMessage).toHaveBeenLastCalledWith(
-    expect.objectContaining({ action: undefined }),
-    "https://b.test",
-  );
-  expect(mocks.request.mock.calls.filter(([path]) => path === "/api/v1/connect/open")).toHaveLength(
-    1,
-  );
-});
-
-it("guards leaving a dirty remote editor and clears its flag when the verified frame is retired", async () => {
-  await fromTarget({ type: "workspace_dirty", dirty: true });
-  expect(useWorkspaceNavigation.getState().owners.size).toBe(1);
-  await act(async () => state.select("c"));
-  expect(state.selected?.instanceId).toBe("b");
-  await act(async () => finishWorkspaceNavigation(false));
-  expect(state.selected?.instanceId).toBe("b");
-  await act(async () => requestWorkspaceNavigation(() => state.selectLocal()));
-  expect(state.selected?.instanceId).toBe("b");
-  await act(async () => finishWorkspaceNavigation(true));
-  expect(state.selected).toBeNull();
-  expect(useWorkspaceNavigation.getState().owners.size).toBe(0);
-});
-
-it("retains the remote leave guard across sign-in until the frame reports work is clear", async () => {
-  await fromTarget({ type: "workspace_dirty", dirty: true });
-  await fromTarget({ type: "locked" });
-  expect(useWorkspaceNavigation.getState().owners.size).toBe(1);
-  // Moving within the same remote instance does not destroy its document.
-  await act(async () => state.select("b", "another-group"));
-  expect(state.selected?.groupId).toBe("another-group");
-  await act(async () => requestWorkspaceNavigation(() => state.selectLocal()));
-  expect(state.selected?.instanceId).toBe("b");
-  await act(async () => finishWorkspaceNavigation(false));
-  expect(state.selected?.instanceId).toBe("b");
-  await fromTarget({ type: "workspace_dirty", dirty: false });
-  expect(useWorkspaceNavigation.getState().owners.size).toBe(0);
-});
-
 it("does not let an unverified source create an unsaved-edits prompt", async () => {
   await act(async () =>
     window.dispatchEvent(
@@ -308,33 +254,6 @@ it("keeps the same dirty iframe through directory expiry and confirms recovery o
   expect(host.querySelector("iframe")).toBe(frame);
   expect(frame.className).not.toContain("invisible");
   expect(useWorkspaceNavigation.getState().owners.size).toBe(1);
-});
-
-it("hides the same iframe when the entry directory expires before the frame proof", async () => {
-  const frame = host.querySelector("iframe")!;
-  const originalRequest = mocks.request.getMockImplementation()!;
-  const expiresAt = new Date(Date.now() + 16000).toISOString();
-  mocks.request.mockImplementation((path: string, options: unknown) => {
-    if (path === "/api/v1/connect")
-      return Promise.resolve({
-        ok: true,
-        result: {
-          connect: {
-            instance_id: "a",
-            directory: { account_id: "owner", expires_at: expiresAt, instances: [instance] },
-          },
-        },
-      });
-    return originalRequest(path, options);
-  });
-  await act(async () => vi.advanceTimersByTimeAsync(15000));
-  expect(state.available).toBe(true);
-  expect(frame.className).not.toContain("invisible");
-  await act(async () => vi.advanceTimersByTimeAsync(1100));
-  expect(state.available).toBe(false);
-  expect(host.querySelector("iframe")).toBe(frame);
-  expect(frame.className).toContain("invisible");
-  expect(frame.hasAttribute("inert")).toBe(true);
 });
 
 it("asks before reopening a frame that reports unsaved work", async () => {

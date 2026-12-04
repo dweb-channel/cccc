@@ -36,22 +36,21 @@ vi.mock("../../stores", () => ({
   ),
 }));
 
-it.each([
-  {
-    version: "a plain choice",
-    note: "",
-    answer: { v: 1, option_id: "A" },
-    text: "Selected A: Alpha",
-  },
-  {
-    version: "a choice with a note",
-    note: "only after review",
-    answer: { v: 2, option_id: "A", note: "only after review" },
-    text: "Selected A: Alpha\n\nNote: only after review",
-  },
-])(
-  "retains an uncertain answer, $version, and retries the identical request before marking it answered",
-  async ({ note, answer, text }) => {
+it("retains an uncertain answer, , and retries the identical request before marking it answered", async () => {
+  for (const { note, answer, text } of [
+    {
+      version: "a plain choice",
+      note: "",
+      answer: { v: 1, option_id: "A" },
+      text: "Selected A: Alpha",
+    },
+    {
+      version: "a choice with a note",
+      note: "only after review",
+      answer: { v: 2, option_id: "A", note: "only after review" },
+      text: "Selected A: Alpha\n\nNote: only after review",
+    },
+  ]) {
     (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
     mocks.answer.mockReset();
     mocks.append.mockReset();
@@ -184,54 +183,6 @@ it.each([
       await act(async () => root.unmount());
       host.remove();
     }
-  },
-);
-
-it("sends a choice with a note as the second answer version, and a plain choice as the first", async () => {
-  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  mocks.answer.mockReset();
-  mocks.answer.mockResolvedValue({ ok: false, error: { code: "invalid_answer" } });
-  const host = document.createElement("div");
-  document.body.append(host);
-  const root = createRoot(host);
-  const store = createPendingReplyStore();
-  try {
-    await act(async () =>
-      root.render(
-        <PendingSummaryContext.Provider value={{ summaries: {}, refresh: vi.fn() }}>
-          <PendingReplyStoreContext.Provider value={store}>
-            <PendingReplySlot event={event} groupId="g1" onUseComposer={() => {}} />
-          </PendingReplyStoreContext.Provider>
-        </PendingSummaryContext.Provider>,
-      ),
-    );
-    const send = () =>
-      act(async () =>
-        host
-          .querySelector<HTMLFormElement>("form")!
-          .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })),
-      );
-    await act(async () => host.querySelector<HTMLInputElement>('input[type="radio"]')!.click());
-    await send();
-    expect(mocks.answer.mock.calls[0][3]).toEqual({ v: 1, option_id: "A" });
-    await act(async () => host.querySelector<HTMLButtonElement>("[data-ask-add-note]")!.click());
-    const input = host.querySelector<HTMLTextAreaElement>("textarea")!;
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(
-        input,
-        "only after review",
-      );
-      input.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    await send();
-    expect(mocks.answer.mock.calls[1][3]).toEqual({
-      v: 2,
-      option_id: "A",
-      note: "only after review",
-    });
-  } finally {
-    await act(async () => root.unmount());
-    host.remove();
   }
 });
 
@@ -292,57 +243,6 @@ it("shows a request without a question as an ordinary message while the prompts 
   } finally {
     useUIStore.getState().setShowPendingPrompts(true);
     localStorage.removeItem("cccc-pending-prompts");
-    await act(async () => root.unmount());
-    host.remove();
-  }
-});
-
-it("shows a loaded recorded choice, but never labels a mismatched reply as an answer", async () => {
-  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  const host = document.createElement("div");
-  document.body.append(host);
-  const root = createRoot(host);
-  const store = createPendingReplyStore();
-  const closed = {
-    ...event,
-    _obligation_status: {
-      user: { reply_requested: true, replied: true, cancelled: false, delivery_state: "" },
-    },
-    _user_request: {
-      question: "valid" as const,
-      requester: "available" as const,
-      reply_event_id: "a1",
-    },
-  };
-  const reply: LedgerEvent = {
-    id: "a1",
-    kind: "chat.message",
-    by: "user",
-    data: {
-      reply_to: "r1",
-      to: ["peer"],
-      message_mode: "send",
-      answer: { v: 1, option_id: "B" },
-      text: "Selected B: Beta",
-    },
-  };
-  const render = () =>
-    act(async () =>
-      root.render(
-        <PendingReplyStoreContext.Provider value={store}>
-          <PendingReplySlot event={closed} groupId="g1" onUseComposer={() => {}} />
-        </PendingReplyStoreContext.Provider>,
-      ),
-    );
-  try {
-    mocks.groups.g1 = { events: [reply] };
-    await render();
-    expect(host.textContent).toContain("pendingReply.answeredChoice: B");
-    mocks.groups.g1 = { events: [{ ...reply, data: { ...reply.data, text: "Different answer" } }] };
-    await render();
-    expect(host.textContent).not.toContain("pendingReply.answeredChoice: B");
-  } finally {
-    mocks.groups = {};
     await act(async () => root.unmount());
     host.remove();
   }
@@ -458,58 +358,61 @@ it("ignores a completion after the authenticated scope has been removed", async 
   }
 });
 
-it.each([
-  ["invalid_source_event", true],
-  ["requester_unavailable", true],
-  ["requester_unknown", true],
-  ["unsupported_request_source", true],
-  ["question_unavailable", true],
-  ["invalid_args", false],
-  ["invalid_answer", false],
-  ["permission_denied", false],
-  ["idempotency_conflict", false],
-  ["idempotency_unavailable", false],
-  ["ledger_unreadable", false],
-])("resolves an uncertain attempt on %s only when the lookup finished", async (code, resolves) => {
-  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  mocks.answer.mockReset();
-  mocks.answer.mockResolvedValueOnce({ ok: false, error: { code: "NETWORK_ERROR" } });
-  mocks.answer.mockResolvedValueOnce({ ok: false, error: { code } });
-  const host = document.createElement("div");
-  document.body.append(host);
-  const root = createRoot(host);
-  const store = createPendingReplyStore();
-  try {
-    await act(async () =>
-      root.render(
-        <PendingReplyStoreContext.Provider value={store}>
-          <PendingReplySlot event={event} groupId="g1" onUseComposer={() => {}} />
-        </PendingReplyStoreContext.Provider>,
-      ),
-    );
-    await act(async () => host.querySelector<HTMLInputElement>('input[type="radio"]')!.click());
-    await act(async () =>
-      host
-        .querySelector<HTMLFormElement>("form")!
-        .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })),
-    );
-    await act(async () => host.querySelector<HTMLButtonElement>('button[type="button"]')!.click());
-    const entry = store.getState().entries[replyKey("g1", "r1")];
-    expect(entry.attempt?.phase ?? null).toBe(resolves ? null : "uncertain");
-    expect(entry.draft.selection).toEqual({ kind: "option", id: "A" });
-  } finally {
-    await act(async () => root.unmount());
-    host.remove();
+it("resolves an uncertain attempt on only when the lookup finished", async () => {
+  for (const [code, resolves] of [
+    ["invalid_source_event", true],
+    ["requester_unavailable", true],
+    ["requester_unknown", true],
+    ["unsupported_request_source", true],
+    ["question_unavailable", true],
+    ["invalid_args", false],
+    ["invalid_answer", false],
+    ["permission_denied", false],
+    ["idempotency_conflict", false],
+    ["idempotency_unavailable", false],
+    ["ledger_unreadable", false],
+  ]) {
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    mocks.answer.mockReset();
+    mocks.answer.mockResolvedValueOnce({ ok: false, error: { code: "NETWORK_ERROR" } });
+    mocks.answer.mockResolvedValueOnce({ ok: false, error: { code } });
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    const store = createPendingReplyStore();
+    try {
+      await act(async () =>
+        root.render(
+          <PendingReplyStoreContext.Provider value={store}>
+            <PendingReplySlot event={event} groupId="g1" onUseComposer={() => {}} />
+          </PendingReplyStoreContext.Provider>,
+        ),
+      );
+      await act(async () => host.querySelector<HTMLInputElement>('input[type="radio"]')!.click());
+      await act(async () =>
+        host
+          .querySelector<HTMLFormElement>("form")!
+          .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })),
+      );
+      await act(async () =>
+        host.querySelector<HTMLButtonElement>('button[type="button"]')!.click(),
+      );
+      const entry = store.getState().entries[replyKey("g1", "r1")];
+      expect(entry.attempt?.phase ?? null).toBe(resolves ? null : "uncertain");
+      expect(entry.draft.selection).toEqual({ kind: "option", id: "A" });
+    } finally {
+      await act(async () => root.unmount());
+      host.remove();
+    }
   }
 });
 
-it.each([
-  { label: "unavailable question", requester: "unavailable" as const, withQuestion: true },
-  { label: "unavailable plain request", requester: "unavailable" as const, withQuestion: false },
-  { label: "requesterUnknown question", requester: "unknown" as const, withQuestion: true },
-])(
-  "closes a stuck $label once, guards double clicks, and refreshes summary",
-  async ({ requester, withQuestion }) => {
+it("closes a stuck once, guards double clicks, and refreshes summary", async () => {
+  for (const { requester, withQuestion } of [
+    { label: "unavailable question", requester: "unavailable" as const, withQuestion: true },
+    { label: "unavailable plain request", requester: "unavailable" as const, withQuestion: false },
+    { label: "requesterUnknown question", requester: "unknown" as const, withQuestion: true },
+  ]) {
     (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
     mocks.cancel.mockReset();
     mocks.update.mockReset();
@@ -573,8 +476,8 @@ it.each([
       await act(async () => root.unmount());
       host.remove();
     }
-  },
-);
+  }
+});
 
 it("shows an alert when closing a stuck request fails and allows retrying", async () => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

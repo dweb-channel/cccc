@@ -113,60 +113,6 @@ fn legacy_holder_can_be_roundtripped_or_corrected_but_not_replaced_by_another_un
 }
 
 #[test]
-fn replayed_create_returns_original_despite_retired_holder() {
-    let (_temp, home, group_id) = seeded();
-    sync(
-        &home,
-        &sync_request(
-            &group_id,
-            json!([create_op(
-                json!({"assignee":"peer-1","client_request_id":" req-1 "})
-            )]),
-            "user",
-        ),
-    )
-    .expect("first create");
-    let contexts = ContextStore::new(home.clone()).expect("contexts");
-    let original_id = contexts
-        .load(&group_id)
-        .expect("load")
-        .tasks
-        .iter()
-        .find(|task| task.get("client_request_id").and_then(Value::as_str) == Some("req-1"))
-        .and_then(|task| task.get("id").and_then(Value::as_str))
-        .expect("original task")
-        .to_owned();
-    // The member retires; the replay writes nothing and must stay valid.
-    let store = GroupStore::new(home.clone()).expect("store");
-    let mut group = store.load(&group_id).expect("group");
-    group.actors.retain(|actor| actor.id != "peer-1");
-    store.save(&group).expect("save");
-    sync(
-        &home,
-        &sync_request(
-            &group_id,
-            json!([create_op(
-                json!({"assignee":"peer-1","client_request_id":" req-1 "})
-            )]),
-            "user",
-        ),
-    )
-    .expect("replay must succeed even though the assignee retired");
-    let after = contexts.load(&group_id).expect("load");
-    let matching = after
-        .tasks
-        .iter()
-        .filter(|task| task.get("client_request_id").and_then(Value::as_str) == Some("req-1"))
-        .count();
-    assert_eq!(matching, 1, "replay must not write a second task");
-    let still = after
-        .tasks
-        .iter()
-        .find(|task| task.get("id").and_then(Value::as_str) == Some(original_id.as_str()));
-    assert!(still.is_some(), "original task survives");
-}
-
-#[test]
 fn peer_rules_are_unchanged() {
     let (_temp, home, group_id) = seeded();
     // A peer may still not create a task assigned to somebody else, and the

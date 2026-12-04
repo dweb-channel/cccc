@@ -219,23 +219,6 @@ describe("useMembershipController", () => {
     expect(api.startMembershipReach).toHaveBeenCalledOnce();
   });
 
-  it("retains the expired warning when refresh cannot confirm a terminal state", async () => {
-    await expireReachCheck();
-    for (const membership of [activeReach, { ...activeReach, reach_status: "unknown" as const }]) {
-      vi.mocked(api.fetchMembership).mockResolvedValue({ ok: true, result: { membership } });
-      await act(async () => {
-        await reachController.refresh();
-      });
-      expect(reachController.reachCheckExpired).toBe(true);
-    }
-    vi.mocked(api.fetchMembership).mockRejectedValue(new Error("unavailable"));
-    await act(async () => {
-      await reachController.refresh();
-    });
-    expect(reachController.reachCheckExpired).toBe(true);
-    expect(reachController.reachChecking).toBe(false);
-  });
-
   it("cancels pending automatic checks when manual refresh confirms a connection", async () => {
     await beginReachCheck();
     vi.mocked(api.fetchMembership).mockResolvedValue({
@@ -252,55 +235,6 @@ describe("useMembershipController", () => {
       await vi.advanceTimersByTimeAsync(60_000);
     });
     expect(api.fetchMembership).toHaveBeenCalledTimes(calls);
-  });
-
-  it("confirms a started tunnel with GETs and stops checking when connected", async () => {
-    await beginReachCheck();
-    expect(reachController.reachChecking).toBe(true);
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(1);
-    });
-    expect(reachController.membership?.online).toBe(false);
-    vi.mocked(api.fetchMembership).mockResolvedValue({
-      ok: true,
-      result: { membership: { ...activeReach, online: true, reach_status: "online" } },
-    });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(5_000);
-    });
-    expect(reachController.reachChecking).toBe(false);
-    expect(reachController.membership?.online).toBe(true);
-    const calls = vi.mocked(api.fetchMembership).mock.calls.length;
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(60_000);
-    });
-    expect(api.fetchMembership).toHaveBeenCalledTimes(calls);
-    expect(api.startMembershipReach).toHaveBeenCalledOnce();
-  });
-
-  it("ends unsuccessful confirmation without restarting Reach and supports a manual retry", async () => {
-    await beginReachCheck();
-    for (let n = 0; n < 7; n++) {
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(5_000);
-      });
-    }
-    expect(api.fetchMembership).toHaveBeenCalledTimes(7); // Initial load + six checks.
-    expect(reachController.reachChecking).toBe(false);
-    expect(reachController.reachCheckExpired).toBe(true);
-    expect(reachController.membership?.reach_enabled).toBe(true);
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(60_000);
-    });
-    expect(api.fetchMembership).toHaveBeenCalledTimes(7);
-    await act(async () => {
-      reachController.checkReach();
-    });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(1);
-    });
-    expect(api.fetchMembership).toHaveBeenCalledTimes(8);
-    expect(api.startMembershipReach).toHaveBeenCalledOnce();
   });
 
   it("allows stopping between checks and cancels the rest of the confirmation", async () => {

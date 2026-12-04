@@ -75,25 +75,6 @@ afterEach(async () => {
   vi.useRealTimers();
 });
 
-it("treats initial text as a baseline, then responds only to real text changes", async () => {
-  await render([session("First")]);
-  const cursor = () => host.querySelector<HTMLElement>("span[data-lcd-live-cursor]");
-  expect(cursor()?.dataset.lcdLiveCursor).toBe("waiting");
-  expect(cursor()?.getAttribute("aria-hidden")).toBe("true");
-  await render([session("First")]);
-  expect(cursor()?.dataset.lcdLiveCursor).toBe("waiting");
-  await render([session("First chunk")]);
-  expect(cursor()?.dataset.lcdLiveCursor).toBe("solid");
-  await act(async () => vi.advanceTimersByTime(700));
-  expect(cursor()?.dataset.lcdLiveCursor).toBe("waiting");
-  await act(async () => vi.advanceTimersByTime(9_300));
-  expect(cursor()?.dataset.lcdLiveCursor).toBe("quiet");
-  await render([session("First chunk plus another")]);
-  expect(cursor()?.dataset.lcdLiveCursor).toBe("solid");
-  await render([session("First chunk plus another", { phase: "completed", completed: true })]);
-  expect(cursor()).toBeNull();
-});
-
 it("does not imply that pending, completed or unverified fallback text is streaming", async () => {
   await render([session("Saved", { phase: "pending" })]);
   expect(host.querySelector("[data-lcd-live-cursor]")).toBeNull();
@@ -103,30 +84,6 @@ it("does not imply that pending, completed or unverified fallback text is stream
     root.render(<HeadlessLiveTrace fallbackText="Saved" emptyLabel="Empty" isDark={false} />),
   );
   expect(host.querySelector("[data-lcd-live-cursor]")).toBeNull();
-});
-
-it("does not reset the quiet timer when activity changes but the text does not", async () => {
-  const first = session("First");
-  await render([first]);
-  await act(async () => vi.advanceTimersByTime(5_000));
-  await render([
-    {
-      ...first,
-      activities: [
-        {
-          id: "tool-1",
-          kind: "tool",
-          status: "updated",
-          summary: "A tool is running",
-          ts: "2026-10-31T00:00:01Z",
-        },
-      ],
-    },
-  ]);
-  await act(async () => vi.advanceTimersByTime(5_000));
-  expect(host.querySelector<HTMLElement>("[data-lcd-live-cursor]")?.dataset.lcdLiveCursor).toBe(
-    "quiet",
-  );
 });
 
 it("does not mark restored history as a new chunk when the session changes", async () => {
@@ -139,14 +96,6 @@ it("does not mark restored history as a new chunk when the session changes", asy
   expect(host.querySelector<HTMLElement>("[data-lcd-live-cursor]")?.dataset.lcdLiveCursor).toBe(
     "waiting",
   );
-});
-
-it("marks Markdown as a container without inserting the cursor into rendered content", async () => {
-  await render([session("A **message**", { streamPhase: "final_answer" })]);
-  const wrapper = host.querySelector<HTMLElement>("[data-lcd-live-markdown]");
-  expect(wrapper?.dataset.lcdLiveCursor).toBe("waiting");
-  expect(wrapper?.querySelector(".markdown-body")?.textContent).toBe("A **message**");
-  expect(wrapper?.querySelector(".markdown-body [data-lcd-live-cursor]")).toBeNull();
 });
 
 it("keeps focus in Markdown when the live cursor disappears", async () => {

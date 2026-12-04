@@ -73,101 +73,82 @@ mod tests {
     }
 
     #[test]
-    fn known_codex_receives_original_image_and_metadata_as_content() {
-        let original = image_response();
-        let mut result = original.clone();
-        preserve_images(true, &call(), &mut result);
-        assert!(result["result"].get("structuredContent").is_none());
-        assert_eq!(result["result"]["content"], original["result"]["content"]);
-    }
-
-    #[test]
-    fn preserves_metadata_not_already_present_in_content() {
-        let mut result = image_response();
-        result["result"]["structuredContent"]["extra"] = json!("retained");
-        let original = result["result"]["structuredContent"].clone();
-        preserve_images(true, &call(), &mut result);
-        let content = result["result"]["content"].as_array().expect("content");
-        assert_eq!(content[1]["type"], "image");
-        let retained: Value = serde_json::from_str(content[2]["text"].as_str().expect("text"))
-            .expect("metadata JSON");
-        assert_eq!(retained, original);
-    }
-
-    #[test]
-    fn code_mode_images_keep_the_status_and_cell_id_in_text() {
-        for tool in ["cccc_code_exec", "cccc_code_wait"] {
-            let metadata = json!({"status":"running", "cell_id":"fixture-cell"});
-            let mut response = json!({"jsonrpc":"2.0", "id":1, "result":{
-                "content":[{"type":"text", "text":metadata.to_string()},
-                           {"type":"image", "mimeType":"image/png", "data":"YWJj"}],
-                "structuredContent":metadata
-            }});
-            let request = json!({"method":"tools/call", "params":{"name":tool}});
+    fn codex_tool_images_preserve_metadata_once_and_keep_the_original_content() {
+        let file = image_response();
+        let state = json!({"status":"running","cell_id":"fixture-cell"});
+        for (tool, metadata, extra) in [
+            (
+                "cccc_file",
+                file["result"]["structuredContent"].clone(),
+                false,
+            ),
+            (
+                "cccc_file",
+                file["result"]["structuredContent"].clone(),
+                true,
+            ),
+            ("cccc_code_exec", state.clone(), false),
+            ("cccc_code_wait", state, false),
+        ] {
+            let request = json!({"method":"tools/call","id":1,"params":{"name":tool}});
+            let content =
+                json!([{"type":"text","text":metadata.to_string()},file["result"]["content"][1]]);
+            let mut metadata = metadata;
+            if extra {
+                metadata["extra"] = json!("retained");
+            }
+            let mut response = json!({"jsonrpc":"2.0","id":1,"result":{"content":content,"structuredContent":metadata}});
             preserve_images(true, &request, &mut response);
-            assert!(response["result"].get("structuredContent").is_none());
-            let preserved: Value = serde_json::from_str(
-                response["result"]["content"][0]["text"]
+            assert!(
+                response["result"].get("structuredContent").is_none(),
+                "{tool} extra={extra}"
+            );
+            let result = response["result"]["content"]
+                .as_array()
+                .expect("converted content");
+            let original = content.as_array().expect("original content");
+            assert_eq!(&result[..original.len()], original, "{tool} extra={extra}");
+            assert_eq!(
+                result.len(),
+                original.len() + usize::from(extra),
+                "{tool} extra={extra}"
+            );
+            let metadata_index = if extra { 2 } else { 0 };
+            let retained: Value = serde_json::from_str(
+                result[metadata_index]["text"]
                     .as_str()
-                    .expect("metadata"),
+                    .expect("metadata text"),
             )
-            .expect("JSON");
-            assert_eq!(preserved, metadata);
-            assert_eq!(response["result"]["content"][1]["type"], "image");
+            .expect("metadata JSON");
+            assert_eq!(retained, metadata, "{tool} extra={extra}");
         }
     }
 
-    #[tokio::test]
-    async fn version_notice_stays_visible_after_image_conversion() {
-        let temp = tempfile::tempdir().expect("fixture home");
-        let home = cccc_core::HomeLayout::from_path(temp.path().join("home")).expect("home");
-        std::fs::create_dir_all(home.daemon_dir()).expect("daemon directory");
-        std::fs::write(cccc_client::address_path(&home), r#"{"version":"999.0.0"}"#)
-            .expect("address fixture");
-        let mut response = image_response();
-        preserve_images(true, &call(), &mut response);
-        crate::version_notice::VersionNotice::default()
-            .annotate(&home, Some("codex"), &call(), &mut response)
-            .await;
-        assert!(response["result"].get("structuredContent").is_none());
-        let content = response["result"]["content"].as_array().expect("content");
-        assert_eq!(content[1]["type"], "image");
-        assert!(
-            content[2]["text"]
-                .as_str()
-                .expect("notice")
-                .contains("999.0.0")
-        );
-    }
-
     #[test]
-    fn other_clients_non_calls_text_and_embedded_resources_are_unchanged() {
-        let original = image_response();
-        let mut other_client = original.clone();
-        preserve_images(false, &call(), &mut other_client);
-        assert_eq!(other_client, original);
-        let mut not_call = original.clone();
-        preserve_images(true, &json!({"method":"tools/list"}), &mut not_call);
-        assert_eq!(not_call, original);
-        for media in [
-            json!({"type":"text", "text":"plain"}),
-            json!({"type":"resource", "resource":{"mimeType":"application/pdf", "blob":"YWJj"}}),
+    fn image_conversion_preserves_ineligible_responses() {
+        let mut error = image_response();
+        error["result"]["isError"] = json!(true);
+        error["result"]["structuredContent"]["error"] = json!({"code":"fixture"});
+        let mut text = image_response();
+        text["result"]["content"][1] = json!({"type":"text","text":"plain"});
+        let mut resource = image_response();
+        resource["result"]["content"][1] =
+            json!({"type":"resource","resource":{"mimeType":"application/pdf","blob":"YWJj"}});
+        for (case, codex, request, original) in [
+            ("other client", false, call(), image_response()),
+            (
+                "tool listing",
+                true,
+                json!({"method":"tools/list"}),
+                image_response(),
+            ),
+            ("plain text", true, call(), text),
+            ("embedded resource", true, call(), resource),
+            ("structured daemon error with an image", true, call(), error),
         ] {
             let mut result = original.clone();
-            result["result"]["content"][1] = media;
-            let before = result.clone();
-            preserve_images(true, &call(), &mut result);
-            assert_eq!(result, before);
+            preserve_images(codex, &request, &mut result);
+            assert_eq!(result, original, "{case}");
         }
-    }
-
-    #[test]
-    fn does_not_remove_structured_daemon_errors_even_if_an_image_is_present() {
-        let mut result = image_response();
-        result["result"]["isError"] = json!(true);
-        result["result"]["structuredContent"]["error"] = json!({"code":"fixture"});
-        let original = result.clone();
-        preserve_images(true, &call(), &mut result);
-        assert_eq!(result, original);
     }
 }

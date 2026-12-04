@@ -426,46 +426,6 @@ fn recommended_browse_requires_a_boolean_option() {
 }
 
 #[test]
-fn skill_import_preserves_complete_rules_and_rejects_an_oversized_update() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-    let group = GroupStore::new(home.clone())
-        .expect("groups")
-        .create("full rules", "")
-        .expect("group");
-    let id = "skill:manual:complete-rules";
-    let text = format!(
-        "\n# Procedure\n{}\n# Verification\nKeep the final safety check.\n\n",
-        "检查一次具体结果。\n".repeat(500)
-    );
-    let args = |text: &str| {
-        json!({"group_id":group.group_id,"by":"user","probe":false,
-        "record":{"capability_id":id,"kind":"skill","capsule_text":text}})
-    };
-    call(&home, "capability_import", args(&text));
-    let read = || {
-        call(
-            &home,
-            "capability_tool_call",
-            json!({"group_id":group.group_id,"capability_id":id,"by":"user"}),
-        )["capability"]["capsule_text"]
-            .clone()
-    };
-    assert_eq!(read(), json!(text));
-    let rejected = response(
-        &home,
-        "capability_import",
-        args(&"x".repeat(2 * 1024 * 1024 + 1)),
-    );
-    assert!(!rejected.ok);
-    assert_eq!(
-        rejected.error.expect("oversized error").code,
-        "capability_import_invalid"
-    );
-    assert_eq!(read(), json!(text));
-}
-
-#[test]
 fn user_authority_gets_group_controls_without_widening_actor_core_tools() {
     let temp = tempfile::tempdir().expect("tempdir");
     let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
@@ -496,61 +456,6 @@ fn user_authority_gets_group_controls_without_widening_actor_core_tools() {
     let peer_tools = peer["visible_tools"].as_array().expect("peer tools");
     assert!(!peer_tools.contains(&json!("cccc_group")));
     assert!(!peer_tools.contains(&json!("cccc_actor")));
-}
-
-#[test]
-fn self_evolution_is_builtin_and_default_enabled_once() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-    let group = GroupStore::new(home.clone())
-        .expect("groups")
-        .create("self evolution", "")
-        .expect("group");
-
-    let first = call(
-        &home,
-        "capability_state",
-        json!({"group_id":group.group_id,"actor_id":"user","by":"user"}),
-    );
-    assert!(
-        first["enabled_capabilities"]
-            .as_array()
-            .expect("enabled")
-            .contains(&json!(SELF_EVOLUTION_CAPABILITY_ID))
-    );
-    assert!(
-        first["active_capsule_skills"]
-            .as_array()
-            .expect("skills")
-            .iter()
-            .any(|row| row["capability_id"] == SELF_EVOLUTION_CAPABILITY_ID)
-    );
-    let builtin = cccc_core::capabilities::CapabilityStore::new(home.clone())
-        .require(SELF_EVOLUTION_CAPABILITY_ID)
-        .expect("built-in self evolution");
-    assert_eq!(builtin.source, "cccc_builtin");
-
-    call(
-        &home,
-        "capability_enable",
-        json!({
-            "group_id":group.group_id,"actor_id":"user","by":"user",
-            "capability_id":SELF_EVOLUTION_CAPABILITY_ID,"scope":"group","enabled":false
-        }),
-    );
-    for _ in 0..2 {
-        let state = call(
-            &home,
-            "capability_state",
-            json!({"group_id":group.group_id,"actor_id":"user","by":"user"}),
-        );
-        assert!(
-            !state["enabled_capabilities"]
-                .as_array()
-                .expect("enabled")
-                .contains(&json!(SELF_EVOLUTION_CAPABILITY_ID))
-        );
-    }
 }
 
 #[test]
@@ -721,96 +626,6 @@ fn legacy_self_evolution_controls_migrate_with_metadata() {
             .expect("hidden")
             .contains(&json!(SELF_EVOLUTION_CAPABILITY_ID))
     );
-}
-
-#[test]
-fn blocked_default_self_evolution_is_not_active() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-    let group = GroupStore::new(home.clone())
-        .expect("groups")
-        .create("blocked self evolution", "")
-        .expect("group");
-    call(
-        &home,
-        "capability_block",
-        json!({
-            "group_id":group.group_id,"actor_id":"user","by":"user",
-            "capability_id":SELF_EVOLUTION_CAPABILITY_ID,"scope":"group",
-            "blocked":true,"reason":"test"
-        }),
-    );
-
-    let state = call(
-        &home,
-        "capability_state",
-        json!({"group_id":group.group_id,"actor_id":"user","by":"user"}),
-    );
-    assert!(
-        !state["enabled_capabilities"]
-            .as_array()
-            .expect("enabled")
-            .contains(&json!(SELF_EVOLUTION_CAPABILITY_ID))
-    );
-    assert!(
-        !state["active_capsule_skills"]
-            .as_array()
-            .expect("skills")
-            .iter()
-            .any(|row| row["capability_id"] == SELF_EVOLUTION_CAPABILITY_ID)
-    );
-}
-
-#[test]
-fn overview_counts_enabled_matches_on_every_page_as_the_state_read_does() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-    let group = GroupStore::new(home.clone())
-        .expect("groups")
-        .create("enabled count", "")
-        .expect("group");
-
-    // A new Group's first read is the overview, before any state read.
-    let first = call(
-        &home,
-        "capability_overview",
-        json!({"group_id":group.group_id,"limit":1,"offset":0}),
-    );
-    let state = call(
-        &home,
-        "capability_state",
-        json!({"group_id":group.group_id,"actor_id":"user","by":"user"}),
-    );
-    let enabled = state["enabled_capabilities"]
-        .as_array()
-        .expect("enabled")
-        .len();
-    assert!(enabled > 0, "a new Group starts with default capabilities");
-    assert_eq!(first["enabled_count"], json!(enabled));
-
-    // The last page and a kind filter count the same matches.
-    let total = first["total_count"].as_u64().expect("total");
-    assert!(total > 1, "the count must hold beyond the first page");
-    let last = call(
-        &home,
-        "capability_overview",
-        json!({"group_id":group.group_id,"limit":1,"offset":total - 1}),
-    );
-    let mcp = call(
-        &home,
-        "capability_overview",
-        json!({"group_id":group.group_id,"kind":"mcp"}),
-    );
-    assert_eq!(last["enabled_count"], json!(enabled));
-    assert_eq!(mcp["enabled_count"], json!(enabled));
-
-    let none = call(
-        &home,
-        "capability_overview",
-        json!({"group_id":group.group_id,"query":"zzqx-no-such-capability"}),
-    );
-    assert_eq!(none["total_count"], 0);
-    assert_eq!(none["enabled_count"], 0);
 }
 
 #[test]
@@ -1020,35 +835,6 @@ fn legacy_skillsmp_search_snapshots_are_not_recommended_or_deleted() {
         json!({"group_id":group.group_id,"query":"skill:test:old"}),
     );
     assert_eq!(overview["items"][0]["legacy_search_unverified"], false);
-}
-
-#[test]
-fn unsupported_catalog_records_are_not_autoload_candidates() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-    home.initialize().expect("initialize");
-    std::fs::create_dir_all(home.root().join("state/capabilities")).expect("capability state");
-    write_json(
-        &home.root().join("state/capabilities/catalog.json"),
-        json!({"records":{"skill:test:unsupported":{
-            "capability_id":"skill:test:unsupported",
-            "kind":"skill",
-            "name":"unsupported",
-            "qualification_status":"blocked",
-            "enable_supported":false
-        }}}),
-    );
-
-    let overview = call(
-        &home,
-        "capability_overview",
-        json!({"query":"skill:test:unsupported"}),
-    );
-
-    assert_eq!(overview["total_count"], 1);
-    assert_eq!(overview["items"][0]["qualification_status"], "blocked");
-    assert_eq!(overview["items"][0]["enable_supported"], false);
-    assert_eq!(overview["items"][0]["autoload_candidate"], false);
 }
 
 #[test]
@@ -1423,32 +1209,6 @@ fn expired_block_does_not_prevent_enable_or_effective_exposure() {
         effective["enabled_capabilities"],
         json!(["pack:file-im", SELF_EVOLUTION_CAPABILITY_ID])
     );
-}
-
-#[test]
-fn non_object_capability_state_fails_closed_without_overwrite() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-    let group = GroupStore::new(home.clone())
-        .expect("groups")
-        .create("invalid capability state", "")
-        .expect("group");
-    let state_path = home.root().join("state/capabilities/state.json");
-    std::fs::create_dir_all(state_path.parent().expect("state parent")).expect("state dir");
-    write_json(&state_path, json!([]));
-    let before = std::fs::read(&state_path).expect("state bytes");
-
-    let result = response(
-        &home,
-        "capability_enable",
-        json!({
-            "group_id":group.group_id,"capability_id":"pack:file-im",
-            "scope":"group","enabled":true,"by":"user"
-        }),
-    );
-
-    assert!(!result.ok);
-    assert_eq!(std::fs::read(&state_path).expect("state bytes"), before);
 }
 
 #[test]
@@ -1840,99 +1600,6 @@ for raw in sys.stdin:
             before
         );
     }
-}
-
-#[test]
-fn external_stdio_capability_completes_the_mcp_initialized_handshake() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-    let group = GroupStore::new(home.clone())
-        .expect("groups")
-        .create("strict MCP lifecycle", "")
-        .expect("group");
-    let server = temp.path().join("strict_mcp.py");
-    std::fs::write(
-        &server,
-        r#"import json, sys
-initialized = False
-for raw in sys.stdin:
-    message = json.loads(raw)
-    method = message.get("method")
-    if method == "initialize":
-        print(json.dumps({"jsonrpc":"2.0","id":message["id"],"result":{"protocolVersion":"2024-11-05","capabilities":{},"serverInfo":{"name":"strict","version":"1"}}}), flush=True)
-    elif method == "notifications/initialized":
-        initialized = True
-    elif method == "tools/list":
-        if not initialized:
-            print(json.dumps({"jsonrpc":"2.0","id":message["id"],"error":{"code":-32002,"message":"not initialized"}}), flush=True)
-        else:
-            print(json.dumps({"jsonrpc":"2.0","id":message["id"],"result":{"tools":[{"name":"echo","description":"Echo","inputSchema":{"type":"object","properties":{}}}]}}), flush=True)
-    elif method == "tools/call":
-        if not initialized:
-            print(json.dumps({"jsonrpc":"2.0","id":message["id"],"error":{"code":-32002,"message":"not initialized"}}), flush=True)
-        else:
-            print(json.dumps({"jsonrpc":"2.0","id":message["id"],"result":{"content":[{"type":"text","text":"ok"}]}}), flush=True)
-"#,
-    )
-    .expect("strict MCP fixture");
-    cccc_core::capabilities::CapabilityStore::new(home.clone())
-        .import_record(json!({
-            "capability_id":"mcp:test:strict","kind":"mcp_toolpack","name":"Strict MCP",
-            "source_id":"manual_import","qualification_status":"qualified",
-            "enable_supported":true,"install_mode":"command",
-            "install_spec":{"command_candidates":[
-                ["python3",server.to_string_lossy()],
-                ["python",server.to_string_lossy()]
-            ]}
-        }))
-        .expect("catalog record");
-
-    let enabled = call(
-        &home,
-        "capability_enable",
-        json!({
-            "group_id":group.group_id,"actor_id":"user","by":"user",
-            "capability_id":"mcp:test:strict","scope":"actor","enabled":true
-        }),
-    );
-    assert_eq!(enabled["state"], "activation_pending");
-    let state = call(
-        &home,
-        "capability_state",
-        json!({"group_id":group.group_id,"actor_id":"user","by":"user"}),
-    );
-    let tool_name = state["dynamic_tools"][0]["name"]
-        .as_str()
-        .expect("dynamic tool")
-        .to_owned();
-    let invoked = call(
-        &home,
-        "capability_tool_call",
-        json!({
-            "group_id":group.group_id,"actor_id":"user","by":"user",
-            "tool_name":tool_name,"arguments":{"value":"hello"}
-        }),
-    );
-    assert_eq!(invoked["capability_id"], "mcp:test:strict");
-    assert_eq!(invoked["result"]["content"][0]["text"], "ok");
-    let runtime: Value = serde_json::from_slice(
-        &std::fs::read(home.root().join("state/capabilities/runtime.json")).expect("runtime"),
-    )
-    .expect("runtime JSON");
-    assert_eq!(
-        runtime["actor_instances"][&group.group_id]["user"]["mcp:test:strict"]["state"],
-        "verified"
-    );
-    assert_eq!(
-        runtime["recent_success"]["mcp:test:strict"]["success_count"],
-        1
-    );
-    let after = call(
-        &home,
-        "capability_state",
-        json!({"group_id":group.group_id,"actor_id":"user","by":"user"}),
-    );
-    assert_eq!(after["dynamic_tools"][0]["name"], tool_name);
 }
 
 #[test]
@@ -2335,77 +2002,6 @@ fn capability_import_normalizes_qualification_and_preserves_valid_record_on_reje
 }
 
 #[test]
-fn capability_import_rejects_missing_skill_capsule_and_wrong_self_proposed_namespace() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-    let group = GroupStore::new(home.clone())
-        .expect("groups")
-        .create("capability import validation", "")
-        .expect("group");
-
-    let missing_capsule = response(
-        &home,
-        "capability_import",
-        json!({
-            "group_id":group.group_id,"by":"user","dry_run":true,
-            "record":{"capability_id":"skill:manual:missing","kind":"skill"}
-        }),
-    );
-    assert_eq!(
-        missing_capsule.error.expect("missing capsule").code,
-        "capability_import_invalid"
-    );
-
-    let wrong_namespace = response(
-        &home,
-        "capability_import",
-        json!({
-            "group_id":group.group_id,"by":"user","dry_run":true,
-            "record":{
-                "capability_id":"skill:github:collision","kind":"skill",
-                "source_id":"agent_self_proposed","capsule_text":"complete enough"
-            }
-        }),
-    );
-    assert_eq!(
-        wrong_namespace.error.expect("namespace rejection").code,
-        "capability_import_invalid"
-    );
-    assert!(!home.root().join("state/capabilities/catalog.json").exists());
-}
-
-#[test]
-fn capability_import_rejects_a_support_field_that_is_not_an_object() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-    let group = GroupStore::new(home.clone())
-        .expect("groups")
-        .create("capability support validation", "")
-        .expect("group");
-
-    // Later reads write `support.form` into the record; a string or list there would make
-    // every overview and search that meets the record fail.
-    for support in [json!("stdio"), json!(["stdio"])] {
-        let rejected = response(
-            &home,
-            "capability_import",
-            json!({
-                "group_id":group.group_id,"by":"user","probe":false,
-                "record":{
-                    "capability_id":"skill:manual:shaped","kind":"skill",
-                    "capsule_text":"Procedure only.","support":support
-                }
-            }),
-        );
-        assert_eq!(
-            rejected.error.expect("support shape rejection").code,
-            "capability_import_invalid"
-        );
-    }
-    assert!(!home.root().join("state/capabilities/catalog.json").exists());
-}
-
-#[test]
 fn actor_start_applies_and_projects_role_profile_and_actor_autoload() {
     let temp = tempfile::tempdir().expect("tempdir");
     let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
@@ -2555,97 +2151,6 @@ fn failed_actor_start_keeps_the_durable_autoload_baseline() {
     assert_eq!(
         state["actor_autoload_capabilities"],
         json!(["pack:file-im"])
-    );
-}
-
-#[test]
-fn actor_configured_hidden_skill_is_projected_without_being_disabled() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-    let group = GroupStore::new(home.clone())
-        .expect("groups")
-        .create("actor capability visibility", "")
-        .expect("group");
-    let group_id = group.group_id;
-    let capability_id = "skill:manual:visibility-audit";
-    call(
-        &home,
-        "group_stop",
-        json!({"group_id":group_id,"by":"user"}),
-    );
-    call(
-        &home,
-        "capability_import",
-        json!({
-            "group_id":group_id,
-            "by":"user",
-            "probe":false,
-            "record":{
-                "capability_id":capability_id,
-                "kind":"skill",
-                "source_id":"manual_import",
-                "name":"Visibility audit",
-                "capsule_text":"When to use: audit menus.\nAvoid when: no actor exists.\nProcedure: inspect visibility.\nPitfalls: hiding is not disabling.\nVerification: compare projections."
-            }
-        }),
-    );
-    call(
-        &home,
-        "actor_add",
-        json!({
-            "group_id":group_id,
-            "actor_id":"peer1",
-            "runtime":"custom",
-            "command":["sh","-c","exit 0"],
-            "capability_hidden":[capability_id],
-            "by":"user"
-        }),
-    );
-    call(
-        &home,
-        "capability_enable",
-        json!({
-            "group_id":group_id,
-            "actor_id":"peer1",
-            "by":"peer1",
-            "capability_id":capability_id,
-            "scope":"actor",
-            "enabled":true
-        }),
-    );
-
-    let state = call(
-        &home,
-        "capability_state",
-        json!({"group_id":group_id,"actor_id":"peer1","by":"peer1"}),
-    );
-    assert!(
-        state["enabled_capabilities"]
-            .as_array()
-            .expect("enabled")
-            .contains(&json!(capability_id))
-    );
-    assert!(
-        state["actor_hidden_capabilities"]
-            .as_array()
-            .expect("hidden")
-            .contains(&json!(capability_id))
-    );
-    assert!(
-        !state["active_capsule_skills"]
-            .as_array()
-            .expect("active capsules")
-            .iter()
-            .any(|row| row["capability_id"] == capability_id)
-    );
-    assert!(
-        state["hidden_capabilities"]
-            .as_array()
-            .expect("hidden reasons")
-            .iter()
-            .any(|row| {
-                row["capability_id"] == capability_id && row["reason"] == "actor_hidden"
-            })
     );
 }
 

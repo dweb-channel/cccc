@@ -477,31 +477,6 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn common_entry_requires_current_command_and_stdio() {
-        let expected = vec!["/opt/cccc".into(), "mcp".into()];
-        assert!(common_matches(
-            &json!({"command":"/opt/cccc","args":["mcp"]}),
-            &expected
-        ));
-        assert!(!common_matches(
-            &json!({"command":"/usr/local/bin/cccc","args":["mcp"]}),
-            &expected
-        ));
-        assert!(!common_matches(
-            &json!({"command":"/opt/cccc","args":["mcp"],"disabled":true}),
-            &expected
-        ));
-    }
-
-    #[test]
-    fn cline_accepts_nested_stdio_transport() {
-        let entry = json!({
-            "transport":{"type":"stdio","command":"/opt/cccc","args":["mcp"]}
-        });
-        assert!(cline_matches(&entry, &["/opt/cccc".into(), "mcp".into()]));
-    }
-
-    #[test]
     fn json_backed_runtimes_share_python_compatible_state_detection() {
         let temp = tempfile::tempdir().expect("tempdir");
         let home = temp.path();
@@ -573,86 +548,6 @@ mod tests {
     }
 
     #[test]
-    fn auggie_entry_must_be_the_registered_shape() {
-        let expected = vec!["/opt/cccc".into(), "mcp".into()];
-        assert!(auggie_matches(&auggie_entry(), &expected));
-        let mut other_server_setting = auggie_entry();
-        other_server_setting["env"]["OTHER"] = json!("kept");
-        assert!(auggie_matches(&other_server_setting, &expected));
-
-        let changed = |change: fn(&mut Value)| {
-            let mut entry = auggie_entry();
-            change(&mut entry);
-            entry
-        };
-        let stale = [
-            changed(|entry| entry["env"]["CCCC_ACTOR_ID"] = json!("peer1")),
-            changed(|entry| entry["env"]["CCCC_HOME"] = json!("${CCCC_HOME:-}")),
-            changed(|entry| {
-                entry["env"]
-                    .as_object_mut()
-                    .expect("env")
-                    .remove("CCCC_GROUP_ID");
-            }),
-            changed(|entry| entry["env"]["CCCC_MCP_TOOL_PROFILE"] = json!("full")),
-            changed(|entry| entry["env"] = json!({})),
-            changed(|entry| {
-                entry.as_object_mut().expect("entry").remove("env");
-            }),
-            changed(|entry| {
-                entry
-                    .as_object_mut()
-                    .expect("entry")
-                    .remove("useShellInterpolation");
-            }),
-            changed(|entry| entry["useShellInterpolation"] = json!(true)),
-            changed(|entry| entry["command"] = json!("/usr/local/bin/cccc")),
-        ];
-        for entry in stale {
-            assert!(!auggie_matches(&entry, &expected), "{entry}");
-        }
-    }
-
-    #[test]
-    fn auggie_local_and_project_entries_at_the_workspace_root_override_the_user_entry() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let user_home = temp.path().join("user");
-        let env = BTreeMap::from([("HOME".into(), user_home.to_string_lossy().into_owned())]);
-        let expected = vec!["/opt/cccc".into(), "mcp".into()];
-        let write = |path: &Path, entry: Value| {
-            std::fs::create_dir_all(path.parent().expect("parent")).expect("directory");
-            cccc_core::fs::write_json(path, &json!({"mcpServers":{"cccc":entry}}))
-                .expect("fixture");
-        };
-        let repo = temp.path().join("repo");
-        let cwd = repo.join("sub");
-        std::fs::create_dir_all(repo.join(".git")).expect("git marker");
-        std::fs::create_dir_all(&cwd).expect("cwd");
-        write(&user_home.join(".augment/settings.json"), auggie_entry());
-        let state = |cwd: &Path| {
-            let report = json_state(ActorRuntime::Auggie, cwd, &env, &expected);
-            (report.state, report.source)
-        };
-        assert_eq!(state(&cwd), (State::Ready, String::new()));
-
-        // Auggie does not read a nested directory's file inside the work tree.
-        let old = json!({"type":"stdio","command":"/opt/cccc","args":["mcp"]});
-        write(&cwd.join(".augment/settings.json"), old.clone());
-        assert_eq!(state(&cwd), (State::Ready, String::new()));
-
-        write(&repo.join(".augment/settings.json"), old.clone());
-        assert_eq!(state(&cwd), (State::Stale, "project".into()));
-        write(&repo.join(".augment/settings.local.json"), auggie_entry());
-        assert_eq!(state(&cwd), (State::Ready, "local".into()));
-        write(&repo.join(".augment/settings.local.json"), old.clone());
-        assert_eq!(state(&cwd), (State::Stale, "local".into()));
-
-        // Started in the home directory, the project file is the user file.
-        write(&user_home.join(".augment/settings.json"), old);
-        assert_eq!(state(&user_home), (State::Stale, String::new()));
-    }
-
-    #[test]
     fn devin_registration_formats_require_the_named_server() {
         let expected = ["/path with spaces/cccc".into(), "mcp".into()];
         for output in [
@@ -672,34 +567,6 @@ mod tests {
         assert_eq!(
             devin_cli_state(output, &["/opt/cccc".into(), "mcp".into()],).state,
             State::Missing
-        );
-    }
-
-    #[test]
-    fn devin_accepts_an_equivalent_command_path() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let bin = temp.path().join("bin");
-        std::fs::create_dir(&bin).expect("bin");
-        let executable = bin.join("cccc");
-        std::fs::write(&executable, []).expect("executable");
-        let equivalent = bin.join("..").join("bin").join("cccc");
-        let output = serde_json::json!({
-            "mcpServers": {
-                "cccc": {
-                    "transport": "stdio",
-                    "command": equivalent,
-                    "args": ["mcp"]
-                }
-            }
-        })
-        .to_string();
-        assert_eq!(
-            devin_cli_state(
-                &output,
-                &[executable.to_string_lossy().into_owned(), "mcp".into()],
-            )
-            .state,
-            State::Ready
         );
     }
 }

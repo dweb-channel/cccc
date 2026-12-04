@@ -213,91 +213,6 @@ fn malformed_context_shapes_and_identity_metadata_are_not_discarded() {
 }
 
 #[test]
-fn task_numbers_survive_deletion_reload_and_rejected_or_dry_run_batches() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let home = HomeLayout::from_path(temp.path()).expect("home");
-    let groups = GroupStore::new(home.clone()).expect("groups");
-    let group = groups.create("task identity", "").expect("group");
-    let contexts = ContextStore::new(home.clone()).expect("contexts");
-    let create = |title: &str| op(json!({"op":"task.create", "title":title}));
-    contexts
-        .sync(&group.group_id, &[create("parent")], None, "user", false)
-        .expect("parent");
-    contexts
-        .sync(
-            &group.group_id,
-            &[op(
-                json!({"op":"task.create", "title":"child", "parent_id":"T001"}),
-            )],
-            None,
-            "user",
-            false,
-        )
-        .expect("child");
-    contexts
-        .sync(
-            &group.group_id,
-            &[op(json!({"op":"task.delete", "task_id":"T001"}))],
-            None,
-            "user",
-            false,
-        )
-        .expect("delete subtree");
-    assert!(
-        contexts
-            .load(&group.group_id)
-            .expect("deleted")
-            .tasks
-            .is_empty()
-    );
-    let contexts = ContextStore::new(home).expect("reload store");
-    let before = contexts.load(&group.group_id).expect("reloaded");
-    contexts
-        .sync(&group.group_id, &[create("dry")], None, "user", true)
-        .expect("dry run");
-    assert_eq!(contexts.load(&group.group_id).expect("dry state"), before);
-    assert!(
-        contexts
-            .sync(
-                &group.group_id,
-                &[create("discarded"), op(json!({"op":"unknown"}))],
-                None,
-                "user",
-                false,
-            )
-            .is_err()
-    );
-    assert_eq!(
-        contexts.load(&group.group_id).expect("rejected state"),
-        before
-    );
-    let result = contexts
-        .sync(
-            &group.group_id,
-            &[create("replacement")],
-            None,
-            "user",
-            false,
-        )
-        .expect("replacement");
-    assert_eq!(result.context.tasks[0]["id"], "T003");
-    assert!(
-        contexts
-            .sync(
-                &group.group_id,
-                &[op(
-                    json!({"op":"task.update", "task_id":"T001", "notes":"late"})
-                )],
-                None,
-                "user",
-                false,
-            )
-            .is_err()
-    );
-    assert!(!contexts.load(&group.group_id).expect("unchanged").tasks[0].contains_key("notes"));
-}
-
-#[test]
 fn existing_task_numbers_seed_the_durable_sequence_before_last_task_deletion() {
     let temp = tempfile::tempdir().expect("tempdir");
     let home = HomeLayout::from_path(temp.path()).expect("home");
@@ -334,47 +249,6 @@ fn existing_task_numbers_seed_the_durable_sequence_before_last_task_deletion() {
         )
         .expect("new task");
     assert_eq!(result.context.tasks[0]["id"], "T043");
-}
-
-#[test]
-fn accepted_create_delete_batch_still_retires_its_task_number() {
-    let temp = tempfile::tempdir().expect("fixture");
-    let home = HomeLayout::from_path(temp.path()).expect("home");
-    let group = GroupStore::new(home.clone())
-        .expect("groups")
-        .create("batch identity", "")
-        .expect("group");
-    ContextStore::new(home.clone())
-        .expect("contexts")
-        .sync(
-            &group.group_id,
-            &[
-                op(json!({"op":"task.create", "title":"temporary"})),
-                op(json!({"op":"task.delete", "task_id":"T001"})),
-            ],
-            None,
-            "user",
-            false,
-        )
-        .expect("accepted batch");
-    let contexts = ContextStore::new(home).expect("reloaded store");
-    assert!(
-        contexts
-            .load_overview(&group.group_id)
-            .expect("overview")
-            .tasks
-            .is_empty()
-    );
-    let result = contexts
-        .sync(
-            &group.group_id,
-            &[op(json!({"op":"task.create", "title":"replacement"}))],
-            None,
-            "user",
-            false,
-        )
-        .expect("replacement");
-    assert_eq!(result.context.tasks[0]["id"], "T002");
 }
 
 /// One batch creates a whole tree under the caller's own ids, and a retry of

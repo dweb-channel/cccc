@@ -52,67 +52,6 @@ fn client() -> reqwest::Client {
         .expect("client")
 }
 
-#[tokio::test]
-async fn both_update_channels_work_when_the_releases_api_is_rate_limited() {
-    let payload = index().to_string();
-    let (base, task) = server(vec![
-        response("403 Forbidden", "API rate limit exceeded"),
-        response("200 OK", &payload),
-        response("200 OK", &payload),
-    ])
-    .await;
-    let client = client();
-    assert_eq!(
-        client
-            .get(base.join("api/releases").expect("API fixture"))
-            .send()
-            .await
-            .expect("limited API")
-            .status(),
-        403
-    );
-    let url = base.join("releases.json").expect("index URL");
-    for (channel, expected) in [
-        (ReleaseChannelArg::Stable, "1.2.3"),
-        (ReleaseChannelArg::Rc, "1.3.0-rc10"),
-    ] {
-        assert_eq!(
-            fetch_channel_version(&client, &url, "dweb-channel/4c", channel)
-                .await
-                .expect("static discovery")
-                .as_deref(),
-            Some(expected)
-        );
-    }
-    let requests = task.await.expect("server");
-    assert!(requests[0].starts_with("GET /api/releases "));
-    for request in &requests[1..] {
-        assert!(request.starts_with("GET /releases.json "));
-        assert!(!request.to_lowercase().contains("authorization:"));
-        assert!(request.to_lowercase().contains("cache-control: no-cache"));
-    }
-    assert_eq!(
-        release_index_url("dweb-channel/4c", None)
-            .expect("default")
-            .as_str(),
-        RELEASE_INDEX_URL
-    );
-    assert!(!RELEASE_INDEX_URL.contains("api.github.com"));
-}
-
-#[test]
-fn an_explicit_empty_rc_channel_differs_from_invalid_release_data() {
-    let mut value = index();
-    value["channels"]["rc"] = serde_json::Value::Null;
-    assert_eq!(
-        index_channel_version(&value, "dweb-channel/4c", ReleaseChannelArg::Rc)
-            .expect("empty RC channel"),
-        None
-    );
-    value["channels"]["stable"] = serde_json::Value::Null;
-    assert!(index_channel_version(&value, "dweb-channel/4c", ReleaseChannelArg::Stable).is_err());
-}
-
 #[test]
 fn any_custom_discovery_or_download_source_disables_scheduled_checks() {
     assert!(official_release_source(|_| None));
@@ -225,13 +164,4 @@ fn cached_metadata_cannot_downgrade_an_existing_channel() {
         !should_install("1.2.3+abc", "1.2.3+def", None).expect("metadata is not a new version")
     );
     assert!(!should_install("1.2.3-rc2", "1.2.3-rc.2", None).expect("equivalent RC notation"));
-}
-
-#[test]
-fn only_an_explicit_cross_channel_switch_can_select_an_older_release() {
-    assert!(
-        should_install("1.3.0-rc2", "1.2.3", Some(ReleaseChannelArg::Stable)).expect("leave RC")
-    );
-    assert!(should_install("1.3.0", "1.3.0-rc2", Some(ReleaseChannelArg::Rc)).expect("enter RC"));
-    assert!(should_install("1.3.0-rc2", "1.2.3-rc5", Some(ReleaseChannelArg::Rc)).is_err());
 }

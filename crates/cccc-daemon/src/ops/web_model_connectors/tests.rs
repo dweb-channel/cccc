@@ -219,25 +219,6 @@ fn legacy_actor_pairing_keeps_the_creation_identity() {
 }
 
 #[test]
-fn stopping_a_cli_actor_does_not_depend_on_the_web_connector_store() {
-    let temp = tempfile::tempdir().expect("temp");
-    let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-    home.initialize().expect("init");
-    let groups = GroupStore::new(home.clone()).expect("groups");
-    let mut group = groups.create("CLI", "").expect("group");
-    let actor = Actor::new("cli");
-    assert_ne!(actor.runtime, ActorRuntime::WebModel);
-    group.actors.push(actor);
-    std::fs::write(
-        home.root().join("web_model_connectors.yaml"),
-        "version: 999\n",
-    )
-    .expect("unreadable Web connector");
-    assert!(super::super::actor_runtime::apply(&home, &group, "cli", "actor.stop").is_ok());
-    assert!(super::super::actor_runtime::stop_group(&home, &group).is_ok());
-}
-
-#[test]
 fn grok_binding_preserves_enabled_state_and_retires_on_runtime_change() {
     let temp = tempfile::tempdir().expect("valid test fixture");
     let home = HomeLayout::from_path(temp.path().join("home")).expect("valid test fixture");

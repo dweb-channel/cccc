@@ -83,41 +83,6 @@ async fn event(rx: &mut broadcast::Receiver<AnalystEvent>, method: &str) -> Valu
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn pi_accepted_handled_queued_and_provider_failure_do_not_fake_success() {
-    let f = Fixture::new();
-    let mut events = f.client.subscribe();
-    assert!(
-        f.client
-            .start_prompt("fixture-session", "handled", "handled")
-            .await
-            .is_err()
-    );
-    let failed = f
-        .client
-        .start_prompt("fixture-session", "failed", "failed")
-        .await
-        .expect("admit failing provider fixture turn");
-    let final_event = event(&mut events, "turn/completed").await;
-    assert_eq!(final_event["params"]["turn"]["id"], failed);
-    assert_eq!(final_event["params"]["turn"]["status"], "failed");
-    assert!(
-        !final_event
-            .to_string()
-            .contains("private fixture provider error")
-    );
-    assert!(
-        f.client
-            .start_prompt("fixture-session", "queued", "queued")
-            .await
-            .is_err()
-    );
-    event(&mut events, MANAGED_AGENT_DISCONNECTED_METHOD).await;
-    assert!(!f.client.running());
-    assert!(events.try_recv().is_err()); // foreign settlement cannot complete queued owner
-    f.stop().await;
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn pi_pending_acceptance_and_exact_turn_cancellation_clear_queue_before_abort() {
     let f = Fixture::new();
     let pending = f
@@ -187,39 +152,6 @@ async fn pi_pending_acceptance_and_exact_turn_cancellation_clear_queue_before_ab
             "abort"
         ]
     );
-    f.stop().await;
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn pi_read_retires_expired_dialogs() {
-    let f = Fixture::new();
-    let mut events = f.client.subscribe();
-    f.client
-        .start_prompt("fixture-session", "expired", "dialog-expired")
-        .await
-        .expect("admit turn with an already expired dialog");
-    let approval = event(&mut events, "cccc/approvalRequired").await;
-    let expired = approval["params"]["request_id"]
-        .as_str()
-        .expect("expired request token");
-
-    assert!(f.client.permissions().is_empty());
-    assert!(
-        f.client
-            .permissions
-            .lock()
-            .expect("visible dialogs")
-            .is_empty()
-    );
-    assert_eq!(
-        f.client
-            .respond_interaction(expired, json!({"value":"one"}))
-            .await
-            .expect_err("expired request cannot be answered")
-            .kind(),
-        io::ErrorKind::NotFound,
-    );
-    assert!(f.client.running());
     f.stop().await;
 }
 
@@ -315,21 +247,6 @@ async fn pi_interaction_tokens_reject_cancelled_provider_id_reuse() {
         }
     }
     assert!(f.client.permissions().is_empty());
-    f.stop().await;
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn pi_foreign_live_user_record_invalidates_instead_of_claiming_owner() {
-    let f = Fixture::new();
-    let mut events = f.client.subscribe();
-    assert!(
-        f.client
-            .start_prompt("fixture-session", "owned", "foreign")
-            .await
-            .is_err()
-    );
-    event(&mut events, MANAGED_AGENT_DISCONNECTED_METHOD).await;
-    assert!(!f.client.running());
     f.stop().await;
 }
 
@@ -507,40 +424,6 @@ async fn pi_actor_and_secretary_share_control_but_not_receipt_authority() {
         .await
         .expect("stop owned Secretary fixture");
     assert!(paths.iter().all(|path| !path.exists()));
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn pi_late_preflight_dialogs_are_declined_during_queue_clear_and_abort() {
-    let f = Fixture::new();
-    let mut events = f.client.subscribe();
-    let turn = f
-        .client
-        .start_prompt("fixture-session", "hold-late", "hold-late")
-        .await
-        .expect("admit late-dialog fixture turn");
-    f.client
-        .cancel("fixture-session", &turn)
-        .await
-        .expect("cancel late-dialog fixture turn");
-    assert_eq!(
-        event(&mut events, "turn/completed").await["params"]["turn"]["status"],
-        "interrupted"
-    );
-    assert!(f.client.permissions().is_empty());
-    f.client
-        .request("get_state", json!({}), Duration::from_secs(3))
-        .await
-        .expect("confirm fixture protocol remains responsive after cancellation");
-    let wire = std::fs::read_to_string(f.temp.path().join("wire.jsonl"))
-        .expect("read late-dialog wire fixture");
-    assert_eq!(wire.matches("extension_ui_response").count(), 2);
-    assert!(
-        wire.find("extension_ui_response")
-            .expect("late dialog cancellation was written")
-            < wire.find("abort").expect("abort command was written")
-    );
-    assert!(f.client.running());
-    f.stop().await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

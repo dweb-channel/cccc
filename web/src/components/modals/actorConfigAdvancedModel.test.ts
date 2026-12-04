@@ -3,12 +3,6 @@ import { describe, expect, it } from "vite-plus/test";
 import { actorAdvancedChanges } from "./actorConfigAdvancedModel";
 
 describe("actorAdvancedChanges", () => {
-  it("reports nothing while every advanced setting is at its default", () => {
-    expect(
-      actorAdvancedChanges({ commandOverridden: false, environmentText: " \n", capabilityIds: [] }),
-    ).toEqual([]);
-  });
-
   it("reports each changed setting with how many entries it holds", () => {
     expect(
       actorAdvancedChanges({

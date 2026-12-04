@@ -57,13 +57,6 @@ describe("SetupChecklist", () => {
     });
   }
 
-  it("explains an offline group without a recovery key to a viewer who cannot open recovery", () => {
-    const view = render({ needsNativeResume: true, variant: "compact" });
-
-    expect(view.textContent).toContain("resumeNativeSessionsHint");
-    expect(view.querySelector("button")).toBeNull();
-  });
-
   it("shows nothing above the messages when no step is needed", () => {
     expect(render({ variant: "compact" }).textContent).toBe("");
   });

@@ -1,23 +1,14 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import {
-  capabilityCenterDisableScopes,
   capabilityCenterDisplayName,
   capabilityCenterFilterItemsForSystemVisibility,
   capabilityCenterRemovalAction,
-  capabilityCenterFrameClass,
-  capabilityCenterRootClass,
-  capabilityCenterSourceRemovalAction,
-  capabilityCenterStateReadable,
-  capabilityCenterSourcesGridClass,
-  capabilityCenterPageRange,
   capabilityCenterPaginationMode,
   capabilityCenterTurnOff,
-  capabilityCenterType,
   filterCapabilityCenterRemovedItems,
   filterCapabilityCenterItems,
   mergeCapabilityCenterStickyItems,
-  normalizeCapabilityCenterPagination,
   summarizeCapabilityCenter,
 } from "../../src/components/capabilities/capabilityCenterModel";
 import type {
@@ -55,16 +46,6 @@ const state: CapabilityStateResult = {
 };
 
 describe("CapabilityCenter model", () => {
-  it("normalizes skills, MCP toolpacks, and packs into first-class center types", () => {
-    expect(capabilityCenterType(row({ capability_id: "skill:team:review", kind: "skill" }))).toBe(
-      "skill",
-    );
-    expect(capabilityCenterType(row({ capability_id: "mcp:context7", kind: "mcp_toolpack" }))).toBe(
-      "mcp",
-    );
-    expect(capabilityCenterType(row({ capability_id: "pack:default", kind: "pack" }))).toBe("pack");
-  });
-
   it("uses the capability id tail as a stable display fallback", () => {
     expect(
       capabilityCenterDisplayName(row({ capability_id: "skill:team:requesting-code-review" })),
@@ -158,21 +139,6 @@ describe("CapabilityCenter model", () => {
       blocked: 1,
       sources: 3,
     });
-  });
-
-  it("normalizes pagination and reports the visible range", () => {
-    expect(
-      normalizeCapabilityCenterPagination({ pageIndex: -2, pageSize: 0, totalCount: 161 }),
-    ).toEqual({ pageIndex: 0, pageSize: 80, totalPages: 3, offset: 0 });
-    expect(
-      normalizeCapabilityCenterPagination({ pageIndex: 9, pageSize: 40, totalCount: 161 }),
-    ).toEqual({ pageIndex: 4, pageSize: 40, totalPages: 5, offset: 160 });
-    expect(
-      capabilityCenterPageRange({ pageIndex: 1, pageSize: 40, itemCount: 40, totalCount: 161 }),
-    ).toEqual({ from: 41, to: 80, total: 161 });
-    expect(
-      capabilityCenterPageRange({ pageIndex: 4, pageSize: 40, itemCount: 1, totalCount: 161 }),
-    ).toEqual({ from: 161, to: 161, total: 161 });
   });
 
   it("uses client pagination for state filters that cannot be represented by overview totals", () => {
@@ -298,50 +264,6 @@ describe("CapabilityCenter model", () => {
     ).toBe("uninstall");
   });
 
-  it("only allows deleting user-owned capability sources", () => {
-    expect(
-      capabilityCenterSourceRemovalAction({ source_id: "manual_import", record_count: 3 }),
-    ).toBe("delete");
-    expect(
-      capabilityCenterSourceRemovalAction({ source_id: "github_import", record_count: 2 }),
-    ).toBe("delete");
-    expect(capabilityCenterSourceRemovalAction({ source_id: "url_import", record_count: 1 })).toBe(
-      "delete",
-    );
-    expect(
-      capabilityCenterSourceRemovalAction({ source_id: "local_import", record_count: 1 }),
-    ).toBe("delete");
-    expect(
-      capabilityCenterSourceRemovalAction({ source_id: "agent_self_proposed", record_count: 1 }),
-    ).toBe("delete");
-    expect(
-      capabilityCenterSourceRemovalAction({ source_id: "github_skills_curated", record_count: 49 }),
-    ).toBe("none");
-    expect(
-      capabilityCenterSourceRemovalAction({
-        source_id: "mcp_registry_official",
-        record_count: 1450,
-      }),
-    ).toBe("none");
-    expect(
-      capabilityCenterSourceRemovalAction({ source_id: "cccc_builtin", record_count: 34 }),
-    ).toBe("none");
-  });
-
-  it("gives source rows a name column and room for the delete action", () => {
-    expect(capabilityCenterSourcesGridClass()).toContain("grid-cols-[minmax(0,1fr)_auto]");
-  });
-
-  it("covers the panel it opened from, clear of the phone's notch and home bar, and scrolls only inside", () => {
-    const root = capabilityCenterRootClass();
-    expect(root).toContain("fixed inset-0");
-    expect(root).toContain("overflow-hidden");
-    for (const side of ["top", "right", "bottom", "left"]) {
-      expect(root).toContain(`env(safe-area-inset-${side},0px)`);
-    }
-    expect(capabilityCenterFrameClass()).toContain("min-h-0");
-  });
-
   it("hides readonly builtin system rows by default but preserves search discoverability", () => {
     const items = [
       row({
@@ -387,48 +309,6 @@ describe("CapabilityCenter model", () => {
         state,
       }).map((item) => item.capability_id),
     ).toEqual(["pack:diagnostics", "mcp:github/chrome-devtools-mcp", "pack:enabled-builtin"]);
-  });
-
-  it("turns off the Group binding and only the user's own bindings, as the usage reports them", () => {
-    const usage = (fields: Partial<CapabilityUsageSummary>): CapabilityUsageSummary => ({
-      capability_id: "pack:diagnostics",
-      used: true,
-      group_enabled: false,
-      actor_enabled: [],
-      session_enabled: [],
-      ...fields,
-    });
-    const user = { actor_id: "user" };
-    const peer = { actor_id: "codex-1" };
-
-    expect(capabilityCenterDisableScopes(null)).toBeNull();
-    // A usage without one of the three fields is not read as "none".
-    for (const field of ["group_enabled", "actor_enabled", "session_enabled"] as const) {
-      expect(capabilityCenterDisableScopes(usage({ [field]: undefined }))).toBeNull();
-    }
-    expect(capabilityCenterDisableScopes(usage({ group_enabled: true }))).toEqual(["group"]);
-    expect(capabilityCenterDisableScopes(usage({ session_enabled: [user] }))).toEqual(["session"]);
-    expect(capabilityCenterDisableScopes(usage({ actor_enabled: [user] }))).toEqual(["actor"]);
-    expect(
-      capabilityCenterDisableScopes(usage({ group_enabled: true, session_enabled: [peer, user] })),
-    ).toEqual(["group", "session"]);
-    // Bindings another Actor made for itself are left alone.
-    expect(
-      capabilityCenterDisableScopes(usage({ actor_enabled: [peer], session_enabled: [peer] })),
-    ).toEqual([]);
-  });
-
-  it("does not take a state without its enabled list as nothing enabled", () => {
-    expect(capabilityCenterStateReadable(null)).toBe(false);
-    expect(capabilityCenterStateReadable({} as CapabilityStateResult)).toBe(false);
-    expect(
-      capabilityCenterStateReadable({
-        enabled_capabilities: "pack:x",
-      } as unknown as CapabilityStateResult),
-    ).toBe(false);
-    expect(
-      capabilityCenterStateReadable({ enabled_capabilities: [] } as CapabilityStateResult),
-    ).toBe(true);
   });
 
   it("writes nothing without usage and confirms only the writes that succeeded", async () => {

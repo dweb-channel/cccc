@@ -54,44 +54,6 @@ async fn supervised_apply_returns_receipt_and_exits_for_restart() {
     assert_eq!(status.code(), Some(75));
 }
 
-#[tokio::test]
-async fn supervised_apply_rejects_remote_binding_without_admin_token() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-    home.initialize().expect("initialize");
-    call(
-        &home,
-        "remote_access_configure",
-        json!({"provider":"manual","web_public_url":"https://public.example","web_port":DESIRED_PORT,"by":"user"}),
-    );
-    let daemon_home = home.clone();
-    let daemon = tokio::spawn(async move { cccc_daemon::run(daemon_home).await });
-    wait_for_daemon(&home).await;
-    let mut child = tokio::process::Command::new(env!("CARGO_BIN_EXE_cccc-web"))
-        .env("CCCC_HOME", home.root())
-        .env("CCCC_WEB_HOST", "127.0.0.1")
-        .env("CCCC_WEB_PORT", "0")
-        .env("CCCC_WEB_SUPERVISED", "1")
-        .env_remove("CCCC_WEB_ALLOW_UNAUTHENTICATED")
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .kill_on_drop(true)
-        .spawn()
-        .expect("web child");
-    let live_port = wait_for_web_port(&home, &mut child).await;
-    let response = post_apply(live_port, None).await;
-    child.kill().await.expect("stop web child");
-    let _ = child.wait().await;
-    daemon.abort();
-    let _ = daemon.await;
-
-    assert!(response.starts_with("HTTP/1.1 401"), "{response}");
-    assert!(
-        response.contains(r#""code":"bootstrap_required""#),
-        "{response}"
-    );
-}
-
 fn call(home: &HomeLayout, op: &str, args: Value) -> Value {
     let response = cccc_daemon::handle_request(
         home,

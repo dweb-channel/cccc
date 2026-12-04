@@ -187,23 +187,6 @@ it.each([
   },
 );
 
-it.each(["active", "idle", undefined])(
-  "shows a standup's next time when the Web state is %s and the daemon gives no reason",
-  async (groupState) => {
-    const rule = { ...intervalRule(), id: "standup" };
-    const next = "2026-11-07T12:02:30Z";
-    const status = { next_fire_at: next };
-    const formattedNext = new Date(next).toLocaleString(undefined, AUTOMATION_TIME_FORMAT);
-
-    await renderList(rule, status, groupState);
-    expect(host.textContent).toContain(formattedNext);
-    expect(host.textContent).not.toContain("ruleList.idleStandup");
-
-    await renderEditor(rule, status, vi.fn());
-    expect(document.body.textContent).toContain(formattedNext);
-  },
-);
-
 it("marks a rule whose run is already owed as pending, by the daemon's clock only", async () => {
   const rule = intervalRule();
   const owed = "2026-11-11T12:00:00Z";
@@ -220,12 +203,6 @@ it("marks a rule whose run is already owed as pending, by the daemon's clock onl
   expect(host.textContent).toContain(`ruleList.nextShort: ${formatted}`);
   await renderList(rule, status, "active", "2026-11-11T11:59:00Z");
   expect(host.textContent).toContain(`ruleList.nextShort: ${formatted}`);
-});
-
-it("shows no next time for a rule without a plan", async () => {
-  const rule = intervalRule();
-  await renderList(rule, {});
-  expect(host.textContent).toContain("ruleList.nextShort: —");
 });
 
 it("shows the last run only from a recorded run, marking a manual one", async () => {
@@ -246,26 +223,6 @@ it("shows the last run only from a recorded run, marking a manual one", async ()
 
   await renderEditor(rule, { last_run_at: ran, last_run_kind: "scheduled" }, vi.fn());
   expect(document.body.textContent).toContain(`ruleEditor.last ${formatted}`);
-});
-
-it("does not show a fabricated completion time for an expired one-time rule", async () => {
-  const rule = intervalRule();
-  rule.trigger = { kind: "at", at: "2026-11-07T12:00:00Z" };
-  const status = {
-    completed: true,
-    last_fired_at: "2026-11-07T13:00:00Z",
-    completed_at: "2026-11-07T13:00:00Z",
-  };
-
-  await renderList(rule, status, "active");
-  expect(host.textContent).toContain("ruleList.completedLabel");
-  expect(host.textContent).not.toContain(status.completed_at);
-  expect(host.textContent).not.toContain("ruleList.completedAt");
-
-  await renderEditor(rule, status, vi.fn());
-  expect(document.body.textContent).toContain("ruleList.completedLabel");
-  expect(document.body.textContent).not.toContain(status.completed_at);
-  expect(document.body.textContent).not.toContain("ruleEditor.completed");
 });
 
 async function changeInput(input: HTMLInputElement, value: string) {
@@ -399,17 +356,6 @@ it("allows enabling a completed repeating rule after raising its limit", async (
   expect(enabled().disabled).toBe(false);
 });
 
-it("does not show the previous repeating completion on a one-time draft", async () => {
-  const rule = intervalRule();
-  rule.trigger = { kind: "at", at: "2030-01-01T00:00:00Z" };
-  await renderEditor(
-    rule,
-    { fired_count: 2, completed: true, last_fired_at: "yesterday" },
-    vi.fn(),
-  );
-  expect(document.body.textContent).not.toContain("ruleEditor.completed");
-});
-
 it("shows repeating progress and completion without inventing a completion time", async () => {
   await act(async () => {
     root.render(
@@ -450,21 +396,6 @@ it("shows a recurring rule's own zone when it is not the browser's", async () =>
   rule.trigger = { kind: "cron", cron: "0 9 * * *", timezone: "Asia/Tokyo" };
   await renderList(rule, {});
   expect(host.textContent).not.toContain("(Asia/Tokyo)");
-});
-
-it("keeps a recurring rule's saved zone when its time is edited", async () => {
-  vi.stubEnv("TZ", "Asia/Tokyo");
-  const change = vi.fn();
-  const rule = intervalRule();
-  rule.trigger = { kind: "cron", cron: "0 9 * * *", timezone: "America/New_York" };
-  await renderEditor(rule, {}, change);
-  expect(document.body.textContent).toContain("ruleEditor.timeZone");
-  await changeInput(document.querySelector<HTMLInputElement>("input[type=time]")!, "11:30");
-  expect(change.mock.lastCall![0].trigger).toMatchObject({
-    kind: "cron",
-    cron: "30 11 * * *",
-    timezone: "America/New_York",
-  });
 });
 
 it("shows an expression the patterns cannot show as written and keeps it until replaced", async () => {

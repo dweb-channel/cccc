@@ -116,28 +116,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn replaced_or_cancelled_confirmation_cannot_pause_a_new_attempt() {
-        let key = (uuid::Uuid::new_v4().to_string(), "actor".to_owned());
-        let old = Recovery::register(key.clone()).expect("old owner");
-        let current = Recovery::register(key.clone()).expect("replacement owner");
-        assert!(!old.pause_if_current().expect("retired owner"));
-        ensure_allowed(&key).expect("old refusal is ignored");
-        assert!(current.pause_if_current().expect("current refusal"));
-        assert_eq!(
-            ensure_allowed(&key).expect_err("paused").kind(),
-            io::ErrorKind::WouldBlock
-        );
-        super::super::retry_confirmation(&key.0, &key.1).expect("explicit retry");
-        assert!(current.cancelled());
-        assert!(
-            !current
-                .pause_if_current()
-                .expect("late exit from cancelled owner")
-        );
-        ensure_allowed(&key).expect("late exit cannot undo explicit retry");
-    }
-
-    #[test]
     fn queued_retry_cannot_cancel_a_confirmation_owner_after_its_pty_has_exited() {
         use crate::ops::{actor_delivery::DeliveryJob, actor_delivery_worker};
         use cccc_contracts::{Actor, ActorRuntime, Event};

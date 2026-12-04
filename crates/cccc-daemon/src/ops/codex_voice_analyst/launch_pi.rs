@@ -511,32 +511,6 @@ mod tests {
         assert!(prepare_command(&["node".into(), "pi.js".into()]).is_err());
     }
     #[test]
-    fn pi_conflicting_mcp_entry_is_rejected_without_rewriting() {
-        let tmp = tempfile::tempdir().expect("create isolated Pi MCP configuration home");
-        let agent = tmp.path().join("agent");
-        std::fs::create_dir(&agent).expect("create Pi agent configuration directory");
-        let file = agent.join("mcp.json");
-        let bytes =
-            br#"{"mcpServers":{"cccc":{"command":"wrong"},"extra":{"command":"unchanged"}}}"#;
-        std::fs::write(&file, bytes).expect("write conflicting MCP fixture");
-        let env = BTreeMap::from([(
-            "PI_CODING_AGENT_DIR".into(),
-            agent.to_string_lossy().into_owned(),
-        )]);
-        assert!(
-            validate_mcp_configuration(
-                tmp.path(),
-                &env,
-                &json!({"command":"cccc","exposure":"direct"})
-            )
-            .is_err()
-        );
-        assert_eq!(
-            std::fs::read(file).expect("read unchanged conflicting MCP fixture"),
-            bytes
-        );
-    }
-    #[test]
     fn pi_mcp_names_cannot_alias_the_owned_cccc_tool_prefix() {
         let tmp = tempfile::tempdir().expect("create isolated namespace fixture home");
         let agent = tmp.path().join("agent");

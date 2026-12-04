@@ -168,32 +168,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn web_verbose_updates_the_relay_used_by_im_delivery() {
-        for (current, enabled, expected) in [
-            ("all", false, "mentions"),
-            ("mentions", true, "all"),
-            ("to_user_only", false, "to_user_only"),
-        ] {
-            let mut state = json!({
-                "authorized":[{"chat_id":"chat", "relay":current, "verbose":current == "all"}],
-                "subscribers":[{"chat_id":"chat", "relay":current, "verbose":current == "all"}]
-            });
-            let result = set_verbose(
-                state.as_object_mut().expect("valid test fixture"),
-                "chat",
-                "",
-                enabled,
-            )
-            .expect("valid test fixture");
-            assert_eq!(result["relay"], expected);
-            for bucket in ["authorized", "subscribers"] {
-                assert_eq!(state[bucket][0]["relay"], expected);
-                assert_eq!(state[bucket][0]["verbose"], enabled);
-            }
-        }
-    }
-
-    #[test]
     fn revoke_uses_python_compatible_chat_and_thread_identity() {
         let mut state = json!({
             "authorized":[

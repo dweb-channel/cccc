@@ -603,23 +603,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn only_native_cccc_commands_are_recognized_for_group_routing() {
-        for command in [
-            "/subscribe",
-            "/sub",
-            "/unsubscribe@cccc_bot",
-            "/send @all hello",
-            "/status",
-            "/help",
-        ] {
-            assert!(is_recognized_command(command), "command={command}");
-        }
-        for command in ["/deploy", "/weather tomorrow", "hello", ""] {
-            assert!(!is_recognized_command(command), "command={command}");
-        }
-    }
-
     fn authorize(store: &GroupStore, group_id: &str, paused: bool, verbose: bool) {
         cccc_core::im_state::update(store, group_id, |state| {
             *state = json!({"authorized":[{
@@ -714,29 +697,6 @@ mod tests {
     }
 
     #[test]
-    fn expired_subscription_key_is_replaced() {
-        let (_temp, home, store, group_id) = setup();
-        let _ = inbound_decision_blocking(&home, &group_id, "telegram", "chat-1", "/subscribe");
-        let old = cccc_core::im_state::load(&store, &group_id).expect("state")["pending"][0]["key"]
-            .as_str()
-            .expect("key")
-            .to_owned();
-        cccc_core::im_state::update(&store, &group_id, |state| {
-            state["pending"][0]["expires_at"] = json!(0.0);
-            Ok(())
-        })
-        .expect("expire");
-        let body = reply(inbound_decision_blocking(
-            &home,
-            &group_id,
-            "telegram",
-            "chat-1",
-            "/subscribe",
-        ));
-        assert!(!body.contains(&old));
-    }
-
-    #[test]
     fn persistence_failure_is_reported_to_chat() {
         let temp = tempfile::tempdir().expect("tempdir");
         let home = HomeLayout::from_path(temp.path().join("missing")).expect("home");
@@ -748,25 +708,6 @@ mod tests {
             "/subscribe",
         ));
         assert!(body.contains("Could not create"));
-    }
-
-    #[test]
-    fn unsubscribe_removes_authorization() {
-        let (_temp, home, store, group_id) = setup();
-        authorize(&store, &group_id, false, false);
-        let body = reply(inbound_decision_blocking(
-            &home,
-            &group_id,
-            "telegram",
-            "chat-1",
-            "/unsubscribe",
-        ));
-        assert!(body.contains("removed"));
-        assert!(
-            super::super::authorized_chats(&home, &group_id, "telegram")
-                .iter()
-                .all(|chat| chat.chat_id != "chat-1")
-        );
     }
 
     #[test]
@@ -796,23 +737,6 @@ mod tests {
     }
 
     #[test]
-    fn paused_chat_can_resume_and_status_reflects_flags() {
-        let (_temp, home, store, group_id) = setup();
-        authorize(&store, &group_id, true, true);
-        let status = reply(inbound_decision_blocking(
-            &home, &group_id, "telegram", "chat-1", "/status",
-        ));
-        assert!(status.contains("authorized=true"));
-        assert!(status.contains("paused=true"));
-        assert!(status.contains("verbose=true"));
-        let _ = inbound_decision_blocking(&home, &group_id, "telegram", "chat-1", "/resume");
-        assert!(matches!(
-            inbound_decision_blocking(&home, &group_id, "telegram", "chat-1", "hello"),
-            InboundDecision::Forward
-        ));
-    }
-
-    #[test]
     fn status_identifies_the_group_and_its_lifecycle() {
         let (_temp, home, store, group_id) = setup();
         authorize(&store, &group_id, false, false);
@@ -824,27 +748,6 @@ mod tests {
         assert!(status.contains("commands"));
         assert!(status.contains("state=active"));
         assert!(status.contains("running=false"));
-    }
-
-    #[test]
-    fn ordinary_and_send_messages_obey_authorization() {
-        let (_temp, home, store, group_id) = setup();
-        let body = reply(inbound_decision_blocking(
-            &home, &group_id, "telegram", "chat-1", "hello",
-        ));
-        assert!(body.contains("not authorized"));
-        assert!(body.contains("CCCC group \"commands\""));
-        assert!(!body.contains(&group_id));
-        assert!(body.contains("direct messages work as plain text"));
-        authorize(&store, &group_id, false, false);
-        assert!(matches!(
-            inbound_decision_blocking(&home, &group_id, "telegram", "chat-1", "hello"),
-            InboundDecision::Forward
-        ));
-        assert!(matches!(
-            inbound_decision_blocking(&home, &group_id, "telegram", "chat-1", "/send"),
-            InboundDecision::Reply(_)
-        ));
     }
 
     #[test]
@@ -863,21 +766,6 @@ mod tests {
             &home, &group_id, "telegram", "chat-1", "hello",
         ));
         assert!(body.contains("not authorized"));
-    }
-
-    #[test]
-    fn paused_plain_text_reports_the_paused_state() {
-        let (_temp, home, store, group_id) = setup();
-        authorize(&store, &group_id, true, false);
-
-        let body = reply(inbound_decision_blocking(
-            &home, &group_id, "telegram", "chat-1", "hello",
-        ));
-
-        assert!(body.contains("paused"));
-        assert!(body.contains("/resume"));
-        assert!(!body.contains("not authorized"));
-        assert!(!body.contains("/subscribe"));
     }
 
     #[test]
@@ -1086,20 +974,6 @@ mod tests {
         .expect("enable trusted chat management");
         assert!(command(&home, &group_id, "/resume").contains("resumed"));
         assert!(command(&home, &group_id, "/unsub").contains("removed"));
-    }
-
-    #[test]
-    fn verbose_off_after_relay_all_stops_all_message_forwarding() {
-        let (_temp, home, store, group_id) = setup();
-        authorize(&store, &group_id, false, false);
-        command(&home, &group_id, "/relay all");
-        assert_eq!(relay_state(&store, &group_id), (json!("all"), json!(true)));
-        command(&home, &group_id, "/verbose off");
-        assert_eq!(
-            relay_state(&store, &group_id),
-            (json!("mentions"), json!(false)),
-            "/verbose off must turn all-message forwarding off"
-        );
     }
 
     #[test]

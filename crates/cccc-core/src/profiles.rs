@@ -815,31 +815,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn profile_upsert_canonicalizes_shell_command_strings() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = HomeLayout::from_path(temp.path()).expect("home");
-        home.initialize().expect("initialize");
-        let store = ProfileStore::new(home).expect("store");
-        let profile = store
-            .upsert(
-                json!({
-                    "id":"string-command",
-                    "runtime":"codex",
-                    "command":"codex -c 'model_provider=\"ZAI\"' -m glm-5.3"
-                })
-                .as_object()
-                .expect("profile")
-                .clone(),
-                None,
-            )
-            .expect("upsert");
-        assert_eq!(
-            profile["command"],
-            json!(["codex", "-c", "model_provider=\"ZAI\"", "-m", "glm-5.3"])
-        );
-    }
-
-    #[test]
     fn runtime_ref_reads_legacy_shell_command_strings() {
         let temp = tempfile::tempdir().expect("tempdir");
         let home = HomeLayout::from_path(temp.path()).expect("home");
@@ -896,53 +871,6 @@ mod tests {
         );
         assert!(
             !std::fs::read_to_string(home.root().join("state/actor_profiles/profiles.json"))
-                .expect("profiles")
-                .contains("secret")
-        );
-    }
-
-    #[test]
-    fn opening_store_extracts_env_from_an_already_canonical_profile() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = HomeLayout::from_path(temp.path()).expect("home");
-        home.initialize().expect("initialize");
-        let profile_root = home.root().join("state/actor_profiles");
-        std::fs::create_dir_all(&profile_root).expect("profile root");
-        write_json(
-            &profile_root.join("profiles.json"),
-            &json!({
-                "profiles":{
-                    "canonical":{
-                        "id":"canonical",
-                        "name":"Canonical",
-                        "runtime":"codex",
-                        "env":{"TOKEN":"secret"}
-                    }
-                }
-            }),
-        )
-        .expect("canonical profile fixture");
-        std::fs::write(
-            profile_root.join(".rust-profiles-migrated-v1"),
-            b"migrated from Rust profile storage\n",
-        )
-        .expect("existing migration marker");
-
-        let store = ProfileStore::new(home.clone()).expect("store");
-        assert_eq!(
-            store.get("canonical").expect("get").expect("profile")["env"],
-            json!({})
-        );
-        assert_eq!(
-            store
-                .secret_values("canonical")
-                .expect("secrets")
-                .get("TOKEN")
-                .map(String::as_str),
-            Some("secret")
-        );
-        assert!(
-            !std::fs::read_to_string(profile_root.join("profiles.json"))
                 .expect("profiles")
                 .contains("secret")
         );

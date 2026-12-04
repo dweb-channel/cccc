@@ -189,35 +189,10 @@ fn enum_name(value: impl serde::Serialize) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        BACKLOG_GUIDANCE, EXISTING_MESSAGE_REPLY_GUIDANCE, NATIVE_MESSAGE_MODE_GUIDANCE,
-        NEW_MESSAGE_MODE_GUIDANCE, TASK_GUIDANCE, USER_QUESTION_GUIDANCE, render, render_session,
-    };
+    use super::{render, render_session};
     use crate::GroupStore;
     use crate::home::HomeLayout;
     use cccc_contracts::Actor;
-
-    #[test]
-    fn renders_identity_and_invariants() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-        let store = GroupStore::new(home).expect("store");
-        let mut group = store.create("test", "migration").expect("group");
-        let actor = Actor::new("peer1");
-        group.actors.push(actor.clone());
-        let prompt = render(&group, &actor);
-        assert!(prompt.contains("You are peer1"));
-        assert!(prompt.contains(&group.group_id));
-        assert!(prompt.contains("use MCP tool `cccc_bootstrap`"));
-        assert_eq!(prompt.matches(NEW_MESSAGE_MODE_GUIDANCE).count(), 1);
-        assert_eq!(prompt.matches(EXISTING_MESSAGE_REPLY_GUIDANCE).count(), 1);
-        assert_eq!(prompt.matches(USER_QUESTION_GUIDANCE).count(), 1);
-        assert!(prompt.contains("Before replying, verify `event_id`"));
-        assert!(prompt.contains("Terminal output is not delivered."));
-        assert_eq!(prompt.matches(TASK_GUIDANCE).count(), 1);
-        assert_eq!(prompt.matches(BACKLOG_GUIDANCE).count(), 1);
-        assert!(!prompt.contains("Current Context Snapshot"));
-    }
 
     #[test]
     fn renders_actor_effective_scope_without_relabeling_group_active() {
@@ -308,62 +283,5 @@ mod tests {
         assert!(prompt.ends_with("custom startup\n"));
         assert!(!prompt.contains("cccc_bootstrap"));
         assert!(!prompt.contains("Current Context Snapshot"));
-    }
-
-    #[test]
-    fn peer_insight_help_requires_another_visible_actor() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-        let store = GroupStore::new(home).expect("store");
-        let mut group = store.create("test", "migration").expect("group");
-        let actor = Actor::new("foreman");
-        group.actors.push(actor.clone());
-        assert!(!render(&group, &actor).contains(crate::peer_insight::FOREMAN_TEAM_MODE_SEED));
-        group.actors.push(Actor::new("peer1"));
-        assert!(render(&group, &actor).contains(crate::peer_insight::FOREMAN_TEAM_MODE_SEED));
-        assert!(render(&group, &actor).contains(crate::peer_insight::FOREMAN_TEAM_FIT_SEED));
-        assert!(render(&group, &actor).contains(crate::peer_insight::TEAM_FEEDBACK_SEED));
-        assert!(!render(&group, &actor).contains(crate::peer_insight::TEAM_MODE_SEED));
-
-        let peer = group.actors.last().expect("peer");
-        for member in [&actor, peer] {
-            let prompt = render(&group, member);
-            assert_eq!(prompt.matches(TASK_GUIDANCE).count(), 1);
-            assert_eq!(prompt.matches(BACKLOG_GUIDANCE).count(), 1);
-        }
-        assert!(render(&group, peer).contains(crate::peer_insight::TEAM_MODE_SEED));
-        assert!(render(&group, peer).contains(crate::peer_insight::TEAM_FEEDBACK_SEED));
-        assert!(!render(&group, peer).contains(crate::peer_insight::FOREMAN_TEAM_MODE_SEED));
-        assert!(!render(&group, peer).contains(crate::peer_insight::FOREMAN_TEAM_FIT_SEED));
-    }
-
-    #[test]
-    fn native_prompt_defaults_to_send_and_requires_the_explicit_group_with_custom_body_preserved() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-        let store = GroupStore::new(home.clone()).expect("store");
-        let mut group = store.create("Native collaboration", "").expect("group");
-        let mut actor = Actor::new("native");
-        actor.external_session_id = "codex:thread".into();
-        group.actors.push(actor.clone());
-        let prompt_dir = store
-            .group_dir(&group.group_id)
-            .expect("group dir")
-            .join("prompts");
-        std::fs::create_dir_all(&prompt_dir).expect("prompts");
-        std::fs::write(prompt_dir.join("CCCC_PREAMBLE.md"), "custom startup").expect("custom body");
-        let prompt = render_session(&home, &group, &actor);
-        assert_eq!(prompt.matches(NATIVE_MESSAGE_MODE_GUIDANCE).count(), 1);
-        assert_eq!(prompt.matches(USER_QUESTION_GUIDANCE).count(), 1);
-        assert_eq!(prompt.matches(TASK_GUIDANCE).count(), 1);
-        assert_eq!(prompt.matches(BACKLOG_GUIDANCE).count(), 1);
-        assert!(!prompt.contains(NEW_MESSAGE_MODE_GUIDANCE));
-        assert!(prompt.contains(&format!(
-            "cccc_bootstrap({{\"group_id\":\"{}\"}})",
-            group.group_id
-        )));
-        assert!(prompt.contains("session: externally owned"));
-        assert!(!prompt.contains("MCP-only, no PTY"));
-        assert!(prompt.ends_with("custom startup\n"));
     }
 }

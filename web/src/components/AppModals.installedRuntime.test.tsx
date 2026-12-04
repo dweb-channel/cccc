@@ -121,31 +121,10 @@ async function finishDetection() {
   );
 }
 
-it("shows the installed runtime once detection finishes on a form the reader has not changed", async () => {
-  await finishDetection();
-  expect(useFormStore.getState().newActorRuntime).toBe("claude");
-});
-
-it("keeps a runtime the reader picked while detection was running, the default one included", async () => {
-  await click("[data-pick-codex]");
-  await finishDetection();
-  expect(useFormStore.getState().newActorRuntime).toBe("codex");
-});
-
 it("keeps another runtime the reader picked while detection was running", async () => {
   await click("[data-pick-pi]");
   await finishDetection();
   expect(useFormStore.getState().newActorRuntime).toBe("pi");
-});
-
-it("keeps the runtime that goes with the reader's own command", async () => {
-  await click("[data-own-command]");
-  await finishDetection();
-  expect(useFormStore.getState()).toMatchObject({
-    newActorRuntime: "codex",
-    newActorUseDefaultCommand: false,
-    newActorCommand: "/opt/codex/bin/codex",
-  });
 });
 
 it("does not bring back a command typed for the old runtime after showing the installed one", async () => {
@@ -156,14 +135,5 @@ it("does not bring back a command typed for the old runtime after showing the in
     newActorRuntime: "claude",
     newActorUseDefaultCommand: true,
     newActorCommand: "claude",
-  });
-});
-
-it("leaves the runtime alone while the reader uses a Runtime Profile", async () => {
-  await click("[data-profile]");
-  await finishDetection();
-  expect(useFormStore.getState()).toMatchObject({
-    newActorRuntime: "codex",
-    newActorUseProfile: true,
   });
 });

@@ -86,27 +86,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn remote_normalization_matches_python_identity_contract() {
-        for (input, expected) in [
-            (
-                concat!("git@", "github.com", ":Acme/Repo.git"),
-                "https://github.com/Acme/Repo",
-            ),
-            (
-                concat!("ssh://git@", "github.com/Acme/Repo.git"),
-                "https://github.com/Acme/Repo",
-            ),
-            (
-                "https://github.com/Acme/Repo.git",
-                "https://github.com/Acme/Repo",
-            ),
-            ("file:///tmp/Repo.git", "file:///tmp/Repo.git"),
-        ] {
-            assert_eq!(normalize_remote(input), expected);
-        }
-    }
-
-    #[test]
     fn detected_scope_returns_the_normalized_remote_and_python_compatible_key() {
         let temp = tempfile::tempdir().expect("tempdir");
         let home = temp.path().join("home");

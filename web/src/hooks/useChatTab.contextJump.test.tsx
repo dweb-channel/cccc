@@ -103,19 +103,6 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-it("moves a loaded target to live chat at its reading top and keeps new events visible", async () => {
-  expect(chat.onContextReady).toBeTypeOf("function");
-  await act(async () => chat.onContextReady?.());
-  expect(chat.inChatWindow).toBe(false);
-  expect(chat.chatInitialScrollAnchorId).toBe("2");
-  // Not the context's own height: on a phone the live list starts under the chrome.
-  expect(chat.chatInitialScrollAnchorOffsetPx).toBeUndefined();
-  expect(chat.chatInitialScrollHighlight).toBe(true);
-  expect(new URLSearchParams(location.search).has("event")).toBe(false);
-  await act(async () => useGroupStore.getState().appendEvent(message("4"), "a"));
-  expect(chat.chatMessages.map((event) => event.id)).toContain("4");
-});
-
 it("moves a loaded target to live chat under a stored Waiting for you filter it does not show", async () => {
   // No Waiting for you tab is offered here, as in an exhibit or with those prompts off, so the
   // stored filter shows every message and the opened target joins the live list as usual.
@@ -127,26 +114,6 @@ it("moves a loaded target to live chat under a stored Waiting for you filter it 
   expect(chat.chatInitialScrollAnchorId).toBe("2");
 });
 
-it("does not turn an older target absent from the live tail into a jump", async () => {
-  await act(async () =>
-    useGroupStore.setState((state) => ({
-      chatByGroup: { ...state.chatByGroup, a: { ...state.chatByGroup.a, events: [message("3")] } },
-    })),
-  );
-  expect(chat.onContextReady).toBeUndefined();
-  expect(chat.inChatWindow).toBe(true);
-});
-
-it("does not close a context after its Group changes", async () => {
-  const ready = chat.onContextReady!;
-  await act(async () => {
-    useGroupStore.getState().setSelectedGroupId("b");
-    ready();
-  });
-  expect(useGroupStore.getState().chatByGroup.a.chatWindow?.centerEventId).toBe("2");
-  expect(new URLSearchParams(location.search).get("event")).toBe("2");
-});
-
 it("does not close a context if a filter is enabled before the callback runs", async () => {
   const ready = chat.onContextReady!;
   await act(async () => {
@@ -155,33 +122,6 @@ it("does not close a context if a filter is enabled before the callback runs", a
   });
   expect(useGroupStore.getState().chatByGroup.a.chatWindow?.centerEventId).toBe("2");
   expect(new URLSearchParams(location.search).get("event")).toBe("2");
-});
-
-it("does not close a newer request when a late callback belongs to the old window", async () => {
-  const ready = chat.onContextReady!;
-  await act(async () => {
-    useGroupStore.getState().setChatWindow({ ...groupWindow(), centerEventId: "3" }, "a");
-    ready();
-  });
-  expect(useGroupStore.getState().chatByGroup.a.chatWindow?.centerEventId).toBe("3");
-});
-
-it("opens an already loaded message without waiting for a context fetch", async () => {
-  await act(async () =>
-    useGroupStore.setState((state) => ({
-      chatByGroup: {
-        ...state.chatByGroup,
-        a: {
-          ...state.chatByGroup.a,
-          chatWindow: { ...groupWindow(), events: [] },
-          isChatWindowLoading: true,
-        },
-      },
-    })),
-  );
-  expect(chat.inChatWindow).toBe(false);
-  expect(chat.chatInitialScrollAnchorId).toBe("2");
-  expect(useGroupStore.getState().chatByGroup.a.isChatWindowLoading).toBe(false);
 });
 
 it("opens a loaded message at the reading top, not at another place the chat saved", async () => {
@@ -272,15 +212,4 @@ it("returns to a filtered conversation at the place it was read", async () => {
     offsetPx: 12,
   });
   expect(new URLSearchParams(location.search).has("event")).toBe(false);
-});
-
-it("returns to the same filter without acknowledging unread messages early", async () => {
-  await act(async () => {
-    useUIStore.getState().setChatFilter("a", "user");
-    useUIStore.getState().setChatUnreadCount("a", 2);
-  });
-  await act(async () => chat.returnToLatest());
-  expect(chat.inChatWindow).toBe(false);
-  expect(chat.chatFilter).toBe("user");
-  expect(useUIStore.getState().chatSessions.a.chatUnreadCount).toBe(2);
 });

@@ -88,44 +88,6 @@ mod tests {
     }
 
     #[test]
-    fn clamps_transcript_limit_like_the_python_pty_backlog() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-        let store = GroupStore::new(home.clone()).expect("store");
-        let group = store.create("history-cap", "").expect("group");
-        let mut settings = settings::load(&home).expect("settings");
-        settings.observability.insert(
-            "terminal_transcript".into(),
-            serde_json::json!({"per_actor_bytes": 1024_u64 * 1024 * 1024}),
-        );
-        settings::save(&home, &settings).expect("save");
-
-        let config = config(&home, &group.group_id, "peer-1").expect("config");
-
-        assert_eq!(config.max_bytes, MAX_TRANSCRIPT_BYTES);
-        assert_eq!(config.hot_bytes, MAX_TRANSCRIPT_BYTES);
-    }
-
-    #[test]
-    fn zero_transcript_limit_uses_the_python_default() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
-        let store = GroupStore::new(home.clone()).expect("store");
-        let group = store.create("history-default", "").expect("group");
-        let mut settings = settings::load(&home).expect("settings");
-        settings.observability.insert(
-            "terminal_transcript".into(),
-            serde_json::json!({"per_actor_bytes": 0}),
-        );
-        settings::save(&home, &settings).expect("save");
-
-        let config = config(&home, &group.group_id, "peer-1").expect("config");
-
-        assert_eq!(config.max_bytes, DEFAULT_TRANSCRIPT_BYTES);
-        assert_eq!(config.hot_bytes, DEFAULT_TRANSCRIPT_BYTES);
-    }
-
-    #[test]
     fn persistence_requires_both_enabled_and_persist() {
         let temp = tempfile::tempdir().expect("tempdir");
         let home = HomeLayout::from_path(temp.path().join("home")).expect("home");

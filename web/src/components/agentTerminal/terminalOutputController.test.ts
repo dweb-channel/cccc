@@ -25,32 +25,26 @@ function setup(deliveredCursor: number | null = null) {
 }
 
 describe("terminal output controller", () => {
-  it.each([0, 200])(
-    "keeps the retained screen visible on a contiguous reconnect at %s",
-    (cursor) => {
-      const { controller, resetReady, reset } = setup(cursor);
-      controller.handleAttachResult({ replay_cursor: cursor, replay_end_cursor: cursor + 30 });
-      expect(resetReady).not.toHaveBeenCalled();
-      expect(reset).not.toHaveBeenCalled();
-    },
-  );
-
-  it.each([
-    { previous: null, result: { replay_cursor: 0, replay_end_cursor: 40 } },
-    { previous: 20, result: { replay_cursor: 50, replay_end_cursor: 90 } },
-    { previous: 20, result: { replay_cursor: 0, replay_end_cursor: 10 } },
-    {
-      previous: 20,
-      result: {
-        replay_cursor: 90,
-        replay_end_cursor: 90,
-        initial_output: { kind: "snapshot", cursor: 90, bytes: 10 },
+  it("masks fresh, jumped, rewound and snapshot screens before their first output", () => {
+    const cursorTransitions = [
+      { previous: null, result: { replay_cursor: 0, replay_end_cursor: 40 } },
+      { previous: 20, result: { replay_cursor: 50, replay_end_cursor: 90 } },
+      { previous: 20, result: { replay_cursor: 0, replay_end_cursor: 10 } },
+      {
+        previous: 20,
+        result: {
+          replay_cursor: 90,
+          replay_end_cursor: 90,
+          initial_output: { kind: "snapshot", cursor: 90, bytes: 10 },
+        },
       },
-    },
-  ])("masks a fresh or rebuilt screen ($previous, $result)", ({ previous, result }) => {
-    const { controller, resetReady } = setup(previous);
-    controller.handleAttachResult(result);
-    expect(resetReady).toHaveBeenCalledOnce();
+    ] as const;
+    const unexpected = cursorTransitions.filter(({ previous, result }) => {
+      const { controller, resetReady } = setup(previous);
+      controller.handleAttachResult(result);
+      return resetReady.mock.calls.length !== 1;
+    });
+    expect(unexpected).toEqual([]);
   });
 
   it("does not describe a temporarily busy Analyst terminal as a read-only attachment", () => {

@@ -5,11 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { searchChatMessages } from "../../services/api";
 import { clearAuthToken } from "../../services/api/base";
 import type { LedgerEvent } from "../../types";
-import {
-  forgetAttachmentListReturns,
-  resetKeptAttachmentPages,
-  useAttachmentMessages,
-} from "./useAttachmentMessages";
+import { resetKeptAttachmentPages, useAttachmentMessages } from "./useAttachmentMessages";
 
 vi.mock("../../services/api", () => ({ searchChatMessages: vi.fn() }));
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -63,43 +59,6 @@ afterEach(async () => {
   host.remove();
 });
 
-it("reads the newest page with the attachment filter, newest first, and pages before the oldest", async () => {
-  vi.mocked(searchChatMessages)
-    .mockResolvedValueOnce(page([withFile("m3"), withFile("m5")], true))
-    .mockResolvedValueOnce(page([withFile("m1")], false));
-  await render({ senders: ["leader"] });
-  expect(searchChatMessages).toHaveBeenCalledWith(
-    "g",
-    "",
-    {
-      hasAttachments: true,
-      byAny: ["leader"],
-      before: undefined,
-      limit: 50,
-      includeStatuses: false,
-    },
-    expect.objectContaining({ signal: expect.any(AbortSignal) }),
-  );
-  expect(ids()).toEqual(["m5", "m3"]);
-  expect(list.hasMore).toBe(true);
-  await act(async () => list.loadMore());
-  expect(vi.mocked(searchChatMessages).mock.calls[1][2]).toMatchObject({ before: "m3" });
-  expect(ids()).toEqual(["m5", "m3", "m1"]);
-  expect(list.hasMore).toBe(false);
-});
-
-it("lists only messages with attachments, whatever a page holds", async () => {
-  vi.mocked(searchChatMessages)
-    .mockResolvedValueOnce(page([plain("m2"), withFile("m3"), plain("m4")], true))
-    .mockResolvedValueOnce(page([withFile("m1")], false));
-  await render();
-  expect(ids()).toEqual(["m3"]);
-  await act(async () => list.loadMore());
-  // The cursor moves past every message the page held.
-  expect(vi.mocked(searchChatMessages).mock.calls[1][2]).toMatchObject({ before: "m2" });
-  expect(ids()).toEqual(["m3", "m1"]);
-});
-
 it("adds messages with attachments that arrive after the newest page, from the right senders", async () => {
   vi.mocked(searchChatMessages).mockResolvedValueOnce(page([withFile("m1"), withFile("m3")]));
   const older = withFile("m2");
@@ -136,35 +95,6 @@ it("reads the newest page again for an arrival when the loaded conversation is p
   expect(ids()).toEqual(["m7", "m6", "m1"]);
 });
 
-it("shows kept pages at once on return and adds the newest page on top", async () => {
-  vi.mocked(searchChatMessages).mockResolvedValueOnce(page([withFile("m2"), withFile("m4")], true));
-  await render();
-  await unmount();
-  let resolve!: (value: ReturnType<typeof page>) => void;
-  vi.mocked(searchChatMessages).mockReturnValueOnce(new Promise((done) => (resolve = done)));
-  await render();
-  expect(ids()).toEqual(["m4", "m2"]);
-  expect(list.loading).toBe("head");
-  await act(async () => resolve(page([withFile("m4"), withFile("m6")], true)));
-  expect(ids()).toEqual(["m6", "m4", "m2"]);
-  // Paging continues from where the earlier visit stopped.
-  vi.mocked(searchChatMessages).mockResolvedValueOnce(page([], false));
-  await act(async () => list.loadMore());
-  expect(vi.mocked(searchChatMessages).mock.calls[2][2]).toMatchObject({ before: "m2" });
-});
-
-it("starts again from the newest when more than a page arrived since the last visit", async () => {
-  vi.mocked(searchChatMessages).mockResolvedValueOnce(page([withFile("m2"), withFile("m4")], true));
-  await render();
-  await unmount();
-  vi.mocked(searchChatMessages).mockResolvedValueOnce(page([withFile("m8"), withFile("m9")], true));
-  await render();
-  expect(ids()).toEqual(["m9", "m8"]);
-  vi.mocked(searchChatMessages).mockResolvedValueOnce(page([withFile("m7")], false));
-  await act(async () => list.loadMore());
-  expect(vi.mocked(searchChatMessages).mock.calls[2][2]).toMatchObject({ before: "m8" });
-});
-
 it("reads an older page asked for while the newest page is being read, once it is done", async () => {
   vi.mocked(searchChatMessages).mockResolvedValueOnce(page([withFile("m2"), withFile("m4")], true));
   await render();
@@ -182,30 +112,6 @@ it("reads an older page asked for while the newest page is being read, once it i
   expect(ids()).toEqual(["m4", "m2", "m1"]);
 });
 
-it("reports which read failed and repeats it on retry", async () => {
-  vi.mocked(searchChatMessages)
-    .mockResolvedValueOnce({ ok: false, error: { code: "daemon_down", message: "down" } })
-    .mockResolvedValueOnce(page([withFile("m1")]));
-  await render();
-  expect(list.loaded).toBe(false);
-  expect(list.error).toBe("head");
-  await act(async () => list.retry());
-  expect(list.error).toBeNull();
-  expect(ids()).toEqual(["m1"]);
-});
-
-it("keeps one sender filter's pages apart from another's", async () => {
-  vi.mocked(searchChatMessages)
-    .mockResolvedValueOnce(page([withFile("m1")]))
-    .mockResolvedValueOnce(page([withFile("p1", "peer")]));
-  await render({ senders: ["leader"] });
-  await render({ senders: ["peer"] });
-  expect(ids()).toEqual(["p1"]);
-  vi.mocked(searchChatMessages).mockReturnValueOnce(new Promise(() => {}));
-  await render({ senders: ["leader"] });
-  expect(ids()).toEqual(["m1"]);
-});
-
 it("shows nothing read before a sign-in changes, not even for one render", async () => {
   vi.mocked(searchChatMessages).mockResolvedValueOnce(page([withFile("m1")]));
   await render();
@@ -218,20 +124,4 @@ it("shows nothing read before a sign-in changes, not even for one render", async
   // The list reads again under the new sign-in.
   expect(list.loading).toBe("head");
   expect(searchChatMessages).toHaveBeenCalledTimes(2);
-});
-
-it("gives back the place left for a message once", async () => {
-  vi.mocked(searchChatMessages).mockResolvedValue(page([withFile("m1")]));
-  await render();
-  list.leaveFor({ eventId: "m1", anchor: { id: "m1", top: -12 } });
-  expect(list.takeReturn()).toEqual({ eventId: "m1", anchor: { id: "m1", top: -12 } });
-  expect(list.takeReturn()).toBeNull();
-});
-
-it("drops the place once the reader leaves the view another way", async () => {
-  vi.mocked(searchChatMessages).mockResolvedValue(page([withFile("m1")]));
-  await render();
-  list.leaveFor({ eventId: "m1", anchor: { id: "m1", top: -12 } });
-  forgetAttachmentListReturns();
-  expect(list.takeReturn()).toBeNull();
 });

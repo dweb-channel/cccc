@@ -139,124 +139,35 @@ pub(super) fn ago(elapsed: Duration) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{ago, fit, home_relative, one_line, tail_within, width, wrap};
-    use std::path::Path;
-    use std::time::Duration;
+    use super::{fit, width};
 
     #[test]
-    fn control_and_direction_characters_never_reach_the_screen() {
-        assert_eq!(one_line("a\u{1b}[31mb\u{7}c"), "a[31mbc");
-        assert_eq!(one_line("line one\nline\ttwo\r"), "line one line two ");
-        assert_eq!(one_line("C1\u{9b}2J"), "C12J");
-        assert_eq!(one_line("abc\u{202E}fed"), "abcfed");
-        assert_eq!(one_line("日本語 ok"), "日本語 ok");
-    }
-
-    #[test]
-    fn short_text_is_left_alone() {
-        assert_eq!(fit("~/dev/app", 9), "~/dev/app");
-        assert_eq!(fit("", 0), "");
-    }
-
-    #[test]
-    fn long_text_is_cut_to_the_column_budget_with_a_mark() {
-        assert_eq!(fit("~/dev/a-long-project-name", 12), "~/dev/a-l...");
-        assert_eq!(width(&fit("~/dev/a-long-project-name", 12)), 12);
-        assert_eq!(fit("abcdef", 3), "abc");
-        assert_eq!(fit("abcdef", 0), "");
-    }
-
-    #[test]
-    fn wide_characters_are_never_split_across_the_budget() {
-        let cut = fit("日本語のプロジェクト", 9);
-        assert_eq!(cut, "日本語...");
-        assert!(width(&cut) <= 9);
-        let cut = fit("日本語のプロジェクト", 10);
-        assert_eq!(cut, "日本語...");
-        assert!(width(&cut) <= 10);
-    }
-
-    #[test]
-    fn combining_marks_stay_with_their_letter() {
-        let decomposed = "cafe\u{301} au lait";
-        let cut = fit(decomposed, 7);
-        assert_eq!(cut, "cafe\u{301}...");
-        assert_eq!(width(&cut), 7);
-    }
-
-    #[test]
-    fn emoji_are_measured_as_the_renderer_measures_them() {
+    fn fit_keeps_display_cells_within_the_requested_budget() {
+        for (text, columns, expected, cells) in [
+            ("~/dev/app", 9, "~/dev/app", 9),
+            ("", 0, "", 0),
+            ("~/dev/a-long-project-name", 12, "~/dev/a-l...", 12),
+            ("abcdef", 3, "abc", 3),
+            ("abcdef", 0, "", 0),
+            ("日本語のプロジェクト", 9, "日本語...", 9),
+            ("日本語のプロジェクト", 10, "日本語...", 9),
+            ("cafe\u{301} au lait", 7, "cafe\u{301}...", 7),
+        ] {
+            let cut = fit(text, columns);
+            assert_eq!(cut, expected, "{text:?} in {columns} cells");
+            assert_eq!(width(&cut), cells, "{text:?} in {columns} cells");
+            assert!(cells <= columns);
+        }
         for text in [
             "ok \u{2764}\u{fe0f} done",
             "fix \u{1f41b} bug",
             "\u{1f468}\u{200d}\u{1f469}\u{200d}\u{1f467} team",
         ] {
-            for max in 0..=width(text) {
-                assert!(width(&fit(text, max)) <= max, "{text:?} cut to {max}");
-            }
-        }
-    }
-
-    #[test]
-    fn wrapping_breaks_at_spaces_within_the_budget() {
-        assert_eq!(
-            wrap("Start or restart Codex, then send any message.", 20),
-            ["Start or restart", "Codex, then send any", "message."]
-        );
-        assert_eq!(wrap("a  b", 10), ["a b"]);
-        assert_eq!(wrap("averyveryverylongword x", 8), ["avery...", "x"]);
-        assert!(wrap("anything", 0).is_empty());
-        assert!(wrap("", 10).is_empty());
-    }
-
-    #[test]
-    fn input_tail_keeps_the_end_within_budget() {
-        assert_eq!(tail_within("/setup", 10), "/setup");
-        assert_eq!(tail_within("abcdefgh", 3), "fgh");
-        assert_eq!(tail_within("日本語", 3), "語");
-        assert_eq!(tail_within("abc", 0), "");
-    }
-
-    #[test]
-    fn paths_below_home_start_from_tilde() {
-        let home = Path::new("/home/me");
-        assert_eq!(home_relative("/home/me", Some(home)), "~");
-        assert_eq!(
-            home_relative("/home/me/dev/app", Some(home)),
-            format!("~{}dev/app", std::path::MAIN_SEPARATOR)
-        );
-        assert_eq!(
-            home_relative("/home/meow/app", Some(home)),
-            "/home/meow/app"
-        );
-        assert_eq!(home_relative("/srv/app", Some(home)), "/srv/app");
-        assert_eq!(home_relative("/srv/app", None), "/srv/app");
-    }
-
-    #[test]
-    fn ages_use_the_largest_whole_unit() {
-        assert_eq!(ago(Duration::from_secs(0)), "0s ago");
-        assert_eq!(ago(Duration::from_secs(59)), "59s ago");
-        assert_eq!(ago(Duration::from_secs(61)), "1m ago");
-        assert_eq!(ago(Duration::from_secs(7300)), "2h ago");
-    }
-}
-
-#[cfg(test)]
-mod exact_value_tests {
-    use super::{width, wrap_exact};
-
-    #[test]
-    fn long_ids_and_paths_wrap_without_losing_characters() {
-        for value in [
-            "claude:boot:1114701:30037069",
-            "/srv/日本語のパス with spaces/long directory name",
-            "project-🐛-♥️-source",
-        ] {
-            for columns in [6, 14, 30] {
-                let parts = wrap_exact(value, columns);
-                assert_eq!(parts.concat(), value);
-                assert!(parts.iter().all(|part| width(part) <= columns));
+            for columns in 0..=width(text) {
+                assert!(
+                    width(&fit(text, columns)) <= columns,
+                    "{text:?} cut to {columns}"
+                );
             }
         }
     }

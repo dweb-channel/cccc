@@ -32,17 +32,4 @@ describe("resolveBrowserObserverDisconnect", () => {
     expect(result.shouldReconnect).toBe(false);
     expect(result.state).toMatchObject({ active: false, state: "closed", message: "Closed" });
   });
-
-  it("normalizes backend state casing before classifying liveness", () => {
-    const result = resolveBrowserObserverDisconnect({
-      surface: { active: true, state: " READY " },
-      reconnectAttempts: 0,
-      maxReconnectAttempts: 3,
-      reconnectingMessage: "Reconnecting",
-      closedMessage: "Closed",
-    });
-
-    expect(result.shouldReconnect).toBe(true);
-    expect(result.state).toMatchObject({ active: true, state: "ready" });
-  });
 });

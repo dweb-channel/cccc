@@ -6,10 +6,13 @@ use std::net::SocketAddr;
 use tower::ServiceExt;
 
 // Environment configuration belongs to a process, not to concurrent tests.
+const CORS_CASE: &str = "CCCC_TEST_CORS_CASE";
+const CHILD_TEST: &str = stringify!(exact_cors_origins_support_credentials);
+
 fn isolated(case: &str, any_origin: bool, origins: &str) {
     let output = std::process::Command::new(std::env::current_exe().expect("test executable"))
-        .args(["--exact", "configured_origin_worker", "--nocapture"])
-        .env("CCCC_TEST_CORS_CASE", case)
+        .args(["--exact", CHILD_TEST, "--nocapture"])
+        .env(CORS_CASE, case)
         .env(
             "CCCC_WEB_ALLOW_ANY_ORIGIN",
             if any_origin { "1" } else { "0" },
@@ -18,64 +21,43 @@ fn isolated(case: &str, any_origin: bool, origins: &str) {
         .env_remove("CCCC_WEB_TRUST_PROXY_HEADERS")
         .output()
         .expect("isolated test");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(
-        output.status.success(),
-        "{}\n{}",
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr)
+        output.status.success()
+            && stdout
+                .lines()
+                .any(|line| line.starts_with("test result: ok. 1 passed;")),
+        "{case} child did not pass:\n{stdout}\n{stderr}"
     );
 }
 
 #[test]
-fn wildcard_cors_supports_explicit_bearer_requests() {
-    isolated("bearer", true, "");
-}
-
-#[test]
-fn wildcard_cors_does_not_authorize_cookie_writes_or_websockets() {
-    isolated("cookie", true, "");
-}
-
-#[test]
 fn same_origin_browser_metadata_allows_cookie_requests_through_rewriting_proxies() {
-    isolated("metadata", false, "");
+    for case in ["metadata", "tls_proxy", "unproxied"] {
+        isolated(case, false, "");
+    }
 }
 
 #[test]
 fn websocket_origins_follow_the_authentication_source() {
     isolated("websocket", false, "https://client.example");
-}
-
-#[test]
-fn https_pages_behind_tls_terminating_proxies_can_open_websockets() {
-    isolated("tls_proxy", false, "");
-}
-
-#[test]
-fn local_and_lan_browsers_are_not_gated_by_origin_configuration() {
-    isolated("unproxied", false, "");
-}
-
-#[test]
-fn wildcard_cors_does_not_expose_passwordless_local_reads() {
-    isolated("local", true, "");
-}
-
-#[test]
-fn exact_cors_origins_support_credentials() {
-    isolated("exact", false, "https://client.example");
-}
-
-#[test]
-fn cors_is_opt_in() {
-    isolated("default", false, "");
+    isolated("cookie", true, "");
 }
 
 #[tokio::test]
-async fn configured_origin_worker() {
-    let Ok(case) = std::env::var("CCCC_TEST_CORS_CASE") else {
+async fn exact_cors_origins_support_credentials() {
+    if let Ok(case) = std::env::var(CORS_CASE) {
+        configured_origin_worker(&case).await;
         return;
-    };
+    }
+    isolated("exact", false, "https://client.example");
+    isolated("bearer", true, "");
+    isolated("local", true, "");
+    isolated("default", false, "");
+}
+
+async fn configured_origin_worker(case: &str) {
     let temp = tempfile::tempdir().expect("tempdir");
     let home = HomeLayout::from_path(temp.path().join("home")).expect("home");
     home.initialize().expect("initialize");
@@ -200,7 +182,7 @@ async fn configured_origin_worker() {
         }
         return;
     }
-    if matches!(case.as_str(), "bearer" | "exact" | "default") {
+    if matches!(case, "bearer" | "exact" | "default") {
         let response = app
             .clone()
             .oneshot(
@@ -261,7 +243,7 @@ async fn configured_origin_worker() {
             "true"
         );
     }
-    if matches!(case.as_str(), "cookie" | "exact" | "metadata") {
+    if matches!(case, "cookie" | "exact" | "metadata") {
         for websocket in [false, true] {
             let mut request = if websocket {
                 Request::get("/api/v1/access-tokens")
@@ -293,7 +275,7 @@ async fn configured_origin_worker() {
             );
         }
     }
-    if matches!(case.as_str(), "cookie" | "metadata") {
+    if matches!(case, "cookie" | "metadata") {
         // Removing the Origin gate must not grant an unauthenticated request access.
         let response = app
             .clone()

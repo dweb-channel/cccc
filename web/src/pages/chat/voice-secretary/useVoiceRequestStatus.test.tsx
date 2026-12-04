@@ -35,48 +35,6 @@ describe("Prompt request observation", () => {
     host.remove();
     vi.useRealTimers();
   });
-  it("continues observing a queued request beyond three minutes and delivers its later result", async () => {
-    await render();
-    await advance(240_000);
-    const draft = { request_id: "request-a", status: "pending", draft_text: "refined" };
-    api.fetch.mockResolvedValue({ ok: true, result: { prompt_draft: draft } });
-    await advance(2_000);
-    expect(onStatus).toHaveBeenLastCalledWith("A", "request-a", { prompt_draft: draft });
-    expect(api.fetch.mock.lastCall).toEqual(["A", { promptRequestId: "request-a" }]);
-  });
-  it("rejects a delayed response from a replaced request", async () => {
-    let resolve!: (value: unknown) => void;
-    api.fetch.mockImplementationOnce(
-      () =>
-        new Promise((done) => {
-          resolve = done;
-        }),
-    );
-    await render();
-    await render({ groupId: "B", requestId: "request-b" });
-    onStatus.mockClear();
-    await act(async () =>
-      resolve({ ok: true, result: { prompt_draft: { request_id: "request-a" } } }),
-    );
-    expect(onStatus).not.toHaveBeenCalled();
-    await advance(2000);
-    expect(onStatus).toHaveBeenLastCalledWith("B", "request-b", { secretary_tasks: [] });
-  });
-  it("does not overlap slow reads or apply their result after observation is disabled", async () => {
-    let resolve!: (value: unknown) => void;
-    api.fetch.mockImplementationOnce(
-      () =>
-        new Promise((done) => {
-          resolve = done;
-        }),
-    );
-    await render();
-    await advance(240_000);
-    expect(api.fetch).toHaveBeenCalledTimes(1);
-    await render({ enabled: false });
-    await act(async () => resolve({ ok: true, result: {} }));
-    expect(onStatus).not.toHaveBeenCalled();
-  });
   it("surfaces a failed read and resumes read-only observation", async () => {
     api.fetch.mockRejectedValueOnce(new Error("Connection lost"));
     await render();

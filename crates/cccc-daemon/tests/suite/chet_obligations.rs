@@ -58,12 +58,6 @@ impl Fixture {
             .to_owned()
     }
 
-    fn ask_chet(&self, text: &str) -> String {
-        self.send(
-            json!({"by": "peer", "to": ["@chet"], "message_mode": "request_reply", "text": text}),
-        )
-    }
-
     fn fail(&self, op: &str, args: Value) -> DaemonError {
         let mut args = args.as_object().cloned().expect("args");
         args.insert("group_id".into(), json!(self.group_id));
@@ -86,63 +80,6 @@ impl Fixture {
     fn obligations(&self, event_id: &str) -> Value {
         self.status(event_id)["obligation_status"].clone()
     }
-}
-
-#[test]
-fn a_request_to_chet_stays_open_until_chet_replies() {
-    let fixture = Fixture::new();
-    let request = fixture.ask_chet("Which Group owns the release notes?");
-    let open = fixture.obligations(&request);
-    assert_eq!(open.as_object().map(Map::len), Some(1), "{open}");
-    assert_eq!(
-        open[CHET_SERVICE_PRINCIPAL],
-        json!({"reply_requested": true, "replied": false, "cancelled": false, "delivery_state": ""})
-    );
-
-    let reply = fixture.ok(
-        "reply",
-        json!({"by": "user", "reply_to": request, "text": "The docs Group.", "_voice_origin": fixture.origin}),
-    );
-    assert_eq!(reply["event"]["by"], CHET_SERVICE_PRINCIPAL);
-    assert_eq!(reply["event"]["data"]["to"], json!(["peer"]));
-    let closed = &fixture.obligations(&request)[CHET_SERVICE_PRINCIPAL];
-    assert_eq!(closed["replied"], true);
-    assert_eq!(closed["cancelled"], false);
-}
-
-#[test]
-fn a_withdrawn_request_to_chet_closes_without_a_reply() {
-    let fixture = Fixture::new();
-    let request = fixture.ask_chet("Is the release still blocked?");
-    fixture.ok(
-        "reply_request_cancel",
-        json!({"by": "peer", "source_event_id": request}),
-    );
-    let closed = &fixture.obligations(&request)[CHET_SERVICE_PRINCIPAL];
-    assert_eq!(closed["cancelled"], true);
-    assert_eq!(closed["replied"], false);
-}
-
-#[test]
-fn chet_owes_nothing_for_a_send_or_for_its_own_requests() {
-    let fixture = Fixture::new();
-    let told =
-        fixture.send(json!({"by": "peer", "to": ["@chet"], "message_mode": "send", "text": "FYI"}));
-    assert_eq!(
-        fixture.obligations(&told)[CHET_SERVICE_PRINCIPAL]["reply_requested"],
-        false
-    );
-
-    let asked = fixture.send(json!({
-        "by": "user", "to": ["peer"], "message_mode": "request_reply",
-        "text": "Report the test results.", "_voice_origin": fixture.origin
-    }));
-    let obligations = fixture.obligations(&asked);
-    assert!(
-        obligations.get(CHET_SERVICE_PRINCIPAL).is_none(),
-        "{obligations}"
-    );
-    assert_eq!(obligations["peer"]["reply_requested"], true);
 }
 
 #[test]

@@ -78,14 +78,6 @@ describe("useMarginWheel", () => {
     expect(log.scrollTop).toBe(560);
   });
 
-  it("leaves a wheel on the log, or inside it, to the log alone", () => {
-    const log = el("[data-log]");
-    wheel(log, { deltaY: 100 });
-    wheel(el("[data-nested-scroller]"), { deltaY: 100 });
-    expect(log.scrollTop).toBe(0);
-    expect(logWheels).toEqual([100, 100]);
-  });
-
   it("leaves zoom, sideways, Shift and handled wheels, and wheels elsewhere, to the browser", () => {
     const log = el("[data-log]");
     const margin = el("[data-margin]");

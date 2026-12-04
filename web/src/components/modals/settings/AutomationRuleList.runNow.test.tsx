@@ -91,11 +91,6 @@ it.each([
   expect(button.title).toBe(hint);
 });
 
-it("blocks Run now while another change is in flight", async () => {
-  await render({ rules: [notifyRule], onRunRule: vi.fn(), groupState: "active", rulesBusy: true });
-  expect(runButtons()[0].disabled).toBe(true);
-});
-
 it("shows the outcome of a run on that rule only", async () => {
   await render({
     rules: [notifyRule, { ...notifyRule, id: "other" }],

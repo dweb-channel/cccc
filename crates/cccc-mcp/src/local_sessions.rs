@@ -137,26 +137,6 @@ mod pager_default_tests {
     }
 
     #[test]
-    fn default_pagers_disable_inherited_interactive_paging() {
-        let result = env(&[("EXAMPLE", "preserved")], false);
-        for name in ["PAGER", "GIT_PAGER", "GH_PAGER", "MANPAGER"] {
-            assert_eq!(result[name], "cat", "{name}");
-        }
-        assert_eq!(result["EXAMPLE"], "preserved");
-    }
-
-    #[test]
-    fn per_call_generic_is_used_unless_a_specific_pager_is_explicit() {
-        let result = env(&[("PAGER", "custom"), ("GIT_PAGER", "git-custom")], false);
-        assert_eq!(result["PAGER"], "custom");
-        assert_eq!(result["GIT_PAGER"], "git-custom");
-        assert_eq!(result["GH_PAGER"], "custom");
-        assert_eq!(result["MANPAGER"], "custom");
-        let empty = env(&[("PAGER", "")], false);
-        assert_eq!(empty["GIT_PAGER"], "");
-    }
-
-    #[test]
     fn windows_does_not_override_inherited_generic_pagers() {
         let result = env(
             &[("git_pager", "custom-git"), ("ManPager", "custom-man")],

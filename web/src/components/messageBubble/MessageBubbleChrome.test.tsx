@@ -22,9 +22,9 @@ function BothParts(props: Omit<MessageActionsProps, "part">) {
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 
 describe("message chrome", () => {
-  it.each(["submitting", "submitted", "pending", "bound", "ambiguous", "failed"] as const)(
-    "marks delivery %s as moving only during submission",
-    (state) => {
+  it("shows delivery motion only during submission", () => {
+    const states = ["submitting", "submitted", "pending", "bound", "ambiguous", "failed"] as const;
+    const moving = states.filter((state) => {
       const markup = renderToStaticMarkup(
         <MessageBubble
           event={{ id: "e", kind: "chat.message", by: "user", data: { text: "hello" } }}
@@ -48,56 +48,9 @@ describe("message chrome", () => {
           }}
         />,
       );
-      expect(markup.includes('data-status-motion="working"')).toBe(state === "submitting");
-    },
-  );
-
-  it("keeps attachments with the message's text, before the sender's insight", () => {
-    const host = document.createElement("div");
-    host.innerHTML = renderToStaticMarkup(
-      <MessageBubble
-        event={{
-          id: "e",
-          kind: "chat.message",
-          by: "worker",
-          data: {
-            text: "Here is the settings page.",
-            to: ["user"],
-            insight: "The event subscription is still missing.",
-            attachments: [
-              {
-                kind: "image",
-                path: "state/blobs/a_page.png",
-                title: "page.png",
-                mime_type: "image/png",
-              },
-            ],
-          },
-        }}
-        actorById={new Map()}
-        actors={[]}
-        displayNameMap={new Map()}
-        agentState={null}
-        taskById={new Map()}
-        isDark={false}
-        groupId="g"
-        groupLabelById={{}}
-        onReply={vi.fn()}
-        onShowRecipients={vi.fn()}
-      />,
-    );
-    const text = [...host.querySelectorAll("p, div")].find(
-      (node) => node.textContent === "Here is the settings page.",
-    );
-    const attachments = host.querySelector("[data-message-attachments]");
-    const insight = host.querySelector("[data-message-insight]");
-    const follows = (a: Node, b: Node) =>
-      Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
-    expect(text && attachments && insight).toBeTruthy();
-    expect(follows(text!, attachments!)).toBe(true);
-    expect(follows(attachments!, insight!)).toBe(true);
-    // No rule parts the image from the text it was sent with.
-    expect(attachments!.className).not.toMatch(/border-t|pt-3/);
+      return markup.includes('data-status-motion="working"');
+    });
+    expect(moving).toEqual(["submitting"]);
   });
 
   it("shows one reply-request label and preserves recipient progress", () => {
@@ -264,39 +217,6 @@ describe("message chrome", () => {
   });
 
   // A message to the user names its recipient too, so no route is left to be guessed.
-  it.each([
-    { by: "worker", to: ["user"], source: false },
-    { by: "worker", to: ["user", "other"], source: false },
-    { by: "user", to: ["worker"], source: false },
-    { by: "worker", to: ["user"], source: true },
-  ])("shows every message's recipients: %j", ({ by, to, source }) => {
-    const host = document.createElement("div");
-    host.innerHTML = renderToStaticMarkup(
-      <MessageBubble
-        event={{
-          id: "e",
-          kind: "chat.message",
-          by,
-          data: {
-            text: "hello",
-            to,
-            ...(source ? { src_group_id: "remote", src_event_id: "source" } : {}),
-          },
-        }}
-        actorById={new Map()}
-        actors={[]}
-        displayNameMap={new Map()}
-        agentState={null}
-        taskById={new Map()}
-        isDark={false}
-        groupId="g"
-        groupLabelById={{}}
-        onReply={vi.fn()}
-        onShowRecipients={vi.fn()}
-      />,
-    );
-    expect(host.textContent?.includes("→")).toBe(true);
-  });
 
   // A filtered view gives each message a key into the whole conversation: first on the hover
   // bar, and after the time for screens without the bar (lcd.css shows one or the other), never

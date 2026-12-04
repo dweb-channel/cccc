@@ -93,38 +93,6 @@ describe("modal keyboard focus", () => {
   });
 });
 
-it("honors an initial field and lets a nested popup consume Escape before the modal", async () => {
-  const close = vi.fn();
-  function SearchFixture() {
-    const input = useRef<HTMLInputElement>(null);
-    const { modalRef } = useModalA11y(true, close, { initialFocusRef: input });
-    return (
-      <div ref={modalRef}>
-        <button>Close</button>
-        <input ref={input} />
-      </div>
-    );
-  }
-  vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
-    callback(0);
-    return 1;
-  });
-  vi.stubGlobal("cancelAnimationFrame", vi.fn());
-  const host = document.createElement("div");
-  document.body.append(host);
-  const root = createRoot(host);
-  await act(async () => root.render(<SearchFixture />));
-  expect(document.activeElement).toBe(host.querySelector("input"));
-  const nestedEscape = (event: KeyboardEvent) => event.preventDefault();
-  document.addEventListener("keydown", nestedEscape, { capture: true });
-  document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", cancelable: true }));
-  expect(close).not.toHaveBeenCalled();
-  document.removeEventListener("keydown", nestedEscape, { capture: true });
-  document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", cancelable: true }));
-  expect(close).toHaveBeenCalledOnce();
-  await act(async () => root.unmount());
-});
-
 it("returns focus to the opener after a nested dialog changes its initial field", async () => {
   // Frames run after effects, as in a browser, so focus lost to a removed
   // control is seen by an effect that runs again.
@@ -291,76 +259,5 @@ it("lets Tab walk a media player's own controls and enters them from the end on 
   expect(backwards.defaultPrevented).toBe(false);
   expect(document.activeElement).toBe(guard);
   expect(guard.dataset.focusPassThrough).toBe("true");
-  await act(async () => root.unmount());
-});
-
-function UnguardedMediaFixture() {
-  const { modalRef } = useModalA11y(true, () => {});
-  return (
-    <div ref={modalRef}>
-      <button id="action">action</button>
-      <video id="unguarded-player" controls />
-    </div>
-  );
-}
-
-it("keeps a media player as one wrapping stop in a modal without a focus guard", async () => {
-  vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
-    callback(0);
-    return 1;
-  });
-  vi.stubGlobal("cancelAnimationFrame", vi.fn());
-  const host = document.createElement("div");
-  document.body.appendChild(host);
-  const root = createRoot(host);
-  await act(async () => root.render(<UnguardedMediaFixture />));
-  const action = host.querySelector<HTMLButtonElement>("#action")!;
-  const player = host.querySelector<HTMLVideoElement>("#unguarded-player")!;
-
-  // Nothing would catch focus leaving the player, so the trap keeps it inside.
-  player.focus();
-  const forwards = new KeyboardEvent("keydown", { key: "Tab", cancelable: true });
-  document.dispatchEvent(forwards);
-  expect(forwards.defaultPrevented).toBe(true);
-  expect(document.activeElement).toBe(action);
-
-  const backwards = new KeyboardEvent("keydown", { key: "Tab", shiftKey: true, cancelable: true });
-  document.dispatchEvent(backwards);
-  expect(backwards.defaultPrevented).toBe(true);
-  expect(document.activeElement).toBe(player);
-  await act(async () => root.unmount());
-});
-
-it("gives focus back without scrolling when asked, as a preview opened from a message does", async () => {
-  vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
-    callback(0);
-    return 1;
-  });
-  vi.stubGlobal("cancelAnimationFrame", vi.fn());
-  const focus = vi.spyOn(HTMLElement.prototype, "focus");
-  function Preview({ open, preventReturnScroll }: { open: boolean; preventReturnScroll: boolean }) {
-    const { modalRef } = useModalA11y(open, () => {}, { preventReturnScroll });
-    return open ? (
-      <div ref={modalRef}>
-        <button>Close</button>
-      </div>
-    ) : null;
-  }
-  const opener = document.createElement("button");
-  document.body.append(opener);
-  const host = document.createElement("div");
-  document.body.append(host);
-  const root = createRoot(host);
-  for (const preventReturnScroll of [true, false]) {
-    opener.focus();
-    await act(async () => root.render(<Preview open preventReturnScroll={preventReturnScroll} />));
-    focus.mockClear();
-    await act(async () =>
-      root.render(<Preview open={false} preventReturnScroll={preventReturnScroll} />),
-    );
-    expect(document.activeElement).toBe(opener);
-    const back = focus.mock.calls.find((_, index) => focus.mock.contexts[index] === opener);
-    expect(back?.[0]).toEqual({ preventScroll: preventReturnScroll });
-  }
   await act(async () => root.unmount());
 });

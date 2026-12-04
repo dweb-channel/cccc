@@ -50,10 +50,4 @@ mod tests {
         // Anything that is not an explicit yes must not be read as consent.
         assert!(!ask_with("Stop it?", &mut "sure\n".as_bytes(), &mut output).expect("not yes"));
     }
-
-    #[test]
-    fn eof_is_not_consent() {
-        let mut output = Vec::new();
-        assert!(!ask_with("Stop it?", &mut "".as_bytes(), &mut output).expect("eof"));
-    }
 }

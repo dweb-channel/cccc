@@ -11,25 +11,6 @@ pub(super) async fn fake_analyst_server()
     fake_analyst_server_inner(None, None, None).await
 }
 
-pub(super) async fn context_analyst_server(
-    prefix: String,
-) -> (String, JoinHandle<()>, Arc<AtomicUsize>, Arc<AtomicUsize>) {
-    fake_analyst_server_inner(None, Some(prefix), None).await
-}
-
-pub(super) async fn recording_analyst_server() -> (
-    String,
-    JoinHandle<()>,
-    Arc<AtomicUsize>,
-    Arc<AtomicUsize>,
-    Arc<std::sync::Mutex<Vec<String>>>,
-) {
-    let inputs = Arc::new(std::sync::Mutex::new(Vec::new()));
-    let (endpoint, task, starts, steers) =
-        fake_analyst_server_inner(None, None, Some(Arc::clone(&inputs))).await;
-    (endpoint, task, starts, steers, inputs)
-}
-
 pub(super) async fn gated_analyst_server() -> (
     String,
     JoinHandle<()>,

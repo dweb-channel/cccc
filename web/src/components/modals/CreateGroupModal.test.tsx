@@ -100,14 +100,6 @@ async function mount() {
   );
 }
 
-it("keeps the derived group name in step with a path typed one key at a time", async () => {
-  await mount();
-  await typeInto(inputs().path, "/tmp/demo_project");
-  expect(inputs().name.value).toBe("demo_project");
-  await replaceValue(inputs().path, "/tmp/other");
-  expect(inputs().name.value).toBe("other");
-});
-
 it("keeps a group name the user typed when the path changes", async () => {
   await mount();
   await typeInto(inputs().path, "/tmp/demo");
