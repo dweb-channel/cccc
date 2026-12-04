@@ -37,72 +37,35 @@ fn create_op(extra: Value) -> Value {
 }
 
 #[test]
-fn create_rejects_unknown_assignee_and_lists_valid_ids() {
+fn task_create_validates_holders_against_the_same_group_roster() {
     let (_temp, home, group_id) = seeded();
-    let error = sync(
-        &home,
-        &sync_request(
-            &group_id,
-            json!([create_op(json!({"assignee":"not-a-member"}))]),
-            "user",
-        ),
-    )
-    .expect_err("bogus assignee must fail");
-    assert_eq!(error.code, "invalid_args");
-    assert!(!error.message.contains("not-a-member"));
-    assert!(error.message.contains("foreman-1"));
-    assert!(error.message.contains("peer-1"));
-    assert!(error.message.contains("user"));
-}
-
-#[test]
-fn create_rejects_unknown_handoff_target() {
-    let (_temp, home, group_id) = seeded();
-    let error = sync(
-        &home,
-        &sync_request(
-            &group_id,
-            json!([create_op(json!({"handoff_to":"ghost"}))]),
-            "user",
-        ),
-    )
-    .expect_err("bogus handoff target must fail");
-    assert_eq!(error.code, "invalid_args");
-}
-
-#[test]
-fn create_accepts_members_user_and_unassigned() {
-    let (_temp, home, group_id) = seeded();
-    for value in [json!("peer-1"), json!("user"), json!(null), json!("")] {
-        let result = sync(
+    let create = |fields| {
+        sync(
             &home,
-            &sync_request(
-                &group_id,
-                json!([create_op(json!({"assignee":value}))]),
-                "user",
-            ),
-        );
-        assert!(result.is_ok(), "value must pass: {result:?}");
-    }
-}
+            &sync_request(&group_id, json!([create_op(fields)]), "user"),
+        )
+    };
 
-#[test]
-fn create_rejects_non_string_holder() {
-    let (_temp, home, group_id) = seeded();
-    let error = sync(
-        &home,
-        &sync_request(
-            &group_id,
-            json!([create_op(json!({"assignee":42}))]),
-            "user",
-        ),
-    )
-    .expect_err("numeric assignee must fail");
-    assert_eq!(error.code, "invalid_args");
-    assert!(
-        error.message.contains("valid: foreman-1, peer-1, user"),
-        "the error names the valid holders: {}",
+    for assignee in [json!("peer-1"), json!("user"), Value::Null, json!("")] {
+        let result = create(json!({"assignee":assignee}));
+        assert!(result.is_ok(), "assignee {assignee}: {result:?}");
+    }
+
+    let refused = |fields: Value| {
+        let error = create(fields.clone()).expect_err("invalid task holder");
+        assert_eq!(error.code, "invalid_args", "{fields}");
         error.message
+    };
+    let unknown = refused(json!({"assignee":"not-a-member"}));
+    assert!(!unknown.contains("not-a-member"), "{unknown}");
+    for valid in ["foreman-1", "peer-1", "user"] {
+        assert!(unknown.contains(valid), "{unknown}");
+    }
+    refused(json!({"handoff_to":"ghost"}));
+    let numeric = refused(json!({"assignee":42}));
+    assert!(
+        numeric.contains("valid: foreman-1, peer-1, user"),
+        "{numeric}"
     );
 }
 
@@ -126,54 +89,27 @@ fn seed_legacy_task(home: &HomeLayout, group_id: &str) -> String {
 }
 
 #[test]
-fn roundtripped_legacy_value_does_not_block_unrelated_edits() {
+fn legacy_holder_can_be_roundtripped_or_corrected_but_not_replaced_by_another_unknown_member() {
     let (_temp, home, group_id) = seeded();
     let task_id = seed_legacy_task(&home, &group_id);
-    let result = sync(
-        &home,
-        &sync_request(
-            &group_id,
-            json!([{"op":"task.update","task_id":task_id,"title":"renamed","assignee":"gone-member"}]),
-            "user",
-        ),
-    );
-    assert!(result.is_ok(), "unchanged round-trip must pass: {result:?}");
-}
+    let update = |fields: Value| {
+        let mut op = json!({"op":"task.update","task_id":task_id});
+        op.as_object_mut()
+            .expect("task operation")
+            .extend(fields.as_object().expect("fields").clone());
+        sync(&home, &sync_request(&group_id, json!([op]), "user"))
+    };
 
-#[test]
-fn legacy_value_can_be_cleared_and_corrected() {
-    let (_temp, home, group_id) = seeded();
-    let task_id = seed_legacy_task(&home, &group_id);
-    for value in [json!(""), json!("peer-1")] {
-        let result = sync(
-            &home,
-            &sync_request(
-                &group_id,
-                json!([{"op":"task.update","task_id":task_id,"assignee":value}]),
-                "user",
-            ),
-        );
+    update(json!({"title":"renamed","assignee":"gone-member"})).expect("round-trip legacy holder");
+    let error = update(json!({"assignee":"other-ghost"})).expect_err("new unknown holder");
+    assert_eq!(error.code, "invalid_args");
+    for assignee in ["", "peer-1"] {
+        let result = update(json!({"assignee":assignee}));
         assert!(
             result.is_ok(),
-            "clearing or correcting must pass: {result:?}"
+            "correcting legacy holder to {assignee:?}: {result:?}"
         );
     }
-}
-
-#[test]
-fn changing_to_another_bogus_value_is_rejected() {
-    let (_temp, home, group_id) = seeded();
-    let task_id = seed_legacy_task(&home, &group_id);
-    let error = sync(
-        &home,
-        &sync_request(
-            &group_id,
-            json!([{"op":"task.update","task_id":task_id,"assignee":"other-ghost"}]),
-            "user",
-        ),
-    )
-    .expect_err("changing to a new bogus value must fail");
-    assert_eq!(error.code, "invalid_args");
 }
 
 #[test]

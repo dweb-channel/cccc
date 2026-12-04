@@ -256,7 +256,7 @@ mod tests {
         assert!(whole.ends_with("short and complete"), "{whole}");
     }
 
-    fn member_message(data: Value) -> (GroupDoc, Actor, Event, tempfile::TempDir) {
+    fn member_group() -> (tempfile::TempDir, GroupDoc, Actor) {
         let temp = tempfile::tempdir().expect("fixture");
         let home = HomeLayout::from_path(temp.path()).expect("home");
         let mut group = GroupStore::new(home)
@@ -266,19 +266,27 @@ mod tests {
         let actor = Actor::new("receiver");
         group.actors.push(actor.clone());
         group.actors.push(Actor::new("sender"));
+        (temp, group, actor)
+    }
+
+    fn member_message(group: &GroupDoc, by: &str, data: Value) -> Event {
         let mut event = Event::new("chat.message", &group.group_id);
-        event.by = "sender".into();
+        event.by = by.into();
         event.data = data.as_object().expect("data").clone();
-        (group, actor, event, temp)
+        event
     }
 
     const RENDERED: &str = "[cccc] sender -> receiver\nthe whole message";
 
     #[test]
     fn a_member_message_arrives_whole_after_its_routing_context() {
+        let (_temp, group, actor) = member_group();
         for mode in ["send", "request_reply"] {
-            let (group, actor, event, _temp) =
-                member_message(json!({"text":"hello","to":["receiver"],"message_mode":mode}));
+            let event = member_message(
+                &group,
+                "sender",
+                json!({"text":"hello","to":["receiver"],"message_mode":mode}),
+            );
             let (notice, included) =
                 claude_notice(&group, &actor, &event, None, RENDERED, false).expect("notice");
             assert!(!included);
@@ -294,18 +302,46 @@ mod tests {
     }
 
     #[test]
-    fn an_instruction_line_comes_before_a_whole_message() {
-        let (group, actor, event, _temp) =
-            member_message(json!({"text":"hello","message_mode":"send"}));
+    fn instruction_notice_includes_the_message_only_when_no_preamble_is_due() {
+        let (_temp, group, actor) = member_group();
+        let event = member_message(
+            &group,
+            "sender",
+            json!({"text":"hello","message_mode":"send"}),
+        );
         let line = "[CCCC] AGENTS.md changed.";
-        let (notice, included) =
-            claude_notice(&group, &actor, &event, Some(line), RENDERED, false).expect("notice");
-        assert!(included);
-        assert!(notice.ends_with(&format!("{line}\n{RENDERED}")), "{notice}");
+        for due in [false, true] {
+            let (notice, included) =
+                claude_notice(&group, &actor, &event, Some(line), RENDERED, due).expect("notice");
+            assert!(included, "preamble due={due}: {notice}");
+            if due {
+                assert!(
+                    notice.starts_with("[CCCC] Read full message and instructions:"),
+                    "{notice}"
+                );
+                assert!(notice.ends_with(&format!("{line}\n")), "{notice}");
+                assert!(!notice.contains("hello"), "{notice}");
+            } else {
+                assert!(notice.ends_with(&format!("{line}\n{RENDERED}")), "{notice}");
+            }
+        }
     }
 
     #[test]
-    fn anything_but_a_plain_member_message_is_read_from_the_ledger() {
+    fn ledger_lookup_covers_sender_metadata_escaped_text_scope_and_size() {
+        let (_temp, group, actor) = member_group();
+        let lookup = |by: &str, data: Value, scope: &str, rendered: &str| {
+            let mut event = member_message(&group, by, data);
+            event.scope_key = scope.to_owned();
+            let (notice, _) =
+                claude_notice(&group, &actor, &event, None, rendered, false).expect("notice");
+            assert!(
+                notice.starts_with("[CCCC] Read full message:"),
+                "{by} {:?} scope={scope}: {notice}",
+                event.data
+            );
+            notice
+        };
         let plain = json!({"text":"hello","message_mode":"send"});
         let cases = [
             ("user", plain.clone()),
@@ -332,61 +368,21 @@ mod tests {
             ),
         ];
         for (by, data) in cases {
-            let (group, actor, mut event, _temp) = member_message(data);
-            event.by = by.into();
-            let (notice, _) =
-                claude_notice(&group, &actor, &event, None, RENDERED, false).expect("notice");
-            assert!(
-                notice.starts_with("[CCCC] Read full message:"),
-                "{by}: {notice}"
-            );
+            let notice = lookup(by, data, "", RENDERED);
             assert!(!notice.contains(RENDERED), "{by}: {notice}");
             assert!(notice.ends_with("hello"), "{by}: {notice}");
         }
-    }
-
-    #[test]
-    fn text_that_claude_code_would_escape_is_read_from_the_ledger() {
         for text in ["run a > b", "Vec<String>", "a && b"] {
-            let (group, actor, event, _temp) =
-                member_message(json!({"text":text,"message_mode":"send"}));
-            let (notice, _) =
-                claude_notice(&group, &actor, &event, None, RENDERED, false).expect("notice");
-            assert!(notice.starts_with("[CCCC] Read full message:"), "{notice}");
+            lookup(
+                "sender",
+                json!({"text":text,"message_mode":"send"}),
+                "",
+                RENDERED,
+            );
         }
-    }
-
-    #[test]
-    fn a_message_from_another_project_scope_is_read_from_the_ledger() {
-        let (group, actor, mut event, _temp) =
-            member_message(json!({"text":"hello","message_mode":"send"}));
-        event.scope_key = "s_other".into();
-        let (notice, _) =
-            claude_notice(&group, &actor, &event, None, RENDERED, false).expect("notice");
-        assert!(notice.starts_with("[CCCC] Read full message:"));
-    }
-
-    #[test]
-    fn a_message_too_long_for_one_notification_asks_for_the_read() {
-        let (group, actor, event, _temp) =
-            member_message(json!({"text":"hello","message_mode":"send"}));
-        let (notice, _) = claude_notice(&group, &actor, &event, None, &"界".repeat(3_000), false)
-            .expect("notice");
-        assert!(notice.starts_with("[CCCC] Read full message:"));
-        assert!(encoded_len(&notice) <= MONITOR_LINE_BYTES);
-    }
-
-    #[test]
-    fn a_due_preamble_withholds_the_message_until_the_read() {
-        let (group, actor, event, _temp) =
-            member_message(json!({"text":"hello","message_mode":"send"}));
-        let line = "[CCCC] AGENTS.md changed.";
-        let (notice, included) =
-            claude_notice(&group, &actor, &event, Some(line), RENDERED, true).expect("notice");
-        assert!(included);
-        assert!(notice.starts_with("[CCCC] Read full message and instructions:"));
-        assert!(notice.ends_with(&format!("{line}\n")), "{notice}");
-        assert!(!notice.contains("hello"), "{notice}");
+        lookup("sender", plain.clone(), "s_other", RENDERED);
+        let oversized = lookup("sender", plain, "", &"界".repeat(3_000));
+        assert!(encoded_len(&oversized) <= MONITOR_LINE_BYTES, "{oversized}");
     }
 
     #[test]

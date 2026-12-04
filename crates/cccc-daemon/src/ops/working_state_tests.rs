@@ -252,64 +252,52 @@ mod terminal_output {
     }
 
     #[test]
-    fn quiet_ongoing_work_keeps_the_working_state_unknown() {
+    fn output_alone_cannot_distinguish_a_quiet_worker_from_a_noisy_prompt() {
         let temp = tempfile::tempdir().expect("tempdir");
         let home = HomeLayout::from_path(temp.path()).expect("home");
-        let group_id = "g_pty_quiet_work";
-        let _stop = start_terminal(group_id, temp.path(), QUIET_WORK);
         let actor = custom_actor();
+        let quiet = "g_pty_quiet_work";
+        let noisy = "g_pty_noisy_prompt";
+        let _worker = start_terminal(quiet, temp.path(), QUIET_WORK);
+        let _prompt = start_terminal(noisy, temp.path(), NOISY_PROMPT);
 
-        let observed = observe_output(&home, &actor, group_id);
-        assert_unknown_state(&observed);
-        assert!(observed["pty_last_output_at"].is_string(), "{observed:?}");
-
-        // The process keeps computing but writes nothing more.
-        let deadline = Instant::now() + Duration::from_secs(10);
-        let quiet = loop {
-            let state = fields(&home, &actor, group_id, true, "pty");
+        let observe = |group| {
+            let state = observe_output(&home, &actor, group);
             assert_unknown_state(&state);
-            if quiet_seconds(&state) >= 1 || Instant::now() >= deadline {
-                break state;
-            }
-            std::thread::sleep(Duration::from_millis(50));
+            assert!(
+                state["pty_last_output_at"].is_string(),
+                "{group}: {state:?}"
+            );
+            state["pty_last_output_at"].clone()
         };
-        assert!(quiet_seconds(&quiet) >= 1, "{quiet:?}");
-        assert!(still_running(group_id));
+        observe(quiet);
+        let initial_prompt_output = observe(noisy);
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            let worker = fields(&home, &actor, quiet, true, "pty");
+            let prompt = fields(&home, &actor, noisy, true, "pty");
+            assert_unknown_state(&worker);
+            assert_unknown_state(&prompt);
+            if quiet_seconds(&worker) >= 1 && prompt["pty_last_output_at"] != initial_prompt_output
+            {
+                break;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "quiet worker: {worker:?}, noisy prompt: {prompt:?}, initial output: {initial_prompt_output}"
+            );
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        assert!(still_running(quiet));
+        assert!(still_running(noisy));
     }
 
     #[test]
-    fn noisy_input_waiting_keeps_the_working_state_unknown() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = HomeLayout::from_path(temp.path()).expect("home");
-        let group_id = "g_pty_noisy_prompt";
-        let _stop = start_terminal(group_id, temp.path(), NOISY_PROMPT);
-        let actor = custom_actor();
-
-        let observed = observe_output(&home, &actor, group_id);
-        assert_unknown_state(&observed);
-        let first_output = observed["pty_last_output_at"].clone();
-        assert!(first_output.is_string(), "{observed:?}");
-
-        // The prompt keeps printing while it waits; the state stays unknown.
-        let deadline = Instant::now() + Duration::from_secs(10);
-        let later = loop {
-            let state = fields(&home, &actor, group_id, true, "pty");
-            assert_unknown_state(&state);
-            if state["pty_last_output_at"] != first_output || Instant::now() >= deadline {
-                break state;
-            }
-            std::thread::sleep(Duration::from_millis(50));
-        };
-        assert_ne!(later["pty_last_output_at"], first_output, "{later:?}");
-        assert!(still_running(group_id));
-    }
-
-    #[test]
-    fn print_then_sleep_reports_observations_only() {
+    fn a_quiet_printing_terminal_loses_its_observations_on_replacement() {
         let temp = tempfile::tempdir().expect("tempdir");
         let home = HomeLayout::from_path(temp.path()).expect("home");
         let group_id = "g_pty_print_then_sleep";
-        let _stop = start_terminal(group_id, temp.path(), PRINT_THEN_SLEEP);
+        let first = start_terminal(group_id, temp.path(), PRINT_THEN_SLEEP);
         let actor = custom_actor();
 
         let observed = observe_output(&home, &actor, group_id);
@@ -330,18 +318,6 @@ mod terminal_output {
         assert!(quiet_seconds(&quiet) >= 1, "{quiet:?}");
         assert_eq!(quiet["pty_last_output_at"], last_output_at);
         assert!(still_running(group_id));
-    }
-
-    #[test]
-    fn a_new_terminal_session_starts_without_observations() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let home = HomeLayout::from_path(temp.path()).expect("home");
-        let group_id = "g_pty_session_reset";
-        let actor = custom_actor();
-        let first = start_terminal(group_id, temp.path(), PRINT_THEN_SLEEP);
-        let observed = observe_output(&home, &actor, group_id);
-        assert_unknown_state(&observed);
-        assert!(observed["pty_last_output_at"].is_string(), "{observed:?}");
         drop(first);
 
         let _stop = start_terminal(group_id, temp.path(), "exec sleep 30");

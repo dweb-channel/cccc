@@ -36,25 +36,11 @@ fn seeded() -> (tempfile::TempDir, HomeLayout, String) {
 }
 
 #[test]
-fn pagination_is_stable_and_reports_facets() {
+fn task_pages_apply_filters_before_limiting_and_report_facets_and_batch_counts() {
     let (_temp, home, group_id) = seeded();
-    let first = run(
-        &home,
-        &request(
-            &group_id,
-            json!({"status":"planned","offset":"0","limit":"30"}),
-        ),
-    )
-    .expect("first");
-    let second = run(
-        &home,
-        &request(
-            &group_id,
-            json!({"status":"planned","offset":"30","limit":"30"}),
-        ),
-    )
-    .expect("second");
-
+    let list = |query| run(&home, &request(&group_id, query)).expect("task list");
+    let first = list(json!({"status":"planned","offset":"0","limit":"30"}));
+    let second = list(json!({"status":"planned","offset":"30","limit":"30"}));
     assert_eq!(first["count"], 30);
     assert_eq!(first["total_count"], 35);
     assert_eq!(first["has_more"], true);
@@ -63,92 +49,47 @@ fn pagination_is_stable_and_reports_facets() {
     assert_eq!(first["facets"]["status_counts"]["planned"], 35);
     assert_eq!(first["facets"]["unassigned"], 18);
     assert_eq!(first["tasks"][0]["id"], "T035");
-}
 
-#[test]
-fn legacy_listing_and_exact_task_remain_compatible() {
-    let (_temp, home, group_id) = seeded();
-    let listed = run(&home, &request(&group_id, json!({}))).expect("listed");
-    assert_eq!(listed["tasks"].as_array().expect("tasks").len(), 35);
-    assert!(listed.get("total_count").is_none());
-
-    let exact = run(&home, &request(&group_id, json!({"task_id":"T001"}))).expect("exact");
-    assert_eq!(exact["task"]["id"], "T001");
-    assert_eq!(exact["delete_info"]["allowed"], true);
-    assert!(exact["tasks_version"].as_str().is_some());
-}
-
-#[test]
-fn filters_apply_before_pagination() {
-    let (_temp, home, group_id) = seeded();
-    let filtered = run(
-        &home,
-        &request(
-            &group_id,
-            json!({
-                "status":"planned","assignee":"peer","query":"planned","limit":10
-            }),
-        ),
-    )
-    .expect("filtered");
+    let filtered = list(json!({"status":"planned","assignee":"peer","query":"planned","limit":10}));
     assert_eq!(filtered["total_count"], 17);
     assert_eq!(filtered["count"], 10);
     assert!(
         filtered["tasks"]
             .as_array()
-            .expect("tasks")
+            .expect("filtered tasks")
             .iter()
             .all(|task| task["assignee"] == "peer")
     );
-
-    let unassigned = run(
-        &home,
-        &request(
-            &group_id,
-            json!({"status":"planned","attention":"unassigned","limit":30}),
-        ),
-    )
-    .expect("unassigned");
+    let unassigned = list(json!({"status":"planned","attention":"unassigned","limit":30}));
     assert_eq!(unassigned["total_count"], 18);
-}
 
-#[test]
-fn batch_pages_share_one_version_and_include_an_unfiltered_index() {
-    let (_temp, home, group_id) = seeded();
-    let result = run(
-        &home,
-        &request(
-            &group_id,
-            json!({
-                "statuses":"planned,active,done",
-                "query":"planned 01",
-                "limit":30,
-                "include_index":true
-            }),
-        ),
-    )
-    .expect("batch");
-
-    assert_eq!(result["pages"]["planned"]["count"], 1);
-    assert_eq!(result["pages"]["active"]["count"], 0);
-    assert_eq!(result["pages"]["done"]["count"], 0);
-    assert_eq!(result["task_index"].as_array().expect("index").len(), 35);
+    let batch = list(
+        json!({"statuses":"planned,active,done","query":"planned 01","limit":30,"include_index":true}),
+    );
+    for (status, count) in [("planned", 1), ("active", 0), ("done", 0)] {
+        assert_eq!(batch["pages"][status]["count"], count, "{status}");
+    }
+    assert_eq!(batch["task_index"].as_array().expect("index").len(), 35);
     assert!(
-        result["tasks_version"]
+        batch["tasks_version"]
             .as_str()
-            .is_some_and(|value| value.starts_with("tasksv:"))
+            .is_some_and(|version| version.starts_with("tasksv:"))
     );
 }
 
 #[test]
-fn batch_exact_ids_preserve_requested_order() {
+fn legacy_listing_and_single_and_batch_id_lookups_preserve_their_shapes() {
     let (_temp, home, group_id) = seeded();
-    let result = run(
-        &home,
-        &request(&group_id, json!({"task_ids":"T003,T001,T404"})),
-    )
-    .expect("batch ids");
-    let ids = result["tasks"]
+    let list = |query| run(&home, &request(&group_id, query)).expect("task list");
+    let listed = list(json!({}));
+    assert_eq!(listed["tasks"].as_array().expect("tasks").len(), 35);
+    assert!(listed.get("total_count").is_none());
+    let exact = list(json!({"task_id":"T001"}));
+    assert_eq!(exact["task"]["id"], "T001");
+    assert_eq!(exact["delete_info"]["allowed"], true);
+    assert!(exact["tasks_version"].as_str().is_some());
+    let batch = list(json!({"task_ids":"T003,T001,T404"}));
+    let ids = batch["tasks"]
         .as_array()
         .expect("tasks")
         .iter()

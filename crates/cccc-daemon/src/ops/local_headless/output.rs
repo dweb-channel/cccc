@@ -521,16 +521,24 @@ mod tests {
     use super::*;
 
     #[test]
-    fn an_untracked_codex_turn_is_adopted_until_its_completion() {
+    fn a_started_turn_is_adopted_then_matches_its_id_and_rejects_an_overlap() {
         let active_turn = std::sync::Mutex::new(None);
-
-        assert_eq!(
-            observe_started_turn(&active_turn, "turn-terminal"),
-            StartedTurnDisposition::Adopted
-        );
-        let active = active_turn.lock().expect("active turn");
-        let active = active.as_ref().expect("adopted turn");
-        assert_eq!(active.turn_id, "turn-terminal");
+        for (id, expected) in [
+            ("turn-terminal", StartedTurnDisposition::Adopted),
+            ("turn-terminal", StartedTurnDisposition::Matched),
+            ("turn-overlap", StartedTurnDisposition::Conflict),
+        ] {
+            assert_eq!(observe_started_turn(&active_turn, id), expected, "{id}");
+            assert_eq!(
+                active_turn
+                    .lock()
+                    .expect("active turn")
+                    .as_ref()
+                    .expect("adopted turn")
+                    .turn_id,
+                "turn-terminal"
+            );
+        }
     }
 
     #[test]
@@ -552,21 +560,6 @@ mod tests {
         assert!(!is_foreign_thread("", &sub_agent));
     }
 
-    #[test]
-    fn a_repeated_started_event_matches_the_active_turn_but_not_an_overlap() {
-        let active_turn = std::sync::Mutex::new(Some(ActiveTurn {
-            turn_id: "turn-terminal".into(),
-        }));
-
-        assert_eq!(
-            observe_started_turn(&active_turn, "turn-terminal"),
-            StartedTurnDisposition::Matched
-        );
-        assert_eq!(
-            observe_started_turn(&active_turn, "turn-overlap"),
-            StartedTurnDisposition::Conflict
-        );
-    }
     /// Classify a completion the way `complete_turn` does, including the
     /// turn-id guard. `None` means the turn was ignored; otherwise the settle
     /// decision, with its normalized terminal status.
@@ -590,93 +583,81 @@ mod tests {
     const CODEX_FAILED: &str = r#"{"method":"turn/completed","params":{"threadId":"t1","turn":{"id":"turn-1","status":"failed","error":{"message":"reasoning encrypted_content was not issued to this caller","code":"api_error"}}}}"#;
 
     #[test]
-    fn a_failed_completion_is_reported_as_a_failure_with_its_reason() {
+    fn failed_completions_report_the_provider_reason_or_an_explicit_fallback() {
         for (runtime, fixture, expected) in [
             ("claude", CLAUDE_FAILED, "ACP turn stopped"),
             ("opencode", ACP_OPENCODE_FAILED, "ACP turn stopped"),
             ("codex", CODEX_FAILED, "encrypted_content"),
         ] {
-            let settled = classify("turn-1", json!(fixture_parse(fixture))).expect("settled");
-            assert!(matches!(settled.0, TurnSettle::Failed(_)), "{runtime}");
+            let settled = classify("turn-1", fixture_parse(fixture)).expect("settled");
             assert!(
                 failed_reason(&settled).contains(expected),
-                "{runtime} reason was {:?}",
-                failed_reason(&settled)
+                "{runtime}: {settled:?}"
             );
         }
-    }
-
-    /// A deliberate cancel is not a fault. It settles idle, never error, so the
-    /// error state keeps meaning "this lane is broken".
-    #[test]
-    fn a_cancelled_completion_settles_idle_and_is_not_an_error() {
-        for status in ["cancelled", "canceled", "interrupted"] {
-            let fixture = json!({
-                "method": "turn/completed",
-                "params": {"turn": {"id": "turn-1", "status": status, "error": null}}
-            });
-            let settled = classify("turn-1", fixture).expect("settled");
-            assert!(
-                matches!(settled.0, TurnSettle::Cancelled),
-                "{status} must not settle as a failure, got {:?}",
-                settled.0
-            );
-        }
-        // A cancellation carrying an error text is still a cancellation.
-        let settled = classify(
-            "turn-1",
-            json!(fixture_parse(
-                r#"{"method":"turn/completed","params":{"turn":{"id":"turn-1","status":"cancelled","error":"operator interrupt"}}}"#
-            )),
-        )
-        .expect("settled");
-        assert!(matches!(settled.0, TurnSettle::Cancelled));
-    }
-
-    #[test]
-    fn a_successful_completion_settles_idle() {
-        for fixture in [
-            r#"{"method":"turn/completed","params":{"turn":{"id":"turn-1","status":"completed","error":null}}}"#,
-            // A provider that reports no status at all is not claiming failure.
-            r#"{"method":"turn/completed","params":{"turn":{"id":"turn-1"}}}"#,
+        for (turn, reason) in [
+            (
+                json!({"id":"turn-1","status":"completed","error":"partial failure"}),
+                "partial failure",
+            ),
+            (
+                json!({"id":"turn-1","status":"failed"}),
+                "provider reported the turn failed without a reason",
+            ),
         ] {
-            let settled = classify("turn-1", json!(fixture_parse(fixture))).expect("settled");
-            assert!(
-                matches!(settled.0, TurnSettle::Completed),
-                "expected completed, got {:?}",
-                settled.0
-            );
+            let settled = classify(
+                "turn-1",
+                json!({"method":"turn/completed","params":{"turn":turn}}),
+            )
+            .expect("settled");
+            assert_eq!(failed_reason(&settled), reason, "{turn}");
         }
     }
 
-    /// "completed" plus an error is a contradiction; trust the error rather
-    /// than reporting a turn that carried a failure as a success.
     #[test]
-    fn a_completed_status_carrying_an_error_still_fails() {
-        let settled = classify(
-            "turn-1",
-            json!(fixture_parse(
-                r#"{"method":"turn/completed","params":{"turn":{"id":"turn-1","status":"completed","error":"partial failure"}}}"#
-            )),
-        )
-        .expect("settled");
-        assert!(matches!(settled.0, TurnSettle::Failed(_)));
-        assert_eq!(failed_reason(&settled), "partial failure");
-    }
-
-    #[test]
-    fn a_failed_turn_that_reports_no_reason_still_fails_loudly() {
-        let settled = classify(
-            "turn-1",
-            json!(fixture_parse(
-                r#"{"method":"turn/completed","params":{"turn":{"id":"turn-1","status":"failed"}}}"#
-            )),
-        )
-        .expect("settled");
-        assert_eq!(
-            failed_reason(&settled),
-            "provider reported the turn failed without a reason"
-        );
+    fn cancellation_and_success_remain_distinct_in_provider_completions() {
+        for (id, turn, cancelled) in [
+            (
+                "turn-1",
+                json!({"id":"turn-1","status":"cancelled","error":null}),
+                true,
+            ),
+            (
+                "turn-1",
+                json!({"id":"turn-1","status":"canceled","error":null}),
+                true,
+            ),
+            (
+                "turn-1",
+                json!({"id":"turn-1","status":"interrupted","error":null}),
+                true,
+            ),
+            (
+                "turn-1",
+                json!({"id":"turn-1","status":"cancelled","error":"operator interrupt"}),
+                true,
+            ),
+            (
+                "turn-1",
+                json!({"id":"turn-1","status":"completed","error":null}),
+                false,
+            ),
+            ("turn-1", json!({"id":"turn-1"}), false),
+            ("turn-2", json!({"id":"turn-2","status":"completed"}), false),
+        ] {
+            let settled = classify(
+                id,
+                json!({"method":"turn/completed","params":{"turn":turn}}),
+            )
+            .expect("settled");
+            assert!(
+                matches!(
+                    (settled.0, cancelled),
+                    (TurnSettle::Cancelled, true) | (TurnSettle::Completed, false)
+                ),
+                "{turn}"
+            );
+        }
     }
 
     #[test]
@@ -688,25 +669,6 @@ mod tests {
         ] {
             assert!(classify("turn-main", json!(fixture_parse(fixture))).is_none());
         }
-    }
-
-    /// A failed turn must not leave the session permanently in error: the next
-    /// successful completion settles it back to idle.
-    #[test]
-    fn a_successful_turn_after_a_failed_one_clears_the_error() {
-        let failed = classify("turn-1", json!(fixture_parse(CODEX_FAILED))).expect("settled");
-        assert!(matches!(failed.0, TurnSettle::Failed(_)));
-        let recovered = classify(
-            "turn-2",
-            json!(fixture_parse(
-                r#"{"method":"turn/completed","params":{"turn":{"id":"turn-2","status":"completed"}}}"#
-            )),
-        )
-        .expect("settled");
-        assert!(
-            matches!(recovered.0, TurnSettle::Completed),
-            "the next successful turn must settle idle, clearing the stale reason"
-        );
     }
 
     fn fixture_parse(fixture: &str) -> Value {

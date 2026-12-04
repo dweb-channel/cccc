@@ -1079,7 +1079,7 @@ fn prompt_im_space_and_voice_operations_share_rust_state() {
 }
 
 #[test]
-fn retired_group_memory_operations_leave_existing_files_untouched() {
+fn retired_memory_and_group_space_operations_leave_their_legacy_data_untouched() {
     let temp = tempfile::tempdir().expect("tempdir");
     let home = HomeLayout::from_path(temp.path().join("rust-home")).expect("home");
     let created = call(&home, "group_create", json!({"title":"legacy memory"}));
@@ -1113,6 +1113,45 @@ fn retired_group_memory_operations_leave_existing_files_untouched() {
     assert_eq!(
         std::fs::read_to_string(daily).expect("daily memory"),
         "retained daily record"
+    );
+
+    // State an earlier build wrote for Group Space and its NotebookLM provider.
+    let space = home.root().join("state/space");
+    std::fs::create_dir_all(&space).expect("space dir");
+    let bindings = space.join("bindings.json");
+    let retained =
+        format!(r#"{{"bindings":{{"{group_id}":{{"work":{{"remote_space_id":"nb"}}}}}}}}"#);
+    std::fs::write(&bindings, &retained).expect("bindings");
+
+    for op in [
+        "group_space_status",
+        "group_space_bind",
+        "group_space_ingest",
+        "group_space_query",
+        "group_space_sync",
+        "group_space_provider_auth",
+        "group_space_provider_credential_update",
+    ] {
+        let response = raw_call(
+            &home,
+            op,
+            json!({"group_id":group_id,"provider":"notebooklm","by":"user"}),
+        );
+        assert_eq!(
+            response.error.as_ref().map(|error| error.code.as_str()),
+            Some("unknown_op"),
+            "{op}"
+        );
+    }
+    // Deleting the Group no longer reaches into that state either.
+    call(
+        &home,
+        "group_delete",
+        json!({"group_id":group_id,"confirm":group_id,"by":"user"}),
+    );
+    assert_eq!(
+        std::fs::read_to_string(&bindings).expect("bindings kept"),
+        retained
     );
 }
 
@@ -1445,53 +1484,5 @@ fn task_revision_is_exposed_and_conflicts_name_the_recorded_task() {
     assert_eq!(
         call(&home, "context_get", json!({"group_id":id,"detail":"full"})).result,
         before.result
-    );
-}
-
-#[test]
-fn retired_group_space_operations_are_unknown_and_leave_existing_files_untouched() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let home = HomeLayout::from_path(temp.path().join("rust-home")).expect("home");
-    let created = call(&home, "group_create", json!({"title":"legacy space"}));
-    let group_id = created.result["group"]["group_id"]
-        .as_str()
-        .expect("group id");
-    // State an earlier build wrote for Group Space and its NotebookLM provider.
-    let space = home.root().join("state/space");
-    std::fs::create_dir_all(&space).expect("space dir");
-    let bindings = space.join("bindings.json");
-    let retained =
-        format!(r#"{{"bindings":{{"{group_id}":{{"work":{{"remote_space_id":"nb"}}}}}}}}"#);
-    std::fs::write(&bindings, &retained).expect("bindings");
-
-    for op in [
-        "group_space_status",
-        "group_space_bind",
-        "group_space_ingest",
-        "group_space_query",
-        "group_space_sync",
-        "group_space_provider_auth",
-        "group_space_provider_credential_update",
-    ] {
-        let response = raw_call(
-            &home,
-            op,
-            json!({"group_id":group_id,"provider":"notebooklm","by":"user"}),
-        );
-        assert_eq!(
-            response.error.as_ref().map(|error| error.code.as_str()),
-            Some("unknown_op"),
-            "{op}"
-        );
-    }
-    // Deleting the Group no longer reaches into that state either.
-    call(
-        &home,
-        "group_delete",
-        json!({"group_id":group_id,"confirm":group_id,"by":"user"}),
-    );
-    assert_eq!(
-        std::fs::read_to_string(&bindings).expect("bindings kept"),
-        retained
     );
 }

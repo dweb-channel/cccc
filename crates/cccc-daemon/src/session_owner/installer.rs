@@ -176,18 +176,14 @@ mod tests {
     }
 
     #[test]
-    fn a_home_without_holders_is_left_untouched() {
+    fn installer_checks_leave_empty_homes_and_exited_holders_untouched() {
         let (_directory, home) = home();
         assert_eq!(check_now(&home), Ok(()));
         assert!(!home.root().exists());
         std::fs::create_dir_all(home.daemon_dir()).expect("daemon directory");
         assert_eq!(check_now(&home), Ok(()));
         assert!(!home.daemon_dir().join("ccccd.lock").exists());
-    }
 
-    #[test]
-    fn exited_holders_leave_the_decision_to_the_next_start_and_gain_no_files() {
-        let (_directory, home) = home();
         let exited = owner(&home);
         assert_eq!(check_now(&home), Ok(()));
         assert!(!exited.lock.exists());
@@ -214,7 +210,7 @@ mod tests {
     }
 
     #[test]
-    fn running_holders_need_a_kept_exit() {
+    fn a_running_holder_requires_a_readable_preserved_exit_and_a_reachable_owner() {
         let (_directory, home) = home();
         let running = owner(&home);
         let _holder = hold(&running.lock);
@@ -230,13 +226,7 @@ mod tests {
             .expect("damaged receipt");
         let refusal = check_now(&home).expect_err("unreadable receipt");
         assert!(refusal.contains("could not check"), "{refusal}");
-    }
 
-    #[test]
-    fn a_kept_holder_that_cannot_be_reached_refuses() {
-        let (_directory, home) = home();
-        let running = owner(&home);
-        let _holder = hold(&running.lock);
         receipt(&home, ShutdownMode::PreserveAgents);
         let refusal = check_now(&home).expect_err("no address to reach");
         assert!(refusal.contains("cannot take over"), "{refusal}");

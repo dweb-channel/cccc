@@ -615,13 +615,14 @@ mod tests {
     }
 
     #[test]
-    fn login_pending_and_grant_follow_the_python_contract() {
+    fn login_polls_through_pending_and_slow_down_before_grant() {
         let origin = server(vec![
             (
                 200,
                 r#"{"device_code":"dc-1","user_code":"ABCD-EFGH","verification_uri":"$ORIGIN/device","verification_uri_complete":"$ORIGIN/device?user_code=ABCD-EFGH","expires_in":600,"interval":120}"#,
             ),
             (400, r#"{"error":"authorization_pending"}"#),
+            (400, r#"{"error":{"code":"slow_down"}}"#),
             (
                 200,
                 r#"{"access_token":"token","device_id":"d-1","hostname":"https://d-1.example.test"}"#,
@@ -641,20 +642,12 @@ mod tests {
                 .expect_err("pending")
                 .retryable
         );
+        let slow_down = client.poll_device_login("dc-1").expect_err("slow down");
+        assert!(slow_down.retryable);
+        assert_eq!(slow_down.retry_after_delta, 5);
         let grant = client.poll_device_login(&login.device_code).expect("grant");
         assert_eq!(grant.device_token, "token");
         assert_eq!(grant.device_id, "d-1");
-    }
-
-    #[test]
-    fn slow_down_adds_five_seconds() {
-        let origin = server(vec![(400, r#"{"error":{"code":"slow_down"}}"#)]);
-        let error = AccountClient::new(&origin)
-            .expect("client")
-            .poll_device_login("dc-1")
-            .expect_err("slow down");
-        assert!(error.retryable);
-        assert_eq!(error.retry_after_delta, 5);
     }
 
     #[test]
@@ -704,7 +697,7 @@ mod tests {
     }
 
     #[test]
-    fn reach_and_device_status_are_typed() {
+    fn reach_and_device_responses_preserve_each_reported_connection_state() {
         let origin = server(vec![
             (
                 200,
@@ -714,6 +707,10 @@ mod tests {
                 200,
                 r#"{"device_id":"d-1","hostname":"https://d-1.example.test","disabled":false,"online":true}"#,
             ),
+            (200, r#"{"online":false,"connection":"not_started"}"#),
+            (200, r#"{"online":false,"connection":"unknown"}"#),
+            (200, r#"{"online":true,"connection":"future_state"}"#),
+            (200, r#"{"online":false}"#),
         ]);
         let client = AccountClient::new(&origin).expect("client");
         assert_eq!(
@@ -727,17 +724,6 @@ mod tests {
         assert_eq!(device.device_id.as_deref(), Some("d-1"));
         assert!(!device.disabled);
         assert_eq!(device.connection, Some(DeviceConnection::Online));
-    }
-
-    #[test]
-    fn device_connection_preserves_unknown_and_not_started() {
-        let origin = server(vec![
-            (200, r#"{"online":false,"connection":"not_started"}"#),
-            (200, r#"{"online":false,"connection":"unknown"}"#),
-            (200, r#"{"online":true,"connection":"future_state"}"#),
-            (200, r#"{"online":false}"#),
-        ]);
-        let client = AccountClient::new(&origin).expect("client");
         for expected in [
             DeviceConnection::NotStarted,
             DeviceConnection::Unknown,
