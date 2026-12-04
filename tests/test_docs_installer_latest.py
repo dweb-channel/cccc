@@ -76,7 +76,8 @@ def website(tmp_path):
     server = http.server.ThreadingHTTPServer(
         ("127.0.0.1", 0), functools.partial(Handler, directory=str(tmp_path)),
     )
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    # Serve real HTTP while allowing shutdown to finish promptly after the last request.
+    thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
     thread.start()
 
     def install(version=""):
@@ -106,6 +107,22 @@ def test_website_installer_follows_latest_without_rebuilding(website):
         assert result.returncode == 0, result.stderr
         assert subprocess.check_output([str(binary), "--version"], text=True).strip() == f"cccc {version}"
     assert state["requests"].count("/releases/latest") == 2
+
+
+def test_generated_unix_installer_preserves_a_foreign_command_without_running_it(website):
+    _, install, binary = website
+    binary.parent.mkdir()
+    invoked = binary.with_name("foreign-command-ran")
+    original = b'#!/bin/sh\ntouch "$(dirname "$0")/foreign-command-ran"\necho "cccc 1.0.0"\n'
+    binary.write_bytes(original)
+    binary.chmod(0o755)
+
+    result = install("1.0.0")
+
+    assert result.returncode != 0
+    assert "managed by another installation" in result.stderr
+    assert binary.read_bytes() == original
+    assert not invoked.exists()
 
 
 @pytest.mark.parametrize("version", ["v1.0.0", "1.2.0-rc1"])

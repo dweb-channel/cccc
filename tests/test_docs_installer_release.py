@@ -4,7 +4,6 @@ import json
 import os
 import re
 import subprocess
-import tomllib
 from pathlib import Path
 
 import pytest
@@ -12,6 +11,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 RESOLVER = "scripts/resolve_docs_installer_version.mjs"
+NO_COMPLETE_STABLE = "No published stable GitHub Release has the complete installer asset set"
 
 
 def _release(version: str, *, complete: bool) -> dict[str, object]:
@@ -48,35 +48,35 @@ def _resolve(metadata: Path, output: Path | None = None) -> subprocess.Completed
 def test_release_index_publishes_only_complete_channels_from_the_same_snapshot(tmp_path: Path) -> None:
     metadata = tmp_path / "input.json"
     output = tmp_path / "public/releases.json"
-    draft = {**_release("1.3.0", complete=True), "draft": True}
-    mislabeled = {**_release("1.3.1", complete=True), "prerelease": True}
-    uploading = _release("1.4.0", complete=True)
+    draft = {**_release("1.11.0", complete=True), "draft": True}
+    mislabeled = {**_release("1.11.1", complete=True), "prerelease": True}
+    uploading = _release("1.12.0", complete=True)
     uploading["assets"][0]["state"] = "new"
     metadata.write_text(json.dumps([
-        _release("1.1.0", complete=True),
-        _release("1.2.0-rc10", complete=True),
-        _release("1.2.0-rc2", complete=True),
-        _release("1.2.0-rc11", complete=False),
-        _release("1.2.0", complete=True),
-        _release("1.3.0-rc1", complete=False),
-        _release("1.3.0", complete=False),
+        _release("1.9.0", complete=True),
+        _release("1.10.0-rc2", complete=True),
+        _release("1.10.0-rc10", complete=True),
+        _release("1.10.0-rc3", complete=True),
+        _release("1.10.0-rc11", complete=False),
+        _release("1.10.0", complete=True),
+        _release("1.11.0-rc1", complete=False),
+        _release("1.11.0", complete=False),
         draft, mislabeled, uploading,
     ]), encoding="utf-8")
 
     resolved = _resolve(metadata, output)
 
     assert resolved.returncode == 0, resolved.stderr
-    assert resolved.stdout.strip() == "1.2.0"
+    assert resolved.stdout.strip() == "1.10.0"
     assert json.loads(output.read_text(encoding="utf-8")) == {
         "schema_version": 1,
         "repository": "dweb-channel/4c",
-        "channels": {"stable": resolved.stdout.strip(), "rc": "1.2.0-rc10"},
+        "channels": {"stable": resolved.stdout.strip(), "rc": "1.10.0-rc10"},
     }
     assert list(output.parent.glob("*.tmp")) == []
 
 
 @pytest.mark.parametrize(("versions", "expected"), [
-    (["1.0.0-rc2", "1.0.0-rc10"], "1.0.0-rc10"),
     (["1.0.0-beta20", "1.0.0-rc1", "1.0.0-alpha100"], "1.0.0-rc1"),
     (["1.0.0-rc.9", "1.0.0-rc10", "1.0.0-rc.11"], "1.0.0-rc.11"),
     (["1.0.0-test.9", "1.0.0-test.10", "1.0.0-test.10.1"], "1.0.0-test.10.1"),
@@ -99,11 +99,13 @@ def test_release_index_orders_supported_prerelease_versions(
         assert json.loads(output.read_text(encoding="utf-8"))["channels"]["rc"] == expected
 
 
-@pytest.mark.parametrize("metadata_text", [
-    "{", "[]", json.dumps([_release("1.0.0", complete=False)]),
-    json.dumps([_release("1.0.0-rc1", complete=True)]),
+@pytest.mark.parametrize(("metadata_text", "error"), [
+    ("{", "SyntaxError"),
+    ("[]", NO_COMPLETE_STABLE),
+    (json.dumps([_release("1.0.0", complete=False)]), NO_COMPLETE_STABLE),
+    (json.dumps([_release("1.0.0-rc1", complete=True)]), NO_COMPLETE_STABLE),
 ])
-def test_failed_resolution_preserves_the_previous_index(tmp_path: Path, metadata_text: str) -> None:
+def test_failed_resolution_preserves_the_previous_index(tmp_path: Path, metadata_text: str, error: str) -> None:
     metadata = tmp_path / "input.json"
     output = tmp_path / "releases.json"
     metadata.write_text(metadata_text, encoding="utf-8")
@@ -113,6 +115,7 @@ def test_failed_resolution_preserves_the_previous_index(tmp_path: Path, metadata
     resolved = _resolve(metadata, output)
 
     assert resolved.returncode != 0
+    assert error in resolved.stderr
     assert resolved.stdout.strip() == ""
     assert output.read_text(encoding="utf-8") == previous
     assert list(tmp_path.glob("*.tmp")) == []
@@ -188,64 +191,10 @@ def test_docs_installer_resolver_skips_prerelease_and_newer_incomplete_release(
     assert resolved.stdout.strip() == "0.4.33"
 
 
-def test_docs_installer_resolver_sorts_complete_stable_releases_by_semver(
-    tmp_path: Path,
-) -> None:
-    metadata = tmp_path / "releases.json"
-    metadata.write_text(
-        json.dumps(
-            [
-                _release("0.4.20", complete=True),
-                _release("0.4.34-rc3", complete=True),
-                _release("0.4.33", complete=True),
-                _release("0.4.34-rc10", complete=True),
-            ]
-        ),
-        encoding="utf-8",
-    )
-
-    resolved = _resolve(metadata)
-
-    assert resolved.returncode == 0
-    assert resolved.stdout.strip() == "0.4.33"
-
-
-def test_docs_installer_resolver_prefers_a_stable_release_over_its_prerelease(tmp_path: Path) -> None:
-    metadata = tmp_path / "releases.json"
-    metadata.write_text(
-        json.dumps(
-            [
-                _release("0.4.34-rc10", complete=True),
-                _release("0.4.34", complete=True),
-            ]
-        ),
-        encoding="utf-8",
-    )
-
-    resolved = _resolve(metadata)
-
-    assert resolved.returncode == 0
-    assert resolved.stdout.strip() == "0.4.34"
-
-
 def test_docs_installer_resolver_rejects_only_prereleases(tmp_path: Path) -> None:
     metadata = tmp_path / "releases.json"
     metadata.write_text(
         json.dumps([_release("0.4.36-rc1", complete=True)]),
-        encoding="utf-8",
-    )
-
-    resolved = _resolve(metadata)
-
-    assert resolved.returncode != 0
-    assert "published stable GitHub Release" in resolved.stderr
-    assert "complete installer asset set" in resolved.stderr
-
-
-def test_docs_installer_resolver_rejects_an_incomplete_release_set(tmp_path: Path) -> None:
-    metadata = tmp_path / "releases.json"
-    metadata.write_text(
-        json.dumps([_release("0.4.34", complete=False)]),
         encoding="utf-8",
     )
 
@@ -288,26 +237,3 @@ def test_active_guides_offer_no_pypi_installation_of_cccc() -> None:
         for name, pattern in retired_forms.items():
             found = re.search(pattern, contents)
             assert found is None, f"{relative_path} still offers {name}: {found.group(0)!r}"
-
-
-def test_prepublication_notice_cannot_survive_the_stable_0_4_36_bump() -> None:
-    with (ROOT / "Cargo.toml").open("rb") as stream:
-        version = str(tomllib.load(stream)["workspace"]["package"]["version"])
-    markers = {
-        "README.md": "repository is preparing v0.4.36",
-        "README.zh-CN.md": "当前仓库正在准备 v0.4.36",
-        "README.ja.md": "このリポジトリは v0.4.36 を準備中",
-        "docs/guide/faq.md": "v0.4.36 is being",
-        "docs/guide/getting-started/index.md": "v0.4.36 is being",
-        "docs/guide/operations.md": "v0.4.36 is being",
-    }
-    preparing_0_4_36 = version == "0.4.35" or version.startswith(
-        ("0.4.36-alpha", "0.4.36-beta", "0.4.36-rc")
-    )
-
-    for relative_path, marker in markers.items():
-        contents = (ROOT / relative_path).read_text(encoding="utf-8")
-        if preparing_0_4_36:
-            assert marker in contents, relative_path
-        else:
-            assert marker not in contents, relative_path

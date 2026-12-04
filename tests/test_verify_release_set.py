@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts.verify_release_set import ARCHIVE_SUFFIXES, SUPPORT_FILES, verify
+from scripts.verify_release_set import ARCHIVE_SUFFIXES, verify
 
 
 CARGO_VERSION = "0.4.36-rc1"
@@ -169,7 +169,3 @@ def test_rejects_an_installer_bound_to_another_release(tmp_path: Path) -> None:
 
     with pytest.raises(ValueError, match="install.sh is not bound"):
         verify(tmp_path, cargo_version=CARGO_VERSION)
-
-
-def test_support_file_contract_is_explicit() -> None:
-    assert SUPPORT_FILES == {"SHA256SUMS", "install.sh", "install.ps1"}

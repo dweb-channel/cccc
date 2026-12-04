@@ -8,7 +8,6 @@ import subprocess
 
 from scripts import find_release_candidate as candidates
 
-import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -65,23 +64,9 @@ def build_recipe(job, target):
     raise AssertionError("missing native build")
 
 
-@pytest.mark.parametrize("target", TARGETS)
-def test_default_branch_produces_a_compatible_cache_for_every_release_target(target):
-    writer, reader = TARGETS[target]
-    nightly = workflow("nightly")["jobs"][writer]
-    release = workflow("release")["jobs"][reader]
-    producer = cache_keys(nightly, writer, target)
-    assert len(producer) == 1 and producer == cache_keys(release, reader, target)
-    assert target in next(iter(producer)), "the effective key must namespace the target"
-    os_name = release["runs-on"]
-    if "matrix" in os_name:
-        os_name = next(
-            row["os"] for row in release["strategy"]["matrix"]["include"] if row["target"] == target
-        )
-    assert (nightly["runs-on"], nightly.get("container")) == (
-        os_name,
-        release.get("container"),
-    )
+def test_default_branch_produces_a_compatible_cache_for_every_release_target():
+    nightly_jobs = workflow("nightly")["jobs"]
+    release_jobs = workflow("release")["jobs"]
 
     def rust(job):
         return next(
@@ -90,39 +75,40 @@ def test_default_branch_produces_a_compatible_cache_for_every_release_target(tar
             if step.get("uses", "").startswith("dtolnay/rust-toolchain@")
         )
 
-    assert rust(nightly) == rust(release)
-    writer_recipe, reader_recipe = (
-        build_recipe(nightly, target),
-        build_recipe(release, target),
-    )
-    assert (
-        writer_recipe[:4]
-        == reader_recipe[:4]
-        == (True, True, "standalone", None if reader == "build-linux" else target)
-    )
-    if target.endswith("apple-darwin"):
-        assert (
-            writer_recipe[-1]["MACOSX_DEPLOYMENT_TARGET"]
-            == reader_recipe[-1]["MACOSX_DEPLOYMENT_TARGET"]
-            == "11.0"
+    for target, (writer, reader) in TARGETS.items():
+        nightly, release = nightly_jobs[writer], release_jobs[reader]
+        producer = cache_keys(nightly, writer, target)
+        assert len(producer) == 1 and producer == cache_keys(release, reader, target)
+        assert target in next(iter(producer)), "the effective key must namespace the target"
+        os_name = release["runs-on"]
+        if "matrix" in os_name:
+            os_name = next(
+                row["os"] for row in release["strategy"]["matrix"]["include"] if row["target"] == target
+            )
+        assert (nightly["runs-on"], nightly.get("container")) == (
+            os_name,
+            release.get("container"),
         )
 
+        assert rust(nightly) == rust(release)
+        writer_recipe, reader_recipe = (
+            build_recipe(nightly, target),
+            build_recipe(release, target),
+        )
+        assert (
+            writer_recipe[:4]
+            == reader_recipe[:4]
+            == (True, True, "standalone", None if reader == "build-linux" else target)
+        )
+        if target.endswith("apple-darwin"):
+            assert (
+                writer_recipe[-1]["MACOSX_DEPLOYMENT_TARGET"]
+                == reader_recipe[-1]["MACOSX_DEPLOYMENT_TARGET"]
+                == "11.0"
+            )
 
-@pytest.mark.parametrize(
-    ("repo", "ref", "requested", "expected"),
-    [
-        (REPO, "refs/heads/main", "version", "1"),
-        (REPO, "refs/heads/main", "", "0"),
-        (REPO, "refs/heads/topic", "", "0"),
-        ("other/4c", "refs/heads/main", "version", None),
-        (REPO, "refs/heads/topic", "version", None),
-        (REPO, "refs/heads/main", "v999.0.0", None),
-        (REPO, "tag", "version", None),
-        (REPO, "tag", "", "1"),
-        ("other/4c", "tag", "", "0"),
-    ],
-)
-def test_official_build_is_explicit_and_version_bound(tmp_path, repo, ref, requested, expected):
+
+def test_official_build_is_explicit_and_version_bound(tmp_path):
     from scripts.check_release_versions import (
         _canonical,
         _manifest_version,
@@ -145,33 +131,45 @@ def test_official_build_is_explicit_and_version_bound(tmp_path, repo, ref, reque
     notes = tmp_path / "docs" / "release"
     notes.mkdir(parents=True)
     (notes / f"{version}_release_notes.md").write_text("release notes")
-    tag = ref == "tag"
-    source = f"refs/tags/{version}" if tag else ref
-    output = tmp_path / "out"
-    env = {
-        **os.environ,
-        "GITHUB_REF": source,
-        "GITHUB_REF_TYPE": "tag" if tag else "branch",
-        "GITHUB_REF_NAME": version if tag else ref.rsplit("/", 1)[-1],
-        "GITHUB_REPOSITORY": repo,
-        "GITHUB_OUTPUT": str(output),
-        "GITHUB_EVENT_NAME": "workflow_dispatch",
-        "DEFAULT_REF": "refs/heads/main",
-        "CANDIDATE_TAG": version if requested == "version" else requested,
-    }
-    result = subprocess.run(
-        ["bash", "-e", "-o", "pipefail", "-c", command],
-        cwd=tmp_path,
-        env=env,
-        capture_output=True,
-        text=True,
-    )
-    if expected is None:
-        assert result.returncode != 0
-        assert not output.exists()
-    else:
-        assert result.returncode == 0, result.stderr
-        assert output.read_text().strip() == f"release_artifact={expected}"
+    cases = [
+        (REPO, "refs/heads/main", "version", "1"),
+        (REPO, "refs/heads/main", "", "0"),
+        (REPO, "refs/heads/topic", "", "0"),
+        ("other/4c", "refs/heads/main", "version", None),
+        (REPO, "refs/heads/topic", "version", None),
+        (REPO, "refs/heads/main", "v999.0.0", None),
+        (REPO, "tag", "version", None),
+        (REPO, "tag", "", "1"),
+        ("other/4c", "tag", "", "0"),
+    ]
+    failures = []
+    for index, (repo, ref, requested, expected) in enumerate(cases):
+        tag = ref == "tag"
+        source = f"refs/tags/{version}" if tag else ref
+        output = tmp_path / f"out-{index}"
+        env = {
+            **os.environ,
+            "GITHUB_REF": source,
+            "GITHUB_REF_TYPE": "tag" if tag else "branch",
+            "GITHUB_REF_NAME": version if tag else ref.rsplit("/", 1)[-1],
+            "GITHUB_REPOSITORY": repo,
+            "GITHUB_OUTPUT": str(output),
+            "GITHUB_EVENT_NAME": "workflow_dispatch",
+            "DEFAULT_REF": "refs/heads/main",
+            "CANDIDATE_TAG": version if requested == "version" else requested,
+        }
+        result = subprocess.run(
+            ["bash", "-e", "-o", "pipefail", "-c", command],
+            cwd=tmp_path,
+            env=env,
+            capture_output=True,
+            text=True,
+        )
+        actual = output.read_text().strip() if output.exists() else None
+        wanted = f"release_artifact={expected}" if expected is not None else None
+        if (result.returncode == 0, actual) != (expected is not None, wanted):
+            failures.append((repo, ref, requested, result.returncode, actual, result.stderr))
+    assert not failures, failures
 
 
 def test_publish_condition_requires_verified_bytes_and_an_uncancelled_tag():
@@ -212,11 +210,10 @@ def test_publish_condition_requires_verified_bytes_and_an_uncancelled_tag():
     ] == ["publish"]
 
 
-@pytest.mark.parametrize("annotated", [False, True])
-def test_moved_tag_stops_publication_before_upload(tmp_path, annotated):
+def test_moved_tag_stops_publication_before_upload(tmp_path):
     local_vars = subprocess.check_output(["git", "rev-parse", "--local-env-vars"], text=True).splitlines()
     env = {key: value for key, value in os.environ.items() if key not in local_vars}
-    env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1", GITHUB_REF="refs/tags/v1")
+    env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
 
     def git(*args):
         subprocess.run(["git", *args], cwd=tmp_path, env=env, check=True, capture_output=True)
@@ -225,10 +222,8 @@ def test_moved_tag_stops_publication_before_upload(tmp_path, annotated):
     git("config", "user.name", "Release fixture")
     git("config", "user.email", "release@example.invalid")
     git("commit", "--allow-empty", "-qm", "candidate")
-    if annotated:
-        git("tag", "-a", "v1", "-m", "candidate")
-    else:
-        git("tag", "v1")
+    git("tag", "v1-lightweight")
+    git("tag", "-a", "v1-annotated", "-m", "candidate")
     git("remote", "add", "origin", tmp_path.as_uri())
     command = next(
         s["run"]
@@ -236,17 +231,19 @@ def test_moved_tag_stops_publication_before_upload(tmp_path, annotated):
         if s.get("name") == "Confirm the remote tag still names this checkout"
     )
 
-    def check():
+    def check(tag):
         return subprocess.run(
             ["bash", "-e", "-c", command],
             cwd=tmp_path,
-            env=env,
+            env={**env, "GITHUB_REF": f"refs/tags/{tag}"},
             capture_output=True,
         ).returncode
 
-    assert check() == 0
+    tags = ("v1-lightweight", "v1-annotated")
+    assert [check(tag) for tag in tags] == [0, 0]
     git("commit", "--allow-empty", "-qm", "different checkout")
-    assert check() != 0
+    for tag in tags:
+        assert check(tag) != 0, tag
 
 
 def test_marker_is_bound_to_the_payload_id_downloaded_by_all_installers(tmp_path):
@@ -296,14 +293,17 @@ def test_marker_is_bound_to_the_payload_id_downloaded_by_all_installers(tmp_path
     assert publication["digest-mismatch"] == "error"
 
 
-@pytest.mark.parametrize(
-    ("value", "allowed"), [("24", True), ("", False), ("0", False), ("bogus", False)]
-)
-def test_missing_payload_id_fails_the_producer_instead_of_downloading_every_artifact(value, allowed):
+def test_missing_payload_id_fails_the_producer_instead_of_downloading_every_artifact():
     step = next(
         s
         for s in workflow("release")["jobs"]["prepare"]["steps"]
         if s.get("name") == "Require an immutable payload ID"
     )
-    result = subprocess.run(["bash", "-e", "-c", step["run"]], env={**os.environ, "PAYLOAD_ID": value})
-    assert (result.returncode == 0) is allowed
+    expected = {"24": True, "": False, "0": False, "bogus": False}
+    actual = {
+        value: subprocess.run(
+            ["bash", "-e", "-c", step["run"]], env={**os.environ, "PAYLOAD_ID": value}
+        ).returncode == 0
+        for value in expected
+    }
+    assert actual == expected

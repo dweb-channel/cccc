@@ -68,64 +68,41 @@ def _checkout(root: Path, name: str, *, packaged: bool) -> Path:
     return package
 
 
-@pytest.mark.parametrize("packaged", [False, True], ids=["source", "packaged"])
-def test_shared_cargo_cache_embeds_the_current_checkout(
-    tmp_path: Path, packaged: bool
-) -> None:
+def test_shared_cargo_cache_embeds_the_current_checkout(tmp_path: Path) -> None:
     cargo = shutil.which("cargo")
     if cargo is None or shutil.which("rustc") is None:
         pytest.skip("the build-cache regression requires cargo and rustc")
-    first, second = [
-        _checkout(tmp_path, name, packaged=packaged) for name in ("first", "second")
-    ]
     env = {**os.environ, "CARGO_TARGET_DIR": str(tmp_path / "target")}
     env.pop("CCCC_FORCE_WEB_BUILD", None)
 
     def build(package: Path) -> str:
         result = subprocess.run(
-            [
-                cargo,
-                "run",
-                "--offline",
-                "--release",
-                "--quiet",
-                "--manifest-path",
-                str(package / "Cargo.toml"),
-            ],
-            cwd=tmp_path,
-            env=env,
-            check=True,
-            capture_output=True,
-            text=True,
-            timeout=60,
+            [cargo, "run", "--offline", "--release", "--quiet", "--manifest-path", str(package / "Cargo.toml")],
+            cwd=tmp_path, env=env, check=True, capture_output=True, text=True, timeout=60,
         )
         return result.stdout
 
-    def frontend(package: Path) -> Path:
-        return (
-            package / "assets/web-dist"
-            if packaged
-            else package.parent.parent / "web/dist"
-        ) / "index.html"
+    for layout in ("source", "packaged"):
+        packaged = layout == "packaged"
+        first_name, second_name = f"{layout}_first", f"{layout}_second"
+        first = _checkout(tmp_path, first_name, packaged=packaged)
+        second = _checkout(tmp_path, second_name, packaged=packaged)
 
-    assert build(first) == "backend_first:frontend_first"
-    # Recompile the backend in B while its already-built Web files predate A's
-    # build. A stale build-script result must not import A's frontend into B.
-    main = second / "src/main.rs"
-    main.write_text(
-        main.read_text(encoding="utf-8") + "// Backend changed.\n", encoding="utf-8"
-    )
-    assert build(second) == "backend_second:frontend_second"
+        def frontend(package: Path) -> Path:
+            directory = package / "assets/web-dist" if packaged else package.parent.parent / "web/dist"
+            return directory / "index.html"
 
-    # Switch back, then rebuild only frontend assets as build_package.sh does.
-    frontend(first).write_text("frontend_first_updated", encoding="utf-8")
-    assert build(first) == "backend_first:frontend_first_updated"
-    frontend(second).write_text("frontend_second_updated", encoding="utf-8")
-    assert build(second) == "backend_second:frontend_second_updated"
+        assert build(first) == f"backend_{first_name}:frontend_{first_name}"
+        # A backend update must use the assets that already existed in its checkout.
+        main = second / "src/main.rs"
+        main.write_text(main.read_text(encoding="utf-8") + "// Backend changed.\n", encoding="utf-8")
+        assert build(second) == f"backend_{second_name}:frontend_{second_name}"
 
-    # An earlier build left the mark. Clear it; an unchanged rebuild must not
-    # run the build script again.
-    marker = second / BUILD_SCRIPT_RAN
-    marker.unlink()
-    assert build(second) == "backend_second:frontend_second_updated"
-    assert not marker.exists(), "unchanged builds stay cached"
+        for package, name in ((first, first_name), (second, second_name)):
+            frontend(package).write_text(f"frontend_{name}_updated", encoding="utf-8")
+            assert build(package) == f"backend_{name}:frontend_{name}_updated"
+
+        marker = second / BUILD_SCRIPT_RAN
+        marker.unlink()
+        assert build(second) == f"backend_{second_name}:frontend_{second_name}_updated"
+        assert not marker.exists(), f"unchanged {layout} builds stay cached"

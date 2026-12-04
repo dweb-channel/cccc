@@ -217,6 +217,8 @@ try {
   $versionShapedBinary = Join-Path $tempRoot "version-shaped-foreign.exe"
   Set-Content -LiteralPath $versionShapedSource -Encoding Ascii -Value @'
 fn main() {
+    let executable = std::env::current_exe().expect("fixture executable");
+    std::fs::write(executable.with_extension("ran"), b"invoked").expect("fixture marker");
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.len() == 1 && args[0] == "--version" {
         println!("cccc 1.2.3");
@@ -243,6 +245,9 @@ fn main() {
     $failed = $_.Exception.Message -like "*managed by another installation; refusing to replace it*"
   }
   if (-not $failed) { throw "installer inferred ownership from generic version output" }
+  if (Test-Path -LiteralPath (Join-Path $versionShapedInstallDir "cccc.ran")) {
+    throw "installer ran a version-shaped foreign command"
+  }
   if ((Get-FileHash -LiteralPath $versionShapedCli).Hash -ne $versionShapedHash) {
     throw "installer modified a version-shaped foreign command"
   }

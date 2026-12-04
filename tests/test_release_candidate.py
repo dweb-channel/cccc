@@ -3,7 +3,6 @@
 import subprocess
 from urllib.parse import parse_qs, urlsplit
 
-import pytest
 from scripts import find_release_candidate as candidates
 
 REPO = "dweb-channel/4c"
@@ -52,13 +51,8 @@ def artifacts():
     ]
 
 
-def test_lookup_returns_only_the_immutable_payload_approved_by_the_three_verifiers():
-    assert matches([run_record()], artifacts()) == (17, 29)
-
-
-@pytest.mark.parametrize(
-    "change",
-    [
+def test_run_provenance_is_checked_before_looking_up_its_artifacts():
+    invalid = [
         {"head_sha": "b" * 40},
         {"head_branch": "other"},
         {"head_repository": {"full_name": "other/4c"}},
@@ -67,42 +61,28 @@ def test_lookup_returns_only_the_immutable_payload_approved_by_the_three_verifie
         {"conclusion": "failure"},
         {"status": "in_progress"},
         {"path": ".github/workflows/ci.yml"},
-    ],
-)
-def test_other_sources_do_not_enable_promotion(change):
-    assert not matches([run_record(**change)], artifacts())
+    ]
+    # The API fixture accepts an artifact lookup only for the valid run (17).
+    rejected = [run_record(id=100 + index, **change) for index, change in enumerate(invalid)]
+    payload = artifacts()
+    assert matches(rejected, payload) is None
+    assert matches([*rejected, run_record()], payload) == (17, 29)
 
 
-@pytest.mark.parametrize(
-    "case",
-    [
-        "missing-marker",
-        "different-tag",
-        "different-payload",
-        "expired",
-        "expired-marker",
-        "duplicate",
-        "no-run",
-    ],
-)
-def test_unavailable_or_unverified_artifacts_take_the_normal_build_path(case):
-    rows = artifacts()
+def test_only_a_live_marker_for_the_same_immutable_payload_is_reused():
+    payload, marker = artifacts()
+    rejected = {
+        "missing marker": [payload],
+        "other tag": [payload, {**marker, "name": "cccc-verified-v0.4.63-29"}],
+        "other payload": [{**payload, "id": 41}, marker],
+        "expired payload": [{**payload, "expired": True}, marker],
+        "expired marker": [payload, {**marker, "expired": True}],
+        "two payloads": [payload, marker, {**payload, "id": 91}],
+    }
     runs = [run_record()]
-    if case == "missing-marker":
-        rows.pop()
-    elif case == "different-tag":
-        rows[1]["name"] = "cccc-verified-v0.4.63-29"
-    elif case == "different-payload":
-        rows[0]["id"] = 41
-    elif case == "expired":
-        rows[0]["expired"] = True
-    elif case == "expired-marker":
-        rows[1]["expired"] = True
-    elif case == "duplicate":
-        rows.append({**rows[0], "id": 91})
-    else:
-        runs = []
-    assert not matches(runs, rows)
+    for reason, rows in rejected.items():
+        assert matches(runs, rows) is None, reason
+    assert matches([], [payload, marker]) is None
 
 
 def test_github_api_failure_is_a_cache_miss(monkeypatch, capsys):
