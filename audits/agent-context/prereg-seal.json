@@ -11,13 +11,25 @@
     "eval/cases/membership-probe.mjs": "1b6515f95f3da9cf30c10b1e02aee66b6ab65e90567790d4cd5ec37e19dabf79",
     "eval/cases/calibrate.py": "571c9e919d73669fdbfce0770316c3dc9e022e3f2134e6c1d243a23a15b9e95c",
     "eval/cases/calibration/calibration.json": "55414d4c9ee3922d9d3845855d5a56f5f1008075001afbdf6b23c05e7b95d77a",
-    "eval/runner/backend.py": "497cf080e08308c77ead25d0aaaecd99b7b0484250208328193dbdf532679d9d",
+    "eval/runner/backend.py": "d219dedc7cc5325927967b72bdbc1deb40aa1166de386efb7d62bf12d944f382",
     "eval/runner/run.py": "d6d648bf7c6e8e124ce8eff53d8c0374e3eb3c8a3cff2beafd1380e76159a961",
     "eval/runner/workspace.py": "399814aca3619920151d71dd604dc91c8e22446c779311e2f4e0e7f5ec07cfac",
-    "eval/runner/test_runner.py": "de68a10009bf1163bb996becfc571f8dc2e3cec12d6d80a2ae13c9bf230ba36f"
+    "eval/runner/test_runner.py": "de68a10009bf1163bb996becfc571f8dc2e3cec12d6d80a2ae13c9bf230ba36f",
+    "eval/runner/test_host_identity.py": "1247e8f9453d72446279f9aad390da0a8fd859b77116281a7c746a32b65821b8",
+    "eval/dispatch_trials.py": "f3a5464a7cdb978c72f192c23634ac3be7e5aaef168a1c774e8fad3bb347f7ed",
+    "eval/conditions/materialize.py": "6fea50e82579fbc542231737d043465d55c8ff761f60220c6809e91d1fc77a03"
   },
   "solver": "claude-sonnet-5-5",
   "judge": "claude-opus-5-5",
   "source_of_model_ids": "neutral transport pings only",
-  "scored_solver_runs_at_seal": 0
+  "scored_solver_runs_at_seal": 0,
+  "transport_amendment": {
+    "before_first_solver_utc": "2026-12-04T03:00:29.959623+00:00",
+    "original_seal_commit": "5d8ce5807179b77255842579d2789c233bb502e4",
+    "original_transport_sha256": "497cf080e08308c77ead25d0aaaecd99b7b0484250208328193dbdf532679d9d",
+    "change": "Allow USER in the host environment for the macOS account keychain. Neutral Claude auth check: absent=false; USER alone=true; LOGNAME alone=false. The provider sees no task or condition at calibration.",
+    "change_to_task_score_or_threshold": false,
+    "scored_solver_runs": 0
+  },
+  "condition_manifest_sha256": "9e4ac523b3797e403038f460a0699918c650925cbb1fc1529c87e584d5e8999a"
 }

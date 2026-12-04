@@ -26,6 +26,7 @@ class Reply:
 def safe_environment():
     keep = {
         "HOME",
+        "USER",
         "PATH",
         "TMPDIR",
         "TMP",
