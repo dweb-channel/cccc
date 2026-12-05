@@ -177,7 +177,7 @@ fn summary_task(task: &Map<String, Value>) -> Map<String, Value> {
         "archived_from",
         "assignee",
         "claimed_by",
-        "claim_expires_at",
+        "claimed_at",
         "priority",
         "blocked_by",
         "open_blocked_by",

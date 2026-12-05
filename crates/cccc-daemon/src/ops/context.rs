@@ -467,8 +467,8 @@ fn authorize(
                 });
             // Open work nobody holds can be taken up by a peer, for itself only.
             // History stays with those who held it. A claim on such a task is
-            // the same taking-up; the core then arbitrates between claimants
-            // by lease, so a second peer's claim fails there naming the holder.
+            // the same taking-up; the core then arbitrates between claimants,
+            // so a second peer's claim fails there naming the holder.
             let claims_unowned = (name == "task.update"
                 && operation.get("assignee").and_then(Value::as_str) == Some(by)
                 || name == "task.claim")
@@ -486,9 +486,10 @@ fn authorize(
                                 .is_none_or(|value| value.trim().is_empty())
                         })
                     });
-            // The claim holder may release (or renew, via task.claim) even
-            // when someone else is the assignee of record; force is reserved
-            // for the foreman and the user.
+            // The claim holder may release (or re-claim) even when someone
+            // else is the assignee of record. Force-releasing another
+            // actor's claim is reserved for the foreman and the user;
+            // force on one's own claim is just a normal release.
             let holds_claim = matches!(name, "task.claim" | "task.release")
                 && document
                     .tasks
@@ -496,8 +497,7 @@ fn authorize(
                     .filter(|task| task.get("id").and_then(Value::as_str) == Some(task_id))
                     .all(|task| task.get("claimed_by").and_then(Value::as_str) == Some(by));
             // A task under someone's claim may be claimed by a peer so the
-            // core can arbitrate the lease: a live lease fails there naming
-            // the holder, a lapsed one (dead or idle holder) is taken over.
+            // core can arbitrate: the claim fails there naming the holder.
             // Assigned work nobody claimed stays with its assignee.
             let claim_arbitration = name == "task.claim"
                 && document
@@ -511,6 +511,7 @@ fn authorize(
                     });
             if name == "task.release"
                 && operation.get("force").and_then(Value::as_bool) == Some(true)
+                && !holds_claim
             {
                 return Err(OpError::new(
                     "permission_denied",
