@@ -134,3 +134,43 @@ pub fn append_to_delivery(text: &str, insight: Option<&Value>) -> String {
         )
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn insight_limit_counts_unicode_scalar_values_not_bytes() {
+        // Exactly at the limit, in both ASCII and multi-byte text, the value is kept whole.
+        assert_eq!(
+            normalize(Some(&json!("x".repeat(INSIGHT_MAX_CHARS)))).expect("fits"),
+            Some("x".repeat(INSIGHT_MAX_CHARS))
+        );
+        let multibyte = "é".repeat(INSIGHT_MAX_CHARS);
+        assert_eq!(multibyte.chars().count(), INSIGHT_MAX_CHARS);
+        assert!(multibyte.len() > INSIGHT_MAX_CHARS);
+        assert_eq!(
+            normalize(Some(&json!(multibyte))).expect("1200 two-byte characters fit"),
+            Some(multibyte)
+        );
+        // One scalar value over the limit is rejected, however few bytes it adds.
+        assert!(normalize(Some(&json!("é".repeat(INSIGHT_MAX_CHARS + 1)))).is_err());
+        // A combining sequence counts per scalar value, not per grapheme cluster:
+        // "e" plus a combining acute is two scalar values.
+        let combined = "e\u{301}".repeat(INSIGHT_MAX_CHARS / 2);
+        assert_eq!(combined.chars().count(), INSIGHT_MAX_CHARS);
+        normalize(Some(&json!(combined))).expect("600 graphemes, 1200 scalars fit");
+        assert!(normalize(Some(&json!("e\u{301}".repeat(INSIGHT_MAX_CHARS / 2 + 1)))).is_err());
+    }
+
+    #[test]
+    fn over_limit_insight_is_rejected_never_truncated() {
+        let over = "x".repeat(INSIGHT_MAX_CHARS + 1);
+        let error = normalize(Some(&json!(over))).expect_err("over the limit");
+        assert!(error.contains("at most 1200"), "{error}");
+        // The rejection carries no truncated insight: the caller gets an
+        // error, not a shorter value it could mistake for the whole judgment.
+        assert!(!error.contains(&over[..INSIGHT_MAX_CHARS]), "{error}");
+    }
+}

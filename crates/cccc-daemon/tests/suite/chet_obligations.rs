@@ -77,6 +77,7 @@ impl Fixture {
         self.ok("ledger_statuses", json!({"event_ids": [event_id]}))["statuses"][event_id].clone()
     }
 
+    #[allow(dead_code)]
     fn obligations(&self, event_id: &str) -> Value {
         self.status(event_id)["obligation_status"].clone()
     }

@@ -957,7 +957,6 @@
         "Exploratory work that nobody else will read"
       ],
       "gotchas": [
-        "Links to CONNECTORS.md, which is not delivered; it only explains optional tool placeholders",
         "Explanations added during the self-check can be wrong as well; recheck each new statement against the numbers (seen in our trial)",
         "Its generic checks, such as timestamps in UTC or plausible ranges, do not replace the task's own rules, such as a required time zone or allowed negative amounts"
       ],
@@ -1019,7 +1018,6 @@
             "只有自己看的探索性分析"
           ],
           "gotchas": [
-            "正文链接了 CONNECTORS.md，这个文件不随附；它只解释可选工具的占位符",
             "自查时新写的解释也可能出错；每条新说法都要再对一遍数（试用中出现过）",
             "正文里的通用检查（比如时间按 UTC、数值是否合理）代替不了任务自己的规则，比如指定的时区、允许出现负数金额"
           ],
@@ -1040,7 +1038,6 @@
             "他の人が読まない探索的な作業"
           ],
           "gotchas": [
-            "本文は CONNECTORS.md にリンクしているが同梱されない。任意のツールのプレースホルダーを説明しているだけ",
             "自己点検の途中で書き足した説明も誤ることがある。新しい記述は 1 つずつ数値と照合し直す（試用で見られた）",
             "UTC のタイムスタンプや妥当な範囲といった一般的なチェックは、指定されたタイムゾーンや負の金額を認めるといった、そのタスク固有のルールの代わりにはならない"
           ],
@@ -1228,7 +1225,7 @@
         "You only need a first-pass list of issues: in our trial the member's own clause-by-clause review already gave that, with quotes, impact and priority"
       ],
       "gotchas": [
-        "Links to CONNECTORS.md, which is not delivered; without a connected CLM, skip the routing step as the text says",
+        "Without a connected CLM, skip the routing step as the text says",
         "The @$1 placeholder is slash-command syntax and is not filled in; put the contract file or text in the request",
         "Looks for the organization's playbook (for example legal.local.md); without one it says so and can review against general commercial standards",
         "Asks four context questions first (which side, deadline, focus, deal context); with partial answers it proceeds and notes its assumptions",
@@ -1277,7 +1274,7 @@
             "只需要一份初审问题清单：试用中成员自己逐条初审就已经给出了，每条带原文、影响和优先级"
           ],
           "gotchas": [
-            "正文链接了 CONNECTORS.md，这个文件不随附；没接 CLM 时，按正文跳过审批流转这一步",
+            "没接 CLM 时，按正文跳过审批流转这一步",
             "@$1 是斜杠命令的参数写法，不会被替换；合同文件或全文要放在请求里",
             "正文会找组织自己的谈判手册（例如 legal.local.md）；找不到时会说明，并可改按通行的商业标准审查",
             "开始前先问四个背景问题（站哪一方、截止时间、关注点、交易背景）；只答了一部分也会继续，并写明所做的假设",
@@ -1303,7 +1300,7 @@
             "一次レビューの指摘一覧だけが必要なとき。試用ではメンバー自身の条項ごとのレビューで、引用、影響、優先度つきの一覧がすでに出ていた"
           ],
           "gotchas": [
-            "本文は CONNECTORS.md にリンクしているが同梱されない。CLM を接続していなければ、本文どおり承認ルートの手順は飛ばす",
+            "CLM を接続していなければ、本文どおり承認ルートの手順は飛ばす",
             "@$1 はスラッシュコマンドの引数の書き方で、置き換えられない。契約書のファイルか本文は依頼の中で渡す",
             "組織自身のプレイブック（例：legal.local.md）を探す。なければその旨を伝え、一般的な商取引の基準でレビューできる",
             "最初に 4 つの前提（どちら側か、期限、重点、取引の背景）を尋ねる。答えが一部だけでも、仮定を明記して進める",

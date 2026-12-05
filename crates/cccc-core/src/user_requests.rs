@@ -642,6 +642,7 @@ mod tests {
         pub(super) static READS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     }
 
+    #[allow(dead_code)]
     fn ids(page: &Page) -> Vec<&str> {
         page.events.iter().map(|event| event.id.as_str()).collect()
     }

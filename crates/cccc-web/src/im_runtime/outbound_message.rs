@@ -54,6 +54,7 @@ mod tests {
     use super::*;
     use serde_json::json;
 
+    #[allow(dead_code)]
     fn message(sender_title: Option<Value>) -> Event {
         let mut event = Event::new("chat.message", "group");
         event.by = "actor-id".into();

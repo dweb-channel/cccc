@@ -35,10 +35,17 @@ pub(crate) fn default_new_message_mode(args: &Map<String, Value>, native: bool) 
 
 /// A recipient the daemon would drop, such as a number in `to`, is refused rather than ignored,
 /// so the default chosen from the remaining recipients never sends what the caller did not ask.
+/// A blank recipient is refused the same way: an empty `to` would otherwise be filtered out
+/// downstream and the message silently delivered to the default recipient instead.
 pub(crate) fn check_recipients(args: &Map<String, Value>) -> Result<(), String> {
     let valid = match args.get("to") {
-        None | Some(Value::Null | Value::String(_)) => true,
-        Some(Value::Array(recipients)) => recipients.iter().all(Value::is_string),
+        None | Some(Value::Null) => true,
+        Some(Value::String(value)) => !value.trim().is_empty(),
+        Some(Value::Array(recipients)) => recipients.iter().all(|recipient| {
+            recipient
+                .as_str()
+                .is_some_and(|value| !value.trim().is_empty())
+        }),
         Some(_) => false,
     };
     if valid {
@@ -74,5 +81,37 @@ pub(crate) fn normalize_message_author(args: &mut Map<String, Value>) {
         .map(str::to_owned)
     {
         args.insert("by".into(), Value::String(actor_id));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::check_recipients;
+    use serde_json::json;
+
+    #[test]
+    fn recipients_the_daemon_would_drop_are_refused() {
+        let check = |args: serde_json::Value| check_recipients(args.as_object().expect("args"));
+        for to in [
+            json!("user"),
+            json!(["lead", "@all"]),
+            json!([]),
+            json!(null),
+        ] {
+            assert!(check(json!({"to": to})).is_ok(), "{to}");
+        }
+        assert!(check(json!({})).is_ok());
+        for to in [
+            json!(["user", 42]),
+            json!([null]),
+            json!(7),
+            json!({"id": "user"}),
+            json!(""),
+            json!("   "),
+            json!(["lead", ""]),
+            json!([" "]),
+        ] {
+            assert!(check(json!({"to": to})).is_err(), "{to}");
+        }
     }
 }

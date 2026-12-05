@@ -2,7 +2,7 @@
 #[path = "terminal_process.rs"]
 mod process;
 
-use portable_pty::{CommandBuilder, ExitStatus, MasterPty, PtyPair, PtySize};
+use portable_pty::{CommandBuilder, ExitStatus, MasterPty, PtyPair};
 use retach::screen::Screen;
 use std::io::{self, Read, Write};
 use std::path::PathBuf;

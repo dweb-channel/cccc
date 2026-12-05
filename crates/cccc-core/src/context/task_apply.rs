@@ -684,6 +684,51 @@ mod tests {
     }
 
     #[test]
+    fn deleting_a_task_never_makes_its_number_available_again() {
+        let mut doc = ContextDoc::default();
+        for title in ["first", "second", "third"] {
+            create(
+                &mut doc,
+                &operation(json!({"op":"task.create","title":title})),
+                "user",
+            )
+            .expect("create");
+        }
+        assert_eq!(doc.task_id_high_water, 3);
+        // Deleting the highest task leaves the high-water mark where it was.
+        delete(
+            &mut doc,
+            &operation(json!({"op":"task.delete","task_id":"T003"})),
+        )
+        .expect("delete highest");
+        assert_eq!(doc.task_id_high_water, 3);
+        let next = create(
+            &mut doc,
+            &operation(json!({"op":"task.create","title":"fourth"})),
+            "user",
+        )
+        .expect("create after delete");
+        assert_eq!(next.task_id, "T004");
+        // Deleting every remaining task still never reuses a number.
+        for task_id in ["T001", "T002", "T004"] {
+            delete(
+                &mut doc,
+                &operation(json!({"op":"task.delete","task_id":task_id})),
+            )
+            .expect("delete");
+        }
+        assert!(doc.tasks.is_empty());
+        assert_eq!(doc.task_id_high_water, 4);
+        let next = create(
+            &mut doc,
+            &operation(json!({"op":"task.create","title":"fifth"})),
+            "user",
+        )
+        .expect("create after deleting everything");
+        assert_eq!(next.task_id, "T005");
+    }
+
+    #[test]
     fn execution_history_cannot_be_cleared_by_returning_to_planned_or_client_fields() {
         for initial in ["planned", "active", "done"] {
             let mut doc = ContextDoc::default();

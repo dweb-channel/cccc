@@ -97,6 +97,25 @@ jobs:
             tests/test_build_standalone_archive.py \
             tests/test_verify_release_set.py
 
+  rust-linux:
+    needs: web
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: bundled-web
+          path: web/dist
+      - uses: dtolnay/rust-toolchain@1.91.0
+      - uses: Swatinem/rust-cache@v2
+      - name: Check Rust formatting
+        run: cargo fmt --all --check
+      - name: Lint Rust workspace
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Test Rust workspace
+        run: cargo test --workspace --locked -- --test-threads=1
+
   tui-macos-smoke:
     needs: web
     runs-on: macos-15
@@ -150,6 +169,7 @@ jobs:
       - quality
       - web
       - package
+      - rust-linux
       - tui-macos-smoke
     runs-on: ubuntu-latest
     timeout-minutes: 5

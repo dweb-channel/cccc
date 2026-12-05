@@ -55,6 +55,7 @@ impl AttachmentMedia for FakeMedia {
 #[derive(Clone, Copy)]
 enum ServerMode {
     Success,
+    #[allow(dead_code)]
     OtoFails,
 }
 

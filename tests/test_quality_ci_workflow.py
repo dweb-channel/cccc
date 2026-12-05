@@ -74,9 +74,26 @@ def test_pr_jobs_keep_quality_web_package_and_native_boundaries() -> None:
         "quality",
         "web",
         "package",
+        "rust-linux",
         "tui-macos-smoke",
         "ci-required",
     }
+    # The Linux Rust suite runs on push: formatting, workspace Clippy and
+    # workspace tests are a required PR gate, reusing the web bundle built
+    # by the `web` job. No Windows smoke runs on push; the pre-commit checks
+    # and the nightly workflow cover it.
+    rust_linux = jobs["rust-linux"]
+    assert rust_linux["needs"] == "web"
+    assert rust_linux["runs-on"] == "ubuntu-latest"
+    rust_runs = _runs(rust_linux)
+    assert "cargo fmt --all --check" in rust_runs
+    assert "cargo clippy --workspace --all-targets --locked -- -D warnings" in rust_runs
+    assert "cargo test --workspace --locked" in rust_runs
+    assert any(
+        step.get("uses", "").startswith("actions/download-artifact")
+        for step in rust_linux["steps"]
+    )
+    assert "windows-smoke" not in jobs
     assert set(jobs["ci-required"]["needs"]) == set(jobs) - {"ci-required"}
     assert jobs["ci-required"]["if"] == "always()"
     assert jobs["package"]["needs"] == "quality"

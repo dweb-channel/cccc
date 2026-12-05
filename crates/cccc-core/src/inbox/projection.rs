@@ -646,6 +646,7 @@ mod tests {
     use super::*;
     use std::fs;
 
+    #[allow(dead_code)]
     fn page(projection: &Projection, snapshot: &Snapshot) -> io::Result<Vec<Event>> {
         snapshot.events(
             &projection.boxes["reader"]

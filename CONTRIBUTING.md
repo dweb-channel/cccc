@@ -24,8 +24,8 @@ and do not paste tokens, credentials, or provider transcripts into issues.
 
 Source builds require:
 
-- Rust 1.91 or newer, the minimum declared in `Cargo.toml` (CI builds with 1.91.0, pinned in `rust-toolchain.toml`; `rustup` installs it automatically)
-- Node.js 24 with npm (CI pins 24.19.0)
+- Rust, pinned in `rust-toolchain.toml` (`rustup` installs it automatically)
+- Node.js with npm (supported range in `web/package.json`)
 - Python 3.11+ — for release packaging and repository-contract checks only;
   the product itself contains no Python implementation
 
@@ -79,24 +79,8 @@ Before handing off a broad change, run the full gate:
 scripts/quality_gate.sh full
 ```
 
-Useful individual commands:
-
-```bash
-cargo fmt --all --check
-cargo clippy --workspace --all-targets --locked -- -D warnings
-cargo test --workspace --locked -- --test-threads=1
-npm -C web run check
-npm -C web test
-npm -C web run build
-uvx ruff check scripts tests
-uv run --no-project --with pytest --with pyyaml python -m pytest -q
-```
-
 Notes:
 
-- Process-lifecycle tests need explicit serialization. The command above runs
-  all Rust tests serially for simplicity; CI separates the affected tests.
-  Plain `cargo test --workspace` does not inherit CI's serial settings.
 - Synchronize lifecycle tests on observed output, protocol acknowledgements,
   file publication, or process exit. Advance a controlled clock when testing a
   deadline or retry. Keep hang protection outside the behavior assertions.
@@ -110,8 +94,6 @@ Notes:
 
 ## Code Constraints
 
-- `unsafe_code` is forbidden workspace-wide.
-- Clippy denies `unwrap_used`, `todo!`, and `dbg_macro` in product code.
 - File length is a review signal, not a goal in itself. Refactor when cohesion,
   ownership, testing, or change risk provides concrete evidence.
 

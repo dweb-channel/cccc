@@ -163,6 +163,7 @@ enum Reply {
     /// Sends the start of a body of the given length, then nothing more.
     Stall(Vec<u8>, usize),
     /// Sends the body in pieces with a pause before each.
+    #[allow(dead_code)]
     Trickle(Vec<Vec<u8>>, Duration),
     /// Answers `Range: bytes=<first>-` requests, as release downloads do.
     Ranged(Ranged),

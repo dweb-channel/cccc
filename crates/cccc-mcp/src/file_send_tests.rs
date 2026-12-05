@@ -13,7 +13,7 @@ struct Fixture {
     root: PathBuf,
     outside: PathBuf,
     group_id: String,
-    destination_id: String,
+    _destination_id: String,
     server: tokio::task::JoinHandle<()>,
 }
 
@@ -74,7 +74,7 @@ impl Fixture {
             root,
             outside,
             group_id: group.group_id,
-            destination_id: destination.group_id,
+            _destination_id: destination.group_id,
             server,
         }
     }
