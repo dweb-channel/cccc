@@ -6,9 +6,9 @@
 
 ### 像群聊一样指挥你的编码智能体
 
-**本地优先的编码智能体协调：持久的工作组历史、明确的消息状态、跨实例协作，并可从 Web、终端和 IM 访问。**
+**在桌前派任务，在手机上批准下一步，每条消息都有账可查。**
 
-把你已经在运行的 Claude Code、Codex、Pi 和 OpenCode 会话接进来，或者让 CCCC 替你运行智能体，组成一支持久的团队。
+CCCC 把 Claude Code、Codex 和另外 20 多种智能体运行成一支持久的团队——也可以接入你已经在运行的会话——同在一个工作组里：历史持久保存，任务有人负责，投递、已读、回复状态一目了然。
 
 一条安装命令，无需 Rust 工具链、数据库服务器、消息队列或 Docker。
 
@@ -31,43 +31,29 @@
 
 </div>
 
-## CCCC 能做什么
+## 你能得到什么
 
-多个编码智能体分担工作时，你需要知道任务归谁、消息是否送到了收件人，以及重启后哪些内容还在。CCCC 把这些集中在一处：
-
-- **持久的工作组聊天**：每个工作组都把消息和事件记录在只追加的账本中；任务和共享上下文也会保存。
-- **投递状态明确**：消息以发送（Send）、发送 + 回复（Send + Reply）或邮件（Mail）方式发出；投递、已读和回复分别作为独立的事实记录。
-- **用自己的会话，或交给 CCCC**：在同一个工作组里，既可以接入你已经在运行的会话，也可以让 CCCC 在多种 CLI 和 Web 运行时上管理智能体。
-- **统一的控制面**：Web UI、终端界面、CLI、MCP 工具和 IM 桥接共享 daemon 中的状态。
-- **Chet** 是一个全局助手，你可以给它发文字，也可以和它语音交谈。
-- **CCCC Connect** 跨机器、跨团队连接工作组，各实例保留自己的状态。
-- **本地优先**：运行时状态保存在 `CCCC_HOME`（默认 `~/.cccc/`）中，不在你的代码仓库里。
-
-## 0.4.65 更新内容
-
-- **工作组议题来源。** GitHub 和 Jira 分别显示配置摘要，均可独立编辑或清除。保存一侧时，另一窗口对另一侧所做的修改会保留。
-- **Connect 连接指引。** 实例显示「缺少远程地址」时，详情会标明要在哪台机器配置托管访问或自建 HTTPS 地址。设置完成后可在工作台重新检查地址。
-- **键盘操作。** 消息搜索的筛选框支持键入选项开头快速定位。在输入框中用方向键浏览 `@`、`#`、`/` 候选，长命令列表可以继续翻页，按 Enter 或 Tab 即可把选项插入草稿。
-- **任务与设置。** 项目上下文的页头和工作摘要更紧凑。GitHub 和 Jira 导入面板会区分来源尚未配置和服务端接口不可用。音频设备设置收起时也能看到当前选择。
-
-**从 4c v0.4.64 升级。** 使用 `cccc update` 或安装脚本，继续使用原有的 `CCCC_HOME`，然后一起重启 daemon 和 Web。
-
-详见 [0.4.65 发布说明](https://dweb-channel.github.io/4c/release/v0.4.65_release_notes)。
+- **用你自己的订阅。** CCCC 不转卖 token，它驱动的是你已经登录的智能体，就在你自己的机器上。
+- **所有智能体同在一个工作组。** Claude Code、Codex、Grok Build、Kimi、Pi、Web 模型等等并肩工作：领班负责协调，协作者负责干活。
+- **有回执，不靠感觉。** 消息以发送（Send）、发送 + 回复（Send + Reply）或邮件（Mail）方式发出；投递、已读和回复分别作为独立的事实记录。任务归谁、送到了没有，永远查得清。
+- **重启不丢的历史。** 每个工作组都把消息和事件记录在只追加的账本中，任务和共享上下文也会保存。杀掉 daemon、重启机器，工作组还在。
+- **用自己的会话，或交给 CCCC。** 接入你已经在运行的 Codex、Claude Code、Pi 和 OpenCode 会话，或者让 CCCC 替你启动、停止和重启智能体。两种智能体可以在同一个工作组中协作。
+- **随处批准。** Web UI、终端、CLI、MCP 和 IM 桥接（Telegram、Slack、Discord、飞书、钉钉、企业微信、微信）共享同一个 daemon。需要你答复的请求会进入**待你答复**队列，在手机上就能处理。
+- **跨机器、跨团队。** CCCC Connect 把不同实例上的工作组连起来，各实例保留自己的状态。
+- **本地优先。** 运行时状态保存在 `CCCC_HOME`（默认 `~/.cccc/`）中，不在你的代码仓库里。一个 daemon，没有数据库，没有消息队列。
 
 ## 快速上手
 
 ### 安装
 
-```bash
-# macOS / Linux
-curl -fsSL https://dweb-channel.github.io/4c/install.sh | sh
+| 平台 | 命令 |
+|---|---|
+| macOS / Linux | `curl -fsSL https://dweb-channel.github.io/4c/install.sh \| sh` |
+| Windows（CMD 或 PowerShell） | `powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12; Invoke-RestMethod 'https://dweb-channel.github.io/4c/install.ps1' \| Invoke-Expression"` |
+| Docker | 在 [`docker/`](docker/) 中运行 `docker compose up -d` |
+| 从源码构建 | 见[安装与升级](#installation-and-upgrades) |
 
-# Windows CMD 或 PowerShell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12; Invoke-RestMethod 'https://dweb-channel.github.io/4c/install.ps1' | Invoke-Expression"
-
-```
-
-CCCC 支持 Linux x86-64（glibc 2.28+）、Apple Silicon macOS 11+ 和 Windows x86-64。更多信息见[安装与升级](#installation-and-upgrades)。
+支持 Linux x86-64（glibc 2.28+）、Apple Silicon macOS 11+ 和 Windows x86-64。
 
 ### 启动
 
@@ -75,9 +61,26 @@ CCCC 支持 Linux x86-64（glibc 2.28+）、Apple Silicon macOS 11+ 和 Windows 
 cccc
 ```
 
-`cccc` 会启动 daemon 和 Web UI。在交互式终端中，它还会打开状态面板：输入 `/` 查看可用命令，输入 `/quit` 或按 Ctrl+C 会停止本次启动的服务。打开 **http://127.0.0.1:8848** 即可使用完整的 Web UI；本机使用无需密码。
+这一条命令会启动 daemon 和 Web UI。打开 **http://127.0.0.1:8848** 即可使用，本机访问无需密码。在交互式终端中，它还会打开状态面板：输入 `/` 查看命令，输入 `/quit` 停止本次启动的服务。在服务器和脚本中，请使用 `cccc --headless`。`cccc doctor` 会检查安装情况和它检测到的智能体 CLI。
 
-在服务器、容器和脚本中，请使用 `cccc --headless`（等同于 `cccc web`）。如果 8848 端口已被占用，可以用 `cccc --port 9000` 换一个端口。`cccc doctor` 会检查安装情况和它检测到的智能体 CLI。
+### 一分钟建好第一个工作组
+
+在 Web UI 中：**新建** → 选择项目目录 → **创建工作组** → **添加智能体**（第一个成为领班）→ **启动工作组** → 输入消息，点**发送**。
+
+或者用命令行：
+
+```bash
+cd /path/to/your/repo
+cccc attach .                                # 为当前文件夹创建工作组
+cccc actor add lead --runtime claude         # 第一个智能体成为领班
+cccc actor add implementer --runtime codex   # 协作者
+cccc group start
+cccc tracked-send "Please take the first concrete task and reply with validation evidence." \
+  --to implementer --title "First concrete task" \
+  --outcome "The change and validation evidence are reported"
+```
+
+请先安装并登录要使用的智能体 CLI（`claude auth login`、`codex login` 等）。Claude Code 和 Codex 由 CCCC 启动时会自动获得 CCCC 的 MCP 工具。
 
 ### 选择智能体的加入方式
 
@@ -92,75 +95,22 @@ cccc
 
 ## <a id="connect-the-sessions-you-already-run"></a>接入你已经在运行的会话
 
-你自己启动的 Codex、Claude Code、Pi 和 OpenCode V2 会话，可以通过本地 daemon 加入工作组并互相联系。CCCC 不导入历史记录，也不需要供应商 API key。这是实验功能：已在 Linux 和 WSL 上测试，macOS 和原生 Windows 仍需验收测试。Antigravity 会话暂时还不能以这种方式接入。
+你自己启动的 Codex、Claude Code、Pi 和 OpenCode V2 会话，可以通过本地 daemon 加入工作组并互相联系。CCCC 不导入历史记录，也不需要供应商 API key。（实验功能：已在 Linux 和 WSL 上测试，macOS 和原生 Windows 仍需验收测试。Antigravity 会话暂时还不能以这种方式接入。）
 
-**要求**：Codex 0.163.0、Claude Code 2.1.306、Pi 1.4.0 或 OpenCode V2 2.1.4 及更高版本，运行在 CCCC 所在的机器上，并与 daemon 使用相同的系统用户和相同的 `CCCC_HOME`。只有当你的本机会话可以互相接收工作、也可以接收本实例管理员派来的工作时，才启用此功能。Codex 还需要共享 app-server：把下面的配置加入 `$CODEX_HOME/config.toml`（通常是 `~/.codex/config.toml`）；如果文件中已有 `[features]` 表，请加在该表内：
-
-```toml
-[features]
-daemon_auto_start = true
-```
-
-1. **为每个应用启用一次**：在 `cccc` 状态面板中输入 `/setup`，用 Enter 勾选应用，选择 **Continue**，再选择 **Connect**。也可以运行 `cccc sessions enable --runtime codex`（或 `claude`、`pi`、`opencode`）。
-2. **在应用中加载**：
-   - **Codex**：重启 Codex，在提示时批准 CCCC hooks（`/hooks`），然后发送任意一条消息。
-   - **Claude Code**：重启 Claude Code（用 `claude --resume` 选择要继续的对话），然后发送任意一条消息。必须启用 Plugin Monitor。
-   - **Pi**：运行 `/reload`，或启动 Pi。
-   - **OpenCode V2**：重新打开原会话；空白的新会话需要先发送一条消息。
-3. **检查**：运行 `cccc sessions list`。加上 `--include-offline`，还能看到已登记但暂时无法接收消息的会话。
-4. **把会话接入工作组**：在 Web UI 中打开工作组，点**添加智能体**，切到**接入已有会话**，勾选会话后点**接入 N 个会话**。要用这些会话新建工作组，点**新建** → **从已有会话创建**；用多个会话新建时，在**新工作组默认设置**下选择**领班**。各应用的设置步骤在列表里的**开始接入 · 三步**中；旁边是**故障排查**。标为**暂不可接收消息**的会话不能勾选；CCCC 知道原因时，这一行会写明原因并提供**重新检查**。哪些会话和已配对的电脑可以接入，在**设置 → 会话接入**中管理。
-
-也可以直接在会话里提出请求，CCCC 会为双方创建或复用一个工作组：
+简要流程：为每个应用启用一次（状态面板中输入 `/setup`，或运行 `cccc sessions enable --runtime codex`），在应用中重新加载，用 `cccc sessions list` 检查，然后在 Web UI 中把会话接入工作组。也可以直接在会话里提出请求：
 
 > 请通过 CCCC 联系 /path/to/project 下的 Codex 会话，讨论当前任务。使用 Send + Reply，并请对方通过 CCCC 使用 Send 回复；若有多个匹配会话，先让我选择。
 
-应用会保留自己的工具审批，所以 CCCC 的工具调用可能会在应用的终端里等你确认。只有会话通过 CCCC 发出的内容才会进入工作组，它的普通终端输出不会。**暂停 CCCC 访问**和**恢复 CCCC 访问**只改变会话在某一个工作组中的成员状态，不影响应用本身。`cccc sessions disable --runtime codex`（或 `claude`、`pi`、`opencode`）只移除本 CCCC 安装登记的内容。
-
-升级 CCCC 后，请[在每个应用中重新加载接入](https://dweb-channel.github.io/4c/guide/local-sessions#upgrade-an-existing-integration)。[原生会话指南](https://dweb-channel.github.io/4c/guide/local-sessions)还介绍了 CLI 命令、继续之前的对话、故障恢复和使用限制。
+只有会话通过 CCCC 发出的内容才会进入工作组，它的普通终端输出不会；应用会保留自己的工具审批。版本要求、各应用的设置步骤、配对另一台电脑、故障恢复和使用限制，见[原生会话指南](https://dweb-channel.github.io/4c/guide/local-sessions)。
 
 ## <a id="let-cccc-run-agents"></a>让 CCCC 运行智能体
 
-先安装并登录要使用的智能体 CLI。然后在 Web UI 中：
+CCCC 在下面的运行时上启动智能体，为它们配置 MCP 工具，并全天候照看它们。首次启动时有两件事需要知道：
 
-1. 点侧边栏中的**新建**，选择运行 CCCC 的机器上的**项目目录**（可用**浏览**查找），然后点**创建工作组**。
-2. 在输入框上方的成员栏中点 **+**（**添加智能体**），选择一个已检测到的**运行时**，填写**智能体 ID**，再点**添加智能体**。第一个智能体会成为领班，之后添加的是协作者。
-3. 打开页头的工作组状态按钮，选择**启动工作组**。
-4. 在**消息**中输入内容，点**发送**（Ctrl+Enter，Mac 上为 Cmd+Enter）。
+- **首次启动的确认由你来答。** Claude 可能会请你信任工作区，或接受它的 `--dangerously-skip-permissions` 免责声明，这时智能体会显示**等待你在终端确认**。请在 Web UI 中该智能体的终端里作答；CCCC 从不替你回答。
+- **审批。** 许多运行时启动时会跳过审批提示，例如 `claude --dangerously-skip-permissions`。交给它们敏感工作之前，请先在每个智能体的设置中查看它的启动命令，并查阅[默认自主执行设置](https://dweb-channel.github.io/4c/guide/runtimes#autonomy-defaults)。
 
-也可以在命令行中操作，前提是 CCCC 正在运行（例如在另一个终端中运行了 `cccc`）：
-
-```bash
-cd /path/to/your/repo
-cccc attach .                                # 为当前文件夹创建工作组，并设为当前工作组
-cccc actor add lead --runtime claude         # 第一个智能体成为领班
-cccc actor add implementer --runtime codex   # 协作者
-cccc group start                             # 启动工作组中已启用的智能体
-cccc send "Please inspect the repo and propose the first safe task." --to "@foreman"
-cccc tracked-send "Please take the first concrete task and reply with validation evidence." \
-  --to implementer \
-  --title "First concrete task" \
-  --outcome "The change and validation evidence are reported"
-```
-
-Claude Code 和 Codex 由 CCCC 启动时会获得 CCCC 的 MCP 工具，因此无需执行 `cccc setup`。CLI 把智能体称为 `actor`。在 PowerShell 中，`"@foreman"` 要保留引号，因为单独的 `@` 会触发 splatting；`tracked-send` 也要写成一行，因为行尾的 `\` 只在 POSIX shell 中表示续行。
-
-**首次启动时**，Claude 可能会请你信任工作区，或接受它的 `--dangerously-skip-permissions` 免责声明，这时智能体会显示**等待你在终端确认**。请在 Web UI 中该智能体的终端里作答（**打开确认终端**会带你过去）；CCCC 从不替你回答。如果你拒绝了，可以点**启动**或**重启**再试一次。
-
-**审批**：许多运行时启动时会跳过审批提示，例如 `claude --dangerously-skip-permissions`。请在每个智能体的设置中查看它的启动命令，并查阅[默认自主执行设置](https://dweb-channel.github.io/4c/guide/runtimes#autonomy-defaults)。
-
-**你应该看到**：成员栏中有两个智能体，**消息**中有领班的回复，还有那条带关联任务的追踪请求。如果某个智能体没有启动，打开它查看错误，确认它的 CLI 已安装并登录，然后运行 `cccc doctor`；另见 [FAQ](https://dweb-channel.github.io/4c/guide/faq)。
-
-## 全局助手 Chet
-
-Chet 是整个 CCCC 实例共用的一个助手，不在任何工作组的成员列表中。点工作组列表下方的 **Chet** 打开它，然后输入文字；也可以点旁边的**启动语音**发起实时通话。发送时选中的工作组会作为上下文提供给 Chet，但不构成权限边界。
-
-- **运行环境**：在**设置 → 整个实例 → 语音 → Chet → 运行环境**中设置。CCCC 会把 Chet 的输入、转写和结果历史保存在运行 CCCC 的机器上；你发送的内容仍会发给你配置的模型和语音供应商。
-- **语音（实验性）**：**Codex 语音**使用 `codex login`；**Grok 语音**使用 `grok login`，并要求 CCCC 的 PATH 中能找到 `grok`。两者都不需要额外的 API key。已报告的 Grok 语音音调和音色漂移问题尚未确认修复。
-- **在工作组中**：成员要联系 Chet，须把 `@chet` 作为唯一收件人，并使用发送或发送 + 回复，不能用邮件。
-- **无人值守（实验性）**：Chet 标题栏的开关打开时，成员用发送或发送 + 回复发给你的消息也会交给 Chet，它可以替你回复、回答选择卡。见 [Unattended mode](https://dweb-channel.github.io/4c/guide/web-ui#unattended-mode)。
-- **限制**：所有工作组的消息都进入 Chet 的同一个会话；让它区分各工作组只是给模型的指令，并不是隔离。Chet 不会在工作组之间转发，也不会通过 CCCC Connect 发送。
-
-**语音秘书**位于**设置 → 整个实例 → 语音 → 语音秘书**，是一项独立的全局服务，为各工作组把录音整理成文档、提示词草稿或回答；所有工作组共用它的对话。详见 [Chet](https://dweb-channel.github.io/4c/guide/web-ui#chet-global-assistant-experimental) 和[语音秘书指南](https://dweb-channel.github.io/4c/guide/voice-secretary)。
+如果某个智能体没有启动，打开它查看错误，确认它的 CLI 已安装并登录，然后运行 `cccc doctor`；另见 [FAQ](https://dweb-channel.github.io/4c/guide/faq)。
 
 ## 核心概念
 
@@ -170,23 +120,11 @@ Chet 是整个 CCCC 实例共用的一个助手，不在任何工作组的成员
 | 智能体（Agent） | 工作组中运行或接入了智能体运行时的成员。CLI 仍使用 `cccc actor`，API 仍保留 `actor_id` 等字段 |
 | 领班和协作者（foreman、peers） | 第一个智能体是领班，负责协调；其他智能体是协作者。可用 `@foreman`、`@peers` 和 `@all` 指定收件人 |
 | 发送、发送 + 回复、邮件（Send、Send + Reply、Mail） | 发送：立即投递；发送 + 回复：同时追踪回复；邮件：在智能体的收件箱中等待，不打断对方。一条消息要么发给你，要么发给智能体，不能同时发给两者 |
-| 待你答复 | 智能体发来、需要你答复的请求 |
+| 待你答复 | 智能体发来、需要你答复的请求，集中在一个队列里 |
 | `CCCC_HOME` | 运行时状态的存放位置，默认为 `~/.cccc/` |
 | 接入已有会话、CCCC Connect | **接入已有会话**把本机或已配对电脑上正在运行的会话加为工作组成员；CCCC Connect 在实例之间连接工作组 |
 
 可以稍后处理的进展用邮件，需要对方马上知道时用发送，需要答复时用发送 + 回复。需要明确负责人、完成标准和证据的委派工作，请用 `tracked-send`。
-
-## 使用 Web UI
-
-- **消息**：用 `@` 提及智能体，用 `#` 提及工作组。鼠标指向消息时会出现**回复**、**转发**和复制；消息的**更多**菜单还提供快速回复、**固定**和**复制链接**。在触屏上，所有操作都在**更多**里。
-- **标签页**：**待你答复**（可以就地答复的请求）、**全部**、**已固定**和**用户相关**。在筛选视图中，**定位到聊天位置**会在完整对话中打开该消息。
-- 工作组页头的**消息**和**终端**用于切换视图。终端视图每页最多显示四个智能体，并接受键盘输入。
-- **文件**、**展示区**（四个固定槽位）和**项目上下文**（**任务**、**AGENTS.md**、**智能体状态**、**技能**）。
-- 在**设置与更多**中点**全部设置**：**当前工作组**包括引导、自动化、消息投递、消息路由和 IM 桥接；**整个实例**包括账户、Web 访问、通知和语音。
-- **外观**：**主题**可选浅色、深色或自动（跟随系统的浅色或深色设置）；界面语言可选英语、中文或日语。**更多外观设置**中有**正文字体**、**消息区宽度**（标准、宽或全宽，屏幕宽度 768px 及以上时可用）、**动效**、**待你答复提示**和**文字大小**（70%、90%、100% 或 125%）。
-- **通知**：在每个浏览器中分别打开**设置 → 整个实例 → 通知 → 开启通知**，需通过 HTTPS 或 localhost 访问。在 iPhone 或 iPad（iOS 或 iPadOS 16.4 及以上）上，要先把 CCCC 添加到主屏幕。
-- **自动化**会针对未读邮件、尚未答复的回复请求、空闲的智能体和沉寂的工作组发送有上限的提醒，并执行你设定的间隔、周期或一次性规则。
-- **复制工作组**用于导出和导入工作组的持久状态。它不包含工作区文件和 CCCC 保存的凭据文件，但其中的历史和附件仍可能含有敏感内容。
 
 ## 支持的运行时
 
@@ -201,42 +139,28 @@ Chet 是整个 CCCC 实例共用的一个助手，不在任何工作组的成员
 | Web 模型 | ChatGPT Web（`web_model`）、ChatGPT Dots（`chatgpt_dots`）、Grok Bot Web Model（`grok_web_model`） |
 | 任意命令 | `custom` |
 
-这些运行时的 MCP 由 CCCC 自动配置，只有两个例外：Web 模型使用远程 MCP 连接器，`custom` 需要手动配置。Antigravity 的 ACP 模式需要单独登录一次：`cccc setup --runtime antigravity --runtime-mode acp --login`。`cccc runtime list` 列出本机可用的运行时（加 `--all` 会包括 `custom`）。
-
-Web 模型需要单独设置。ChatGPT Web 使用浏览器投递，以及一个位于公网 HTTPS URL 的远程 MCP 连接器；它的实验性 **GPT Pro** 模式会附带一张极小的空白 PNG。ChatGPT Dots 使用 ChatGPT 的事件触发任务。Grok Bot Web Model 在一个已有的 `https://grok.com/bot/<UUID>` 上使用 Webhook Routine。详见[支持的运行时指南](https://dweb-channel.github.io/4c/guide/runtimes)、[ChatGPT Web](https://dweb-channel.github.io/4c/guide/web-model-runtime)、[Dots](https://dweb-channel.github.io/4c/guide/runtimes#chatgpt-dots) 和 [Grok Bot](https://dweb-channel.github.io/4c/guide/grok-web-model-runtime)。
+这些运行时的 MCP 由 CCCC 自动配置，只有两个例外：Web 模型使用远程 MCP 连接器，`custom` 需要手动配置。`cccc runtime list` 列出本机可用的运行时（加 `--all` 会包括 `custom`）。设置细节见[支持的运行时指南](https://dweb-channel.github.io/4c/guide/runtimes)。
 
 ## 从任何地方访问 CCCC
 
-### 远程访问
+**远程访问。** 直接在本机使用时不需要访问令牌。把 Web UI 开放给其他机器之前，请先在**设置 → 整个实例 → Web 访问**中创建**管理员访问令牌**，然后选择一种方式：局域网绑定（`cccc --host 0.0.0.0 --port 8848`）、自己的 HTTPS 隧道或反向代理，或者**托管远程访问**（Linux 和 macOS；`cccc login` 和 `cccc reach on`——它会在 `CCCC_HOME` 下安装一个固定版本的 `cloudflared`，不会上传你的代码仓库或账本）。细节见 [Web UI 指南](https://dweb-channel.github.io/4c/guide/web-ui#security)。
 
-直接在本机使用时不需要访问令牌。把 Web UI 开放给其他机器之前，请先在**设置 → 整个实例 → Web 访问**中创建**管理员访问令牌**。
-
-- **局域网**：使用 `cccc --host 0.0.0.0 --port 8848`，或使用在 **Web 访问**中保存的绑定。在 WSL2 默认的 NAT 网络下，还需要启用镜像网络，或添加一条 Windows 转发规则。
-- **自己的隧道或反向代理**：通过 HTTPS 提供访问，例如 `cloudflared tunnel --url http://127.0.0.1:8848`，并按 [Web UI 指南](https://dweb-channel.github.io/4c/guide/web-ui#security)所述保护转发头。
-- **托管远程访问**（Linux 和 macOS）：在**设置 → 整个实例 → 账户**中关联实例，然后在 **Web 访问**中开启**远程访问**；也可以运行 `cccc login` 和 `cccc reach on`。它会在 `CCCC_HOME` 下安装一个固定版本的 `cloudflared`，不会上传你的代码仓库或账本。
-
-修改绑定后，点**立即应用**即可生效，或者重启你自己的进程管理器（supervisor）。`--host` 和 `--port` 优先于已保存的绑定，已保存的绑定又优先于 `CCCC_WEB_HOST` 和 `CCCC_WEB_PORT`。
-
-### IM 桥接
+**IM 桥接。** 支持 Telegram、Slack、Discord、Mattermost、飞书/Lark、钉钉、企业微信和微信（仅限与机器人私聊）：
 
 ```bash
 cccc im set telegram --token-env TELEGRAM_BOT_TOKEN
 cccc im start
 ```
 
-支持 Telegram、Slack、Discord、Mattermost、飞书/Lark、钉钉、企业微信和微信（仅限与机器人私聊）。在聊天中直接发文字，或使用 `/send @foreman <message>`；`/status` 显示工作组的运行状况，`/pause` 和 `/resume` 控制当前聊天的订阅。详见 [IM 桥接指南](https://dweb-channel.github.io/4c/guide/im-bridge/)。
+在聊天中直接发文字，或使用 `/send @foreman <message>`；`/status` 显示工作组的运行状况，`/pause` 和 `/resume` 控制当前聊天的订阅。详见 [IM 桥接指南](https://dweb-channel.github.io/4c/guide/im-bridge/)。
 
-### CCCC Connect
+**CCCC Connect** 在不同的 CCCC 实例之间连接工作组——同一账户、不同会员邀请，或无需账户的直接连接。连接只在选定的工作组之间传递消息、回复和小文件，不开放终端或工作区访问；各实例保留自己的状态。详见 [CCCC Connect 指南](https://dweb-channel.github.io/4c/guide/connect)。
 
-CCCC Connect 在不同的 CCCC 实例之间连接工作组，与**接入已有会话**是两回事。这里的“账户”指你的 CCCC 账户，而不是供应商的登录。使用账户时，每个实例还需要一个可访问的 HTTPS 地址，例如**远程访问**所设置的地址；仅关联账户并不能让实例可被访问。
+**Chet** 是整个实例共用的一个全局助手，不在任何工作组的成员列表中：可以给它发文字，也可以发起实时语音通话（实验性，使用 Codex 语音或 Grok 语音）。成员用 `@chet` 联系它。详见 [Chet](https://dweb-channel.github.io/4c/guide/web-ui#chet-global-assistant-experimental)。
 
-| 方式 | 范围与设置 |
-|---|---|
-| **同一账户** | 在**设置 → 整个实例 → 账户**中关联各实例，之后它们的工作组和智能体就可以互相发消息。 |
-| **不同会员** | 从侧边栏中该工作组的 **⋮** 菜单或工作组设置中打开**工作组连接**，邀请对方的 Member ID；双方会员都要在账户网站上确认。 |
-| **直接连接，无需账户** | 打开**工作组连接 → 直接连接**，通过可信渠道交换邀请，再批准这一对工作组。其中一个实例必须能通过局域网、VPN 或其他路由访问到。 |
+## “等一下，你到底想卖我什么？”
 
-连接只在选定的工作组之间传递消息、回复和小文件，不开放终端或工作区访问；各实例保留自己的状态。智能体用 `cccc_connect` 查找目标，再用 `dst_instance_id` 和 `dst_group_id` 指定目标。详见 [CCCC Connect 指南](https://dweb-channel.github.io/4c/guide/connect)。
+什么都不卖。CCCC 是 Apache-2.0 开源软件，运行在你自己的机器上，驱动你已经付费的智能体订阅。你的账本、任务和历史都保存在你硬盘上的 `CCCC_HOME` 里——没有哪个 CCCC 云端扣着你的工作；不喜欢某个决定，源码就在这里，随便 fork。
 
 ## 安全
 
@@ -249,6 +173,15 @@ CCCC Connect 在不同的 CCCC 实例之间连接工作组，与**接入已有�
 - **能力白名单**控制可选的 MCP 工具，但它不是智能体进程的沙箱。
 
 报告安全漏洞的方式见 [SECURITY.md](SECURITY.md)。
+
+## 0.4.65 更新内容
+
+- **工作组议题来源。** GitHub 和 Jira 分别显示配置摘要，均可独立编辑或清除。保存一侧时，另一窗口对另一侧所做的修改会保留。
+- **Connect 连接指引。** 实例显示「缺少远程地址」时，详情会标明要在哪台机器配置托管访问或自建 HTTPS 地址。设置完成后可在工作台重新检查地址。
+- **键盘操作。** 消息搜索的筛选框支持键入选项开头快速定位。在输入框中用方向键浏览 `@`、`#`、`/` 候选，长命令列表可以继续翻页，按 Enter 或 Tab 即可把选项插入草稿。
+- **任务与设置。** 项目上下文的页头和工作摘要更紧凑。GitHub 和 Jira 导入面板会区分来源尚未配置和服务端接口不可用。音频设备设置收起时也能看到当前选择。
+
+**从 4c v0.4.64 升级。** 使用 `cccc update` 或安装脚本，继续使用原有的 `CCCC_HOME`，然后一起重启 daemon 和 Web。详见 [0.4.65 发布说明](https://dweb-channel.github.io/4c/release/v0.4.65_release_notes)。
 
 ## CLI 速查
 
@@ -294,7 +227,7 @@ npm install cccc-sdk
 cargo add cccc-sdk
 ```
 
-**架构**
+**架构。** daemon 是单写者：它负责智能体生命周期、消息投递和协作变更，账本只允许追加。Web UI、终端界面、CLI、MCP 和 IM 桥接都是这份状态的端口。
 
 ```mermaid
 graph TB
@@ -316,7 +249,7 @@ graph TB
     Daemon <-->|CCCC Connect / Direct<br/>已批准的连接| Remote
 ```
 
-daemon 负责智能体生命周期、消息投递和协作变更，账本只允许追加。Web UI、终端界面、CLI、MCP 和 IM 桥接都经由 daemon 工作；Web 进程还承载浏览器、语音、Chet 和 IM 集成。详见[架构](https://dweb-channel.github.io/4c/reference/architecture)。
+设计细节见[架构](https://dweb-channel.github.io/4c/reference/architecture)。
 
 ## CCCC 适合你吗？
 
@@ -324,24 +257,22 @@ CCCC 适合这些场景：多个智能体共用一个代码库；混用多种运
 
 ## <a id="installation-and-upgrades"></a>安装与升级
 
-**官网安装脚本**：它从 GitHub Releases 下载经过校验和验证的可执行文件，默认是最新的稳定版，也可以用 `CCCC_VERSION` 指定版本。它不会覆盖不属于它的 `cccc` 命令（请先卸载那个命令，或设置 `CCCC_INSTALL_DIR`）；安装到默认目录时，它会把新命令放在用户 PATH 的最前面。打开新终端后，`cccc doctor` 会显示 PATH 实际选中的是哪个 `cccc`，以及所有冲突。
+**官网安装脚本**：它从 GitHub Releases 下载经过校验和验证的可执行文件，默认是最新的稳定版，也可以用 `CCCC_VERSION` 指定版本。它不会覆盖不属于它的 `cccc` 命令（请先卸载那个命令，或设置 `CCCC_INSTALL_DIR`）；安装到默认目录时，它会把新命令放在用户 PATH 的最前面。`cccc doctor` 会显示 PATH 实际选中的是哪个 `cccc`。
 
-**升级**：运行 `cccc update`。`cccc update --check` 会显示最新版本和安装所有者，不做任何更改。CCCC 不再发布到 PyPI：用 pip 装的那一份不会再收到新版本，请用原来的工具把它卸载，再改用官网安装脚本。如果旧版 `cccc update` 一直停在 0.4.35，请看[升级 FAQ](https://dweb-channel.github.io/4c/guide/faq#why-does-an-older-cccc-update-stay-on-0-4-35)；完整的检查清单见[运维手册](https://dweb-channel.github.io/4c/guide/operations)。
+**升级**：运行 `cccc update`；`cccc update --check` 会显示最新版本，不做任何更改。CCCC 不再发布到 PyPI：用 pip 装的那一份不会再收到新版本，请用原来的工具把它卸载，再改用官网安装脚本。完整的检查清单见[运维手册](https://dweb-channel.github.io/4c/guide/operations)。
 
 **从源码构建**需要 Rust 1.91+、带 npm 的 Node.js 24，以及仅供归档脚本使用的 Python 3.11+：
 
 ```bash
 git clone https://github.com/dweb-channel/4c
-cd cccc
+cd 4c
 ./scripts/build_package.sh
 ./target/release/cccc --version
 ```
 
-在 Windows 上，请使用 `x86_64-pc-windows-msvc` 工具链，并运行 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\build_package.ps1`。调试构建请运行 `cargo run --locked --features standalone -p cccc --bin cccc -- --port 0`。
+**Docker**：在 [`docker/`](docker/) 中运行 `docker compose up -d`；把它开放到 localhost 以外之前，先创建管理员访问令牌。镜像内置 Claude Code、Codex CLI 和 Factory CLI。
 
-**Docker**：在 [`docker/`](docker/) 中运行 `docker compose up -d`；把它开放到 localhost 以外之前，先在**设置 → 整个实例 → Web 访问**中创建管理员访问令牌。镜像内置 Claude Code、Codex CLI 和 Factory CLI。
-
-**旧版本**：CCCC v0.4.37 是最后一个支持 Intel Mac 的版本。以 tmux 为核心的 0.3.x 系列已归档到 [cccc-tmux](https://github.com/ChesterRa/cccc-tmux)；安装 0.4.x 之前，请通过它的包管理器卸载旧版，并保留你的数据，因为重新安装不会把 0.3.x 的会话转换成工作组。`cccc python`、`cccc rust` 和 `ccccd` 别名已退役，请改用 `cccc daemon …`。
+**旧版本**：CCCC v0.4.37 是最后一个支持 Intel Mac 的版本。以 tmux 为核心的 0.3.x 系列已归档到 [cccc-tmux](https://github.com/ChesterRa/cccc-tmux)。`cccc python`、`cccc rust` 和 `ccccd` 别名已退役，请改用 `cccc daemon …`。
 
 ## 文档
 

@@ -6,10 +6,9 @@
 
 ### Coordinate your coding agents like a group chat
 
-**Local-first coordination for coding agents: durable Group history, explicit message status,
-cross-instance collaboration, and access from the Web, the terminal and IM.**
+**Start a task at your desk. Approve the next step from your phone. Every message on the record.**
 
-Connect the Claude Code, Codex, Pi and OpenCode sessions you already run, or let CCCC run agents for you, as one persistent team.
+CCCC runs Claude Code, Codex and 20+ other agents as one persistent team — or connects the sessions you already run — in a Group with a durable history, tracked tasks, and explicit Delivered / Read / Replied status.
 
 One install command. No Rust toolchain, database server, message broker or Docker required.
 
@@ -32,43 +31,29 @@ One install command. No Rust toolchain, database server, message broker or Docke
 
 </div>
 
-## What CCCC does
+## What you get
 
-When several coding agents share work, you need to know who owns a task, whether a message reached its recipient, and what survives a restart. CCCC keeps that in one place:
-
-- **A durable Group chat.** Each Group records messages and events in an append-only ledger; tasks and shared context are stored as well.
-- **Explicit delivery.** Messages go out as Send, Send + Reply or Mail, and delivery, read and reply are recorded as separate facts.
-- **Your sessions or CCCC's.** Connect sessions you already run, or let CCCC manage agents on many CLI and Web runtimes, in the same Group.
-- **One control plane.** The Web UI, the terminal interface, the CLI, MCP tools and IM bridges share the daemon's state.
-- **Chet**, a global assistant you can write or talk to.
-- **CCCC Connect** links Groups across machines and teams; each instance keeps its own state.
-- **Local-first.** Runtime state stays in `CCCC_HOME` (default `~/.cccc/`), outside your repository.
-
-## What's new in 0.4.65
-
-- **Group issue sources.** GitHub and Jira have separate summaries and editors. Saving or clearing one preserves changes to the other, including edits made in another window.
-- **Connect setup.** An instance with **No remote address** shows where to configure managed access or a custom HTTPS address on the target machine. You can recheck its address directly from the workbench.
-- **Keyboard navigation.** Type the start of a label in message-search filters. Use the arrow keys to navigate `@`, `#` and `/` suggestions, including later pages of commands, and press Enter or Tab to insert a choice into the draft.
-- **Tasks and settings.** Project Context has a more compact header and brief. The GitHub and Jira importer distinguishes missing configuration from an unavailable server route. Audio-device settings show the current choices while collapsed.
-
-**Upgrade from 4c v0.4.64.** Use `cccc update` or the installer, keep your existing `CCCC_HOME`, and restart the daemon and Web together.
-
-[Read the 0.4.65 release notes](https://dweb-channel.github.io/4c/release/v0.4.65_release_notes).
+- **Your subscriptions.** CCCC does not resell tokens. It drives the agents you are already signed in to, on your machine.
+- **Every agent in one Group.** Claude Code, Codex, Grok Build, Kimi, Pi, web models and more, side by side. A foreman coordinates; peers do the work.
+- **Receipts, not vibes.** Messages go out as Send, Send + Reply or Mail, and delivery, read and reply are recorded as separate facts. You always know who owns a task and whether it landed.
+- **A history that survives restarts.** Each Group keeps an append-only ledger of messages and events, plus tasks and shared context. Kill the daemon, reboot the machine — the Group is still there.
+- **Your sessions or CCCC's.** Connect the Codex, Claude Code, Pi and OpenCode sessions you already run, or let CCCC start, stop and restart agents for you. Both kinds work in the same Group.
+- **Approve from anywhere.** Web UI, terminal, CLI, MCP and IM bridges (Telegram, Slack, Discord, Feishu, DingTalk, WeCom, Weixin) share one daemon. Agents that need you land in a **Waiting for you** queue you can answer from your phone.
+- **Across machines and teams.** CCCC Connect links Groups on different instances; each instance keeps its own state.
+- **Local-first.** Runtime state stays in `CCCC_HOME` (default `~/.cccc/`), outside your repository. One daemon, no database, no broker.
 
 ## Quick start
 
 ### Install
 
-```bash
-# macOS / Linux
-curl -fsSL https://dweb-channel.github.io/4c/install.sh | sh
+| Platform | Command |
+|---|---|
+| macOS / Linux | `curl -fsSL https://dweb-channel.github.io/4c/install.sh \| sh` |
+| Windows (CMD or PowerShell) | `powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12; Invoke-RestMethod 'https://dweb-channel.github.io/4c/install.ps1' \| Invoke-Expression"` |
+| Docker | `docker compose up -d` in [`docker/`](docker/) |
+| From source | See [Installation and upgrades](#installation-and-upgrades) |
 
-# Windows CMD or PowerShell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12; Invoke-RestMethod 'https://dweb-channel.github.io/4c/install.ps1' | Invoke-Expression"
-
-```
-
-CCCC runs on Linux x86-64 (glibc 2.28+), Apple Silicon macOS 11+ and Windows x86-64. See [Installation and upgrades](#installation-and-upgrades) for more.
+Runs on Linux x86-64 (glibc 2.28+), Apple Silicon macOS 11+ and Windows x86-64.
 
 ### Launch
 
@@ -76,92 +61,56 @@ CCCC runs on Linux x86-64 (glibc 2.28+), Apple Silicon macOS 11+ and Windows x86
 cccc
 ```
 
-`cccc` starts the daemon and the Web UI. In an interactive terminal it also opens a status panel; type `/` for its commands, and `/quit` or Ctrl+C stops what this launch started. Open **http://127.0.0.1:8848** for the full Web UI; local use needs no password.
+That starts the daemon and the Web UI. Open **http://127.0.0.1:8848** — local use needs no password. In an interactive terminal you also get a status panel (`/` for commands, `/quit` to stop what this launch started). On servers and in scripts, use `cccc --headless`. `cccc doctor` checks the installation and the agent CLIs it detects.
 
-On servers, in containers and in scripts, use `cccc --headless` (the same as `cccc web`). If port 8848 is in use, choose another with `cccc --port 9000`. `cccc doctor` checks the installation and the agent CLIs it detects.
+### Your first Group, in a minute
+
+In the Web UI: **New** → pick a project directory → **Create Group** → **Add an agent** (the first becomes the foreman) → **Start Group** → write a message and **Send**.
+
+Or from the command line:
+
+```bash
+cd /path/to/your/repo
+cccc attach .                                # create a Group for this folder
+cccc actor add lead --runtime claude         # the first agent becomes the foreman
+cccc actor add implementer --runtime codex   # a peer
+cccc group start
+cccc tracked-send "Please take the first concrete task and reply with validation evidence." \
+  --to implementer --title "First concrete task" \
+  --outcome "The change and validation evidence are reported"
+```
+
+Install and sign in to the agent CLIs you want first (`claude auth login`, `codex login`, …). Claude Code and Codex receive CCCC's MCP tools automatically when CCCC starts them.
 
 ### Choose how agents join
 
 | | Sessions you already run | Agents CCCC runs |
 |---|---|---|
-| Who starts it | You, in Codex, Claude Code, Pi or OpenCode V2 | CCCC, with the Runtime you choose |
+| Who starts it | You, in Codex, Claude Code, Pi or OpenCode V2 | CCCC, with the runtime you choose |
 | Who owns it | The app keeps its process, conversation, account, model, approvals and terminal | CCCC starts, stops and restarts it; most runtimes show their terminal in the Web UI |
 | Approval prompts | The app's own prompts still apply | Many runtimes start with them bypassed |
 | Set up with | `/setup` or `cccc sessions enable`, then **Add Agent → Add existing sessions** | **New** and **Add an agent** in the Web UI, or `cccc attach` and `cccc actor add` |
 
-Both kinds can work in the same Group. Steps: [Connect the sessions you already run](#connect-the-sessions-you-already-run) or [Let CCCC run agents](#let-cccc-run-agents).
+Both kinds can work in the same Group. Details: [Connect the sessions you already run](#connect-the-sessions-you-already-run) and [Let CCCC run agents](#let-cccc-run-agents).
 
 ## Connect the sessions you already run
 
-Codex, Claude Code, Pi and OpenCode V2 sessions that you started yourself can join Groups and contact each other through the local daemon. CCCC imports no history and needs no provider API key. This is experimental: it was tested on Linux and WSL, and macOS and native Windows still need acceptance testing. Antigravity sessions cannot connect this way yet.
+Codex, Claude Code, Pi and OpenCode V2 sessions you started yourself can join Groups and message each other through the local daemon. CCCC imports no history and needs no provider API key. (Experimental: tested on Linux and WSL; macOS and native Windows still need acceptance testing. Antigravity sessions cannot connect this way yet.)
 
-**Requirements.** Codex 0.163.0, Claude Code 2.1.306, Pi 1.4.0 or OpenCode V2 2.1.4, or later, on the machine running CCCC, as the same OS user and with the same `CCCC_HOME` as the daemon. Enable this only if your local sessions may receive work from each other and from this instance's administrator. Codex also needs its shared app-server: add this to `$CODEX_HOME/config.toml` (normally `~/.codex/config.toml`), inside the existing `[features]` table if there is one:
-
-```toml
-[features]
-daemon_auto_start = true
-```
-
-1. **Enable each app once.** In the `cccc` status panel, type `/setup`, tick the apps with Enter, choose **Continue**, then **Connect**. Or run `cccc sessions enable --runtime codex` (or `claude`, `pi`, `opencode`).
-2. **Load it in the app.**
-   - **Codex:** restart it, approve the CCCC hooks when asked (`/hooks`), then send any message.
-   - **Claude Code:** restart it (`claude --resume` picks the conversation to continue), then send any message. Plugin Monitor must be enabled.
-   - **Pi:** run `/reload`, or start Pi.
-   - **OpenCode V2:** reopen the original session; a blank new session needs a first message.
-3. **Check** with `cccc sessions list`. Add `--include-offline` to also see registered sessions that cannot receive right now.
-4. **Add them to a Group.** In the Web UI, open the Group, choose **Add Agent**, switch to **Add existing sessions**, select the sessions and choose **Add *N* sessions**. To start a new Group from them, choose **New** → **Create from existing sessions**; with several sessions, choose the **Foreman** under **New Group defaults**. Setup steps for each app are under **How to connect · 3 steps** in the list, and **Troubleshooting** sits beside them. A session marked **Unavailable to receive** cannot be selected; when CCCC knows why, its row shows the reason and **Check again**. **Settings → Session access** manages which sessions and paired computers may join.
-
-You can also ask from inside a session; CCCC creates or reuses a Group for both:
+The short version: enable each app once (`/setup` in the status panel, or `cccc sessions enable --runtime codex`), reload it in the app, check with `cccc sessions list`, then add the sessions to a Group from the Web UI. You can also ask from inside a session:
 
 > Use CCCC to contact the Codex session in /path/to/project about the current task. Use Send + Reply and ask it to reply through CCCC using Send. If several sessions match, ask me to choose.
 
-The app keeps its tool approvals, so a CCCC tool call can wait for you in its terminal. Only what a session sends through CCCC reaches the Group, not its ordinary terminal output. **Pause CCCC access** and **Resume CCCC access** change one Group membership without touching the app. `cccc sessions disable --runtime codex` (or `claude`, `pi`, `opencode`) removes only what this CCCC installation registered.
-
-After upgrading CCCC, [reload the integration in each app](https://dweb-channel.github.io/4c/guide/local-sessions#upgrade-an-existing-integration). The [native sessions guide](https://dweb-channel.github.io/4c/guide/local-sessions) also covers the CLI commands, resuming conversations, recovery and limits.
+Only what a session sends through CCCC reaches the Group — not its ordinary terminal output — and the app keeps its own tool approvals. Requirements, per-app steps, pairing another computer, recovery and limits are in the [native sessions guide](https://dweb-channel.github.io/4c/guide/local-sessions).
 
 ## Let CCCC run agents
 
-Install and sign in to the agent CLIs you want to use first. In the Web UI:
+CCCC starts agents on the runtimes below, gives them MCP tools, and supervises them around the clock. Two things to know on first launch:
 
-1. Choose **New** in the sidebar, pick the **Project Directory** on the machine running CCCC (**Browse** helps), then **Create Group**.
-2. Choose **+** (**Add an agent**) in the members' row above the message box, pick a detected **Runtime**, enter an **Agent ID** and choose **Add Agent**. The first agent becomes the foreman; later ones are peers.
-3. Open the Group status button in the header and choose **Start Group**.
-4. Write in **Messages** and choose **Send** (Ctrl+Enter, or Cmd+Enter on a Mac).
+- **First-run prompts are yours to answer.** Claude may ask you to trust the workspace or accept its `--dangerously-skip-permissions` disclaimer; the agent shows **Awaiting your confirmation in the terminal**. Answer in its Web UI terminal — CCCC never answers for you.
+- **Approvals.** Many runtimes start with approval prompts bypassed, for example `claude --dangerously-skip-permissions`. Review each agent's command in its settings and the [autonomy defaults](https://dweb-channel.github.io/4c/guide/runtimes#autonomy-defaults) before giving it sensitive work.
 
-From the command line, with CCCC running (for example `cccc` in another terminal):
-
-```bash
-cd /path/to/your/repo
-cccc attach .                                # create a Group for this folder and make it active
-cccc actor add lead --runtime claude         # the first agent becomes the foreman
-cccc actor add implementer --runtime codex   # a peer
-cccc group start                             # start the Group's enabled agents
-cccc send "Please inspect the repo and propose the first safe task." --to "@foreman"
-cccc tracked-send "Please take the first concrete task and reply with validation evidence." \
-  --to implementer \
-  --title "First concrete task" \
-  --outcome "The change and validation evidence are reported"
-```
-
-Claude Code and Codex receive CCCC's MCP tools when CCCC starts them, so no `cccc setup` step is needed. The CLI calls agents `actor`. In PowerShell, keep `"@foreman"` in quotes, since a bare `@` starts splatting, and enter `tracked-send` on one line: the trailing `\` continues a line only in POSIX shells.
-
-**On first launch**, Claude may ask you to trust the workspace or accept its `--dangerously-skip-permissions` disclaimer, and the agent shows **Awaiting your confirmation in the terminal**. Answer in its terminal in the Web UI (**Open confirmation terminal** takes you there); CCCC never answers for you. If you decline, choose **Launch** or **Relaunch** to try again.
-
-**Approvals.** Many runtimes start with approval prompts bypassed, for example `claude --dangerously-skip-permissions`. Review each agent's command in its settings and the [autonomy defaults](https://dweb-channel.github.io/4c/guide/runtimes#autonomy-defaults).
-
-**You should see** both agents in the members' row, the foreman's reply in **Messages** and the tracked request with a linked task. If an agent does not start, open it to read the error, check that its CLI is installed and signed in, and run `cccc doctor`; see also the [FAQ](https://dweb-channel.github.io/4c/guide/faq).
-
-## Chet, the global assistant
-
-Chet is one assistant for the whole CCCC instance, outside every Group's member list. Open it with the **Chet** control below the Group list and type, or choose **Start voice** beside it for a live call. A Group selected when you send is included as context, not as a permission boundary.
-
-- **Runtime:** set it under **Settings → This instance → Voice → Chet → Runtime**. CCCC keeps Chet's history of inputs, transcripts and results on the machine running CCCC; what you send still goes to the model and voice providers you configure.
-- **Voice (experimental):** **Codex Voice** uses `codex login`; **Grok Voice** uses `grok login` and needs `grok` on CCCC's PATH. Neither needs an extra API key. Reported Grok Voice pitch and timbre drift is not confirmed fixed.
-- **In Groups:** members reach Chet by choosing `@chet` as the only recipient, with Send or Send + Reply but not Mail.
-- **Unattended (experimental):** while the switch in Chet's title bar is on, messages members send you with Send or Send + Reply also go to Chet, which can reply and answer question cards for you. See [Unattended mode](https://dweb-channel.github.io/4c/guide/web-ui#unattended-mode).
-- **Limits:** messages from every Group enter Chet's one session, and keeping them apart is an instruction to the model, not isolation. Chet does not forward between Groups or send through CCCC Connect.
-
-**Voice Secretary**, under **Settings → This instance → Voice → Voice Secretary**, is a separate global service that turns recordings into documents, prompt drafts or answers for each Group; all Groups share its conversation. See [Chet](https://dweb-channel.github.io/4c/guide/web-ui#chet-global-assistant-experimental) and the [Voice Secretary guide](https://dweb-channel.github.io/4c/guide/voice-secretary).
+If an agent does not start, open it to read the error, check that its CLI is installed and signed in, and run `cccc doctor`; see also the [FAQ](https://dweb-channel.github.io/4c/guide/faq).
 
 ## Key ideas
 
@@ -171,23 +120,11 @@ Chet is one assistant for the whole CCCC instance, outside every Group's member 
 | Agent | A Group member that runs or is connected to an agent runtime. The CLI keeps `cccc actor`, and APIs keep fields such as `actor_id` |
 | Foreman and peers | The first agent is the foreman, who coordinates; the others are peers. `@foreman`, `@peers` and `@all` address them |
 | Send, Send + Reply, Mail | Send delivers now; Send + Reply also tracks a reply; Mail waits in an agent's Inbox without interrupting. A message goes to you or to agents, not both |
-| Waiting for you | Requests from agents that need your answer |
+| Waiting for you | Requests from agents that need your answer, in one queue |
 | `CCCC_HOME` | Where runtime state lives, `~/.cccc/` by default |
 | Add existing sessions, CCCC Connect | **Add existing sessions** makes running sessions, on this machine or a paired one, members of a Group; CCCC Connect links Groups across instances |
 
 Use Mail for updates that can wait, Send when the recipient should know now, and Send + Reply when you need an answer. Use `tracked-send` for delegated work that needs an owner, an outcome and evidence.
-
-## Working in the Web UI
-
-- **Messages.** `@` mentions agents and `#` mentions Groups. Point at a message for **Reply**, **Forward** and copy; its **More** menu adds quick replies, **Pin message** and **Copy link**. On touch screens, **More** holds every action.
-- **Tabs.** **Waiting for you** (requests you can answer in place), **All**, **Pinned** and **User-related**. In a filtered view, **Show in chat** opens a message in the whole conversation.
-- **Messages** and **Terminals** in the Group header switch views. The terminal view shows up to four agents per page and takes keyboard input.
-- **Files**, **Presentation** (four pinned slots) and **Project Context** (**Tasks**, **AGENTS.md**, **Agent State**, **Skills**).
-- **Settings and more**, then **All settings**: **This group** includes Guidance, Automation, Delivery, Messaging and IM Bridge; **This instance** includes Account, Web Access, Notifications and Voice.
-- **Appearance.** **Theme** is Light, Dark or Auto (follows the light or dark setting of your system), and the language is English, Chinese or Japanese. **More appearance settings** has **Body font**, **Message area width** (Medium, Wide or Full, on screens 768px and wider), **Motion**, **‘Waiting for you’ indicators** and **Text Size** (70%, 90%, 100% or 125%).
-- **Notifications.** **Settings → This instance → Notifications → Enable notifications**, in each browser, over HTTPS or on localhost. On iPhone or iPad (iOS or iPadOS 16.4 or later), add CCCC to the Home Screen first.
-- **Automation** sends bounded reminders for unread Mail, open replies, idle agents and quiet Groups, and runs your interval, recurring or one-time rules.
-- **Copy Groups** exports and imports a Group's durable state. It leaves out workspace files and the credential files CCCC keeps, but the history and attachments it carries can still hold sensitive content.
 
 ## Supported runtimes
 
@@ -202,42 +139,28 @@ Each agent can use a different runtime:
 | Web models | ChatGPT Web (`web_model`), ChatGPT Dots (`chatgpt_dots`), Grok Bot Web Model (`grok_web_model`) |
 | Any command | `custom` |
 
-CCCC sets up MCP for these runtimes itself, with two exceptions: the Web models use a remote MCP connector, and `custom` is configured by hand. Antigravity's ACP mode needs a separate login once: `cccc setup --runtime antigravity --runtime-mode acp --login`. `cccc runtime list` shows which runtimes are available here (`--all` adds `custom`).
-
-The Web models need their own setup. ChatGPT Web uses browser delivery and a remote MCP connector at a public HTTPS URL; its experimental **GPT Pro** mode attaches a tiny blank PNG. ChatGPT Dots uses ChatGPT's event-triggered tasks. Grok Bot Web Model uses a Webhook Routine on an existing `https://grok.com/bot/<UUID>`. See the [Supported Runtimes guide](https://dweb-channel.github.io/4c/guide/runtimes), [ChatGPT Web](https://dweb-channel.github.io/4c/guide/web-model-runtime), [Dots](https://dweb-channel.github.io/4c/guide/runtimes#chatgpt-dots) and [Grok Bot](https://dweb-channel.github.io/4c/guide/grok-web-model-runtime).
+CCCC sets up MCP for these runtimes itself, with two exceptions: the Web models use a remote MCP connector, and `custom` is configured by hand. `cccc runtime list` shows which runtimes are available here (`--all` adds `custom`). Setup details: [Supported Runtimes guide](https://dweb-channel.github.io/4c/guide/runtimes).
 
 ## Reach CCCC from anywhere
 
-### Remote access
+**Remote access.** Direct local use needs no Access Token. Before opening the Web UI to other machines, create an **Admin Access Token** in **Settings → This instance → Web Access**, then choose: LAN binding (`cccc --host 0.0.0.0 --port 8848`), your own HTTPS tunnel or reverse proxy, or **Managed Remote Access** (Linux and macOS; `cccc login` and `cccc reach on` — it installs a pinned `cloudflared` under `CCCC_HOME` and uploads neither your repository nor your ledger). Details in the [Web UI guide](https://dweb-channel.github.io/4c/guide/web-ui#security).
 
-Direct local use needs no Access Token. Before you open the Web UI to other machines, create an **Admin Access Token** in **Settings → This instance → Web Access**.
-
-- **LAN:** `cccc --host 0.0.0.0 --port 8848`, or the binding saved in **Web Access**. Under WSL2's default NAT, also enable mirrored networking or add a Windows forwarding rule.
-- **Your tunnel or reverse proxy:** serve it over HTTPS, for example with `cloudflared tunnel --url http://127.0.0.1:8848`, and protect forwarding headers as the [Web UI guide](https://dweb-channel.github.io/4c/guide/web-ui#security) describes.
-- **Managed Remote Access** (Linux and macOS): link the instance in **Settings → This instance → Account** and turn on **Remote Access** in **Web Access**, or run `cccc login` and `cccc reach on`. It installs a pinned `cloudflared` under `CCCC_HOME` and uploads neither your repository nor your ledger.
-
-A changed binding applies after **Apply now**, or after you restart your own supervisor. `--host` and `--port` override the saved binding, which overrides `CCCC_WEB_HOST` and `CCCC_WEB_PORT`.
-
-### IM bridges
+**IM bridges.** Telegram, Slack, Discord, Mattermost, Feishu/Lark, DingTalk, WeCom and Weixin (direct bot chats only):
 
 ```bash
 cccc im set telegram --token-env TELEGRAM_BOT_TOKEN
 cccc im start
 ```
 
-Telegram, Slack, Discord, Mattermost, Feishu/Lark, DingTalk, WeCom and Weixin (direct bot chats only) are supported. In the chat, write plain text or `/send @foreman <message>`; `/status` shows Group health, and `/pause` and `/resume` control that chat's subscription. See the [IM bridge guide](https://dweb-channel.github.io/4c/guide/im-bridge/).
+In the chat, write plain text or `/send @foreman <message>`; `/status` shows Group health, `/pause` and `/resume` control that chat's subscription. See the [IM bridge guide](https://dweb-channel.github.io/4c/guide/im-bridge/).
 
-### CCCC Connect
+**CCCC Connect** links Groups across instances — same account, different members by invitation, or direct with no account. Connections carry messages, replies and small files between the selected Groups, not terminals or workspace access, and each instance keeps its own state. See the [CCCC Connect guide](https://dweb-channel.github.io/4c/guide/connect).
 
-CCCC Connect links Groups across CCCC instances; it is separate from **Add existing sessions**. "Account" means your CCCC account, not a provider login. With an account, each instance also needs a reachable HTTPS address, such as the one **Remote Access** sets up; linking the account alone does not make it reachable.
+**Chet**, a global assistant for the whole instance, sits outside every Group: type to it, or start a live voice call (experimental, via Codex Voice or Grok Voice). Members reach it with `@chet`. See [Chet](https://dweb-channel.github.io/4c/guide/web-ui#chet-global-assistant-experimental).
 
-| Method | Scope and setup |
-|---|---|
-| **Same account** | Link instances in **Settings → This instance → Account**; their Groups and agents can then message each other. |
-| **Different members** | Open **Group connections** from the Group's sidebar **⋮** menu or Group settings and invite a Member ID; both members confirm on the account website. |
-| **Direct, no account** | Open **Group connections → Direct connection**, exchange an invitation over a trusted channel and approve the Group pair. One instance must be reachable over a LAN, VPN or other route. |
+## "Wait, what are you selling me?"
 
-Connections carry messages, replies and small files between the selected Groups, not terminals or workspace access, and each instance keeps its own state. Agents find targets with `cccc_connect` and address them with `dst_instance_id` and `dst_group_id`. See the [CCCC Connect guide](https://dweb-channel.github.io/4c/guide/connect).
+Nothing. CCCC is Apache-2.0 open source, runs on your machine, and drives the agent subscriptions you already pay for. Your ledger, tasks and history stay in `CCCC_HOME` on your disk — there is no CCCC cloud holding your work hostage, and if you don't like a decision, the source is right here to fork.
 
 ## Security
 
@@ -250,6 +173,15 @@ Connections carry messages, replies and small files between the selected Groups,
 - **Capability allowlists** control optional MCP tools. They are not a sandbox for agent processes.
 
 Report vulnerabilities as described in [SECURITY.md](SECURITY.md).
+
+## What's new in 0.4.65
+
+- **Group issue sources.** GitHub and Jira each show a configuration summary and can be edited or cleared independently. Saving one side keeps changes another window made to the other side.
+- **Connect guidance.** When an instance shows "missing remote address", the details say which machine needs hosted access or a self-hosted HTTPS address configured. After setup, the address can be re-checked from the workspace.
+- **Keyboard operation.** Message-search filter boxes support type-ahead. In the composer, arrow keys browse `@`, `#` and `/` candidates, long command lists page further, and Enter or Tab inserts the choice into the draft.
+- **Tasks and settings.** Project-context headers and work summaries are more compact. The GitHub and Jira import panels distinguish "source not configured" from "server endpoint unavailable". Audio-device settings show the current selection even when collapsed.
+
+**Upgrading from 4c v0.4.64.** Update with `cccc update` or the installer, keep using your existing `CCCC_HOME`, then restart the daemon and Web together. Details: [0.4.65 release notes](https://dweb-channel.github.io/4c/release/v0.4.65_release_notes).
 
 ## CLI cheat sheet
 
@@ -268,7 +200,7 @@ cccc actor restart <agent_id>                   # also: start, stop; cccc actor 
 cccc sessions enable --runtime codex            # or claude, pi, opencode
 cccc sessions list
 cccc sessions join --group <group_id> --sources <source_id>
-cccc sessions node host                         # pair another computer's native sessions (also: connect, status, stop, revoke)
+cccc sessions node host                         # pair another computer's native sessions
 
 cccc send "Please coordinate the next step." --to "@foreman"
 cccc tracked-send "Implement the feature." --to <agent_id> --title "Feature" --outcome "Done and validated"
@@ -295,7 +227,7 @@ npm install cccc-sdk
 cargo add cccc-sdk
 ```
 
-**Architecture.**
+**Architecture.** The daemon is the single writer: it owns agent lifecycle, delivery and collaboration changes, and the ledger is append-only. The Web UI, terminal interface, CLI, MCP and IM bridges are ports onto that state.
 
 ```mermaid
 graph TB
@@ -317,7 +249,7 @@ graph TB
     Daemon <-->|CCCC Connect / Direct<br/>approved connections| Remote
 ```
 
-The daemon owns agent lifecycle, delivery and collaboration changes, and the ledger is append-only. The Web UI, terminal interface, CLI, MCP and IM bridges all go through the daemon; the Web process also hosts browser, voice, Chet and IM integrations. See [Architecture](https://dweb-channel.github.io/4c/reference/architecture).
+See [Architecture](https://dweb-channel.github.io/4c/reference/architecture) for the design in detail.
 
 ## Is CCCC a fit?
 
@@ -325,24 +257,22 @@ CCCC fits several agents sharing a codebase, mixed runtimes such as Claude + Cod
 
 ## Installation and upgrades
 
-**Website installer.** It downloads a checksum-verified executable from GitHub Releases: the latest stable release, or the one named in `CCCC_VERSION`. It refuses to overwrite a `cccc` command it does not own (uninstall that command or set `CCCC_INSTALL_DIR`), and for the default directory it puts the new command first in your user PATH. In a new terminal, `cccc doctor` shows which `cccc` your PATH selects and any conflicts.
+**Website installer.** It downloads a checksum-verified executable from GitHub Releases (latest stable, or the one named in `CCCC_VERSION`), refuses to overwrite a `cccc` command it does not own, and puts the new command first in your user PATH. `cccc doctor` shows which `cccc` your PATH selects.
 
-**Upgrade** with `cccc update`. `cccc update --check` shows the latest release and the installation owner without changing anything. CCCC is no longer published to PyPI: a copy installed with pip receives no further releases, so remove it with the tool that installed it and use the website installer. If an older `cccc update` stays on 0.4.35, see the [upgrade FAQ](https://dweb-channel.github.io/4c/guide/faq#why-does-an-older-cccc-update-stay-on-0-4-35); the [Operations Runbook](https://dweb-channel.github.io/4c/guide/operations) has a full checklist.
+**Upgrade** with `cccc update`; `cccc update --check` shows the latest release without changing anything. CCCC is no longer published to PyPI: remove a pip-installed copy with the tool that installed it and use the website installer. The [Operations Runbook](https://dweb-channel.github.io/4c/guide/operations) has a full checklist.
 
 **From source**, with Rust 1.91+, Node.js 24 with npm, and Python 3.11+ for the archive helper only:
 
 ```bash
 git clone https://github.com/dweb-channel/4c
-cd cccc
+cd 4c
 ./scripts/build_package.sh
 ./target/release/cccc --version
 ```
 
-On Windows, use the `x86_64-pc-windows-msvc` toolchain and run `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\build_package.ps1`. For a debug build, run `cargo run --locked --features standalone -p cccc --bin cccc -- --port 0`.
+**Docker.** `docker compose up -d` in [`docker/`](docker/), then create an Admin Access Token before exposing it beyond localhost. The image includes Claude Code, Codex CLI and Factory CLI.
 
-**Docker.** Run `docker compose up -d` in [`docker/`](docker/), then create an Admin Access Token in **Settings → This instance → Web Access** before exposing it beyond localhost. The image includes Claude Code, Codex CLI and Factory CLI.
-
-**Older versions.** CCCC v0.4.37 is the last release for Intel Macs. The tmux-first 0.3.x line is archived at [cccc-tmux](https://github.com/ChesterRa/cccc-tmux); uninstall it through its package manager before installing 0.4.x, and keep your data, because reinstalling does not convert 0.3.x sessions into Groups. `cccc python`, `cccc rust` and the `ccccd` alias are retired; use `cccc daemon …`.
+**Older versions.** CCCC v0.4.37 is the last release for Intel Macs. The tmux-first 0.3.x line is archived at [cccc-tmux](https://github.com/ChesterRa/cccc-tmux). `cccc python`, `cccc rust` and the `ccccd` alias are retired; use `cccc daemon …`.
 
 ## Documentation
 
