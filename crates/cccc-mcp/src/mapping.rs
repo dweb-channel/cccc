@@ -317,7 +317,7 @@ fn task_action(
                 &mut args,
                 match action_name {
                     "move" => &["task_id", "status", "if_task_rev"][..],
-                    "claim" => &["task_id", "lease_seconds", "if_task_rev"][..],
+                    "claim" => &["task_id", "if_task_rev"][..],
                     "release" => &["task_id", "force", "if_task_rev"][..],
                     _ => &["task_id", "if_task_rev"][..],
                 },
@@ -558,9 +558,9 @@ mod tests {
                 json!([{"op":"task.update","task_id":"T1","source":source},{"op":"task.move","task_id":"T1","status":"archived"}]),
             ),
             (
-                "claim carries the lease",
+                "claim drops unknown fields",
                 json!({"action":"claim","group_id":"g_test","by":"peer","task_id":"T001","lease_seconds":900,"notes":"dropped"}),
-                json!([{"op":"task.claim","task_id":"T001","lease_seconds":900}]),
+                json!([{"op":"task.claim","task_id":"T001"}]),
             ),
             (
                 "release carries force",
