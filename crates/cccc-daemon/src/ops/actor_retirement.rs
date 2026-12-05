@@ -62,22 +62,22 @@ fn retire_actor_context(
     // The version check retries when the board changes between read and write.
     for _ in 0..3 {
         let document = contexts.load(group_id)?;
-        let mut operations = document
-            .tasks
-            .iter()
-            .filter(|task| {
-                ["assignee", "handoff_to"]
-                    .iter()
-                    .any(|field| task.get(*field).and_then(Value::as_str) == Some(actor_id))
-                    && matches!(
-                        task.get("status")
-                            .and_then(Value::as_str)
-                            .unwrap_or("planned"),
-                        "planned" | "active"
-                    )
-            })
-            .filter_map(|task| {
-                let task_id = task.get("id").and_then(Value::as_str)?;
+        let mut operations = Vec::new();
+        for task in document.tasks.iter().filter(|task| {
+            matches!(
+                task.get("status")
+                    .and_then(Value::as_str)
+                    .unwrap_or("planned"),
+                "planned" | "active"
+            )
+        }) {
+            let Some(task_id) = task.get("id").and_then(Value::as_str) else {
+                continue;
+            };
+            if ["assignee", "handoff_to"]
+                .iter()
+                .any(|field| task.get(*field).and_then(Value::as_str) == Some(actor_id))
+            {
                 let mut operation = Map::from_iter([
                     ("op".into(), json!("task.update")),
                     ("task_id".into(), json!(task_id)),
@@ -87,9 +87,18 @@ fn retire_actor_context(
                         operation.insert(field.into(), Value::Null);
                     }
                 }
-                Some(operation)
-            })
-            .collect::<Vec<_>>();
+                operations.push(operation);
+            }
+            // A removed holder's claim ends with them, so the task can be
+            // claimed again instead of staying locked to a gone Actor.
+            if task.get("claimed_by").and_then(Value::as_str) == Some(actor_id) {
+                operations.push(Map::from_iter([
+                    ("op".into(), json!("task.release")),
+                    ("task_id".into(), json!(task_id)),
+                    ("force".into(), json!(true)),
+                ]));
+            }
+        }
         if document.agent_states.contains_key(actor_id) {
             operations.push(Map::from_iter([
                 ("op".into(), json!("agent_state.clear")),

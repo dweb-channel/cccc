@@ -2327,7 +2327,7 @@
   },
   {
     "name": "cccc_task",
-    "description": "Shared task board the user and teammates see; it survives restarts and context resets: action=list|create|update|move|restore|delete. Use it for user requests and commitments that need multiple steps, coordination or follow-up; keep one task per coherent piece of work, with routine steps in its checklist. Link a task to the backlog entry it works on with source; the entry stays in the file. Lifecycle transitions are canonical via move; update with status auto-applies the matching lifecycle move. list returns planned and active tasks as one summary row each, with counts per status; pass task_id to read one task in full, with its subtasks as summary rows that you read by their own task_id.",
+    "description": "Shared task board the user and teammates see; it survives restarts and context resets: action=list|create|update|move|restore|delete|claim|release. Use it for user requests and commitments that need multiple steps, coordination or follow-up; keep one task per coherent piece of work, with routine steps in its checklist. Link a task to the backlog entry it works on with source; the entry stays in the file. Lifecycle transitions are canonical via move; update with status auto-applies the matching lifecycle move. Before starting a planned or active task another teammate might also pick up, action=claim takes the execution claim: while you hold it another actor\u2019s claim fails naming you. A claim has no built-in expiry; it lasts until you action=release it, the task moves to done or archived, it is reassigned away from you, you leave the group, or the foreman/user force-releases it. Summary rows show claimed_by and claimed_at. list returns planned and active tasks as one summary row each, with counts per status; pass task_id to read one task in full, with its subtasks as summary rows that you read by their own task_id.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -2347,7 +2347,9 @@
             "update",
             "move",
             "restore",
-            "delete"
+            "delete",
+            "claim",
+            "release"
           ],
           "default": "list"
         },
@@ -2358,6 +2360,11 @@
         },
         "task_id": {
           "type": "string"
+        },
+        "force": {
+          "type": "boolean",
+          "default": false,
+          "description": "Release only: clear another actor's claim. Foreman or user only."
         },
         "include_archived": {
           "type": "boolean",

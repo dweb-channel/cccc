@@ -104,6 +104,8 @@ fn apply_one(
     match name {
         "coordination.brief.update" => update_brief(document, operation, by),
         "task.update" => super::task_apply::update(document, operation),
+        "task.claim" => super::task_apply::claim(document, operation, by),
+        "task.release" => super::task_apply::release(document, operation, by),
         "task.move" => super::task_apply::move_task(document, operation),
         "task.restore" => super::task_apply::restore(document, operation),
         "task.delete" => super::task_apply::delete(document, operation),

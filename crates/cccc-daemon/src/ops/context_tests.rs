@@ -138,3 +138,122 @@ fn peer_rules_are_unchanged() {
     );
     assert!(result.is_ok(), "peer self-assignment must pass: {result:?}");
 }
+
+fn task_op(home: &HomeLayout, group_id: &str, op: Value, by: &str) -> crate::dispatch::OpResult {
+    sync(home, &sync_request(group_id, json!([op]), by))
+}
+
+fn claimed_by(home: &HomeLayout, group_id: &str, task_id: &str) -> Option<String> {
+    let contexts = ContextStore::new(home.clone()).expect("contexts");
+    let document = contexts.load(group_id).expect("load");
+    document
+        .tasks
+        .iter()
+        .find(|task| task.get("id").and_then(Value::as_str) == Some(task_id))
+        .and_then(|task| task.get("claimed_by"))
+        .and_then(Value::as_str)
+        .map(str::to_owned)
+}
+
+#[test]
+fn peer_claim_permission_branches() {
+    let (_temp, home, group_id) = seeded();
+    // A peer claiming its own assigned task passes.
+    task_op(
+        &home,
+        &group_id,
+        create_op(json!({"assignee":"peer-1"})),
+        "user",
+    )
+    .expect("create assigned task");
+    let contexts = ContextStore::new(home.clone()).expect("contexts");
+    let task_id = contexts.load(&group_id).expect("load").tasks[0]["id"]
+        .as_str()
+        .expect("id")
+        .to_owned();
+    task_op(
+        &home,
+        &group_id,
+        json!({"op":"task.claim","task_id":task_id}),
+        "peer-1",
+    )
+    .expect("peer claims its own task");
+    assert_eq!(
+        claimed_by(&home, &group_id, &task_id).as_deref(),
+        Some("peer-1")
+    );
+
+    // Force on one's own claim is a normal release, not a refusal.
+    task_op(
+        &home,
+        &group_id,
+        json!({"op":"task.release","task_id":task_id,"force":true}),
+        "peer-1",
+    )
+    .expect("peer force-releases its own claim");
+    assert_eq!(claimed_by(&home, &group_id, &task_id), None);
+
+    // Another actor's claim blocks the peer, naming the holder.
+    task_op(
+        &home,
+        &group_id,
+        json!({"op":"task.claim","task_id":task_id}),
+        "user",
+    )
+    .expect("user claims");
+    let error = task_op(
+        &home,
+        &group_id,
+        json!({"op":"task.claim","task_id":task_id}),
+        "peer-1",
+    )
+    .expect_err("peer blocked by another actor's claim");
+    assert!(error.message.contains("user"), "{}", error.message);
+
+    // A peer may not force-release another actor's claim; the foreman may.
+    let error = task_op(
+        &home,
+        &group_id,
+        json!({"op":"task.release","task_id":task_id,"force":true}),
+        "peer-1",
+    )
+    .expect_err("peer force-release must fail");
+    assert_eq!(error.code, "permission_denied");
+    assert_eq!(
+        claimed_by(&home, &group_id, &task_id).as_deref(),
+        Some("user")
+    );
+    task_op(
+        &home,
+        &group_id,
+        json!({"op":"task.release","task_id":task_id,"force":true}),
+        "foreman-1",
+    )
+    .expect("foreman force-releases");
+    assert_eq!(claimed_by(&home, &group_id, &task_id), None);
+}
+
+#[test]
+fn removing_an_actor_clears_their_claims() {
+    let (_temp, home, group_id) = seeded();
+    task_op(&home, &group_id, create_op(json!({})), "user").expect("create task");
+    let contexts = ContextStore::new(home.clone()).expect("contexts");
+    let task_id = contexts.load(&group_id).expect("load").tasks[0]["id"]
+        .as_str()
+        .expect("id")
+        .to_owned();
+    task_op(
+        &home,
+        &group_id,
+        json!({"op":"task.claim","task_id":task_id}),
+        "peer-1",
+    )
+    .expect("peer claims unowned task");
+    assert_eq!(
+        claimed_by(&home, &group_id, &task_id).as_deref(),
+        Some("peer-1")
+    );
+
+    super::actor_retirement::settle(&home, &group_id, "peer-1", "user");
+    assert_eq!(claimed_by(&home, &group_id, &task_id), None);
+}
